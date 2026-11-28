@@ -35,6 +35,15 @@ const COMPACT_URL = 'https://doca.example.test/#/documents?from=dsh&layout=compa
 
 afterEach(() => vi.unstubAllGlobals())
 
+const stubStorage = (): void => {
+  const store = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => { store.set(key, value) },
+    removeItem: (key: string) => { store.delete(key) },
+  })
+}
+
 describe('Doca sidebar tabs', () => {
   it('wires the left site panel and conversation action without changing the right-sidebar entry', async () => {
     const connection = { ok: true, value: { state: 'ready', serverUrl: 'https://doca.example.test', openInBrowserTab: true } }
@@ -66,6 +75,7 @@ describe('Doca sidebar tabs', () => {
       head: { append() {} },
     })
     vi.stubGlobal('dshDesktop', { protocolVersion: 1, browser: {} })
+    stubStorage()
     const uiScope = {
       remote: { doca },
       effect: (setup: () => unknown) => setup(),
@@ -166,6 +176,7 @@ describe('Doca sidebar tabs', () => {
       createElement: () => ({ dataset: {} }),
       head: { append() {} },
     })
+    stubStorage()
     const uiScope = {
       remote: { doca: {} },
       effect: (setup: () => unknown) => setup(),

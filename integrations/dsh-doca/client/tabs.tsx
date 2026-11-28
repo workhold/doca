@@ -29,6 +29,7 @@ export interface PanelDesktopBridge {
 interface PanelWebviewElement extends HTMLElement {
   loadURL(url: string): Promise<void>
   getURL(): string
+  executeJavaScript(code: string, userGesture?: boolean): Promise<unknown>
 }
 
 interface DocaTabProps {
@@ -53,6 +54,7 @@ interface DocaTabProps {
   resolveUrl?: (signal: AbortSignal) => Promise<string | undefined>
   noteUrl?: (url: string) => void
   initialUrl?: () => string | undefined
+  currentSite?: () => string
 }
 
 export interface DocRemote {
@@ -154,8 +156,9 @@ function WebsiteLink({ site, resourceId, openTab, children }: { site: string; re
   }}><IconGlobeOutlineRegular size={15} />{children}</a>
 }
 
-function ConnectionForm({ doca, t, site, signal, onDone, onCancel }: {
+function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite }: {
   doca: DocRemote; t: DocaTranslate; site: string; signal?: AbortSignal; onDone: () => void; onCancel?: () => void
+  connectedSite?: string
 }) {
   const uid = useId()
   const pending = useRef<AbortController | null>(null)
@@ -195,6 +198,7 @@ function ConnectionForm({ doca, t, site, signal, onDone, onCancel }: {
       <DocaMark />
       <h2 id={`${uid}-title`}>{t('doca.connection.connectTitle')}</h2>
       <p>{t(onCancel ? 'doca.connection.switchHint' : 'doca.connection.connectHint')}</p>
+      {connectedSite && <p className="doca-meta">{t('doca.connection.current', { site: connectedSite })}</p>}
     </div>
     <form className="doca-signin" onSubmit={event => void submit(event)} aria-busy={busy}>
       <label htmlFor={`${uid}-site`}>{t('doca.connection.address')}</label>
@@ -274,6 +278,8 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
   children?: ReactNode
 }) {
   const [phase, setPhase] = useState<SitePhase>('loading')
+  const [websiteAuthed, setWebsiteAuthed] = useState<boolean | undefined>(undefined)
+  const [hintDismissed, setHintDismissed] = useState(false)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const targetRef = useRef<string | undefined>(undefined)
   const elementRef = useRef<PanelWebviewElement | null>(null)
@@ -339,6 +345,24 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
             noteUrl(current)
           }
         }
+        // Probe the hosted page's login state so the surface can say when the
+        // website session is gone (it is separate from the plugin connection).
+        const probeAuth = (): void => {
+          element.executeJavaScript(
+            `fetch('/api/v1/bootstrap', { credentials: 'include' }).then(r => r.json()).then(d => Boolean(d.user)).catch(() => null)`,
+            true,
+          ).then((authed) => {
+            if (!run.signal.aborted) setWebsiteAuthed(typeof authed === 'boolean' ? authed : undefined)
+          }).catch(() => {})
+        }
+        let probeTimer: ReturnType<typeof setTimeout> | undefined
+        const scheduleProbe = (): void => {
+          clearTimeout(probeTimer)
+          probeTimer = setTimeout(probeAuth, 1500)
+        }
+        element.addEventListener('did-navigate', scheduleProbe, { signal: run.signal })
+        element.addEventListener('did-navigate-in-page', scheduleProbe, { signal: run.signal })
+        run.signal.addEventListener('abort', () => clearTimeout(probeTimer), { once: true })
         element.addEventListener('did-navigate', observe, { signal: run.signal })
         element.addEventListener('did-navigate-in-page', observe, { signal: run.signal })
         element.addEventListener('destroyed', () => { if (!run.signal.aborted) applyPhase('failed') }, { signal: run.signal })
@@ -384,12 +408,16 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
   }, [attempt, desktop, resolveWorkspace, resolveUrl])
   return <div className="doca-site-body">
     <div className="doca-site-viewport" ref={hostRef} aria-hidden={phase !== 'live'} />
+    {phase === 'live' && websiteAuthed === false && !hintDismissed && <div className="doca-site-hint" role="status">
+      <span>{t('doca.site.websiteLoginHint')}</span>
+      <Button size="sm" onClick={() => setHintDismissed(true)}>{t('doca.site.hintDismiss')}</Button>
+    </div>}
     {phase === 'loading' && <div className="doca-site-status"><Loading text={t('doca.site.loading')} /></div>}
     {children}
   </div>
 }
 
-export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorkspaceFor, resolveUrl, noteUrl, initialUrl, openInPanel }: DocaTabProps) {
+export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorkspaceFor, resolveUrl, noteUrl, initialUrl, currentSite, openInPanel }: DocaTabProps) {
   const { tab } = useTabInfo()
   const [section, setSection] = useState<'site' | 'activity'>('site')
   const [editing, setEditing] = useState(false)
@@ -412,8 +440,8 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorksp
         {openInPanel && <IconButton label={t('doca.nav.openInPanel')} onClick={openInPanel}><IconPanelLeftOutlineRegular size={15} /></IconButton>}
       </div>
     </header>
-    {editing && <ConnectionForm doca={doca} t={t} site="" onDone={() => { setEditing(false); setAttempt(value => value + 1) }}
-      onCancel={() => setEditing(false)} />}
+    {editing && <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
+      onDone={() => { setEditing(false); setAttempt(value => value + 1) }} onCancel={() => setEditing(false)} />}
     {!editing && section === 'activity' && <div className="doca-tab-scroll"><ActivityView doca={doca} t={t} sessionId={sessionId} signal={tab.signal}
       openDocument={id => tab.actions.openResource(`${DOCUMENT_ADDRESS}${encodeURIComponent(id)}`)} /></div>}
     {!editing && section === 'site' && <SiteGuest t={t} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
@@ -421,14 +449,14 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorksp
       noteUrl={noteUrl ?? (() => {})} onPhase={setPhase}>
       {phase === 'failed' && <div className="doca-site-status">
         {urlRef.current === undefined
-          ? <ConnectionForm doca={doca} t={t} site="" onDone={() => { setAttempt(value => value + 1) }} />
+          ? <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()} onDone={() => { setAttempt(value => value + 1) }} />
           : <Notice t={t} title={t('doca.site.failed')} retry={() => setAttempt(value => value + 1)} />}
       </div>}
     </SiteGuest>}
   </div>
 }
 
-export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWorkspace, resolveUrl, initialUrl, hostInSidebar, noteUrl }: {
+export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWorkspace, resolveUrl, initialUrl, hostInSidebar, noteUrl, currentSite }: {
   t: DocaTranslate
   doca: DocRemote
   backToConversation: () => void
@@ -438,6 +466,7 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
   initialUrl: () => string | undefined
   hostInSidebar: (url: string) => boolean
   noteUrl: (url: string) => void
+  currentSite?: () => string
 }) {
   const [attempt, setAttempt] = useState(0)
   const [phase, setPhase] = useState<SitePhase>('loading')
@@ -445,6 +474,7 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
   const urlRef = useRef<string | undefined>(initialUrl())
   const urlGetterRef = useRef((): string => urlRef.current ?? '')
   return <section className="doca-site" aria-label={t('doca.tab.home.title')}>
+    {/* currentSite comes from the parent's connection state and only feeds form prefill */}
     <header className="doca-site-header" data-window-drag="">
       <Button size="sm" onClick={backToConversation} icon={<IconChevronLeftOutlineRegular size={16} />}>{t('doca.nav.backToConversation')}</Button>
       <span className="doca-site-title"><DocaMark />{t('doca.tab.home.title')}</span>
@@ -457,11 +487,12 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
       resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrl} initialUrl={initialUrl} noteUrl={noteUrl} onPhase={setPhase}>
       {phase === 'failed' && <div className="doca-site-status">
         {urlRef.current === undefined
-          ? <ConnectionForm doca={doca} t={t} site="" onDone={() => { setAttempt(value => value + 1) }} />
+          ? <ConnectionForm doca={doca} t={t} site="" connectedSite={currentSite?.()} onDone={() => { setAttempt(value => value + 1) }} />
           : <Notice t={t} title={t('doca.site.failed')} retry={() => setAttempt(value => value + 1)} />}
       </div>}
       {editing && <div className="doca-site-status doca-site-form">
-        <ConnectionForm doca={doca} t={t} site="" onDone={() => { setEditing(false); setAttempt(value => value + 1) }}
+        <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
+          onDone={() => { setEditing(false); setAttempt(value => value + 1) }}
           onCancel={() => setEditing(false)} />
       </div>}
     </SiteGuest>

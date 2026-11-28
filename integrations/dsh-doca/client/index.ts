@@ -96,11 +96,20 @@ function registerUi(ctx: UiContext): void {
   let lastSessionId: string | undefined = ctx.sidebarRight.mounted.getSnapshot()
   let panelUrl: string | undefined
   const layoutPanelInfo = (ctx as { layout?: { panelInfo?: PanelInfoLike } }).layout?.panelInfo
-  // Whether the website currently lives in a sidebar Browser tab we handed off to.
-  // Reset whenever the main site view becomes the active panel again.
-  let siteInSidebar = false
+  // Where the website currently lives, persisted so the toggle survives plugin
+  // reloads and app restarts (the sidebar tab restores its page after a restart).
+  const siteLocationKey = 'doca.dsh-site-location'
+  const siteLocation = (): 'panel' | 'sidebar' | undefined => {
+    try {
+      const value = localStorage.getItem(siteLocationKey)
+      return value === 'sidebar' || value === 'panel' ? value : undefined
+    } catch { return undefined }
+  }
+  const writeSiteLocation = (value: 'panel' | 'sidebar'): void => {
+    try { localStorage.setItem(siteLocationKey, value) } catch {}
+  }
   ctx.effect(() => layoutPanelInfo?.subscribe(() => {
-    if (layoutPanelInfo.getSnapshot().activePanelId === PANEL_ID) siteInSidebar = false
+    if (layoutPanelInfo.getSnapshot().activePanelId === PANEL_ID) writeSiteLocation('panel')
   }), 'doca site location memory')
   const resolveWorkspace = async (signal: AbortSignal): Promise<string | undefined> => {
     const source = (ctx as { workspaces?: { list?: WorkspaceSourceLike } }).workspaces?.list
@@ -127,11 +136,13 @@ function registerUi(ctx: UiContext): void {
     if (first !== undefined) return `cwd:${first.path}`
     return lastSessionId !== undefined ? `session:${lastSessionId}` : undefined
   }
+  let panelSite = ''
   const resolveUrl = async (signal: AbortSignal): Promise<string | undefined> => {
     // Re-read the connection on every mount so a switched site takes effect at once;
     // panelUrl only serves the one-shot initialUrl handoff restore.
     const status = await doca.status(signal)
     if (!status.ok || status.value.state !== 'ready') return undefined
+    panelSite = status.value.serverUrl
     const url = websiteUrl(status.value.serverUrl)
     if (url !== undefined) panelUrl = url
     return url
@@ -175,13 +186,14 @@ function registerUi(ctx: UiContext): void {
         // to the sidebar when the site view is showing, otherwise bring it back.
         if (layoutPanelInfo?.getSnapshot().activePanelId === PANEL_ID) {
           if (hostInSidebar(panelUrl ?? url)) return
-        } else if (siteInSidebar) {
+        } else if (siteLocation() === 'sidebar') {
+          writeSiteLocation('panel')
           ctx.layout.selectPanel(PANEL_ID)
           return
         }
         try {
           ctx.sidebarRight.openTab('browser', { params: { url } })
-          siteInSidebar = true
+          writeSiteLocation('sidebar')
           return
         } catch {
           // Fall back to the Doca tab, which exposes the external link.
@@ -198,11 +210,11 @@ function registerUi(ctx: UiContext): void {
   const hostInSidebar = (url: string): boolean => {
     if (!canOpenSidebarBrowser) return false
     panelUrl = url
-    siteInSidebar = true
+    writeSiteLocation('sidebar')
     ctx.layout.selectPanel(null)
     if (ctx.sidebarRight.mounted.getSnapshot() === undefined) {
       ctx.layout.selectPanel(PANEL_ID)
-      siteInSidebar = false
+      writeSiteLocation('panel')
       return false
     }
     try {
@@ -210,11 +222,14 @@ function registerUi(ctx: UiContext): void {
       return true
     } catch {
       ctx.layout.selectPanel(PANEL_ID)
-      siteInSidebar = false
+      writeSiteLocation('panel')
       return false
     }
   }
-  const openInPanel = (): void => { ctx.layout.selectPanel(PANEL_ID) }
+  const openInPanel = (): void => {
+    writeSiteLocation('panel')
+    ctx.layout.selectPanel(PANEL_ID)
+  }
   const inject = () => ({ doca, canOpenSidebarBrowser, openInPanel })
   ctx.effect(() => ctx.sidebarRight.mounted.subscribe(() => {
     const mounted = ctx.sidebarRight.mounted.getSnapshot()
@@ -257,6 +272,7 @@ function registerUi(ctx: UiContext): void {
         resolveUrl,
         noteUrl: (url: string) => { homeTabUrl = url },
         initialUrl: () => homeTabUrl,
+        currentSite: () => panelSite,
       }) },
     HomeTab,
   )), 'doca home body')
@@ -271,6 +287,7 @@ function registerUi(ctx: UiContext): void {
       initialUrl: () => panelUrl,
       hostInSidebar,
       noteUrl: (url: string) => { panelUrl = url },
+      currentSite: () => panelSite,
     }),
   }, DocaSitePanel)), 'doca main panel')
   ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
@@ -310,6 +327,13 @@ function installStyles(): () => void {
     }
     .doca-site-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
     .doca-site-form { background: var(--dsw-alias-bg-base); align-content: start; overflow: auto; }
+    .doca-site-hint {
+      position: absolute; inset-inline: 0; top: 0; z-index: 6;
+      display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+      background: var(--dsw-alias-bg-base); border-bottom: 1px solid var(--dsw-alias-border-l3);
+      font-size: 12px; color: var(--dsw-alias-label-secondary);
+    }
+    .doca-site-hint span { min-width: 0; flex: 1 1 auto; }
     .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
