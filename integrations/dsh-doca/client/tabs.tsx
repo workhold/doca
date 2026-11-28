@@ -143,7 +143,7 @@ function Loading({ text, list = false }: { text: string; list?: boolean }) {
   </div>
 }
 
-function IconButton({ label, children, onClick, disabled }: { label: string; children: ReactNode; onClick: () => void; disabled?: boolean }) {
+function IconButton({ label, children, onClick, disabled }: { label: string; children: ReactNode; onClick: (event: React.MouseEvent) => void; disabled?: boolean }) {
   return <Tooltip label={label} side="bottom" delayMs={500} portal>
     <Button size="sm" className="doca-icon-button" aria-label={label} onClick={onClick} disabled={disabled}>{children}</Button>
   </Tooltip>
@@ -567,19 +567,24 @@ function IdentityList({ t, doca, onSwitch, onDelete, signal, reload }: {
   return <div className="doca-identities">
     <h3>{t('doca.identity.title')}</h3>
     <ul className="doca-identity-list">
-      {identities.map(identity => (
-        <li key={identity.id} className={identity.id === activeId ? 'active' : ''}>
-          <button type="button" className="doca-identity-use" disabled={identity.id === activeId}
-            onClick={() => { void doca.identitiesSelect({ id: identity.id }).then(() => reload()).catch(() => reload()) }}>
-            {t('doca.identity.use')}
-          </button>
-          <span className="doca-identity-name">{identity.name}</span>
-          <span className="doca-meta">{identity.username || identity.serverUrl}</span>
-          {identity.id !== activeId && <IconButton label={t('doca.identity.delete')} onClick={() => {
+      {identities.map(identity => {
+        const active = identity.id === activeId
+        return <li key={identity.id} className={active ? 'active' : 'switchable'}
+          role={active ? undefined : 'button'}
+          onClick={active ? undefined : () => { void doca.identitiesSelect({ id: identity.id }).then(() => reload()).catch(() => reload()) }}>
+          <span className="doca-identity-main">
+            <span className="doca-identity-name">
+              {identity.name}
+              {active && <b className="doca-identity-active">{t('doca.identity.current')}</b>}
+            </span>
+            <span className="doca-identity-meta">{identity.serverUrl} · {identity.username}</span>
+          </span>
+          {!active && <IconButton label={t('doca.identity.delete')} onClick={event => {
+            event.stopPropagation()
             void doca.identitiesRemove({ id: identity.id }).then(() => reload()).catch(() => {})
           }}><IconDeliverDocRegular size={13} /></IconButton>}
         </li>
-      ))}
+      })}
     </ul>
   </div>
 }

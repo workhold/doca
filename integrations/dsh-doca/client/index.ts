@@ -336,16 +336,28 @@ function installStyles(): () => void {
     .doca-password-row > :first-child { flex: 1 1 auto; min-width: 0; }
     .doca-identities { display: grid; gap: 6px; padding-block-end: 10px; border-block-end: 1px solid var(--dsw-alias-border-l3); }
     .doca-identities h3 { margin: 0; font-size: 13px; }
-    .doca-identity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+    .doca-identity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
     .doca-identity-list li {
       display: flex; align-items: center; gap: 8px; min-width: 0;
-      padding: 5px 8px; border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm);
+      padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm);
     }
-    .doca-identity-list li.active { border-color: var(--dsw-alias-state-business-primary); }
-    .doca-identity-use { flex: none; }
-    .doca-identity-name { font-weight: 500; }
-    .doca-identities .doca-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .doca-identities button.doca-icon-button { width: 26px; padding: 0; }
+    .doca-identity-list li.switchable { cursor: pointer; }
+    .doca-identity-list li.switchable:hover { background: var(--dsw-alias-interactive-bg-hover); }
+    .doca-identity-list li.active {
+      border-color: var(--dsw-alias-state-business-primary);
+      background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent);
+    }
+    .doca-identity-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+    .doca-identity-name { font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .doca-identity-active {
+      font-size: 11px; font-weight: 400; padding: 1px 6px; border-radius: 4px;
+      background: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-text-on-business, #fff);
+    }
+    .doca-identity-meta {
+      font-size: 12px; color: var(--dsw-alias-label-secondary);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .doca-identities button.doca-icon-button { flex: none; width: 26px; padding: 0; }
     .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
