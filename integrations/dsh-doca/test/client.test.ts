@@ -108,11 +108,11 @@ describe('Doca sidebar tabs', () => {
     panel?.inject?.().backToConversation?.()
     expect(selectPanel).toHaveBeenCalledExactlyOnceWith(null)
     await action?.inject?.().openDoca?.()
-    expect(openTab).toHaveBeenCalledExactlyOnceWith('browser', { params: { url: COMPACT_URL } })
+    expect(openTab).toHaveBeenCalledExactlyOnceWith('doca-home')
     // No mounted conversation surface: the guarded action must stay silent.
     mountedSession = undefined
     await action?.inject?.().openDoca?.()
-    expect(openTab).toHaveBeenCalledExactlyOnceWith('browser', { params: { url: COMPACT_URL } })
+    expect(openTab).toHaveBeenCalledExactlyOnceWith('doca-home')
     mountedSession = 'session-1'
     // With the site hosted in the sidebar, the conversation action brings the site view back.
     panelActive = false
@@ -123,7 +123,7 @@ describe('Doca sidebar tabs', () => {
     panelActive = true
     await action?.inject?.().openDoca?.()
     expect(selectPanel).toHaveBeenLastCalledWith(null)
-    expect(openTab).toHaveBeenLastCalledWith('browser', { params: { url: COMPACT_URL } })
+    expect(openTab).toHaveBeenLastCalledWith('doca-home')
     expect(openTab).toHaveBeenCalledTimes(2)
     panelActive = false
     expect(slots.some(slot => slot.name === 'conversation.session.header.corner')).toBe(false)
@@ -131,7 +131,7 @@ describe('Doca sidebar tabs', () => {
     const panelClient = panel?.inject?.()
     expect(panelClient?.hostInSidebar?.(COMPACT_URL)).toBe(true)
     expect(selectPanel).toHaveBeenLastCalledWith(null)
-    expect(openTab).toHaveBeenLastCalledWith('browser', { params: { url: COMPACT_URL } })
+    expect(openTab).toHaveBeenLastCalledWith('doca-home')
     // Without any conversation, the panel is restored instead of leaving a blank view.
     mountedSession = undefined
     selectPanel.mockClear()

@@ -186,34 +186,28 @@ function registerUi(ctx: UiContext): void {
       const site = status.ok && status.value.state === 'ready' ? status.value.serverUrl : ''
       const url = site === '' ? undefined : websiteUrl(site)
       if (url !== undefined) panelUrl ??= url
-      if (url !== undefined && status.ok && status.value.openInBrowserTab && canOpenSidebarBrowser) {
-        // The conversation action toggles the site between the two surfaces: hand it
-        // to the sidebar when the site view is showing, otherwise bring it back.
-        if (layoutPanelInfo?.getSnapshot().activePanelId === PANEL_ID) {
-          if (hostInSidebar(panelUrl ?? url)) return
-        } else if (siteLocation() === 'sidebar') {
-          writeSiteLocation('panel')
-          ctx.layout.selectPanel(PANEL_ID)
-          return
-        }
-        try {
-          ctx.sidebarRight.openTab('browser', { params: { url } })
-          writeSiteLocation('sidebar')
-          return
-        } catch {
-          // Fall back to the Doca tab, which exposes the external link.
-        }
+      // 会话标题按钮是表面切换器：站点视图在中间 → 交给右侧；在右侧 → 回到
+      // 中间；两处都没有 → 右侧 Docca 主视图（含回到中间按钮与身份界面）。
+      if (layoutPanelInfo?.getSnapshot().activePanelId === PANEL_ID) {
+        if (hostInSidebar(panelUrl ?? url ?? '')) return
+        ctx.sidebarRight.openTab(HOME_KIND)
+        return
+      }
+      if (siteLocation() === 'sidebar') {
+        writeSiteLocation('panel')
+        ctx.layout.selectPanel(PANEL_ID)
+        return
       }
       ctx.sidebarRight.openTab(HOME_KIND)
+      writeSiteLocation('sidebar')
     } finally {
       opening = false
     }
   }
-  // Hand the website from the main site view to the retained conversation's Browser
-  // tab (same workspace storage, so the session follows). Restores the panel when no
-  // conversation exists to host it.
+  // Hand the website from the main site view to the sidebar Docca view (the
+  // plugin tab: compact site, identity surface, and the back-to-panel button).
+  // The retained conversation's raw Browser tab stays for document opens.
   const hostInSidebar = (url: string): boolean => {
-    if (!canOpenSidebarBrowser) return false
     panelUrl = url
     writeSiteLocation('sidebar')
     ctx.layout.selectPanel(null)
@@ -223,7 +217,7 @@ function registerUi(ctx: UiContext): void {
       return false
     }
     try {
-      ctx.sidebarRight.openTab('browser', { params: { url } })
+      ctx.sidebarRight.openTab(HOME_KIND)
       return true
     } catch {
       ctx.layout.selectPanel(PANEL_ID)

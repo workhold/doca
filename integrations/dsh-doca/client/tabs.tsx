@@ -180,11 +180,28 @@ function WebsiteLink({ site, resourceId, openTab, children }: { site: string; re
   if (!href) return null
   return <a className="doca-web-link" href={href} target="_blank" rel="noopener noreferrer" onClick={event => {
     if (!openTab || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    try {
-      openTab('browser', { params: { url: href } })
-      event.preventDefault()
-    } catch { /* Keep the ordinary link if Browser is unavailable. */ }
+    event.preventDefault()
+    // 先确保共享分区的网站会话有效（隐藏的嵌入视图里静默重连），
+    // Browser 标签里就不会出现网站自己的登录页。
+    void ensureWebsiteSession().catch(() => false).then(() => {
+      try {
+        openTab('browser', { params: { url: href } })
+      } catch { /* 保留普通链接行为 */ }
+    })
   }}><IconGlobeOutlineRegular size={15} />{children}</a>
+}
+
+/** 每个已挂载的嵌入视图注册一个“确保网站会话”钩子：把 URL 交给 DSH Browser
+ * 标签之前调用，共享分区的会话先恢复，Browser 里就不会出现登录页。 */
+const ensureSessionHooks = new Set<() => Promise<boolean>>()
+export async function ensureWebsiteSession(timeoutMs = 12_000): Promise<boolean> {
+  if (ensureSessionHooks.size === 0) return false
+  const attempts = [...ensureSessionHooks].map(fn => fn().catch(() => false))
+  const results = await Promise.race([
+    Promise.allSettled(attempts).then(settled => settled.map(s => (s.status === 'fulfilled' ? s.value : false))),
+    new Promise<boolean[]>(done => setTimeout(() => done([false]), timeoutMs)),
+  ])
+  return results.some(Boolean)
 }
 
 function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite, onSignedIn }: {
@@ -487,6 +504,23 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
           probeAttempts = 0
           probeTimer = setTimeout(() => { probeScheduled = false; probeAuth() }, 1500)
         }
+        // 打开 DSH Browser 标签前的会话保障：探测 + 静默登录（同 guestSignIn 通道）。
+        const ensureSession = async (): Promise<boolean> => {
+          const current = elementRef.current
+          if (current === null) return false
+          const authed = await current.executeJavaScript(
+            `fetch('/api/v1/bootstrap', { credentials: 'include' }).then(r => r.json()).then(d => Boolean(d.user)).catch(() => null)`,
+            true,
+          )
+          if (authed === true || run.signal.aborted) return authed === true
+          const storedResult = await doca.websiteLoginInfo({}, run.signal).catch(() => undefined)
+          if (run.signal.aborted) return false
+          const stored = storedResult?.ok === true ? storedResult.value : undefined
+          if (stored === undefined || stored.password === '' || stored.username === '') return false
+          return guestSignIn(stored.username, stored.password).catch(() => false)
+        }
+        ensureSessionHooks.add(ensureSession)
+        run.signal.addEventListener('abort', () => { ensureSessionHooks.delete(ensureSession) }, { once: true })
         element.addEventListener('did-navigate', scheduleProbe, { signal: run.signal })
         element.addEventListener('did-navigate-in-page', scheduleProbe, { signal: run.signal })
         run.signal.addEventListener('abort', () => { clearTimeout(probeTimer); probeScheduled = false }, { once: true })
