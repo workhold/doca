@@ -33,7 +33,6 @@ const emptyArgsCodec = strict(`${PACKAGE}#c-EmptyArgs`, () => z.strictObject({})
 const identityIdCodec = strict(`${PACKAGE}#c-IdentityId`, () => z.strictObject({ id: z.string().min(1) }))
 const identitySaveCodec = strict(`${PACKAGE}#c-IdentitySave`, () => z.strictObject({
   name: z.string().max(80).optional(),
-  serverUrl: z.string().min(1).max(2048),
   username: z.string().max(254).default(''),
   password: z.string().max(1024).optional(),
 }))

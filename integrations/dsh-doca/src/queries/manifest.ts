@@ -62,7 +62,6 @@ const emptyArgs = () => z.strictObject({})
 const identityIdArgs = () => z.strictObject({ id: z.string().min(1) })
 const identitySaveInput = () => z.strictObject({
   name: z.string().max(80).optional(),
-  serverUrl: z.string().min(1).max(2048),
   username: z.string().max(254).default(''),
   password: z.string().max(1024).optional(),
 })

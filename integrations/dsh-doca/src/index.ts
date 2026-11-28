@@ -192,12 +192,21 @@ export function apply(ctx: DshContext, config: Partial<DocaPluginConfig>): () =>
         save: async (args, signal) => {
           try {
             signal.throwIfAborted()
-            const normalized = normalizeServerUrl(args.serverUrl)
-            if (!normalized.ok) return failure('invalid-address', 'The service address is not valid.')
-            const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
-            const next = await saveIdentityFromSignIn(ctx.credentials!, tokenRef, {
+            // Derive the site from the committed config row, not from the client:
+            // the row is the authoritative address/token pair just verified.
+            let rowServerUrl = serverUrl
+            let rowTokenRef = tokenRef
+            await editor.edit(entry, current => {
+              const url = current['serverUrl']
+              const ref = current['tokenRef']
+              if (typeof url === 'string' && url !== '') rowServerUrl = url
+              if (typeof ref === 'string' && ref !== '') rowTokenRef = ref
+              return current
+            })
+            const identityState = await loadIdentities(ctx.credentials!, { serverUrl: rowServerUrl, tokenRef: rowTokenRef })
+            const next = await saveIdentityFromSignIn(ctx.credentials!, rowTokenRef, {
               name: args.name,
-              serverUrl: normalized.url,
+              serverUrl: rowServerUrl,
               username: args.username,
               ...(args.password !== undefined && args.password !== '' ? { password: args.password } : {}),
             })

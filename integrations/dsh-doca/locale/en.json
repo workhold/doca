@@ -70,6 +70,7 @@
   "doca.format.presentation": "Presentation",
   "doca.format.rich_text": "Document",
   "doca.format.spreadsheet": "Spreadsheet",
+  "doca.identity.add": "Add identity",
   "doca.identity.current": "Current",
   "doca.identity.delete": "Delete this identity",
   "doca.identity.title": "Saved identities",

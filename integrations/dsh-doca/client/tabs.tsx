@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type R
 import {
   Button, Input, StateDot, Tooltip,
   IconChevronLeftOutlineRegular, IconDeliverDocRegular, IconGlobeOutlineRegular,
-  IconPanelLeftOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular,
+  IconPanelLeftOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type en from '../locale/en.json'
 import type { SignInInput } from '../src/account/connection.js'
@@ -92,7 +92,7 @@ export interface DocRemote {
   ledger: (args: { sessionId: string }, signal?: AbortSignal) => Promise<UiOutcome<readonly LedgerEntry[]>>
   signIn: (args: SignInInput, signal?: AbortSignal) => Promise<UiOutcome<{ connected: true }>>
   identitiesList: (signal?: AbortSignal) => Promise<UiOutcome<UiIdentityState>>
-  identitiesSave: (args: { name?: string; serverUrl: string; username: string; password?: string }, signal?: AbortSignal) => Promise<UiOutcome<UiIdentityState>>
+  identitiesSave: (args: { name?: string; username: string; password?: string }, signal?: AbortSignal) => Promise<UiOutcome<UiIdentityState>>
   identitiesRemove: (args: { id: string }, signal?: AbortSignal) => Promise<UiOutcome<UiIdentityState>>
   identitiesSelect: (args: { id: string }, signal?: AbortSignal) => Promise<UiOutcome<{ connected: true }>>
   websiteLoginInfo: (args: { id?: string }, signal?: AbortSignal) => Promise<UiOutcome<{ username: string; password: string }>>
@@ -432,7 +432,7 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
                 try {
                   const origin = new URL(urlRef.current).origin
                   await loginRef.current(legacy.login, legacy.password)
-                  await doca.identitiesSave({ serverUrl: origin, username: legacy.login, password: legacy.password }, run.signal).catch(() => {})
+                  await doca.identitiesSave({ username: legacy.login, password: legacy.password }, run.signal).catch(() => {})
                   clearLegacyWebLogin()
                   return
                 } catch {}
@@ -552,40 +552,69 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
 }
 
 /** 活动身份列表：切换 / 删除。无身份时不渲染。 */
-function IdentityList({ t, doca, onSwitch, onDelete, signal, reload }: {
+/** 身份表格：服务地址 | 用户名 | 密码（点击可见）| 操作。非活动行整行点击切换。 */
+function IdentityList({ t, doca, onSwitch, onDelete, onAdd, signal, reload }: {
   t: DocaTranslate
   doca: DocRemote
   onSwitch: (id: string) => void
   onDelete: (id: string) => void
+  onAdd: () => void
   signal?: AbortSignal
   reload: () => void
 }) {
   const request = useRequest(inner => doca.identitiesList(inner), doca, signal)
-  if (request.loading) return null
-  if (!request.value?.ok || request.value.value.identities.length === 0) return null
-  const { identities, activeId } = request.value.value
+  const activeId = request.value?.ok ? request.value.value.activeId : undefined
+  const [passwords, setPasswords] = useState<Record<string, string>>({})
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
+  const identities = request.value?.ok ? request.value.value.identities : []
+  const identityKey = identities.map(identity => identity.id).join(',')
+  useEffect(() => {
+    if (identityKey === '') return
+    let cancelled = false
+    for (const id of identityKey.split(',')) {
+      if (passwords[id] !== undefined) continue
+      void doca.websiteLoginInfo({ id }, signal).then(result => {
+        if (cancelled || !result.ok) return
+        setPasswords(prev => ({ ...prev, [id]: result.value.password }))
+      }).catch(() => {})
+    }
+    return () => { cancelled = true }
+  }, [identityKey])
+  if (request.loading) return <Loading text={t('doca.site.loading')} list />
+  if (!request.value?.ok) return null
   return <div className="doca-identities">
-    <h3>{t('doca.identity.title')}</h3>
-    <ul className="doca-identity-list">
+    <div className="doca-identity-head">
+      <h3>{t('doca.identity.title')}</h3>
+      <button type="button" className="doca-identity-add" aria-label={t('doca.identity.add')} title={t('doca.identity.add')} onClick={onAdd}>
+        <IconPlusOutlineRegular size={14} aria-hidden="true" />
+      </button>
+    </div>
+    <div className="doca-identity-table">
+      <div className="doca-identity-head-row" aria-hidden="true">
+        <span>{t('doca.connection.address')}</span>
+        <span>{t('doca.connection.username')}</span>
+        <span>{t('doca.connection.password')}</span>
+        <span />
+      </div>
       {identities.map(identity => {
         const active = identity.id === activeId
-        return <li key={identity.id} className={active ? 'active' : 'switchable'}
+        const show = revealed[identity.id] === true
+        return <div key={identity.id} className={active ? 'doca-identity-row active' : 'doca-identity-row switchable'}
           role={active ? undefined : 'button'}
-          onClick={active ? undefined : () => { void doca.identitiesSelect({ id: identity.id }).then(() => reload()).catch(() => reload()) }}>
-          <span className="doca-identity-main">
-            <span className="doca-identity-name">
-              {identity.name}
-              {active && <b className="doca-identity-active">{t('doca.identity.current')}</b>}
-            </span>
-            <span className="doca-identity-meta">{identity.serverUrl} · {identity.username}</span>
+          onClick={active ? undefined : () => onSwitch(identity.id)}>
+          <span className="doca-identity-site">{identity.serverUrl}</span>
+          <span className="doca-identity-user">{identity.username}</span>
+          <span className="doca-identity-pass" role={active ? undefined : 'button'} title={t('doca.connection.showPassword')}
+            onClick={event => { event.stopPropagation(); setRevealed(prev => ({ ...prev, [identity.id]: !prev[identity.id] })) }}>
+            {show ? (passwords[identity.id] ?? '••••••') : '••••••••'}
           </span>
-          {!active && <IconButton label={t('doca.identity.delete')} onClick={event => {
-            event.stopPropagation()
-            void doca.identitiesRemove({ id: identity.id }).then(() => reload()).catch(() => {})
-          }}><IconDeliverDocRegular size={13} /></IconButton>}
-        </li>
+          {active
+            ? <span className="doca-identity-current">{t('doca.identity.current')}</span>
+            : <span className="doca-identity-del" role="button" title={t('doca.identity.delete')}
+              onClick={event => { event.stopPropagation(); onDelete(identity.id) }}>✕</span>}
+        </div>
       })}
-    </ul>
+    </div>
   </div>
 }
 
@@ -621,7 +650,8 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorksp
     {!editing && section === 'activity' && <div className="doca-tab-scroll"><ActivityView doca={doca} t={t} sessionId={sessionId} signal={tab.signal}
       openDocument={id => tab.actions.openResource(`${DOCUMENT_ADDRESS}${encodeURIComponent(id)}`)} /></div>}
     {!editing && section === 'site' && <IdentityList t={t} doca={doca} signal={tab.signal}
-      onSwitch={() => { setAttempt(value => value + 1) }} onDelete={() => { setAttempt(value => value + 1) }} reload={() => { setAttempt(value => value + 1) }} />}
+      onSwitch={() => { setAttempt(value => value + 1) }} onDelete={() => { setAttempt(value => value + 1) }}
+      onAdd={() => setEditing(true)} reload={() => { setAttempt(value => value + 1) }} />}
     {!editing && section === 'site' && <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
       loginRef={loginRef} pendingWebLogin={pendingWebLogin} reloadRef={reloadRef}
       resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrl ?? (async () => undefined)} initialUrl={initialUrl ?? (() => undefined)}
@@ -673,7 +703,7 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
       {phase === 'failed' && <div className="doca-site-status">
         {urlRef.current === undefined
           ? <ConnectionForm doca={doca} t={t} site="" connectedSite={currentSite?.()}
-              onSignedIn={(login, password) => { void doca.identitiesSave({ serverUrl: currentSite?.() ?? '', username: login, password }).catch(() => { pendingWebLogin.current = { login, password } }) }}
+              onSignedIn={(login, password) => { void doca.identitiesSave({ username: login, password }).catch(() => { pendingWebLogin.current = { login, password } }) }}
               onDone={() => { setEditing(false); setAttempt(value => value + 1) }} />
           : <Notice t={t} title={t('doca.site.failed')} retry={() => setAttempt(value => value + 1)} />}
       </div>}
@@ -681,11 +711,12 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
         <IdentityList t={t} doca={doca}
           onSwitch={() => { setEditing(false); setAttempt(value => value + 1) }}
           onDelete={() => { setAttempt(value => value + 1) }}
+          onAdd={() => setEditing(true)}
           reload={() => { setAttempt(value => value + 1) }} />
         <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
           onSignedIn={(login, password) => {
             const site = currentSite?.() ?? ''
-            void doca.identitiesSave({ serverUrl: site, username: login, password }).catch(() => { pendingWebLogin.current = { login, password } })
+            void doca.identitiesSave({ username: login, password }).catch(() => { pendingWebLogin.current = { login, password } })
           }}
           onDone={() => { setEditing(false); setAttempt(value => value + 1) }}
           onCancel={() => setEditing(false)} />

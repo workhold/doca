@@ -334,6 +334,33 @@ function installStyles(): () => void {
     .doca-site-form { background: var(--dsw-alias-bg-base); align-content: start; overflow: auto; }
     .doca-password-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .doca-password-row > :first-child { flex: 1 1 auto; min-width: 0; }
+    .doca-identity-head { display: flex; align-items: center; justify-content: space-between; }
+    .doca-identity-head h3 { margin: 0; font-size: 13px; }
+    .doca-identity-add {
+      width: 26px; height: 26px; display: grid; place-items: center; padding: 0;
+      border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm);
+      background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer;
+    }
+    .doca-identity-add:hover { background: var(--dsw-alias-interactive-bg-hover); }
+    .doca-identity-table { display: grid; gap: 2px; }
+    .doca-identity-head-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) 64px 72px 40px;
+      gap: 8px; padding: 4px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary);
+    }
+    .doca-identity-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) 64px 72px 40px;
+      align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--dsw-radius-sm);
+      font-size: 12px;
+    }
+    .doca-identity-row.switchable { cursor: pointer; }
+    .doca-identity-row.switchable:hover { background: var(--dsw-alias-interactive-bg-hover); }
+    .doca-identity-row.active { background: var(--dsw-alias-interactive-bg-hover); }
+    .doca-identity-site, .doca-identity-user, .doca-identity-pass {
+      min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .doca-identity-pass { cursor: pointer; user-select: none; }
+    .doca-identity-del { cursor: pointer; color: var(--dsw-alias-label-secondary); text-align: center; }
+    .doca-identity-current { color: var(--dsw-alias-state-business-primary); font-weight: 500; text-align: center; }
     .doca-identities { display: grid; gap: 6px; padding-block-end: 10px; border-block-end: 1px solid var(--dsw-alias-border-l3); }
     .doca-identities h3 { margin: 0; font-size: 13px; }
     .doca-identity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
