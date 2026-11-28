@@ -87,6 +87,11 @@ function registerUi(ctx: UiContext): void {
     canvasImage: async (args, signal) => unwrap(await remote.canvasImage(args, signal)),
     ledger: async (args, signal) => unwrap(await remote.ledger(args, signal)),
     signIn: async (args, signal) => unwrap(await remote.signIn(args, signal)),
+    identitiesList: async (signal) => unwrap(await remote.identitiesList(signal)),
+    identitiesSave: async (args, signal) => unwrap(await remote.identitiesSave(args, signal)),
+    identitiesRemove: async (args, signal) => unwrap(await remote.identitiesRemove(args, signal)),
+    identitiesSelect: async (args, signal) => unwrap(await remote.identitiesSelect(args, signal)),
+    websiteLoginInfo: async (args, signal) => unwrap(await remote.websiteLoginInfo(args, signal)),
   }
   const desktopCarrier = (globalThis as { dshDesktop?: { protocolVersion: number; browser?: PanelDesktopBridge } }).dshDesktop
   const desktop = desktopCarrier?.protocolVersion === 1 ? desktopCarrier.browser : undefined
@@ -329,6 +334,18 @@ function installStyles(): () => void {
     .doca-site-form { background: var(--dsw-alias-bg-base); align-content: start; overflow: auto; }
     .doca-password-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .doca-password-row > :first-child { flex: 1 1 auto; min-width: 0; }
+    .doca-identities { display: grid; gap: 6px; padding-block-end: 10px; border-block-end: 1px solid var(--dsw-alias-border-l3); }
+    .doca-identities h3 { margin: 0; font-size: 13px; }
+    .doca-identity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+    .doca-identity-list li {
+      display: flex; align-items: center; gap: 8px; min-width: 0;
+      padding: 5px 8px; border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm);
+    }
+    .doca-identity-list li.active { border-color: var(--dsw-alias-state-business-primary); }
+    .doca-identity-use { flex: none; }
+    .doca-identity-name { font-weight: 500; }
+    .doca-identities .doca-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .doca-identities button.doca-icon-button { width: 26px; padding: 0; }
     .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;

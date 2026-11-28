@@ -8,7 +8,9 @@ import type { DocaCall } from './wire/types.js'
 import { HttpDocaWire } from './wire/http-adapter.js'
 import { ContextPool } from './contexts/contexts.js'
 import { Reading } from './reading/reading.js'
-import DocaQueriesService, { type DocaQueriesBackend } from './queries/service.js'
+import DocaQueriesService, { type DocaQueriesBackend, type IdentitiesBackend, type UiIdentityState } from './queries/service.js'
+import { deleteIdentity, loadIdentities, saveIdentityFromSignIn, saveIdentities, selectIdentity, upsertIdentity } from './identities/identities.js'
+import { normalizeServerUrl } from './config.js'
 import { buildManifest } from './queries/manifest.js'
 import { transferToolDefinitions } from './transfer/tools.js'
 import { dshFsPort } from './transfer/fs-adapter.js'
@@ -19,6 +21,20 @@ import { connectionFailure } from './account/sign-in.js'
 export const name = '@smartdoca/dsh-doca'
 /** Cordis service keys this plugin reads. Missing inject throws on access. */
 export const inject = ['credentials', 'tools', 'skills', 'fs', 'mcpManager', 'typert']
+
+function wrapIdentities(identityState: { identities: readonly { id: string; name: string; serverUrl: string; username: string }[]; activeId?: string }): UiIdentityState {
+  return {
+    identities: identityState.identities.map(item => ({
+      id: item.id, name: item.name, serverUrl: item.serverUrl, username: item.username,
+      ...(identityState.activeId === item.id ? { active: true } : {}),
+    })),
+    ...(identityState.activeId !== undefined ? { activeId: identityState.activeId } : {}),
+  }
+}
+
+function failure(code: string, message: string): { ok: false; error: { code: string; message: string } } {
+  return { ok: false, error: { code, message } }
+}
 export const Config = ConfigSchema
 
 /** Recognize the two call shapes this plugin gates and records. */
@@ -160,6 +176,57 @@ export function apply(ctx: DshContext, config: Partial<DocaPluginConfig>): () =>
     }).finally(() => { pendingProbe = undefined })
   }
 
+  const entry = ctx.fiber?.entry
+  const editor = ctx.get?.('configEditor')
+  const identitiesBackend: IdentitiesBackend | undefined = entry === undefined || editor === undefined || ctx.credentials === undefined
+    ? undefined
+    : {
+        list: async () => {
+          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+          return { ok: true, value: wrapIdentities(identityState) }
+        },
+        save: async (args, signal) => {
+          signal.throwIfAborted()
+          const normalized = normalizeServerUrl(args.serverUrl)
+          if (!normalized.ok) return failure('invalid-address', 'The service address is not valid.')
+          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+          const next = await saveIdentityFromSignIn(ctx.credentials!, editor, entry, {
+            name: args.name,
+            serverUrl: normalized.url,
+            username: args.username,
+            ...(args.password !== undefined && args.password !== '' ? { password: args.password } : {}),
+          })
+          return { ok: true, value: wrapIdentities(next) }
+        },
+        remove: async (args, signal) => {
+          signal.throwIfAborted()
+          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+          return { ok: true, value: wrapIdentities(await deleteIdentity(ctx.credentials!, identityState, args.id, tokenRef)) }
+        },
+        select: async (args, signal) => {
+          signal.throwIfAborted()
+          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+          const applied = await selectIdentity(ctx.credentials!, editor, entry, identityState, args.id)
+          if (!applied) return failure('not-found', 'This identity no longer exists.')
+          // The config change hot-reloads the plugin, which reconnects to the
+          // identity's site with its stored token; the response may race that
+          // reload, so the client treats transport errors as success.
+          return { ok: true, value: { connected: true as const } }
+        },
+        websiteLoginInfo: async (args, signal) => {
+          signal.throwIfAborted()
+          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+          const id = args.id ?? identityState.activeId
+          const identity = identityState.identities.find(item => item.id === id)
+          if (identity === undefined || identity.passwordRef === '') {
+            return failure('not-configured', 'No saved website login for this identity.')
+          }
+          const stored = await ctx.credentials!.resolve(identity.passwordRef)
+          if (stored === undefined) return failure('not-configured', 'The stored website login is missing.')
+          return { ok: true, value: { username: identity.username, password: stored.value } }
+        },
+      }
+
   const backend: DocaQueriesBackend = {
     status: async () => { await pendingProbe; return state },
     refresh: async () => { await checkConnection(); return state },
@@ -168,6 +235,7 @@ export function apply(ctx: DshContext, config: Partial<DocaPluginConfig>): () =>
     signIn: userId
       ? async () => connectionFailure('company-connection', 'Use the configured company service and user ID for this profile.')
       : createSignIn(ctx, pair, lifetime.signal),
+    identities: identitiesBackend,
   }
   ctx.plugin(DocaQueriesService, backend)
   if (ctx.typert !== undefined) disposers.push(ctx.typert.register(buildManifest()))

@@ -17,12 +17,34 @@ export interface UiConnectionState {
   reason?: string
 }
 
+export interface UiIdentity {
+  id: string
+  name: string
+  serverUrl: string
+  username: string
+  active?: boolean
+}
+
+export interface UiIdentityState {
+  identities: UiIdentity[]
+  activeId?: string
+}
+
+export interface IdentitiesBackend {
+  list(signal: AbortSignal): Promise<UiOutcome<UiIdentityState>>
+  save(args: { name?: string; serverUrl: string; username: string; password?: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>>
+  remove(args: { id: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>>
+  select(args: { id: string }, signal: AbortSignal): Promise<UiOutcome<{ connected: true }>>
+  websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<{ username: string; password: string }>>
+}
+
 export interface DocaQueriesBackend {
   status(): Promise<UiConnectionState>
   refresh(): Promise<UiConnectionState>
   reading(): Reading | undefined
   ledger: SessionLedger
   signIn(input: SignInInput, signal: AbortSignal): Promise<UiOutcome<{ connected: true }>>
+  identities?: IdentitiesBackend
 }
 
 function fromWireError(error: DocaWireError) {
@@ -87,6 +109,51 @@ export default class DocaQueriesService extends TypertRemoteService {
       ...(title === undefined ? {} : { title }),
     }))
     return { ok: true, value: entries }
+  }
+
+  private identities(): IdentitiesBackend | undefined {
+    if (!this.owner()) return undefined
+    return this.backend.identities
+  }
+
+  @Remote
+  async identitiesList(signal: AbortSignal): Promise<UiOutcome<UiIdentityState>> {
+    signal.throwIfAborted()
+    const backend = this.identities()
+    if (backend === undefined) return connectionFailure('denied', 'Only the Harness owner can manage Doca identities.')
+    return await backend.list(signal)
+  }
+
+  @Remote
+  async identitiesSave(args: { name?: string; serverUrl: string; username: string; password?: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>> {
+    signal.throwIfAborted()
+    const backend = this.identities()
+    if (backend === undefined) return connectionFailure('denied', 'Only the Harness owner can manage Doca identities.')
+    return await backend.save(args, signal)
+  }
+
+  @Remote
+  async identitiesRemove(args: { id: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>> {
+    signal.throwIfAborted()
+    const backend = this.identities()
+    if (backend === undefined) return connectionFailure('denied', 'Only the Harness owner can manage Doca identities.')
+    return await backend.remove(args, signal)
+  }
+
+  @Remote
+  async identitiesSelect(args: { id: string }, signal: AbortSignal): Promise<UiOutcome<{ connected: true }>> {
+    signal.throwIfAborted()
+    const backend = this.identities()
+    if (backend === undefined) return connectionFailure('denied', 'Only the Harness owner can manage Doca identities.')
+    return await backend.select(args, signal)
+  }
+
+  @Remote
+  async websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<{ username: string; password: string }>> {
+    signal.throwIfAborted()
+    const backend = this.identities()
+    if (backend === undefined) return connectionFailure('denied', 'Only the Harness owner can manage Doca identities.')
+    return await backend.websiteLoginInfo(args, signal)
   }
 
   private owner(): boolean {

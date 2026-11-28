@@ -15,6 +15,7 @@ describe('hand-written typert manifest', () => {
   it('declares the workbench endpoints under the doca namespace', () => {
     expect(manifest.invocations.map((invocation) => invocation.method)).toEqual([
       'status', 'refresh', 'search', 'document', 'canvasImage', 'ledger', 'signIn',
+      'identitiesList', 'identitiesSave', 'identitiesRemove', 'identitiesSelect', 'websiteLoginInfo',
     ])
     for (const invocation of manifest.invocations) {
       expect(invocation.id, invocation.id).toBe(`@smartdoca/dsh-doca#doca/${invocation.method}`)
@@ -66,7 +67,7 @@ describe('hand-written typert manifest', () => {
   it('reflects one service model entry for the doca key', () => {
     expect(manifest.model.services).toHaveLength(1)
     expect(manifest.model.services[0]?.key).toBe('doca')
-    expect(manifest.model.services[0]?.members).toHaveLength(7)
+    expect(manifest.model.services[0]?.members).toHaveLength(12)
   })
 })
 

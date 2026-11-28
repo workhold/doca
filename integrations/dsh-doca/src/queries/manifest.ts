@@ -58,6 +58,15 @@ const signInInput = () => z.strictObject({
 })
 const signInCodec = codec(`${PACKAGE}#SignIn`, signInInput, 'Connection login')
 const sessionCodec = codec(`${PACKAGE}#Session`, () => z.strictObject({ sessionId: z.string().min(1).max(256) }), 'Harness session')
+const emptyArgs = () => z.strictObject({})
+const identityIdArgs = () => z.strictObject({ id: z.string().min(1) })
+const identitySaveInput = () => z.strictObject({
+  name: z.string().max(80).optional(),
+  serverUrl: z.string().min(1).max(2048),
+  username: z.string().max(254).default(''),
+  password: z.string().max(1024).optional(),
+})
+const identityInfoArgs = () => z.strictObject({ id: z.string().min(1).optional() })
 
 function direct(name: string, parameters: InvocationDescriptor['parameters'], result: InvocationDescriptor['result']): InvocationDescriptor {
   return {
@@ -97,6 +106,27 @@ const invocations: InvocationDescriptor[] = [
     [{ name: 'args', wire: 'args', source: 'json', codec: signInCodec }],
     envelope('SignIn'),
   ),
+  direct('identitiesList', [], envelope('IdentityState')),
+  direct(
+    'identitiesSave',
+    [{ name: 'args', wire: 'args', source: 'json', codec: codec(`${PACKAGE}#IdentitySave`, identitySaveInput, 'Identity upsert') }],
+    envelope('IdentityState'),
+  ),
+  direct(
+    'identitiesRemove',
+    [{ name: 'args', wire: 'args', source: 'json', codec: codec(`${PACKAGE}#IdentityRemove`, identityIdArgs, 'Identity removal') }],
+    envelope('IdentityState'),
+  ),
+  direct(
+    'identitiesSelect',
+    [{ name: 'args', wire: 'args', source: 'json', codec: codec(`${PACKAGE}#IdentitySelect`, identityIdArgs, 'Identity selection') }],
+    envelope('SignIn'),
+  ),
+  direct(
+    'websiteLoginInfo',
+    [{ name: 'args', wire: 'args', source: 'json', codec: codec(`${PACKAGE}#WebLoginInfo`, identityInfoArgs, 'Website login info') }],
+    envelope('WebLogin'),
+  ),
 ]
 
 export function buildManifest(): TypertContribution {
@@ -108,6 +138,10 @@ export function buildManifest(): TypertContribution {
       { name: 'ResourceId', create: () => z.object({ resourceId: z.string() }) },
       { name: 'SignIn', create: signInInput },
       { name: 'Outcome', create: () => z.object({ ok: z.boolean() }) },
+      { name: 'IdentitySave', create: identitySaveInput },
+      { name: 'IdentityRemove', create: identityIdArgs },
+      { name: 'IdentitySelect', create: identityIdArgs },
+      { name: 'WebLoginInfo', create: identityInfoArgs },
     ],
     model: {
       services: [

@@ -29,6 +29,15 @@ const signInCodec = strict(`${PACKAGE}#c-SignIn`, () => z.strictObject({
   password: z.string().min(1).max(1024),
 }))
 const sessionCodec = strict(`${PACKAGE}#c-Session`, () => z.strictObject({ sessionId: z.string().min(1).max(256) }))
+const emptyArgsCodec = strict(`${PACKAGE}#c-EmptyArgs`, () => z.strictObject({}))
+const identityIdCodec = strict(`${PACKAGE}#c-IdentityId`, () => z.strictObject({ id: z.string().min(1) }))
+const identitySaveCodec = strict(`${PACKAGE}#c-IdentitySave`, () => z.strictObject({
+  name: z.string().max(80).optional(),
+  serverUrl: z.string().min(1).max(2048),
+  username: z.string().max(254).default(''),
+  password: z.string().max(1024).optional(),
+}))
+const identityInfoCodec = strict(`${PACKAGE}#c-WebLoginInfo`, () => z.strictObject({ id: z.string().min(1).optional() }))
 
 const spec: TypertRemoteSpec = {
   package: PACKAGE,
@@ -81,6 +90,41 @@ const spec: TypertRemoteSpec = {
       cancellation: { parameter: 'signal' },
       parameters: [{ name: 'args', wire: 'args', source: 'json', codec: signInCodec, strictCodec: signInCodec }],
       result: envelope('SignIn'),
+    },
+    'doca/identitiesList': {
+      service: 'doca',
+      invocation: { kind: 'direct' },
+      cancellation: { parameter: 'signal' },
+      parameters: [],
+      result: envelope('IdentityState'),
+    },
+    'doca/identitiesSave': {
+      service: 'doca',
+      invocation: { kind: 'direct' },
+      cancellation: { parameter: 'signal' },
+      parameters: [{ name: 'args', wire: 'args', source: 'json', codec: identitySaveCodec, strictCodec: identitySaveCodec }],
+      result: envelope('IdentityState'),
+    },
+    'doca/identitiesRemove': {
+      service: 'doca',
+      invocation: { kind: 'direct' },
+      cancellation: { parameter: 'signal' },
+      parameters: [{ name: 'args', wire: 'args', source: 'json', codec: identityIdCodec, strictCodec: identityIdCodec }],
+      result: envelope('IdentityState'),
+    },
+    'doca/identitiesSelect': {
+      service: 'doca',
+      invocation: { kind: 'direct' },
+      cancellation: { parameter: 'signal' },
+      parameters: [{ name: 'args', wire: 'args', source: 'json', codec: identityIdCodec, strictCodec: identityIdCodec }],
+      result: envelope('SignIn'),
+    },
+    'doca/websiteLoginInfo': {
+      service: 'doca',
+      invocation: { kind: 'direct' },
+      cancellation: { parameter: 'signal' },
+      parameters: [{ name: 'args', wire: 'args', source: 'json', codec: identityInfoCodec, strictCodec: identityInfoCodec }],
+      result: envelope('WebLogin'),
     },
   },
 }
