@@ -19,6 +19,30 @@ type DocaKey = keyof typeof en
 type DocaTranslate = (key: DocaKey, params?: Record<string, string | number>) => string
 export type BrowserTab = (kind: 'browser', options: { params: { url: string } }) => void
 
+/** The website login the user asked to remember; localStorage lives in the DSH profile. */
+export interface StoredWebLogin {
+  login: string
+  password: string
+}
+const WEB_LOGIN_KEY = 'doca.dsh-web-login'
+export function readStoredWebLogin(): StoredWebLogin | undefined {
+  try {
+    const raw = localStorage.getItem(WEB_LOGIN_KEY)
+    if (!raw) return undefined
+    const parsed = JSON.parse(raw) as Partial<StoredWebLogin>
+    if (typeof parsed.login === 'string' && typeof parsed.password === 'string' && parsed.login && parsed.password) {
+      return { login: parsed.login, password: parsed.password }
+    }
+    return undefined
+  } catch { return undefined }
+}
+function writeStoredWebLogin(credentials: StoredWebLogin | undefined): void {
+  try {
+    if (credentials === undefined) localStorage.removeItem(WEB_LOGIN_KEY)
+    else localStorage.setItem(WEB_LOGIN_KEY, JSON.stringify(credentials))
+  } catch {}
+}
+
 /** Hand-written shape of the desktop browser lease bridge exposed on `dshDesktop`. */
 export interface PanelDesktopBridge {
   acquire: (workspace: string) => Promise<{ lease: string; partition: string }>
@@ -186,6 +210,7 @@ function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite
       const result = await doca.signIn({ serverUrl, login, password }, attempt)
       if (attempt.aborted) return
       if (result.ok) {
+        writeStoredWebLogin({ login, password })
         onSignedIn?.(login, password)
         onDone()
       } else setError(result.error.code)
@@ -208,7 +233,7 @@ function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite
       <Input id={`${uid}-site`} name="serverUrl" defaultValue={site} placeholder="https://docs.example.com" inputMode="url" autoCapitalize="off" spellCheck={false} maxLength={2048} required disabled={busy} aria-describedby={`${uid}-hint`} />
       <p id={`${uid}-hint`} className="doca-meta">{t('doca.connection.addressHint')}</p>
       <label htmlFor={`${uid}-login`}>{t('doca.connection.username')}</label>
-      <Input id={`${uid}-login`} name="login" autoComplete="username" autoCapitalize="off" maxLength={254} required disabled={busy} />
+      <Input id={`${uid}-login`} name="login" defaultValue={readStoredWebLogin()?.login} autoComplete="username" autoCapitalize="off" maxLength={254} required disabled={busy} />
       <label htmlFor={`${uid}-password`}>{t('doca.connection.password')}</label>
       <Input id={`${uid}-password`} name="password" type="password" autoComplete="current-password" maxLength={1024} required disabled={busy} />
       {error && <p className="doca-form-error" role="alert">{errorText(t, error)}</p>}
@@ -363,10 +388,13 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
             setWebsiteAuthed(typeof authed === 'boolean' ? authed : undefined)
             // Credentials stashed by the connection form: one submission covers the
             // plugin connection and the website session. Transient, dropped on use.
-            if (authed === false && pendingWebLogin?.current) {
-              const credentials = pendingWebLogin.current
-              pendingWebLogin.current = undefined
-              try { await loginRef.current(credentials.login, credentials.password) } catch {}
+            if (authed === false) {
+              const credentials = pendingWebLogin?.current ?? readStoredWebLogin()
+              if (pendingWebLogin?.current) pendingWebLogin.current = undefined
+              if (credentials) {
+                try { await loginRef.current(credentials.login, credentials.password) } catch {}
+                return
+              }
             }
           }).catch(() => {})
         }
@@ -437,6 +465,7 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
         return
       }
       setWebsiteAuthed(true)
+      writeStoredWebLogin({ login, password })
       element.executeJavaScript('location.reload()', true).catch(() => {})
     } catch (error) {
       setWebLoginError('doca/unknown')
@@ -464,7 +493,7 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
           void loginWebsite(login, password).catch(() => {})
         }} aria-busy={webLoginBusy}>
           <label htmlFor={`${uid}-weblogin-user`}>{t('doca.connection.username')}</label>
-          <Input id={`${uid}-weblogin-user`} name="login" autoComplete="username" autoCapitalize="off" maxLength={254} required disabled={webLoginBusy} />
+          <Input id={`${uid}-weblogin-user`} name="login" defaultValue={readStoredWebLogin()?.login} autoComplete="username" autoCapitalize="off" maxLength={254} required disabled={webLoginBusy} />
           <label htmlFor={`${uid}-weblogin-pass`}>{t('doca.connection.password')}</label>
           <Input id={`${uid}-weblogin-pass`} name="password" type="password" autoComplete="current-password" maxLength={1024} required disabled={webLoginBusy} />
           {webLoginError && <p className="doca-form-error" role="alert">{errorText(t, webLoginError)}</p>}
