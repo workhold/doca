@@ -23,7 +23,13 @@ type DocaNamespace = {
 
 /** Hand-written face of the workspace membership service the Browser page also consumes. */
 interface WorkspaceSourceLike {
-  getSnapshot(): { phase: string; items: readonly { path: string; sessionIds: readonly string[] }[] }
+  getSnapshot(): { phase: string, items: readonly { path: string; sessionIds: readonly string[] }[] }
+  subscribe(listener: () => void): () => void
+}
+
+/** Hand-written face of the layout's central-panel selection source. */
+interface PanelInfoLike {
+  getSnapshot(): { activePanelId: string | null }
   subscribe(listener: () => void): () => void
 }
 
@@ -55,6 +61,13 @@ function registerUi(ctx: Context): void {
   // can share that workspace's browser storage (one website login for both surfaces).
   let lastSessionId: string | undefined = ctx.sidebarRight.mounted.getSnapshot()
   let panelUrl: string | undefined
+  const layoutPanelInfo = (ctx as { layout?: { panelInfo?: PanelInfoLike } }).layout?.panelInfo
+  // Whether the website currently lives in a sidebar Browser tab we handed off to.
+  // Reset whenever the main site view becomes the active panel again.
+  let siteInSidebar = false
+  ctx.effect(() => layoutPanelInfo?.subscribe(() => {
+    if (layoutPanelInfo.getSnapshot().activePanelId === PANEL_ID) siteInSidebar = false
+  }), 'doca site location memory')
   const resolveWorkspace = async (signal: AbortSignal): Promise<string | undefined> => {
     const source = (ctx as { workspaces?: { list?: WorkspaceSourceLike } }).workspaces?.list
     if (source === undefined) return undefined
@@ -81,7 +94,8 @@ function registerUi(ctx: Context): void {
     return lastSessionId !== undefined ? `session:${lastSessionId}` : undefined
   }
   const resolveUrl = async (signal: AbortSignal): Promise<string | undefined> => {
-    if (panelUrl !== undefined) return panelUrl
+    // Re-read the connection on every mount so a switched site takes effect at once;
+    // panelUrl only serves the one-shot initialUrl handoff restore.
     const status = await doca.status(signal)
     if (!status.ok || status.value.state !== 'ready') return undefined
     const url = websiteUrl(status.value.serverUrl)
@@ -99,9 +113,19 @@ function registerUi(ctx: Context): void {
       if (ctx.sidebarRight.mounted.getSnapshot() !== sessionId) return
       const site = status.ok && status.value.state === 'ready' ? status.value.serverUrl : ''
       const url = site === '' ? undefined : websiteUrl(site)
+      if (url !== undefined) panelUrl ??= url
       if (url !== undefined && status.ok && status.value.openInBrowserTab && canOpenSidebarBrowser) {
+        // The conversation action toggles the site between the two surfaces: hand it
+        // to the sidebar when the site view is showing, otherwise bring it back.
+        if (layoutPanelInfo?.getSnapshot().activePanelId === PANEL_ID) {
+          if (hostInSidebar(panelUrl)) return
+        } else if (siteInSidebar) {
+          ctx.layout.selectPanel(PANEL_ID)
+          return
+        }
         try {
           ctx.sidebarRight.openTab('browser', { params: { url } })
+          siteInSidebar = true
           return
         } catch {
           // Fall back to the Doca tab, which exposes the external link.
@@ -118,9 +142,11 @@ function registerUi(ctx: Context): void {
   const hostInSidebar = (url: string): boolean => {
     if (!canOpenSidebarBrowser) return false
     panelUrl = url
+    siteInSidebar = true
     ctx.layout.selectPanel(null)
     if (ctx.sidebarRight.mounted.getSnapshot() === undefined) {
       ctx.layout.selectPanel(PANEL_ID)
+      siteInSidebar = false
       return false
     }
     try {
@@ -128,6 +154,7 @@ function registerUi(ctx: Context): void {
       return true
     } catch {
       ctx.layout.selectPanel(PANEL_ID)
+      siteInSidebar = false
       return false
     }
   }
@@ -177,6 +204,7 @@ function registerUi(ctx: Context): void {
       resolveUrl,
       initialUrl: () => panelUrl,
       hostInSidebar,
+      noteUrl: (url: string) => { panelUrl = url },
     }),
   }, DocaSitePanel)), 'doca main panel')
   ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
@@ -208,10 +236,14 @@ function installStyles(): () => void {
       border-bottom: 1px solid var(--dsw-alias-border-l3);
     }
     .doca-site-title { display: flex; align-items: center; gap: 6px; margin-inline: auto; font-weight: 500; }
-    .doca-site-body { position: relative; flex: 1; min-height: 0; }
-    .doca-site-viewport { position: absolute; inset: 0; }
-    .doca-site-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--dsw-alias-bg-base); }
+    .doca-site-body { display: flex; flex: 1 1 auto; min-height: 0; position: relative; }
+    .doca-site-viewport { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+    .doca-site-frame {
+      display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%; height: 100%;
+      border: 0; background: var(--dsw-alias-bg-base); -webkit-app-region: no-drag;
+    }
     .doca-site-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
+    .doca-site-form { background: var(--dsw-alias-bg-base); align-content: start; overflow: auto; }
     .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
@@ -242,7 +274,7 @@ function installStyles(): () => void {
     body[data-ds-dark-theme] .doca-format-icon[data-format=presentation] { color: var(--dsw-alias-state-error-primary); }
     body[data-ds-dark-theme] .doca-format-icon[data-format=canvas] { color: var(--dsw-static-amber-400); }
     .doca-connection-status, .doca-meta, .doca-hit-snippet, .doca-site, .doca-results-meta { color: var(--dsw-alias-label-secondary); font-size: 12px; }
-    .doca-site { grid-column: 1 / -1; overflow-wrap: anywhere; }
+    .doca-site-label { grid-column: 1 / -1; overflow-wrap: anywhere; }
     .doca-home button.doca-icon-button, .doca-doc button.doca-icon-button { width: 28px; padding: 0; }
     .doca-setup {
       display: grid; gap: 16px; min-width: 0; padding: 16px;

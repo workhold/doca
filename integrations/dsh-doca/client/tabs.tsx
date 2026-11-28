@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  Button, Input, SegmentedTabs, StateDot, Tooltip,
+  Button, Input, StateDot, Tooltip,
   IconChevronLeftOutlineRegular, IconDeliverDocRegular, IconGlobeOutlineRegular,
-  IconPanelLeftOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular,
+  IconPanelLeftOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type en from '../locale/en.json'
 import type { SignInInput } from '../src/account/connection.js'
@@ -11,16 +11,12 @@ import type { UiConnectionState, UiOutcome } from '../src/queries/service.js'
 import type { DocumentView, ImageContent, SearchPage } from '../src/reading/reading.js'
 
 const DOCUMENT_ADDRESS = 'dsh-resource://doca-document/'
-const SUGGESTIONS = [
-  'doca.search.suggestion.collaboration', 'doca.search.suggestion.budget', 'doca.search.suggestion.notes',
-] as const
 const FORMATS = {
   rich_text: 'doca.format.rich_text', markdown: 'doca.format.markdown', spreadsheet: 'doca.format.spreadsheet',
   presentation: 'doca.format.presentation', canvas: 'doca.format.canvas',
 } as const
 type DocaKey = keyof typeof en
 type DocaTranslate = (key: DocaKey, params?: Record<string, string | number>) => string
-type QuerySelection = { site: string; text: string }
 export type BrowserTab = (kind: 'browser', options: { params: { url: string } }) => void
 
 /** Hand-written shape of the desktop browser lease bridge exposed on `dshDesktop`. */
@@ -219,13 +215,11 @@ function ConnectionForm({ doca, t, site, signal, onDone, onCancel }: {
   </section>
 }
 
-function Workbench({ doca, t, selection, onQuery, openDocument, openTab, sessionId, signal, onOpenPanel }: {
-  doca: DocRemote; t: DocaTranslate; selection?: QuerySelection; onQuery: (query: QuerySelection) => void
-  openDocument: (id: string) => void; openTab?: BrowserTab; sessionId?: string; signal?: AbortSignal
-  onOpenPanel?: () => void
+function Workbench({ doca, t, sessionId, signal, openDocument, onOpenPanel }: {
+  doca: DocRemote; t: DocaTranslate; sessionId?: string; signal?: AbortSignal
+  openDocument?: (id: string) => void; onOpenPanel?: () => void
 }) {
   const uid = useId()
-  const [section, setSection] = useState<'search' | 'activity'>('search')
   const [editing, setEditing] = useState(false)
   const checkNext = useRef(false)
   const request = useRequest(inner => {
@@ -237,13 +231,8 @@ function Workbench({ doca, t, selection, onQuery, openDocument, openTab, session
   const status = request.loading ? 'connecting' : connection?.state ?? 'failed'
   const site = connection?.serverUrl ?? ''
   const ready = status === 'ready'
-  const setQuery = (text: string) => onQuery({ site, text })
   const refresh = () => { checkNext.current = true; request.reload() }
   const showSetup = editing || status === 'unconfigured' || (status === 'failed' && Boolean(site))
-  const browse = connection?.openInBrowserTab ? openTab : undefined
-  const activeSection = sessionId ? section : 'search'
-  const searchId = `${uid}-search`
-  const activityId = `${uid}-activity`
   return <div className="doca-home">
     <header className="doca-workbench-header">
       <div className="doca-identity"><DocaMark /><h2>{t('doca.tab.home.title')}</h2>
@@ -254,58 +243,14 @@ function Workbench({ doca, t, selection, onQuery, openDocument, openTab, session
         {site && <IconButton label={t('doca.connection.edit')} onClick={() => setEditing(value => !value)} disabled={request.loading || !ready}><IconSettingsOutlineRegular size={15} /></IconButton>}
         <IconButton label={t('doca.connection.retry')} onClick={refresh} disabled={request.loading || editing}><IconRefreshOutlineRegular size={15} /></IconButton>
       </div>
-      {site && <div className="doca-site" title={site}>{site}</div>}
+      {site && <div className="doca-site-label" title={site}>{site}</div>}
     </header>
     {status === 'connecting' && <Loading text={t(CONNECTION_KEYS.connecting)} />}
     {status === 'failed' && <Notice t={t} title={t(CONNECTION_KEYS.failed)} code={connection?.reason} retry={refresh} />}
     {showSetup && <ConnectionForm key={`${site}:${editing}`} doca={doca} t={t} site={site} signal={signal}
-      onDone={() => { onQuery({ site: '', text: '' }); setEditing(false); setSection('search'); request.reload() }}
+      onDone={() => { setEditing(false); request.reload() }}
       onCancel={editing && ready ? () => setEditing(false) : undefined} />}
-    {ready && !editing && <>
-      {sessionId && <SegmentedTabs size="sm" label={t('doca.nav.sections')} value={activeSection} onChange={setSection} items={[
-        { value: 'search', id: searchId, panelId: `${searchId}-panel`, label: t('doca.nav.search') },
-        { value: 'activity', id: activityId, panelId: `${activityId}-panel`, label: t('doca.tab.home.session.title') },
-      ]} />}
-      <section id={`${searchId}-panel`} role={sessionId ? 'tabpanel' : undefined} aria-labelledby={sessionId ? searchId : undefined} hidden={activeSection !== 'search'}>
-        {activeSection === 'search' && <SearchView key={site} doca={doca} t={t} signal={signal} query={selection?.site === site ? selection.text : ''} onQuery={setQuery} openDocument={openDocument} />}
-      </section>
-      {sessionId && <section id={`${activityId}-panel`} role="tabpanel" aria-labelledby={activityId} hidden={activeSection !== 'activity'}>
-        {activeSection === 'activity' && <ActivityView doca={doca} t={t} sessionId={sessionId} signal={signal} openDocument={openDocument} />}
-      </section>}
-    </>}
-    {site && <footer className="doca-browse">
-      <div><span>{t('doca.browser.browseHint')}</span><WebsiteLink site={site} openTab={browse}>{t('doca.browser.openDoca')}</WebsiteLink></div>
-      <p>{t('doca.browser.homeHint')}</p>
-    </footer>}
-  </div>
-}
-
-function SearchView({ doca, t, signal, query, onQuery, openDocument }: {
-  doca: DocRemote; t: DocaTranslate; signal?: AbortSignal; query: string; onQuery: (text: string) => void; openDocument: (id: string) => void
-}) {
-  const term = query.trim()
-  const search = useRequest(inner => term ? doca.search({ query: term }, inner) : Promise.resolve(undefined), term, signal, 180)
-  const label = t('doca.tab.home.search.placeholder')
-  const page = search.value?.ok ? search.value.value : undefined
-  return <div className="doca-search">
-    <Input type="search" aria-label={label} placeholder={label} value={query} maxLength={500} icon={<IconSearchOutlineRegular size={16} />} onChange={event => onQuery(event.currentTarget.value)} />
-    {!term && <div className="doca-empty"><h3>{label}</h3><p>{t('doca.search.startHelp')}</p>
-      <div className="doca-suggestions">{SUGGESTIONS.map(key => <Button key={key} size="sm" variant="outline" onClick={() => onQuery(t(key))}>{t(key)}</Button>)}</div>
-    </div>}
-    {term && search.loading && <Loading text={t('doca.search.loading')} list />}
-    {term && !search.loading && page === undefined && <Notice t={t} title={t('doca.search.failed')} code={search.value?.ok === false ? search.value.error.code : undefined} retry={search.reload} />}
-    {page && <>
-      <div className="doca-results-meta" role="status"><span>{t(page.hits.length === 1 ? 'doca.search.count.one' : 'doca.search.count.other', { count: page.hits.length })}</span>
-        <span>{t(page.engine === 'ai' ? 'doca.search.semantic' : 'doca.search.keyword')}</span></div>
-      {page.hits.length === 0 ? <div className="doca-empty"><h3>{t('doca.tab.home.search.empty')}</h3><p>{t('doca.search.emptyHelp')}</p></div> :
-        <ul className="doca-results">{page.hits.map(hit => <li key={hit.resourceId}>
-          <button type="button" className="doca-hit" onClick={() => openDocument(hit.resourceId)}>
-            <FormatIcon format={hit.format} t={t} />
-            <span className="doca-hit-text"><span>{hit.title || t('doca.document.untitled')}</span>{hit.snippet && <span className="doca-hit-snippet">{hit.snippet}</span>}</span>
-          </button>
-        </li>)}</ul>}
-      {page.engine === 'keyword' && <p className="doca-meta">{t('doca.search.keywordHelp')}</p>}
-    </>}
+    {ready && !editing && sessionId && <ActivityView doca={doca} t={t} sessionId={sessionId} signal={signal} openDocument={openDocument} />}
   </div>
 }
 
@@ -352,16 +297,14 @@ export function DocaConversationAction({ t, openDoca }: { t: DocaTranslate; open
   </Tooltip>
 }
 
-export function HomeTab({ useTabInfo, doca, sessionId, t, canOpenSidebarBrowser, openInPanel }: DocaTabProps) {
+export function HomeTab({ useTabInfo, doca, sessionId, t, openInPanel }: DocaTabProps) {
   const { tab } = useTabInfo()
-  const [selection, onQuery] = useState<QuerySelection>()
-  return <Workbench doca={doca} t={t} selection={selection} onQuery={onQuery} signal={tab.signal} sessionId={sessionId}
+  return <Workbench doca={doca} t={t} signal={tab.signal} sessionId={sessionId}
     openDocument={id => tab.actions.openResource(`${DOCUMENT_ADDRESS}${encodeURIComponent(id)}`)}
-    openTab={canOpenSidebarBrowser ? tab.actions.openTab : undefined}
     onOpenPanel={openInPanel} />
 }
 
-export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWorkspace, resolveUrl, initialUrl, hostInSidebar }: {
+export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWorkspace, resolveUrl, initialUrl, hostInSidebar, noteUrl }: {
   t: DocaTranslate
   doca: DocRemote
   backToConversation: () => void
@@ -370,9 +313,11 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
   resolveUrl: (signal: AbortSignal) => Promise<string | undefined>
   initialUrl: () => string | undefined
   hostInSidebar: (url: string) => boolean
+  noteUrl: (url: string) => void
 }) {
   const [attempt, setAttempt] = useState(0)
   const [phase, setPhase] = useState<'loading' | 'live' | 'failed'>('loading')
+  const [editing, setEditing] = useState(false)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const urlRef = useRef<string | undefined>(initialUrl())
   const targetRef = useRef<string | undefined>(undefined)
@@ -430,13 +375,42 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
         const observe = (event: Event): void => {
           if ((event as Event & { isMainFrame?: boolean }).isMainFrame === false) return
           const current = element.getURL()
-          if (current && !current.startsWith('about:blank#')) urlRef.current = current
+          if (current && !current.startsWith('about:blank#')) {
+            urlRef.current = current
+            noteUrl(current)
+          }
         }
         element.addEventListener('did-navigate', observe, { signal: run.signal })
         element.addEventListener('did-navigate-in-page', observe, { signal: run.signal })
         element.addEventListener('destroyed', () => { if (!run.signal.aborted) setPhase('failed') }, { signal: run.signal })
         elementRef.current = element
         container.replaceChildren(element)
+        // The embedded guest misses container resizes behind a percentage-sized
+        // element; hide it for one frame on resize so the guest re-binds at the
+        // container's current size.
+        let lastWidth = 0
+        let lastHeight = 0
+        let firstSync = true
+        const syncSize = (): void => {
+          const rect = container.getBoundingClientRect()
+          const width = Math.round(rect.width)
+          const height = Math.round(rect.height)
+          if (firstSync) {
+            firstSync = false
+            lastWidth = width
+            lastHeight = height
+            return
+          }
+          if (width === lastWidth && height === lastHeight) return
+          lastWidth = width
+          lastHeight = height
+          element.style.display = 'none'
+          requestAnimationFrame(() => { element.style.display = '' })
+        }
+        syncSize()
+        const observer = new ResizeObserver(syncSize)
+        observer.observe(container)
+        run.signal.addEventListener('abort', () => observer.disconnect(), { once: true })
         setPhase('live')
       } catch {
         if (!run.signal.aborted) setPhase('failed')
@@ -453,6 +427,9 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
     <header className="doca-site-header" data-window-drag="">
       <Button size="sm" onClick={backToConversation} icon={<IconChevronLeftOutlineRegular size={16} />}>{t('doca.nav.backToConversation')}</Button>
       <span className="doca-site-title"><DocaMark />{t('doca.tab.home.title')}</span>
+      <Tooltip label={t('doca.connection.edit')} side="bottom" delayMs={500} portal>
+        <Button size="sm" className="doca-icon-button" aria-label={t('doca.connection.edit')} onClick={() => setEditing(value => !value)} icon={<IconSettingsOutlineRegular size={15} />} />
+      </Tooltip>
       <Button size="sm" onClick={() => hostInSidebar(currentUrl())}>{t('doca.site.openInSidebar')}</Button>
     </header>
     <div className="doca-site-body">
@@ -461,6 +438,10 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
       {phase === 'failed' && <div className="doca-site-status">
         <Notice t={t} title={t('doca.site.failed')} code={urlRef.current === undefined ? 'doca/not-configured' : undefined}
           retry={() => setAttempt(value => value + 1)} />
+      </div>}
+      {editing && <div className="doca-site-status doca-site-form">
+        <ConnectionForm doca={doca} t={t} site="" onDone={() => { setEditing(false); setAttempt(value => value + 1) }}
+          onCancel={() => setEditing(false)} />
       </div>}
     </div>
   </section>

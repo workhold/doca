@@ -26,6 +26,7 @@ type Registration = {
     resolveWorkspace?: (signal: AbortSignal) => Promise<string | undefined>
     resolveUrl?: (signal: AbortSignal) => Promise<string | undefined>
     initialUrl?: () => string | undefined
+    noteUrl?: (url: string) => void
   }
 }
 
@@ -49,6 +50,7 @@ describe('Doca sidebar tabs', () => {
     const selectPanel = vi.fn()
     const openTab = vi.fn()
     let mountedSession: string | undefined = 'session-1'
+    let panelActive = false
     const mounted = {
       getSnapshot: () => mountedSession,
       subscribe: (_listener: () => void) => () => {},
@@ -69,7 +71,7 @@ describe('Doca sidebar tabs', () => {
       effect: (setup: () => unknown) => setup(),
       sidebarRightTabs: { register: registerTab },
       sidebarRight: { openTab, mounted },
-      layout: { selectPanel },
+      layout: { selectPanel, panelInfo: { getSnapshot: () => ({ activePanelId: panelActive ? PANEL_ID : null }), subscribe: () => () => {} } },
       locale: { register: () => () => {}, bind: () => () => 'Doca' },
       slots: { inject: (_name: string, setup: () => unknown) => setup(), register },
       workspaces,
@@ -102,6 +104,18 @@ describe('Doca sidebar tabs', () => {
     await action?.inject?.().openDoca?.()
     expect(openTab).toHaveBeenCalledExactlyOnceWith('browser', { params: { url: COMPACT_URL } })
     mountedSession = 'session-1'
+    // With the site hosted in the sidebar, the conversation action brings the site view back.
+    panelActive = false
+    await action?.inject?.().openDoca?.()
+    expect(selectPanel).toHaveBeenLastCalledWith(PANEL_ID)
+    expect(openTab).toHaveBeenCalledTimes(1)
+    // When the site view is the active panel, the action hands the page to the sidebar.
+    panelActive = true
+    await action?.inject?.().openDoca?.()
+    expect(selectPanel).toHaveBeenLastCalledWith(null)
+    expect(openTab).toHaveBeenLastCalledWith('browser', { params: { url: COMPACT_URL } })
+    expect(openTab).toHaveBeenCalledTimes(2)
+    panelActive = false
     expect(slots.some(slot => slot.name === 'conversation.session.header.corner')).toBe(false)
     // The site view hands its website to the retained conversation's Browser tab.
     const panelClient = panel?.inject?.()
@@ -115,7 +129,7 @@ describe('Doca sidebar tabs', () => {
     expect(selectPanel).toHaveBeenCalledTimes(2)
     expect(selectPanel).toHaveBeenNthCalledWith(1, null)
     expect(selectPanel).toHaveBeenNthCalledWith(2, PANEL_ID)
-    expect(openTab).toHaveBeenCalledTimes(2)
+    expect(openTab).toHaveBeenCalledTimes(3)
     // The right sidebar can pull the site view back into the main column.
     panelClient?.openInPanel?.()
     expect(selectPanel).toHaveBeenLastCalledWith(PANEL_ID)
@@ -130,6 +144,9 @@ describe('Doca sidebar tabs', () => {
     await expect(panelClient?.resolveUrl?.(signal)).resolves.toBe(COMPACT_URL)
     panelClient?.hostInSidebar?.('https://doca.example.test/#/r/abc')
     expect(panelClient?.initialUrl?.()).toBe('https://doca.example.test/#/r/abc')
+    // In-panel navigation feeds the live page back so handoffs carry it.
+    panelClient?.noteUrl?.(COMPACT_URL)
+    expect(panelClient?.initialUrl?.()).toBe(COMPACT_URL)
     const args = { serverUrl: 'https://doca.example.test', login: 'test-user', password: 'test-password' }
     expect(panelClient?.doca).toBe(bodies[0]?.inject?.().doca)
     for (const body of bodies) {
