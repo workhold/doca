@@ -375,6 +375,9 @@ function installStyles(): () => void {
     .doca-password-row > :first-child { flex: 1 1 auto; min-width: 0; }
     .doca-identity-head { display: flex; align-items: center; justify-content: space-between; }
     .doca-identity-head h3 { margin: 0; font-size: 13px; }
+    /* 身份卡片自身的内边距与容器声明：丢了它标题/按钮会顶到圆角外。 */
+    .doca-identities { display: grid; gap: 10px; padding: 16px; container-type: inline-size; }
+    .doca-identities h3 { margin: 0; font-size: 13px; }
     .doca-identity-add {
       width: 28px; height: 28px; display: grid; place-items: center; padding: 0;
       border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm);
