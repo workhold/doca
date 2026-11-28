@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Button, Input, StateDot, Tooltip,
   IconChevronLeftOutlineRegular, IconDeliverDocRegular, IconGlobeOutlineRegular,
@@ -48,6 +48,11 @@ interface DocaTabProps {
   t: DocaTranslate
   canOpenSidebarBrowser: boolean
   openInPanel?: () => void
+  desktop?: PanelDesktopBridge
+  resolveWorkspaceFor?: (sessionId: string, signal: AbortSignal) => Promise<string | undefined>
+  resolveUrl?: (signal: AbortSignal) => Promise<string | undefined>
+  noteUrl?: (url: string) => void
+  initialUrl?: () => string | undefined
 }
 
 export interface DocRemote {
@@ -149,12 +154,6 @@ function WebsiteLink({ site, resourceId, openTab, children }: { site: string; re
   }}><IconGlobeOutlineRegular size={15} />{children}</a>
 }
 
-const CONNECTION_KEYS = {
-  unconfigured: 'doca.onboarding.notConnected', connecting: 'doca.connection.connecting',
-  ready: 'doca.connection.ready', failed: 'doca.connection.failed',
-} as const
-const DOTS = { unconfigured: 'idle', connecting: 'ongoing', ready: 'done', failed: 'error' } as const
-
 function ConnectionForm({ doca, t, site, signal, onDone, onCancel }: {
   doca: DocRemote; t: DocaTranslate; site: string; signal?: AbortSignal; onDone: () => void; onCancel?: () => void
 }) {
@@ -215,45 +214,6 @@ function ConnectionForm({ doca, t, site, signal, onDone, onCancel }: {
   </section>
 }
 
-function Workbench({ doca, t, sessionId, signal, openDocument, onOpenPanel }: {
-  doca: DocRemote; t: DocaTranslate; sessionId?: string; signal?: AbortSignal
-  openDocument?: (id: string) => void; onOpenPanel?: () => void
-}) {
-  const uid = useId()
-  const [editing, setEditing] = useState(false)
-  const checkNext = useRef(false)
-  const request = useRequest(inner => {
-    const refresh = checkNext.current
-    checkNext.current = false
-    return refresh ? doca.refresh(inner) : doca.status(inner)
-  }, doca, signal)
-  const connection = request.value?.ok ? request.value.value : undefined
-  const status = request.loading ? 'connecting' : connection?.state ?? 'failed'
-  const site = connection?.serverUrl ?? ''
-  const ready = status === 'ready'
-  const refresh = () => { checkNext.current = true; request.reload() }
-  const showSetup = editing || status === 'unconfigured' || (status === 'failed' && Boolean(site))
-  return <div className="doca-home">
-    <header className="doca-workbench-header">
-      <div className="doca-identity"><DocaMark /><h2>{t('doca.tab.home.title')}</h2>
-        <span className="doca-connection-status" role="status"><StateDot state={DOTS[status]} size={status === 'connecting' ? 13 : 7} />{t(CONNECTION_KEYS[status])}</span>
-      </div>
-      <div className="doca-header-actions">
-        {onOpenPanel && <IconButton label={t('doca.nav.openInPanel')} onClick={onOpenPanel}><IconPanelLeftOutlineRegular size={15} /></IconButton>}
-        {site && <IconButton label={t('doca.connection.edit')} onClick={() => setEditing(value => !value)} disabled={request.loading || !ready}><IconSettingsOutlineRegular size={15} /></IconButton>}
-        <IconButton label={t('doca.connection.retry')} onClick={refresh} disabled={request.loading || editing}><IconRefreshOutlineRegular size={15} /></IconButton>
-      </div>
-      {site && <div className="doca-site-label" title={site}>{site}</div>}
-    </header>
-    {status === 'connecting' && <Loading text={t(CONNECTION_KEYS.connecting)} />}
-    {status === 'failed' && <Notice t={t} title={t(CONNECTION_KEYS.failed)} code={connection?.reason} retry={refresh} />}
-    {showSetup && <ConnectionForm key={`${site}:${editing}`} doca={doca} t={t} site={site} signal={signal}
-      onDone={() => { setEditing(false); request.reload() }}
-      onCancel={editing && ready ? () => setEditing(false) : undefined} />}
-    {ready && !editing && sessionId && <ActivityView doca={doca} t={t} sessionId={sessionId} signal={signal} openDocument={openDocument} />}
-  </div>
-}
-
 const ACTIVITY_LABELS = {
   requested: 'doca.activity.requested', succeeded: 'doca.activity.succeeded', failed: 'doca.activity.failedStatus',
   denied: 'doca.activity.denied', cancelled: 'doca.activity.cancelled',
@@ -297,31 +257,30 @@ export function DocaConversationAction({ t, openDoca }: { t: DocaTranslate; open
   </Tooltip>
 }
 
-export function HomeTab({ useTabInfo, doca, sessionId, t, openInPanel }: DocaTabProps) {
-  const { tab } = useTabInfo()
-  return <Workbench doca={doca} t={t} signal={tab.signal} sessionId={sessionId}
-    openDocument={id => tab.actions.openResource(`${DOCUMENT_ADDRESS}${encodeURIComponent(id)}`)}
-    onOpenPanel={openInPanel} />
-}
+type SitePhase = 'loading' | 'live' | 'failed'
 
-export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWorkspace, resolveUrl, initialUrl, hostInSidebar, noteUrl }: {
+/** Shared embedded-website guest: lease, webview lifecycle, and resize re-binding. */
+function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteUrl, attempt, urlRef, urlGetterRef, onPhase, children }: {
   t: DocaTranslate
-  doca: DocRemote
-  backToConversation: () => void
   desktop?: PanelDesktopBridge
   resolveWorkspace: (signal: AbortSignal) => Promise<string | undefined>
   resolveUrl: (signal: AbortSignal) => Promise<string | undefined>
   initialUrl: () => string | undefined
-  hostInSidebar: (url: string) => boolean
   noteUrl: (url: string) => void
+  attempt: number
+  urlRef: { current: string | undefined }
+  urlGetterRef: { current: () => string }
+  onPhase: (phase: SitePhase) => void
+  children?: ReactNode
 }) {
-  const [attempt, setAttempt] = useState(0)
-  const [phase, setPhase] = useState<'loading' | 'live' | 'failed'>('loading')
-  const [editing, setEditing] = useState(false)
+  const [phase, setPhase] = useState<SitePhase>('loading')
   const hostRef = useRef<HTMLDivElement | null>(null)
-  const urlRef = useRef<string | undefined>(initialUrl())
   const targetRef = useRef<string | undefined>(undefined)
   const elementRef = useRef<PanelWebviewElement | null>(null)
+  const applyPhase = (next: SitePhase): void => {
+    setPhase(next)
+    onPhase(next)
+  }
   useEffect(() => {
     const run = new AbortController()
     let lease: string | undefined
@@ -338,13 +297,13 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
       }
     }
     const mount = async (): Promise<void> => {
-      setPhase('loading')
+      applyPhase('loading')
       try {
         const [workspace, url] = [await resolveWorkspace(run.signal), await resolveUrl(run.signal)]
         if (run.signal.aborted) return
         if (desktop === undefined || workspace === undefined || url === undefined) {
           urlRef.current = url
-          setPhase('failed')
+          applyPhase('failed')
           return
         }
         urlRef.current = url
@@ -382,9 +341,10 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
         }
         element.addEventListener('did-navigate', observe, { signal: run.signal })
         element.addEventListener('did-navigate-in-page', observe, { signal: run.signal })
-        element.addEventListener('destroyed', () => { if (!run.signal.aborted) setPhase('failed') }, { signal: run.signal })
+        element.addEventListener('destroyed', () => { if (!run.signal.aborted) applyPhase('failed') }, { signal: run.signal })
         elementRef.current = element
         container.replaceChildren(element)
+        urlGetterRef.current = (): string => elementRef.current?.getURL() ?? urlRef.current ?? ''
         // The embedded guest misses container resizes behind a percentage-sized
         // element; hide it for one frame on resize so the guest re-binds at the
         // container's current size.
@@ -411,9 +371,9 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
         const observer = new ResizeObserver(syncSize)
         observer.observe(container)
         run.signal.addEventListener('abort', () => observer.disconnect(), { once: true })
-        setPhase('live')
+        applyPhase('live')
       } catch {
-        if (!run.signal.aborted) setPhase('failed')
+        if (!run.signal.aborted) applyPhase('failed')
       }
     }
     void mount()
@@ -422,7 +382,68 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
       teardown()
     }
   }, [attempt, desktop, resolveWorkspace, resolveUrl])
-  const currentUrl = (): string => elementRef.current?.getURL() ?? urlRef.current ?? ''
+  return <div className="doca-site-body">
+    <div className="doca-site-viewport" ref={hostRef} aria-hidden={phase !== 'live'} />
+    {phase === 'loading' && <div className="doca-site-status"><Loading text={t('doca.site.loading')} /></div>}
+    {children}
+  </div>
+}
+
+export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorkspaceFor, resolveUrl, noteUrl, initialUrl, openInPanel }: DocaTabProps) {
+  const { tab } = useTabInfo()
+  const [section, setSection] = useState<'site' | 'activity'>('site')
+  const [editing, setEditing] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [phase, setPhase] = useState<SitePhase>('loading')
+  const urlRef = useRef<string | undefined>(initialUrl?.())
+  const urlGetterRef = useRef((): string => urlRef.current ?? '')
+  const resolveWorkspace = useCallback(
+    (signal: AbortSignal) => resolveWorkspaceFor?.(sessionId, signal) ?? Promise.resolve(undefined),
+    [sessionId, resolveWorkspaceFor],
+  )
+  return <div className="doca-home">
+    <header className="doca-workbench-header">
+      <div className="doca-identity"><DocaMark /><h2>{t('doca.tab.home.title')}</h2></div>
+      <div className="doca-header-actions">
+        <IconButton label={t('doca.site.showActivity')} onClick={() => setSection(value => value === 'site' ? 'activity' : 'site')}>
+          <IconDeliverDocRegular size={15} />
+        </IconButton>
+        <IconButton label={t('doca.connection.edit')} onClick={() => setEditing(value => !value)}><IconSettingsOutlineRegular size={15} /></IconButton>
+        {openInPanel && <IconButton label={t('doca.nav.openInPanel')} onClick={openInPanel}><IconPanelLeftOutlineRegular size={15} /></IconButton>}
+      </div>
+    </header>
+    {editing && <ConnectionForm doca={doca} t={t} site="" onDone={() => { setEditing(false); setAttempt(value => value + 1) }}
+      onCancel={() => setEditing(false)} />}
+    {!editing && section === 'activity' && <div className="doca-tab-scroll"><ActivityView doca={doca} t={t} sessionId={sessionId} signal={tab.signal}
+      openDocument={id => tab.actions.openResource(`${DOCUMENT_ADDRESS}${encodeURIComponent(id)}`)} /></div>}
+    {!editing && section === 'site' && <SiteGuest t={t} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
+      resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrl ?? (async () => undefined)} initialUrl={initialUrl ?? (() => undefined)}
+      noteUrl={noteUrl ?? (() => {})} onPhase={setPhase}>
+      {phase === 'failed' && <div className="doca-site-status">
+        {urlRef.current === undefined
+          ? <ConnectionForm doca={doca} t={t} site="" onDone={() => { setAttempt(value => value + 1) }} />
+          : <Notice t={t} title={t('doca.site.failed')} retry={() => setAttempt(value => value + 1)} />}
+      </div>}
+    </SiteGuest>}
+  </div>
+}
+
+export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWorkspace, resolveUrl, initialUrl, hostInSidebar, noteUrl }: {
+  t: DocaTranslate
+  doca: DocRemote
+  backToConversation: () => void
+  desktop?: PanelDesktopBridge
+  resolveWorkspace: (signal: AbortSignal) => Promise<string | undefined>
+  resolveUrl: (signal: AbortSignal) => Promise<string | undefined>
+  initialUrl: () => string | undefined
+  hostInSidebar: (url: string) => boolean
+  noteUrl: (url: string) => void
+}) {
+  const [attempt, setAttempt] = useState(0)
+  const [phase, setPhase] = useState<SitePhase>('loading')
+  const [editing, setEditing] = useState(false)
+  const urlRef = useRef<string | undefined>(initialUrl())
+  const urlGetterRef = useRef((): string => urlRef.current ?? '')
   return <section className="doca-site" aria-label={t('doca.tab.home.title')}>
     <header className="doca-site-header" data-window-drag="">
       <Button size="sm" onClick={backToConversation} icon={<IconChevronLeftOutlineRegular size={16} />}>{t('doca.nav.backToConversation')}</Button>
@@ -430,20 +451,20 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
       <Tooltip label={t('doca.connection.edit')} side="bottom" delayMs={500} portal>
         <Button size="sm" className="doca-icon-button" aria-label={t('doca.connection.edit')} onClick={() => setEditing(value => !value)} icon={<IconSettingsOutlineRegular size={15} />} />
       </Tooltip>
-      <Button size="sm" onClick={() => hostInSidebar(currentUrl())}>{t('doca.site.openInSidebar')}</Button>
+      <Button size="sm" onClick={() => hostInSidebar(urlGetterRef.current())}>{t('doca.site.openInSidebar')}</Button>
     </header>
-    <div className="doca-site-body">
-      <div className="doca-site-viewport" ref={hostRef} aria-hidden={phase !== 'live'} />
-      {phase === 'loading' && <div className="doca-site-status"><Loading text={t('doca.site.loading')} /></div>}
+    <SiteGuest t={t} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
+      resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrl} initialUrl={initialUrl} noteUrl={noteUrl} onPhase={setPhase}>
       {phase === 'failed' && <div className="doca-site-status">
-        <Notice t={t} title={t('doca.site.failed')} code={urlRef.current === undefined ? 'doca/not-configured' : undefined}
-          retry={() => setAttempt(value => value + 1)} />
+        {urlRef.current === undefined
+          ? <ConnectionForm doca={doca} t={t} site="" onDone={() => { setAttempt(value => value + 1) }} />
+          : <Notice t={t} title={t('doca.site.failed')} retry={() => setAttempt(value => value + 1)} />}
       </div>}
       {editing && <div className="doca-site-status doca-site-form">
         <ConnectionForm doca={doca} t={t} site="" onDone={() => { setEditing(false); setAttempt(value => value + 1) }}
           onCancel={() => setEditing(false)} />
       </div>}
-    </div>
+    </SiteGuest>
   </section>
 }
 

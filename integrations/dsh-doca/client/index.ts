@@ -1,4 +1,3 @@
-import type { Context } from '@deepseek-ai/cordis'
 import type { RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
 import type { UiOutcome } from '../src/queries/service.js'
 import { docaRemoteInfo } from './remote-info.js'
@@ -33,17 +32,52 @@ interface PanelInfoLike {
   subscribe(listener: () => void): () => void
 }
 
+/** Hand-written structural face of the UI scope this client runs in. */
+interface UiContext {
+  remote: TypertClientRemote & { doca?: DocaNamespace }
+  sidebarRightTabs: {
+    register(definition: {
+      id: string
+      kind: string
+      patterns?: readonly string[]
+      canOpen?: (address: string) => boolean
+      title?: (address: string) => string
+      guide?: readonly { id: string; order: number; title: () => string; description: () => string; icon: unknown }[]
+      keepMounted?: boolean
+    }): () => void
+  }
+  sidebarRight: {
+    openTab(kind: string, options?: { params: { url: string } }): void
+    mounted: { getSnapshot(): string | undefined; subscribe(listener: () => void): () => void }
+  }
+  slots: {
+    inject(name: string, setup: () => unknown): void
+    register(definition: Record<string, unknown>, component: unknown): () => void
+  }
+  layout: {
+    selectPanel(panelId: string | null): void
+    panelInfo?: PanelInfoLike
+  }
+  locale: {
+    register(namespace: string, dictionaries: Record<string, unknown>): () => void
+    bind(namespace: string): (key: string, params?: Record<string, string | number>) => string
+  }
+  workspaces?: { list?: WorkspaceSourceLike }
+  inject(services: readonly string[], setup: (ctx: UiContext) => void): Promise<void>
+  effect(setup: () => unknown, label: string): unknown
+}
+
 function unwrap<T>(result: RemoteResult<UiOutcome<T>>): UiOutcome<T> {
   if (result.ok) return result.value
   return { ok: false, error: { code: result.error.code, message: 'Harness could not complete the Doca request.' } }
 }
 
-export async function apply(ctx: Context): Promise<void> {
-  await (ctx.remote as TypertClientRemote).$mount(docaRemoteInfo)
+export async function apply(ctx: UiContext): Promise<void> {
+  await ctx.remote.$mount(docaRemoteInfo)
   await ctx.inject(['remote.doca'], registerUi)
 }
 
-function registerUi(ctx: Context): void {
+function registerUi(ctx: UiContext): void {
   const { doca: remote } = ctx.remote as TypertClientRemote & { doca: DocaNamespace }
   const doca: DocRemote = {
     status: async (signal) => unwrap(await remote.status(signal)),
@@ -102,6 +136,28 @@ function registerUi(ctx: Context): void {
     if (url !== undefined) panelUrl = url
     return url
   }
+  // Mirror of the Browser page's own workspace derivation for a known session, so the
+  // sidebar site tab lands in the same storage partition as that session's tabs.
+  let homeTabUrl: string | undefined
+  const resolveWorkspaceFor = async (sessionId: string, signal: AbortSignal): Promise<string | undefined> => {
+    const source = (ctx as { workspaces?: { list?: WorkspaceSourceLike } }).workspaces?.list
+    if (source === undefined) return undefined
+    if (source.getSnapshot().phase !== 'ready') {
+      await new Promise<void>((resolve, reject) => {
+        const stop = source.subscribe(() => {
+          if (source.getSnapshot().phase !== 'ready') return
+          stop()
+          signal.removeEventListener('abort', onAbort)
+          resolve()
+        })
+        const onAbort = (): void => { stop(); reject(signal.reason) }
+        signal.addEventListener('abort', onAbort, { once: true })
+      })
+    }
+    signal.throwIfAborted()
+    const found = source.getSnapshot().items.find(item => item.sessionIds.some(id => id === sessionId))
+    return found !== undefined ? `cwd:${found.path}` : `session:${sessionId}`
+  }
   let opening = false
   const openDoca = async (): Promise<void> => {
     if (opening) return
@@ -118,7 +174,7 @@ function registerUi(ctx: Context): void {
         // The conversation action toggles the site between the two surfaces: hand it
         // to the sidebar when the site view is showing, otherwise bring it back.
         if (layoutPanelInfo?.getSnapshot().activePanelId === PANEL_ID) {
-          if (hostInSidebar(panelUrl)) return
+          if (hostInSidebar(panelUrl ?? url)) return
         } else if (siteInSidebar) {
           ctx.layout.selectPanel(PANEL_ID)
           return
@@ -191,7 +247,17 @@ function registerUi(ctx: Context): void {
     }],
   }), 'doca home type')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
-    { name: 'sidebar.right.pane.tab', key: HOME_TYPE_ID, inject, locale: LOCALE },
+    { name: 'sidebar.right.pane.tab', key: HOME_TYPE_ID, locale: LOCALE,
+      inject: () => ({
+        doca,
+        canOpenSidebarBrowser,
+        openInPanel,
+        desktop,
+        resolveWorkspaceFor,
+        resolveUrl,
+        noteUrl: (url: string) => { homeTabUrl = url },
+        initialUrl: () => homeTabUrl,
+      }) },
     HomeTab,
   )), 'doca home body')
   ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
@@ -248,6 +314,8 @@ function installStyles(): () => void {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
     }
+    .doca-home { height: 100%; box-sizing: border-box; }
+    .doca-tab-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
     .doca-home :is(h2, h3, p), .doca-doc :is(h2, h3, p) { margin: 0; }
     .doca-home :is(h2, h3), .doca-doc :is(h2, h3) { font-weight: 500; }
     .doca-workbench-header, .doca-doc-header {

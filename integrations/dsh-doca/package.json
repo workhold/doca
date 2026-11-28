@@ -1,6 +1,6 @@
 {
   "name": "@smartdoca/dsh-doca",
-  "version": "0.1.0-dev.12",
+  "version": "0.1.0-dev.15",
   "description": "Official Doca plugin for DeepSeek Harness: operate Doca from DSH with write confirmation, reading, search, and file transfer.",
   "type": "module",
   "license": "MIT",
@@ -29,7 +29,7 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "build:host": "tsc -p tsconfig.json",
     "build:client": "node build.mjs",
     "build": "pnpm run build:host && pnpm run build:client",
