@@ -375,8 +375,13 @@ function installStyles(): () => void {
     .doca-password-row > :first-child { flex: 1 1 auto; min-width: 0; }
     .doca-identity-head { display: flex; align-items: center; justify-content: space-between; }
     .doca-identity-head h3 { margin: 0; font-size: 13px; }
-    /* 身份卡片自身的内边距与容器声明：丢了它标题/按钮会顶到圆角外。 */
-    .doca-identities { display: grid; gap: 10px; padding: 16px; container-type: inline-size; }
+    /* 身份卡片自身的内边距与容器声明：丢了它标题/按钮会顶到圆角外。
+     * 命名容器：MCP 胶囊/选择按钮的显隐由这张卡片自身的宽度决定，
+     * 不会被外层容器的宽度歧义吞掉。 */
+    .doca-identities {
+      display: grid; gap: 10px; padding: 16px;
+      container-type: inline-size; container-name: doca-card;
+    }
     .doca-identities h3 { margin: 0; font-size: 13px; }
     .doca-identity-add {
       width: 28px; height: 28px; display: grid; place-items: center; padding: 0;
@@ -433,8 +438,8 @@ function installStyles(): () => void {
     .doca-identity-select:hover { background: var(--dsw-alias-interactive-bg-hover); }
     .doca-identity-current { color: var(--dsw-alias-state-business-primary); font-weight: 500; text-align: center; flex: none; }
     .doca-identity-empty { padding: 16px 8px; text-align: center; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-    /* 窄容器（侧栏）隐藏 MCP 胶囊与选择按钮；≥440px 显示完整操作。 */
-    @container (min-width: 440px) {
+    /* 窄卡片（侧栏）隐藏 MCP 胶囊与选择按钮；≥440px 显示完整操作。 */
+    @container doca-card (min-width: 400px) {
       .doca-secret-mcp { display: inline-flex; }
       .doca-identity-select { display: inline-block; }
     }
@@ -443,6 +448,10 @@ function installStyles(): () => void {
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
     }
     .doca-home { height: 100%; box-sizing: border-box; position: relative; container-type: inline-size; }
+    /* 侧栏 guest 的包装层：保持 flex 高度链（site-body 的 flex:1 依赖它），
+     * 身份界面显示时整体折叠为 0。丢了它侧栏站点就会塌成半截。 */
+    .doca-home-guest { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+    .doca-home-guest-collapsed { height: 0; flex: 0 0 auto; overflow: hidden; }
     .doca-tab-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
     .doca-home :is(h2, h3, p), .doca-doc :is(h2, h3, p) { margin: 0; }
     .doca-home :is(h2, h3), .doca-doc :is(h2, h3) { font-weight: 500; }
