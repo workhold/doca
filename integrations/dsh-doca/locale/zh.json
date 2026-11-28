@@ -70,6 +70,7 @@
   "doca.format.presentation": "演示",
   "doca.format.rich_text": "富文本文档",
   "doca.format.spreadsheet": "表格",
+  "doca.identity.current": "当前",
   "doca.identity.delete": "删除此身份",
   "doca.identity.title": "已保存的身份",
   "doca.identity.use": "切换",
