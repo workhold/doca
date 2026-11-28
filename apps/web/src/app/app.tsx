@@ -27,7 +27,7 @@ import "@web/features/account/account-menu.css";
 import { AccountMenu } from "@web/features/account/account-menu.js";
 import { LocaleSwitch } from "@web/features/account/locale-switch.js";
 import { AccountLogin } from "@web/features/auth/account-login.js";
-import { rememberedShareToken, shareTokenFromHash, rememberLoginDocument, takeLoginDocument } from "@web/features/auth/login-return.js";
+import { isDocumentLocation, rememberedShareToken, shareTokenFromHash, rememberLoginDocument, takeLoginDocument } from "@web/features/auth/login-return.js";
 import { AccountOnboarding } from "@web/features/auth/account-fields.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { BackLink } from "@web/shared/components/back-link.js";
@@ -376,7 +376,9 @@ function WorkspaceApp() {
   useEffect(() => {
     if (!bootstrap?.user && resourceId && loginResource === resourceId)
       rememberLoginDocument(hash);
-    else if (bootstrap && !bootstrap.user && !resourceId &&
+    else if (!bootstrap?.user && isDocumentLocation(hash))
+      rememberLoginDocument(hash);
+    else if (bootstrap && !bootstrap.user && !resourceId && !isDocumentLocation(hash) &&
       hash !== "#/auth/complete" && hash !== "#/auth/error")
       takeLoginDocument();
   }, [bootstrap?.user, resourceId, loginResource, hash]);

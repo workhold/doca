@@ -1,7 +1,10 @@
+import { isCompactWorkspaceRoute } from "../../app/compact-workspace-route.js";
+
 const key = "doca.login-document";
 
 export function isDocumentLocation(hash: string): boolean {
-  return /^#\/(?:m\/)?r\/[a-f0-9-]{36}(?:\?[^#]*)?$/i.test(hash);
+  return /^#\/(?:m\/)?r\/[a-f0-9-]{36}(?:\?[^#]*)?$/i.test(hash)
+    || isCompactWorkspaceRoute(hash, "");
 }
 
 export function rememberLoginDocument(hash: string) {
