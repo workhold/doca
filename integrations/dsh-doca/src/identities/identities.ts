@@ -180,11 +180,14 @@ export async function selectIdentity(
 ): Promise<boolean> {
   const identity = state.identities.find(item => item.id === id)
   if (identity === undefined) return false
+  // Persist the active marker BEFORE the config commit: the commit hot-reloads
+  // the plugin, and the blob must already be consistent when the new instance
+  // reads it.
+  await saveIdentities(credentials, { identities: state.identities, activeId: id })
   await editor.edit(entry, current => {
     void current
     return { ...current, serverUrl: identity.serverUrl, tokenRef: identity.tokenRef }
   })
-  await saveIdentities(credentials, { identities: state.identities, activeId: id })
   return true
 }
 
@@ -195,17 +198,10 @@ export async function selectIdentity(
  */
 export async function saveIdentityFromSignIn(
   credentials: IdentityCredentials,
-  editor: IdentityEditor,
-  entry: { readonly options: { readonly id: string } },
+  committedTokenRef: string,
   input: { name?: string; serverUrl: string; username: string; password?: string },
 ): Promise<IdentityState> {
   const state = await loadIdentities(credentials, undefined)
-  let committedTokenRef = ''
-  await editor.edit(entry, current => {
-    const ref = current['tokenRef']
-    if (typeof ref === 'string') committedTokenRef = ref
-    return current
-  })
   const existing = state.identities.find(item => item.serverUrl === input.serverUrl)
   const next = await upsertIdentity(credentials, state, {
     id: existing?.id,

@@ -182,48 +182,69 @@ export function apply(ctx: DshContext, config: Partial<DocaPluginConfig>): () =>
     ? undefined
     : {
         list: async () => {
-          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
-          return { ok: true, value: wrapIdentities(identityState) }
+          try {
+            const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+            return { ok: true, value: wrapIdentities(identityState) }
+          } catch (error) {
+            return failure('list-failed', 'Could not load the Doca identities.')
+          }
         },
         save: async (args, signal) => {
-          signal.throwIfAborted()
-          const normalized = normalizeServerUrl(args.serverUrl)
-          if (!normalized.ok) return failure('invalid-address', 'The service address is not valid.')
-          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
-          const next = await saveIdentityFromSignIn(ctx.credentials!, editor, entry, {
-            name: args.name,
-            serverUrl: normalized.url,
-            username: args.username,
-            ...(args.password !== undefined && args.password !== '' ? { password: args.password } : {}),
-          })
-          return { ok: true, value: wrapIdentities(next) }
+          try {
+            signal.throwIfAborted()
+            const normalized = normalizeServerUrl(args.serverUrl)
+            if (!normalized.ok) return failure('invalid-address', 'The service address is not valid.')
+            const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+            const next = await saveIdentityFromSignIn(ctx.credentials!, tokenRef, {
+              name: args.name,
+              serverUrl: normalized.url,
+              username: args.username,
+              ...(args.password !== undefined && args.password !== '' ? { password: args.password } : {}),
+            })
+            return { ok: true, value: wrapIdentities(next) }
+          } catch (error) {
+            // No rejection may escape: it would take the service process down.
+            return failure('save-failed', 'Could not store the Doca identity in this Harness profile.')
+          }
         },
         remove: async (args, signal) => {
-          signal.throwIfAborted()
-          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
-          return { ok: true, value: wrapIdentities(await deleteIdentity(ctx.credentials!, identityState, args.id, tokenRef)) }
+          try {
+            signal.throwIfAborted()
+            const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+            return { ok: true, value: wrapIdentities(await deleteIdentity(ctx.credentials!, identityState, args.id, tokenRef)) }
+          } catch (error) {
+            return failure('remove-failed', 'Could not remove this Doca identity.')
+          }
         },
         select: async (args, signal) => {
-          signal.throwIfAborted()
-          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
-          const applied = await selectIdentity(ctx.credentials!, editor, entry, identityState, args.id)
-          if (!applied) return failure('not-found', 'This identity no longer exists.')
-          // The config change hot-reloads the plugin, which reconnects to the
-          // identity's site with its stored token; the response may race that
-          // reload, so the client treats transport errors as success.
-          return { ok: true, value: { connected: true as const } }
+          try {
+            signal.throwIfAborted()
+            const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+            const applied = await selectIdentity(ctx.credentials!, editor, entry, identityState, args.id)
+            if (!applied) return failure('not-found', 'This identity no longer exists.')
+            // The config change hot-reloads the plugin, which reconnects to the
+            // identity's site with its stored token; the response may race that
+            // reload, so the client treats transport errors as success.
+            return { ok: true, value: { connected: true as const } }
+          } catch (error) {
+            return failure('select-failed', 'Could not switch to this Doca identity.')
+          }
         },
         websiteLoginInfo: async (args, signal) => {
-          signal.throwIfAborted()
-          const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
-          const id = args.id ?? identityState.activeId
-          const identity = identityState.identities.find(item => item.id === id)
-          if (identity === undefined || identity.passwordRef === '') {
-            return failure('not-configured', 'No saved website login for this identity.')
+          try {
+            signal.throwIfAborted()
+            const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
+            const id = args.id ?? identityState.activeId
+            const identity = identityState.identities.find(item => item.id === id)
+            if (identity === undefined || identity.passwordRef === '') {
+              return failure('not-configured', 'No saved website login for this identity.')
+            }
+            const stored = await ctx.credentials!.resolve(identity.passwordRef)
+            if (stored === undefined) return failure('not-configured', 'The stored website login is missing.')
+            return { ok: true, value: { username: identity.username, password: stored.value } }
+          } catch (error) {
+            return failure('login-info-failed', 'Could not load the stored website login.')
           }
-          const stored = await ctx.credentials!.resolve(identity.passwordRef)
-          if (stored === undefined) return failure('not-configured', 'The stored website login is missing.')
-          return { ok: true, value: { username: identity.username, password: stored.value } }
         },
       }
 
