@@ -424,6 +424,10 @@ function installStyles(): () => void {
       }
       .doca-identity-table .doca-identity-select { display: inline-block; }
     }
+    /* 侧栏 guest 的包装层：保持 flex 高度链（site-body 的 flex:1 依赖它），
+     * 身份界面显示时整体折叠为 0。 */
+    .doca-home-guest { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+    .doca-home-guest-collapsed { height: 0; flex: 0 0 auto; overflow: hidden; }
     .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;

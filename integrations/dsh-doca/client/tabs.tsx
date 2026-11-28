@@ -531,25 +531,22 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
         container.replaceChildren(element)
         urlGetterRef.current = (): string => elementRef.current?.getURL() ?? urlRef.current ?? ''
         reloadRef.current = (): void => { element.executeJavaScript('location.reload()', true).catch(() => {}) }
-        // The embedded guest misses container resizes behind a percentage-sized
-        // element; hide it for one frame on resize so the guest re-binds at the
-        // container's current size.
+        // Electron 的 webview 对百分比尺寸不可靠：容器尺寸一变（dock 展开、
+        // 表面切换、面板动画）它内部的 guest 视图就停在旧尺寸，表现为“半截
+        // 渲染”。显式像素尺寸 + 一帧隐藏强制重新绑定，这是该类 bug 的根治。
         let lastWidth = 0
         let lastHeight = 0
-        let firstSync = true
         const syncSize = (): void => {
           const rect = container.getBoundingClientRect()
           const width = Math.round(rect.width)
           const height = Math.round(rect.height)
-          if (firstSync) {
-            firstSync = false
-            lastWidth = width
-            lastHeight = height
-            return
-          }
-          if (width === lastWidth && height === lastHeight) return
+          if (width <= 0 || height <= 0) return
+          const first = lastWidth === 0 && lastHeight === 0
           lastWidth = width
           lastHeight = height
+          element.style.width = `${width}px`
+          element.style.height = `${height}px`
+          if (first) return
           element.style.display = 'none'
           requestAnimationFrame(() => { element.style.display = '' })
         }
@@ -747,7 +744,7 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorksp
     </header>
     {!surface && section === 'activity' && <div className="doca-tab-scroll"><ActivityView doca={doca} t={t} sessionId={sessionId} signal={tab.signal}
       openDocument={id => tab.actions.openResource(`${DOCUMENT_ADDRESS}${encodeURIComponent(id)}`)} /></div>}
-    {section === 'site' && <div style={surface ? { height: 0, flex: '0 0 auto', overflow: 'hidden' } : undefined}>
+    {section === 'site' && <div className={surface ? 'doca-home-guest-collapsed' : 'doca-home-guest'}>
       <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
         reloadRef={reloadRef} visible={!surface} onAuth={setAuthed}
         resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrlWithOverride} initialUrl={initialUrl ?? (() => undefined)}
