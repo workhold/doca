@@ -121,5 +121,7 @@
   "doca.hero.cardA": "Pre-launch checklist\n✓ Team feedback triaged\n✓ Release notes verified",
   "doca.hero.cardB": "Project hours\nTask · Hours\nDesign · 5\nTotal · 12",
   "doca.hero.path": "Idea → Plan → Review",
-  "doca.identity.select": "Select"
+  "doca.identity.select": "Select",
+  "doca.identity.copy": "Copy",
+  "doca.identity.copied": "Copied"
 }

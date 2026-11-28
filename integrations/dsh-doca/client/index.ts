@@ -376,59 +376,66 @@ function installStyles(): () => void {
     .doca-identity-head { display: flex; align-items: center; justify-content: space-between; }
     .doca-identity-head h3 { margin: 0; font-size: 13px; }
     .doca-identity-add {
-      width: 26px; height: 26px; display: grid; place-items: center; padding: 0;
+      width: 28px; height: 28px; display: grid; place-items: center; padding: 0;
       border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm);
       background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer;
+      transition: transform 200ms ease, background 160ms ease;
     }
     .doca-identity-add:hover { background: var(--dsw-alias-interactive-bg-hover); }
-    .doca-identity-table { display: grid; gap: 2px; max-height: 240px; overflow-y: auto; }
-    .doca-identity-head-row {
-      display: grid; grid-template-columns: minmax(0, 1fr) 64px 72px 40px;
-      gap: 8px; padding: 4px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary);
-      position: sticky; top: 0; z-index: 1; background: var(--dsw-alias-bg-base);
-    }
+    .doca-identity-add.open { transform: rotate(45deg); }
+    .doca-identity-rows { display: grid; gap: 4px; max-height: 280px; overflow-y: auto; }
     .doca-identity-row {
-      display: grid; grid-template-columns: minmax(0, 1fr) 64px 72px 40px;
-      align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--dsw-radius-sm);
-      font-size: 12px;
+      display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+      border-radius: var(--dsw-radius-sm); font-size: 12px;
+      transition: background 160ms ease;
     }
     .doca-identity-row.switchable { cursor: pointer; }
     .doca-identity-row.switchable:hover { background: var(--dsw-alias-interactive-bg-hover); }
     .doca-identity-row.active { background: var(--dsw-alias-interactive-bg-hover); }
-    .doca-identity-site, .doca-identity-user, .doca-identity-pass {
-      min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    .doca-identity-avatar {
+      width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; flex: none;
+      background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
+      color: var(--dsw-alias-state-business-primary); font-weight: 600; font-size: 13px;
     }
-    .doca-identity-pass { cursor: pointer; user-select: none; }
+    .doca-identity-main { display: grid; gap: 1px; min-width: 0; flex: 1 1 auto; }
+    .doca-identity-name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .doca-identity-host {
+      color: var(--dsw-alias-label-secondary); font-size: 11px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .doca-secret-pill {
+      display: inline-flex; align-items: center; gap: 6px; flex: none;
+      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--dsw-alias-border-l2);
+      background: transparent; cursor: pointer; font-size: 11px; line-height: 1.4;
+      color: var(--dsw-alias-label-secondary);
+      transition: border-color 160ms ease, color 160ms ease;
+    }
+    .doca-secret-pill:hover { border-color: var(--dsw-alias-border-l3); color: var(--dsw-alias-label-primary); }
+    .doca-secret-value {
+      color: var(--dsw-alias-label-primary); max-width: 132px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .doca-secret-pill.copied { border-color: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-state-business-primary); }
+    .doca-secret-pill.copied .doca-secret-value { color: var(--dsw-alias-state-business-primary); }
+    .doca-secret-mcp { display: none; }
     .doca-identity-del { cursor: pointer; color: var(--dsw-alias-label-secondary); text-align: center; }
-    .doca-identity-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .doca-identity-del:hover { color: var(--dsw-alias-label-primary); }
+    .doca-identity-actions { display: flex; align-items: center; gap: 8px; flex: none; }
     .doca-identity-select {
-      display: none; padding: 2px 8px; font-size: 11px; cursor: pointer;
+      display: none; padding: 3px 10px; font-size: 11px; cursor: pointer;
       border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm);
       background: transparent; color: var(--dsw-alias-label-primary);
+      transition: background 160ms ease, border-color 160ms ease;
     }
     .doca-identity-select:hover { background: var(--dsw-alias-interactive-bg-hover); }
-    .doca-identity-current { color: var(--dsw-alias-state-business-primary); font-weight: 500; text-align: center; }
-    .doca-identities { display: grid; gap: 6px; padding: 12px; border-block-end: 1px solid var(--dsw-alias-border-l3); container-type: inline-size; }
-    .doca-identities h3 { margin: 0; font-size: 13px; }
-    .doca-identity-empty {
-      grid-column: 1 / -1; padding: 14px 8px; text-align: center;
-      color: var(--dsw-alias-label-secondary); font-size: 12px;
-    }
-    /* 窄容器隐藏 MCP 密钥列与选择按钮；≥440px 展开为五列 + 选择/删除两操作。 */
-    .doca-identity-mcp { display: none; }
+    .doca-identity-current { color: var(--dsw-alias-state-business-primary); font-weight: 500; text-align: center; flex: none; }
+    .doca-identity-empty { padding: 16px 8px; text-align: center; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+    /* 窄容器（侧栏）隐藏 MCP 胶囊与选择按钮；≥440px 显示完整操作。 */
     @container (min-width: 440px) {
-      .doca-identity-head-row, .doca-identity-row { grid-template-columns: minmax(0, 1fr) 88px 64px 104px 96px; }
-      .doca-identity-table .doca-identity-mcp {
-        display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-        white-space: nowrap; cursor: pointer; user-select: none;
-      }
-      .doca-identity-table .doca-identity-select { display: inline-block; }
+      .doca-secret-mcp { display: inline-flex; }
+      .doca-identity-select { display: inline-block; }
     }
-    /* 侧栏 guest 的包装层：保持 flex 高度链（site-body 的 flex:1 依赖它），
-     * 身份界面显示时整体折叠为 0。 */
-    .doca-home-guest { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-    .doca-home-guest-collapsed { height: 0; flex: 0 0 auto; overflow: hidden; }
-    .doca-home, .doca-doc {
+        .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
     }

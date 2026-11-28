@@ -574,7 +574,10 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
 
 /** 身份表格：服务地址 | 用户名 | 密码（点击可见）| MCP 密钥（宽屏显示，点击可见）| 操作。
  * 非活动行整行点击切换；列表为空时显示占位并触发 onEmpty（首次使用自动弹出连接表单）。 */
-function IdentityList({ t, doca, onSwitch, onDelete, onAdd, onEmpty, signal, currentSite }: {
+/** 已保存身份卡片：一行一身份的凭据行（头像 + 用户名 + 主机名 + 密码/MCP 胶囊 +
+ * 选择/删除）。胶囊三态循环：点击揭示 → 再点复制完整值（已复制反馈）→ 再点收回。
+ * “当前”跟随实际连接（配置行站点）而非 blob 标记，避免与真实连接不一致。 */
+function IdentityList({ t, doca, onSwitch, onDelete, onAdd, onEmpty, signal, currentSite, formOpen }: {
   t: DocaTranslate
   doca: DocRemote
   /** 切换回调收到目标站点的 serverUrl（宿主提交 + guest 直达都靠它）。 */
@@ -584,11 +587,14 @@ function IdentityList({ t, doca, onSwitch, onDelete, onAdd, onEmpty, signal, cur
   onEmpty?: () => void
   signal?: AbortSignal
   currentSite?: string
+  /** 连接表单是否展开：＋ 成为开合开关（旋转为 ×）。 */
+  formOpen?: boolean
 }) {
   const request = useRequest(inner => doca.identitiesList(inner), doca, signal)
   const activeId = request.value?.ok ? request.value.value.activeId : undefined
   const [secrets, setSecrets] = useState<Record<string, { password?: string; mcpToken?: string }>>({})
   const [revealed, setRevealed] = useState<Record<string, 'password' | 'mcp'>>({})
+  const [copied, setCopied] = useState<Record<string, boolean>>({})
   const identities = request.value?.ok ? request.value.value.identities : []
   const identityKey = identities.map(identity => identity.id).join(',')
   useEffect(() => {
@@ -608,67 +614,98 @@ function IdentityList({ t, doca, onSwitch, onDelete, onAdd, onEmpty, signal, cur
   useEffect(() => { if (empty) onEmpty?.() }, [empty, onEmpty])
   if (request.loading) return <Loading text={t('doca.site.loading')} list />
   if (!request.value?.ok) return null
-  // “当前”跟随实际连接（配置行站点）而非 blob 标记，避免与真实连接不一致。
   const isActive = (identity: { id: string; serverUrl: string }): boolean =>
     currentSite !== undefined && currentSite !== ''
       ? identity.serverUrl === currentSite
       : identity.id === activeId
-  const reveal = (id: string, kind: 'password' | 'mcp'): void => {
-    setRevealed(prev => {
-      const next = { ...prev }
-      if (prev[id] === kind) delete next[id]
-      else next[id] = kind
-      return next
+  const hostOf = (serverUrl: string): string => {
+    try { return new URL(serverUrl).host } catch { return serverUrl }
+  }
+  const copyText = async (value: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(value)
+      return true
+    } catch {
+      try {
+        const area = document.createElement('textarea')
+        area.value = value
+        area.style.position = 'fixed'
+        area.style.opacity = '0'
+        document.body.appendChild(area)
+        area.select()
+        const ok = document.execCommand('copy')
+        area.remove()
+        return ok
+      } catch { return false }
+    }
+  }
+  // 胶囊三态循环：隐藏 → 揭示 → 复制（完整值，已复制反馈保持到下一次点击）
+  // → 再点收回隐藏。
+  const cycleSecret = (identity: { id: string }, kind: 'password' | 'mcp'): void => {
+    if (revealed[identity.id] !== kind) {
+      setRevealed(prev => ({ ...prev, [identity.id]: kind }))
+      setCopied(prev => ({ ...prev, [identity.id]: false }))
+      return
+    }
+    if (copied[identity.id] === true) {
+      setRevealed(prev => { const next = { ...prev }; delete next[identity.id]; return next })
+      setCopied(prev => { const next = { ...prev }; delete next[identity.id]; return next })
+      return
+    }
+    const value = kind === 'password' ? secrets[identity.id]?.password : secrets[identity.id]?.mcpToken
+    if (value === undefined || value === '') return
+    void copyText(value).then(ok => {
+      if (!ok) return
+      setCopied(prev => ({ ...prev, [identity.id]: true }))
     })
+  }
+  const secretDisplay = (identity: { id: string }, kind: 'password' | 'mcp'): string => {
+    if (revealed[identity.id] !== kind) return '••••••••'
+    const value = kind === 'password' ? secrets[identity.id]?.password : secrets[identity.id]?.mcpToken
+    if (value === undefined || value === '') return '—'
+    return kind === 'mcp' ? `…${value.slice(-8)}` : value
+  }
+  const switchTo = (identity: { id: string; serverUrl: string }): void => {
+    // 切换由宿主原子提交；传输错误可能与插件热重载竞态，按成功处理。
+    void doca.identitiesSelect({ id: identity.id }, signal).catch(() => {})
+    onSwitch(identity.serverUrl)
   }
   return <div className="doca-identities">
     <div className="doca-identity-head">
       <h3>{t('doca.identity.title')}</h3>
-      <button type="button" className="doca-identity-add" aria-label={t('doca.identity.add')} title={t('doca.identity.add')} onClick={onAdd}>
+      <button type="button" className={formOpen === true ? 'doca-identity-add open' : 'doca-identity-add'}
+        aria-label={t('doca.identity.add')} title={t('doca.identity.add')} onClick={onAdd}>
         <IconPlusOutlineRegular size={14} aria-hidden="true" />
       </button>
     </div>
-    <div className="doca-identity-table">
-      <div className="doca-identity-head-row" aria-hidden="true">
-        <span>{t('doca.connection.address')}</span>
-        <span>{t('doca.connection.username')}</span>
-        <span>{t('doca.connection.password')}</span>
-        <span className="doca-identity-mcp">{t('doca.identity.mcpKey')}</span>
-        <span />
-      </div>
+    <div className="doca-identity-rows">
       {empty && <div className="doca-identity-empty">{t('doca.identity.empty')}</div>}
       {identities.map(identity => {
         const active = isActive(identity)
-        const shown = revealed[identity.id]
-        const secret = secrets[identity.id]
         return <div key={identity.id} className={active ? 'doca-identity-row active' : 'doca-identity-row switchable'}
           role={active ? undefined : 'button'}
-          onClick={active
-            ? undefined
-            : () => {
-              // 切换由宿主原子提交；传输错误可能与插件热重载竞态，按成功处理。
-              void doca.identitiesSelect({ id: identity.id }, signal).catch(() => {})
-              onSwitch(identity.serverUrl)
-            }}>
-          <span className="doca-identity-site">{identity.serverUrl}</span>
-          <span className="doca-identity-user">{identity.username !== '' ? identity.username : '—'}</span>
-          <span className="doca-identity-pass" role="button" title={t('doca.connection.showPassword')}
-            onClick={event => { event.stopPropagation(); reveal(identity.id, 'password') }}>
-            {shown === 'password' ? (secret?.password !== undefined && secret.password !== '' ? secret.password : '—') : '••••••••'}
+          onClick={active ? undefined : () => switchTo(identity)}>
+          <span className="doca-identity-avatar" aria-hidden="true">{(identity.username !== '' ? identity.username : 'D').slice(0, 1).toUpperCase()}</span>
+          <span className="doca-identity-main" title={identity.serverUrl}>
+            <span className="doca-identity-name">{identity.username !== '' ? identity.username : '—'}</span>
+            <span className="doca-identity-host">{hostOf(identity.serverUrl)}</span>
           </span>
-          <span className="doca-identity-pass doca-identity-mcp" role="button" title={t('doca.identity.mcpKey')}
-            onClick={event => { event.stopPropagation(); reveal(identity.id, 'mcp') }}>
-            {shown === 'mcp' ? (secret?.mcpToken !== undefined && secret.mcpToken !== '' ? `…${secret.mcpToken.slice(-8)}` : '—') : '••••••••'}
-          </span>
+          <button type="button" className={copied[identity.id] === true && revealed[identity.id] === 'password' ? 'doca-secret-pill copied' : 'doca-secret-pill'}
+            title={revealed[identity.id] === 'password' ? t('doca.identity.copy') : t('doca.connection.showPassword')}
+            onClick={event => { event.stopPropagation(); cycleSecret(identity, 'password') }}>
+            <span className="doca-secret-label">{copied[identity.id] === true && revealed[identity.id] === 'password' ? t('doca.identity.copied') : t('doca.connection.password')}</span>
+            <span className="doca-secret-value">{secretDisplay(identity, 'password')}</span>
+          </button>
+          <button type="button" className="doca-secret-pill doca-secret-mcp"
+            title={revealed[identity.id] === 'mcp' ? t('doca.identity.copy') : t('doca.identity.mcpKey')}
+            onClick={event => { event.stopPropagation(); cycleSecret(identity, 'mcp') }}>
+            <span className="doca-secret-label">{copied[identity.id] === true && revealed[identity.id] === 'mcp' ? t('doca.identity.copied') : t('doca.identity.mcpKey')}</span>
+            <span className="doca-secret-value">{secretDisplay(identity, 'mcp')}</span>
+          </button>
           {active
             ? <span className="doca-identity-current">{t('doca.identity.current')}</span>
             : <span className="doca-identity-actions">
-              <button type="button" className="doca-identity-select" onClick={event => {
-                event.stopPropagation()
-                // 切换由宿主原子提交；传输错误可能与插件热重载竞态，按成功处理。
-                void doca.identitiesSelect({ id: identity.id }, signal).catch(() => {})
-                onSwitch(identity.serverUrl)
-              }}>{t('doca.identity.select')}</button>
+              <button type="button" className="doca-identity-select" onClick={event => { event.stopPropagation(); switchTo(identity) }}>{t('doca.identity.select')}</button>
               <span className="doca-identity-del" role="button" title={t('doca.identity.delete')}
                 onClick={event => {
                   event.stopPropagation()
@@ -757,9 +794,9 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorksp
     {surface && <div className="doca-site-form doca-home-surface">
       <IdentityHero t={t} />
       <div className="doca-hero-content">
-        <IdentityList t={t} doca={doca} signal={tab.signal} currentSite={currentSite?.()}
+        <IdentityList t={t} doca={doca} signal={tab.signal} currentSite={currentSite?.()} formOpen={adding}
           onSwitch={site => { pendingSiteRef.current = site; setAdding(false); setAuthed(undefined); bump() }} onDelete={() => {}}
-          onAdd={() => setAdding(true)} onEmpty={() => setAdding(true)} />
+          onAdd={() => setAdding(value => !value)} onEmpty={() => setAdding(true)} />
         {adding && <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
           onSignedIn={recordIdentity}
           onDone={() => { setAdding(false); bump() }}
@@ -807,10 +844,10 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
   // 未配置连接或网页会话失效时回到身份界面；隐藏的 guest 在底下静默自动重连。
   const needSetup = (phase === 'failed' && urlRef.current === undefined) || authed === false
   const surface = needSetup || editing
-  const identityTable = <IdentityList t={t} doca={doca} currentSite={currentSite?.()}
+  const identityTable = <IdentityList t={t} doca={doca} currentSite={currentSite?.()} formOpen={adding}
     onSwitch={site => { pendingSiteRef.current = site; setAdding(false); setEditing(false); setAuthed(undefined); bump() }}
     onDelete={() => {}}
-    onAdd={() => setAdding(true)}
+    onAdd={() => setAdding(value => !value)}
     onEmpty={() => setAdding(true)} />
   const connectForm = <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
     onSignedIn={recordIdentity}
