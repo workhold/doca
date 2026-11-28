@@ -189,6 +189,8 @@ function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite
   const pending = useRef<AbortController | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [showPassword, setShowPassword] = useState(false)
+  const storedLogin = readStoredWebLogin()
   useEffect(() => () => pending.current?.abort(), [])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -235,7 +237,10 @@ function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite
       <label htmlFor={`${uid}-login`}>{t('doca.connection.username')}</label>
       <Input id={`${uid}-login`} name="login" defaultValue={readStoredWebLogin()?.login} autoComplete="username" autoCapitalize="off" maxLength={254} required disabled={busy} />
       <label htmlFor={`${uid}-password`}>{t('doca.connection.password')}</label>
-      <Input id={`${uid}-password`} name="password" type="password" autoComplete="current-password" maxLength={1024} required disabled={busy} />
+      <div className="doca-password-row">
+        <Input id={`${uid}-password`} name="password" type={showPassword ? 'text' : 'password'} defaultValue={storedLogin?.password} autoComplete="current-password" maxLength={1024} required disabled={busy} />
+        <Button size="sm" type="button" onClick={() => setShowPassword(value => !value)}>{t(showPassword ? 'doca.connection.hidePassword' : 'doca.connection.showPassword')}</Button>
+      </div>
       {error && <p className="doca-form-error" role="alert">{errorText(t, error)}</p>}
       <div className="doca-form-actions">
         <Button size="sm" variant="primary" type="submit" disabled={busy}>{t('doca.connection.submit')}</Button>
@@ -495,7 +500,7 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
           <label htmlFor={`${uid}-weblogin-user`}>{t('doca.connection.username')}</label>
           <Input id={`${uid}-weblogin-user`} name="login" defaultValue={readStoredWebLogin()?.login} autoComplete="username" autoCapitalize="off" maxLength={254} required disabled={webLoginBusy} />
           <label htmlFor={`${uid}-weblogin-pass`}>{t('doca.connection.password')}</label>
-          <Input id={`${uid}-weblogin-pass`} name="password" type="password" autoComplete="current-password" maxLength={1024} required disabled={webLoginBusy} />
+          <Input id={`${uid}-weblogin-pass`} name="password" type="password" defaultValue={readStoredWebLogin()?.password} autoComplete="current-password" maxLength={1024} required disabled={webLoginBusy} />
           {webLoginError && <p className="doca-form-error" role="alert">{errorText(t, webLoginError)}</p>}
           <div className="doca-form-actions">
             <Button size="sm" variant="primary" type="submit" disabled={webLoginBusy}>{t('doca.site.webLoginSubmit')}</Button>

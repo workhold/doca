@@ -327,6 +327,8 @@ function installStyles(): () => void {
     }
     .doca-site-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
     .doca-site-form { background: var(--dsw-alias-bg-base); align-content: start; overflow: auto; }
+    .doca-password-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .doca-password-row > :first-child { flex: 1 1 auto; min-width: 0; }
     .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
