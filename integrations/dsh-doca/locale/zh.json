@@ -74,7 +74,6 @@
   "doca.identity.current": "当前",
   "doca.identity.delete": "删除此身份",
   "doca.identity.title": "已保存的身份",
-  "doca.identity.use": "切换",
   "doca.markdown.copied": "已复制",
   "doca.markdown.copy": "复制代码",
   "doca.markdown.footnotes": "脚注",
@@ -103,9 +102,6 @@
   "doca.site.loading": "正在加载 Doca…",
   "doca.site.openInSidebar": "在右侧打开",
   "doca.site.showActivity": "活动记录",
-  "doca.site.webLoginSubmit": "登录",
-  "doca.site.webLoginTitle": "登录 Doca 网页",
-  "doca.site.websiteLoginHint": "Doca 网页未登录：请在下方登录。网页登录与插件连接相互独立",
   "doca.tab.document.connectionLost": "无法打开此文档",
   "doca.tab.document.loading": "正在加载文档…",
   "doca.tab.document.openExternally": "在浏览器中打开",
@@ -117,5 +113,12 @@
   "doca.tab.home.search.empty": "没有找到匹配的文档",
   "doca.tab.home.search.placeholder": "搜索你有权访问的文档",
   "doca.tab.home.session.title": "本次会话",
-  "doca.tab.home.title": "Doca"
+  "doca.tab.home.title": "Doca",
+  "doca.identity.empty": "暂无已保存的身份",
+  "doca.identity.mcpKey": "MCP 密钥",
+  "doca.hero.title": "把知识留在触手可及的地方。",
+  "doca.hero.tagline": "个人记录，轻量共享。",
+  "doca.hero.cardA": "发布前检查\n✓ 整理团队反馈\n✓ 核对发布说明",
+  "doca.hero.cardB": "项目工时\n任务 · 工时\n方案设计 · 5\n合计 · 12",
+  "doca.hero.path": "想法 → 方案 → 评审"
 }

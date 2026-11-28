@@ -331,7 +331,52 @@ function installStyles(): () => void {
       border: 0; background: var(--dsw-alias-bg-base); -webkit-app-region: no-drag;
     }
     .doca-site-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
-    .doca-site-form { background: var(--dsw-alias-bg-base); align-content: start; overflow: auto; }
+    .doca-site-main { position: relative; display: flex; flex: 1 1 auto; min-height: 0; container-type: inline-size; }
+    /* 身份界面：完整视图（不再是弹窗）。宽容器借用官网首屏观感：
+     * 左侧品牌区 + 右侧身份卡片；窄容器（侧栏）仅显示身份卡片。 */
+    .doca-site-form {
+      container-type: inline-size;
+      background: var(--dsw-alias-bg-base);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 20px; overflow: auto;
+    }
+    .doca-hero { display: none; }
+    .doca-hero-content {
+      display: flex; flex-direction: column; align-items: center; gap: 12px;
+      width: 100%; max-width: 540px; margin: auto; min-width: 0;
+    }
+    .doca-hero-content > * {
+      width: 100%; flex: 0 1 auto; max-height: 100%; overflow: auto; box-sizing: border-box;
+      background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2);
+      border-radius: var(--dsw-radius-lg);
+    }
+    @container (min-width: 700px) {
+      .doca-site-form {
+        background: linear-gradient(160deg, #faf6ef 0%, #ece7f6 58%, #e4defa 100%);
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(470px, 1.05fr); align-items: center;
+        gap: 40px; padding: 36px 44px;
+      }
+      .doca-hero { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    }
+    .doca-hero h3 {
+      margin: 0; font-size: 28px; line-height: 1.3; font-weight: 700; letter-spacing: 0.01em;
+      color: #4c46b5;
+    }
+    .doca-hero p { margin: 0; font-size: 14px; color: #6d6a80; }
+    .doca-hero-cards { position: relative; height: 168px; }
+    .doca-hero-card {
+      position: absolute; background: #fff; border-radius: 12px; padding: 12px 14px;
+      box-shadow: 0 12px 32px rgba(48, 44, 92, 0.14); color: #3b3950; font-size: 12px;
+      line-height: 1.7; white-space: pre-line; animation: doca-hero-float 7s ease-in-out infinite alternate;
+    }
+    .doca-hero-card::first-line { font-weight: 600; }
+    .doca-hero-card-a { left: 0; top: 4px; width: 200px; transform: rotate(-3deg); }
+    .doca-hero-card-b { right: 0; top: 58px; width: 178px; transform: rotate(2.4deg); animation-delay: -3.5s; }
+    .doca-hero-path { font-size: 12px; color: #5d5a75; }
+    @keyframes doca-hero-float { from { translate: 0 -5px; } to { translate: 0 6px; } }
+    @media (prefers-reduced-motion: reduce) { .doca-hero-card { animation: none; } }
+    /* 侧栏里的身份界面是普通文档流区块。 */
+    .doca-home .doca-site-status.doca-site-form.doca-home-surface { position: static; flex: 1 1 auto; min-height: 0; }
     .doca-password-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .doca-password-row > :first-child { flex: 1 1 auto; min-width: 0; }
     .doca-identity-head { display: flex; align-items: center; justify-content: space-between; }
@@ -361,35 +406,26 @@ function installStyles(): () => void {
     .doca-identity-pass { cursor: pointer; user-select: none; }
     .doca-identity-del { cursor: pointer; color: var(--dsw-alias-label-secondary); text-align: center; }
     .doca-identity-current { color: var(--dsw-alias-state-business-primary); font-weight: 500; text-align: center; }
-    .doca-identities { display: grid; gap: 6px; padding-block-end: 10px; border-block-end: 1px solid var(--dsw-alias-border-l3); }
+    .doca-identities { display: grid; gap: 6px; padding: 12px; border-block-end: 1px solid var(--dsw-alias-border-l3); container-type: inline-size; }
     .doca-identities h3 { margin: 0; font-size: 13px; }
-    .doca-identity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-    .doca-identity-list li {
-      display: flex; align-items: center; gap: 8px; min-width: 0;
-      padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm);
+    .doca-identity-empty {
+      grid-column: 1 / -1; padding: 14px 8px; text-align: center;
+      color: var(--dsw-alias-label-secondary); font-size: 12px;
     }
-    .doca-identity-list li.switchable { cursor: pointer; }
-    .doca-identity-list li.switchable:hover { background: var(--dsw-alias-interactive-bg-hover); }
-    .doca-identity-list li.active {
-      border-color: var(--dsw-alias-state-business-primary);
-      background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent);
+    /* 窄容器隐藏 MCP 密钥列；≥440px（中间面板的悬浮卡片）展开为五列。 */
+    .doca-identity-mcp { display: none; }
+    @container (min-width: 440px) {
+      .doca-identity-head-row, .doca-identity-row { grid-template-columns: minmax(0, 1fr) 88px 64px 104px 44px; }
+      .doca-identity-table .doca-identity-mcp {
+        display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+        white-space: nowrap; cursor: pointer; user-select: none;
+      }
     }
-    .doca-identity-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
-    .doca-identity-name { font-weight: 500; display: flex; align-items: center; gap: 6px; }
-    .doca-identity-active {
-      font-size: 11px; font-weight: 400; padding: 1px 6px; border-radius: 4px;
-      background: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-text-on-business, #fff);
-    }
-    .doca-identity-meta {
-      font-size: 12px; color: var(--dsw-alias-label-secondary);
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .doca-identities button.doca-icon-button { flex: none; width: 26px; padding: 0; }
     .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
     }
-    .doca-home { height: 100%; box-sizing: border-box; }
+    .doca-home { height: 100%; box-sizing: border-box; position: relative; container-type: inline-size; }
     .doca-tab-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
     .doca-home :is(h2, h3, p), .doca-doc :is(h2, h3, p) { margin: 0; }
     .doca-home :is(h2, h3), .doca-doc :is(h2, h3) { font-weight: 500; }

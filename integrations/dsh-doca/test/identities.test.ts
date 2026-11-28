@@ -121,4 +121,17 @@ describe('Doca identities', () => {
     expect(identity?.tokenRef).toBe('DOCA_MCP_TOKEN')
     expect(identity?.username).toBe('dev')
   })
+
+  it('moves the active marker to the identity the sign-in just committed', async () => {
+    const credentials = fakeCredentials()
+    const migrated = await loadIdentities(credentials, LEGACY)
+    // 新站点验签通过并提交后：blob 的 activeId 必须跟上配置行，否则
+    // websiteLoginInfo（自动重连）会拿旧站点的凭据。
+    const next = await saveIdentityFromSignIn(credentials, 'DOCA_MCP_TOKEN_B', {
+      serverUrl: 'https://other.example', username: 'dev2', password: 'pw2',
+    })
+    const saved = next.identities.find(item => item.serverUrl === 'https://other.example')
+    expect(next.activeId).toBe(saved?.id)
+    expect(migrated.activeId).not.toBe(next.activeId)
+  })
 })

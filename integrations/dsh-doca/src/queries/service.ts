@@ -35,7 +35,7 @@ export interface IdentitiesBackend {
   save(args: { name?: string; serverUrl: string; username: string; password?: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>>
   remove(args: { id: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>>
   select(args: { id: string }, signal: AbortSignal): Promise<UiOutcome<{ connected: true }>>
-  websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<{ username: string; password: string }>>
+  websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<{ username: string; password: string; mcpToken: string }>>
 }
 
 export interface DocaQueriesBackend {
@@ -149,7 +149,7 @@ export default class DocaQueriesService extends TypertRemoteService {
   }
 
   @Remote
-  async websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<{ username: string; password: string }>> {
+  async websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<{ username: string; password: string; mcpToken: string }>> {
     signal.throwIfAborted()
     const backend = this.identities()
     if (backend === undefined) return connectionFailure('denied', 'Only the Harness owner can manage Doca identities.')

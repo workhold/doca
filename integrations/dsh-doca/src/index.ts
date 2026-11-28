@@ -243,14 +243,18 @@ export function apply(ctx: DshContext, config: Partial<DocaPluginConfig>): () =>
           try {
             signal.throwIfAborted()
             const identityState = await loadIdentities(ctx.credentials!, { serverUrl, tokenRef })
-            const id = args.id ?? identityState.activeId
-            const identity = identityState.identities.find(item => item.id === id)
-            if (identity === undefined || identity.passwordRef === '') {
-              return failure('not-configured', 'No saved website login for this identity.')
-            }
-            const stored = await ctx.credentials!.resolve(identity.passwordRef)
-            if (stored === undefined) return failure('not-configured', 'The stored website login is missing.')
-            return { ok: true, value: { username: identity.username, password: stored.value } }
+            // 自动重连的凭据必须匹配 guest 所在的站点：优先显式 id，其次当前
+            // 配置行对应的站点身份，最后才是 blob 的 activeId 标记。
+            const identity = (args.id !== undefined ? identityState.identities.find(item => item.id === args.id) : undefined)
+              ?? identityState.identities.find(item => item.serverUrl === serverUrl)
+              ?? identityState.identities.find(item => item.id === identityState.activeId)
+            if (identity === undefined) return failure('not-configured', 'No such Doca identity.')
+            const password = identity.passwordRef === ''
+              ? ''
+              : (await ctx.credentials!.resolve(identity.passwordRef).catch(() => undefined))?.value ?? ''
+            // Surfaced masked in the identity table; the owner reveals it on demand.
+            const mcpToken = (await ctx.credentials!.resolve(identity.tokenRef).catch(() => undefined))?.value ?? ''
+            return { ok: true, value: { username: identity.username, password, mcpToken } }
           } catch (error) {
             return failure('login-info-failed', 'Could not load the stored website login.')
           }

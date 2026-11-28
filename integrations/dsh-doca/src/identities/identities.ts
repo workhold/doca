@@ -201,7 +201,10 @@ export async function selectIdentity(
 /**
  * Record the site a successful sign-in just connected to. Reads the committed
  * tokenRef from the config row (`current`) and upserts the identity for that
- * site, so later switches reuse the stored token without a new sign-in.
+ * site, so later switches reuse the stored token without a new sign-in. The
+ * recorded identity also becomes the active one: the config row IS the active
+ * connection, and websiteLoginInfo (auto-relogin) reads credentials for the
+ * identity the row points at.
  */
 export async function saveIdentityFromSignIn(
   credentials: IdentityCredentials,
@@ -218,7 +221,11 @@ export async function saveIdentityFromSignIn(
     tokenRef: committedTokenRef,
     ...(input.password !== undefined ? { password: input.password } : {}),
   })
-  return next
+  const saved = next.identities.find(item => item.serverUrl === input.serverUrl)
+  if (saved === undefined || next.activeId === saved.id) return next
+  const withActive: IdentityState = { identities: next.identities, activeId: saved.id }
+  await saveIdentities(credentials, withActive)
+  return withActive
 }
 
 function hostNameOf(serverUrl: string): string {

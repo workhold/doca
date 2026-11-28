@@ -74,7 +74,6 @@
   "doca.identity.current": "Current",
   "doca.identity.delete": "Delete this identity",
   "doca.identity.title": "Saved identities",
-  "doca.identity.use": "Switch",
   "doca.markdown.copied": "Copied",
   "doca.markdown.copy": "Copy code",
   "doca.markdown.footnotes": "Footnotes",
@@ -103,9 +102,6 @@
   "doca.site.loading": "Loading Doca…",
   "doca.site.openInSidebar": "Open in the sidebar",
   "doca.site.showActivity": "Activity",
-  "doca.site.webLoginSubmit": "Sign in",
-  "doca.site.webLoginTitle": "Sign in to the Doca website",
-  "doca.site.websiteLoginHint": "The Doca website isn't signed in — sign in below. Website login is separate from the plugin connection.",
   "doca.tab.document.connectionLost": "Could not open this document",
   "doca.tab.document.loading": "Loading document…",
   "doca.tab.document.openExternally": "Open in browser",
@@ -117,5 +113,12 @@
   "doca.tab.home.search.empty": "No matching documents",
   "doca.tab.home.search.placeholder": "Search documents you can access",
   "doca.tab.home.session.title": "This session",
-  "doca.tab.home.title": "Doca"
+  "doca.tab.home.title": "Doca",
+  "doca.identity.empty": "No saved identities yet",
+  "doca.identity.mcpKey": "MCP key",
+  "doca.hero.title": "Keep knowledge within reach.",
+  "doca.hero.tagline": "Personal records, lightweight sharing.",
+  "doca.hero.cardA": "Pre-launch checklist\n✓ Team feedback triaged\n✓ Release notes verified",
+  "doca.hero.cardB": "Project hours\nTask · Hours\nDesign · 5\nTotal · 12",
+  "doca.hero.path": "Idea → Plan → Review"
 }

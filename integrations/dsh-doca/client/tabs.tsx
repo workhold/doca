@@ -95,7 +95,7 @@ export interface DocRemote {
   identitiesSave: (args: { name?: string; username: string; password?: string }, signal?: AbortSignal) => Promise<UiOutcome<UiIdentityState>>
   identitiesRemove: (args: { id: string }, signal?: AbortSignal) => Promise<UiOutcome<UiIdentityState>>
   identitiesSelect: (args: { id: string }, signal?: AbortSignal) => Promise<UiOutcome<{ connected: true }>>
-  websiteLoginInfo: (args: { id?: string }, signal?: AbortSignal) => Promise<UiOutcome<{ username: string; password: string }>>
+  websiteLoginInfo: (args: { id?: string }, signal?: AbortSignal) => Promise<UiOutcome<{ username: string; password: string; mcpToken: string }>>
 }
 
 function useRequest<T>(task: (signal: AbortSignal) => Promise<T>, key: unknown, outer?: AbortSignal, delay = 0) {
@@ -190,7 +190,7 @@ function WebsiteLink({ site, resourceId, openTab, children }: { site: string; re
 function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite, onSignedIn }: {
   doca: DocRemote; t: DocaTranslate; site: string; signal?: AbortSignal; onDone: () => void; onCancel?: () => void
   connectedSite?: string
-  onSignedIn?: (login: string, password: string) => void
+  onSignedIn?: (login: string, password: string) => void | Promise<void>
 }) {
   const uid = useId()
   const pending = useRef<AbortController | null>(null)
@@ -235,7 +235,7 @@ function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite
       const result = await doca.signIn({ serverUrl, login, password }, attempt)
       if (attempt.aborted) return
       if (result.ok) {
-        onSignedIn?.(login, password)
+        await onSignedIn?.(login, password)
         onDone()
       } else setError(result.error.code)
     } catch {
@@ -318,8 +318,13 @@ export function DocaConversationAction({ t, openDoca }: { t: DocaTranslate; open
 
 type SitePhase = 'loading' | 'live' | 'failed'
 
-/** Shared embedded-website guest: lease, webview lifecycle, and resize re-binding. */
-function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl, noteUrl, attempt, urlRef, urlGetterRef, onPhase, pendingWebLogin, loginRef, reloadRef, children }: {
+/**
+ * Shared embedded-website guest: lease, webview lifecycle, resize re-binding, and a
+ * silent auto-relogin with the identity's stored credentials. The guest stays mounted
+ * even while hidden so the silent sign-in can run underneath the identity surface;
+ * the website's own login page is never shown to the user.
+ */
+function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl, noteUrl, attempt, urlRef, urlGetterRef, onPhase, onAuth, reloadRef, visible, children }: {
   t: DocaTranslate
   doca: DocRemote
   desktop?: PanelDesktopBridge
@@ -330,20 +335,19 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
   attempt: number
   urlRef: { current: string | undefined }
   urlGetterRef: { current: () => string }
-  loginRef: { current: (login: string, password: string) => Promise<void> }
   reloadRef: { current: () => void }
   onPhase: (phase: SitePhase) => void
-  onWebsiteLogin?: (login: string, password: string) => Promise<void>
-  pendingWebLogin?: { current: { login: string; password: string } | undefined }
+  onAuth: (authed: boolean) => void
+  visible: boolean
   children?: ReactNode
 }) {
   const [phase, setPhase] = useState<SitePhase>('loading')
-  const [websiteAuthed, setWebsiteAuthed] = useState<boolean | undefined>(undefined)
-  const [webLoginBusy, setWebLoginBusy] = useState(false)
-  const [webLoginError, setWebLoginError] = useState<string | undefined>(undefined)
+  const [probed, setProbed] = useState(false)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const targetRef = useRef<string | undefined>(undefined)
   const elementRef = useRef<PanelWebviewElement | null>(null)
+  const onAuthRef = useRef(onAuth)
+  onAuthRef.current = onAuth
   const applyPhase = (next: SitePhase): void => {
     setPhase(next)
     onPhase(next)
@@ -352,6 +356,9 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
     const run = new AbortController()
     let lease: string | undefined
     let released = false
+    // 会话内一旦在线过，之后的掉线视为用户主动退出：不再自动重连，
+    // 回到身份界面由用户决定；只有全新会话（重启、cookie 丢失）才静默重连。
+    let everAuthed = false
     const teardown = (): void => {
       const current = elementRef.current
       elementRef.current = null
@@ -406,48 +413,68 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
             noteUrl(current)
           }
         }
-        // Probe the hosted page's login state so the surface can say when the
-        // website session is gone (it is separate from the plugin connection).
+        // If the website session is gone (app restart, cookie loss), sign back in
+        // silently with the active identity's stored credentials — no login UI; the
+        // website's own page appears when nothing usable is stored.
+        let probeTimer: ReturnType<typeof setTimeout> | undefined
+        let probeScheduled = false
+        let probeAttempts = 0
+        const guestSignIn = async (login: string, password: string): Promise<boolean> => {
+          // Double stringify: the interpolated value must be a string literal,
+          // otherwise fetch receives an object and serializes "[object Object]".
+          const payload = JSON.stringify(JSON.stringify({ login, password }))
+          const ok = await element.executeJavaScript(
+            `fetch('/api/v1/auth/login', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: ${payload} }).then(r => r.ok).catch(() => false)`,
+            true,
+          )
+          if (ok !== true) return false
+          element.executeJavaScript('location.reload()', true).catch(() => {})
+          return true
+        }
         const probeAuth = (): void => {
           element.executeJavaScript(
             `fetch('/api/v1/bootstrap', { credentials: 'include' }).then(r => r.json()).then(d => Boolean(d.user)).catch(() => null)`,
             true,
           ).then(async (authed) => {
+            if (run.signal.aborted || typeof authed !== 'boolean') return
+            setProbed(true)
+            onAuthRef.current(authed)
+            if (authed !== false) {
+              everAuthed = true
+              return
+            }
+            if (everAuthed) return
+            const storedResult = await doca.websiteLoginInfo({}, run.signal).catch(() => undefined)
             if (run.signal.aborted) return
-            setWebsiteAuthed(typeof authed === 'boolean' ? authed : undefined)
-            // Credentials stashed by the connection form: one submission covers the
-            // plugin connection and the website session. Transient, dropped on use.
-            if (authed === false) {
-              // 优先：活动身份保存的网页凭据（宿主凭据库）
-              const storedResult = await doca.websiteLoginInfo({}, run.signal).catch(() => undefined)
-              if (run.signal.aborted) return
-              const stored = storedResult?.ok === true ? storedResult.value : undefined
-              if (stored !== undefined && stored.password !== '') {
-                try { await loginRef.current(stored.username, stored.password) } catch {}
-                return
-              }
-              // 迁移：旧版客户端本地保存的凭据（用一次并入身份存储后清除）
-              const legacy = readLegacyWebLogin()
-              if (legacy && urlRef.current) {
-                try {
-                  const origin = new URL(urlRef.current).origin
-                  await loginRef.current(legacy.login, legacy.password)
-                  await doca.identitiesSave({ username: legacy.login, password: legacy.password }, run.signal).catch(() => {})
-                  clearLegacyWebLogin()
-                  return
-                } catch {}
-              }
+            const stored = storedResult?.ok === true ? storedResult.value : undefined
+            if (stored !== undefined && stored.password !== '' && stored.username !== ''
+              && await guestSignIn(stored.username, stored.password).catch(() => false)) return
+            // One-time migration: credentials saved client-side before identities
+            // existed are tried, recorded into the identity store, and cleared.
+            const legacy = readLegacyWebLogin()
+            if (legacy && urlRef.current && await guestSignIn(legacy.login, legacy.password).catch(() => false)) {
+              await doca.identitiesSave({ username: legacy.login, password: legacy.password }, run.signal).catch(() => {})
+              clearLegacyWebLogin()
+              return
+            }
+            // A sign-in's identity save and the plugin restart it triggers can race
+            // this probe; retry a bounded number of times before leaving the guest
+            // on the website's own page.
+            if (probeAttempts < 2) {
+              probeAttempts += 1
+              probeTimer = setTimeout(() => { probeScheduled = false; probeAuth() }, 4000)
             }
           }).catch(() => {})
         }
-        let probeTimer: ReturnType<typeof setTimeout> | undefined
         const scheduleProbe = (): void => {
-          clearTimeout(probeTimer)
-          probeTimer = setTimeout(probeAuth, 1500)
+          if (probeScheduled) return
+          probeScheduled = true
+          probeAttempts = 0
+          probeTimer = setTimeout(() => { probeScheduled = false; probeAuth() }, 1500)
         }
         element.addEventListener('did-navigate', scheduleProbe, { signal: run.signal })
         element.addEventListener('did-navigate-in-page', scheduleProbe, { signal: run.signal })
-        run.signal.addEventListener('abort', () => clearTimeout(probeTimer), { once: true })
+        run.signal.addEventListener('abort', () => { clearTimeout(probeTimer); probeScheduled = false }, { once: true })
         element.addEventListener('did-navigate', observe, { signal: run.signal })
         element.addEventListener('did-navigate-in-page', observe, { signal: run.signal })
         element.addEventListener('destroyed', () => { if (!run.signal.aborted) applyPhase('failed') }, { signal: run.signal })
@@ -492,96 +519,62 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
       teardown()
     }
   }, [attempt, desktop, resolveWorkspace, resolveUrl])
-  const uid = useId()
-  const loginWebsite = async (login: string, password: string): Promise<void> => {
-    const element = elementRef.current
-    if (!element) throw new Error('The site guest is not mounted')
-    setWebLoginBusy(true)
-    setWebLoginError(undefined)
-    try {
-      const ok = await element.executeJavaScript(
-        `fetch('/api/v1/auth/login', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login: ${JSON.stringify(login)}, password: ${JSON.stringify(password)} }) }).then(r => r.ok)`,
-        true,
-      ) as boolean | null
-      if (!ok) {
-        setWebLoginError('doca/unauthorized')
-        return
-      }
-      setWebsiteAuthed(true)
-      element.executeJavaScript('location.reload()', true).catch(() => {})
-    } catch (error) {
-      setWebLoginError('doca/unknown')
-      throw error
-    } finally {
-      setWebLoginBusy(false)
-    }
-  }
-  loginRef.current = loginWebsite
   return <div className="doca-site-body">
-    <div className="doca-site-viewport" ref={hostRef} aria-hidden={phase !== 'live'} />
-    {phase === 'live' && websiteAuthed === false && <div className="doca-site-status doca-site-form">
-      <section className="doca-setup" aria-labelledby={`${uid}-weblogin`}>
-        <div className="doca-setup-heading">
-          <DocaMark />
-          <h2 id={`${uid}-weblogin`}>{t('doca.site.webLoginTitle')}</h2>
-          <p>{t('doca.site.websiteLoginHint')}</p>
-        </div>
-        <form className="doca-signin" onSubmit={event => {
-          event.preventDefault()
-          const fields = new FormData(event.currentTarget)
-          const login = String(fields.get('login') ?? '').trim()
-          const password = String(fields.get('password') ?? '')
-          if (!login || !password || webLoginBusy) return
-          void loginWebsite(login, password).catch(() => {})
-        }} aria-busy={webLoginBusy}>
-          <label htmlFor={`${uid}-weblogin-user`}>{t('doca.connection.username')}</label>
-          <Input id={`${uid}-weblogin-user`} name="login" autoComplete="username" autoCapitalize="off" maxLength={254} required disabled={webLoginBusy} />
-          <label htmlFor={`${uid}-weblogin-pass`}>{t('doca.connection.password')}</label>
-          <Input id={`${uid}-weblogin-pass`} name="password" type="password" autoComplete="current-password" maxLength={1024} required disabled={webLoginBusy} />
-          {webLoginError && <p className="doca-form-error" role="alert">{errorText(t, webLoginError)}</p>}
-          <div className="doca-form-actions">
-            <Button size="sm" variant="primary" type="submit" disabled={webLoginBusy}>{t('doca.site.webLoginSubmit')}</Button>
-            {webLoginBusy && <span role="status" className="doca-meta">{t('doca.connection.progress')}</span>}
-          </div>
-        </form>
-      </section>
-    </div>}
-    {phase === 'loading' && <div className="doca-site-status"><Loading text={t('doca.site.loading')} /></div>}
+    <div className="doca-site-viewport" ref={hostRef} aria-hidden={!visible} style={visible ? undefined : { display: 'none' }} />
+    {(phase === 'loading' || (phase === 'live' && !probed)) && <div className="doca-site-status"><Loading text={t('doca.site.loading')} /></div>}
     {children}
   </div>
 }
 
-/** 活动身份列表：切换 / 删除。无身份时不渲染。 */
-/** 身份表格：服务地址 | 用户名 | 密码（点击可见）| 操作。非活动行整行点击切换。 */
-function IdentityList({ t, doca, onSwitch, onDelete, onAdd, signal, reload }: {
+/** 身份表格：服务地址 | 用户名 | 密码（点击可见）| MCP 密钥（宽屏显示，点击可见）| 操作。
+ * 非活动行整行点击切换；列表为空时显示占位并触发 onEmpty（首次使用自动弹出连接表单）。 */
+function IdentityList({ t, doca, onSwitch, onDelete, onAdd, onEmpty, signal, currentSite }: {
   t: DocaTranslate
   doca: DocRemote
-  onSwitch: (id: string) => void
+  /** 切换回调收到目标站点的 serverUrl（宿主提交 + guest 直达都靠它）。 */
+  onSwitch: (site: string) => void
   onDelete: (id: string) => void
   onAdd: () => void
+  onEmpty?: () => void
   signal?: AbortSignal
-  reload: () => void
+  currentSite?: string
 }) {
   const request = useRequest(inner => doca.identitiesList(inner), doca, signal)
   const activeId = request.value?.ok ? request.value.value.activeId : undefined
-  const [passwords, setPasswords] = useState<Record<string, string>>({})
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
+  const [secrets, setSecrets] = useState<Record<string, { password?: string; mcpToken?: string }>>({})
+  const [revealed, setRevealed] = useState<Record<string, 'password' | 'mcp'>>({})
   const identities = request.value?.ok ? request.value.value.identities : []
   const identityKey = identities.map(identity => identity.id).join(',')
   useEffect(() => {
     if (identityKey === '') return
     let cancelled = false
     for (const id of identityKey.split(',')) {
-      if (passwords[id] !== undefined) continue
+      if (secrets[id] !== undefined) continue
       void doca.websiteLoginInfo({ id }, signal).then(result => {
         if (cancelled || !result.ok) return
-        setPasswords(prev => ({ ...prev, [id]: result.value.password }))
+        setSecrets(prev => ({ ...prev, [id]: { password: result.value.password, mcpToken: result.value.mcpToken } }))
       }).catch(() => {})
     }
     return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [identityKey])
+  const empty = !request.loading && request.value?.ok === true && identities.length === 0
+  useEffect(() => { if (empty) onEmpty?.() }, [empty, onEmpty])
   if (request.loading) return <Loading text={t('doca.site.loading')} list />
   if (!request.value?.ok) return null
+  // “当前”跟随实际连接（配置行站点）而非 blob 标记，避免与真实连接不一致。
+  const isActive = (identity: { id: string; serverUrl: string }): boolean =>
+    currentSite !== undefined && currentSite !== ''
+      ? identity.serverUrl === currentSite
+      : identity.id === activeId
+  const reveal = (id: string, kind: 'password' | 'mcp'): void => {
+    setRevealed(prev => {
+      const next = { ...prev }
+      if (prev[id] === kind) delete next[id]
+      else next[id] = kind
+      return next
+    })
+  }
   return <div className="doca-identities">
     <div className="doca-identity-head">
       <h3>{t('doca.identity.title')}</h3>
@@ -594,27 +587,59 @@ function IdentityList({ t, doca, onSwitch, onDelete, onAdd, signal, reload }: {
         <span>{t('doca.connection.address')}</span>
         <span>{t('doca.connection.username')}</span>
         <span>{t('doca.connection.password')}</span>
+        <span className="doca-identity-mcp">{t('doca.identity.mcpKey')}</span>
         <span />
       </div>
+      {empty && <div className="doca-identity-empty">{t('doca.identity.empty')}</div>}
       {identities.map(identity => {
-        const active = identity.id === activeId
-        const show = revealed[identity.id] === true
+        const active = isActive(identity)
+        const shown = revealed[identity.id]
+        const secret = secrets[identity.id]
         return <div key={identity.id} className={active ? 'doca-identity-row active' : 'doca-identity-row switchable'}
           role={active ? undefined : 'button'}
-          onClick={active ? undefined : () => onSwitch(identity.id)}>
+          onClick={active
+            ? undefined
+            : () => {
+              // 切换由宿主原子提交；传输错误可能与插件热重载竞态，按成功处理。
+              void doca.identitiesSelect({ id: identity.id }, signal).catch(() => {})
+              onSwitch(identity.serverUrl)
+            }}>
           <span className="doca-identity-site">{identity.serverUrl}</span>
-          <span className="doca-identity-user">{identity.username}</span>
-          <span className="doca-identity-pass" role={active ? undefined : 'button'} title={t('doca.connection.showPassword')}
-            onClick={event => { event.stopPropagation(); setRevealed(prev => ({ ...prev, [identity.id]: !prev[identity.id] })) }}>
-            {show ? (passwords[identity.id] ?? '••••••') : '••••••••'}
+          <span className="doca-identity-user">{identity.username !== '' ? identity.username : '—'}</span>
+          <span className="doca-identity-pass" role="button" title={t('doca.connection.showPassword')}
+            onClick={event => { event.stopPropagation(); reveal(identity.id, 'password') }}>
+            {shown === 'password' ? (secret?.password !== undefined && secret.password !== '' ? secret.password : '—') : '••••••••'}
+          </span>
+          <span className="doca-identity-pass doca-identity-mcp" role="button" title={t('doca.identity.mcpKey')}
+            onClick={event => { event.stopPropagation(); reveal(identity.id, 'mcp') }}>
+            {shown === 'mcp' ? (secret?.mcpToken !== undefined && secret.mcpToken !== '' ? secret.mcpToken : '—') : '••••••••'}
           </span>
           {active
             ? <span className="doca-identity-current">{t('doca.identity.current')}</span>
             : <span className="doca-identity-del" role="button" title={t('doca.identity.delete')}
-              onClick={event => { event.stopPropagation(); onDelete(identity.id) }}>✕</span>}
+              onClick={event => {
+                event.stopPropagation()
+                void doca.identitiesRemove({ id: identity.id }, signal)
+                  .catch(() => {})
+                  .then(() => { onDelete(identity.id); request.reload() })
+              }}>✕</span>}
         </div>
       })}
     </div>
+  </div>
+}
+
+/** 身份界面左侧的品牌区：借用 Docca 官网首屏的观感（渐变暖底、漂浮文档卡片、
+ * 想法→方案→评审路径），纯插件自绘装饰，不依赖站点资源。 */
+function IdentityHero({ t }: { t: DocaTranslate }) {
+  return <div className="doca-hero" aria-hidden="true">
+    <h3>{t('doca.hero.title')}</h3>
+    <p>{t('doca.hero.tagline')}</p>
+    <div className="doca-hero-cards">
+      <div className="doca-hero-card doca-hero-card-a">{t('doca.hero.cardA')}</div>
+      <div className="doca-hero-card doca-hero-card-b">{t('doca.hero.cardB')}</div>
+    </div>
+    <div className="doca-hero-path">{t('doca.hero.path')}</div>
   </div>
 }
 
@@ -622,17 +647,36 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorksp
   const { tab } = useTabInfo()
   const [section, setSection] = useState<'site' | 'activity'>('site')
   const [editing, setEditing] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [phase, setPhase] = useState<SitePhase>('loading')
+  const [authed, setAuthed] = useState<boolean | undefined>(undefined)
   const urlRef = useRef<string | undefined>(initialUrl?.())
   const urlGetterRef = useRef((): string => urlRef.current ?? '')
-  const loginRef = useRef((): Promise<void> => Promise.resolve())
   const reloadRef = useRef((): void => {})
-  const pendingWebLogin = useRef<{ login: string; password: string } | undefined>(undefined)
+  const pendingSiteRef = useRef<string | undefined>(undefined)
   const resolveWorkspace = useCallback(
     (signal: AbortSignal) => resolveWorkspaceFor?.(sessionId, signal) ?? Promise.resolve(undefined),
     [sessionId, resolveWorkspaceFor],
   )
+  const resolveUrlBase = resolveUrl ?? (async () => undefined)
+  // 切换身份后连接状态有热重载窗口期，guest 直达选中站点，状态追上后交还。
+  const resolveUrlWithOverride = useCallback(async (signal: AbortSignal) => {
+    const pending = pendingSiteRef.current
+    const resolved = await resolveUrlBase(signal).catch(() => undefined)
+    if (resolved !== undefined && pending !== undefined) {
+      try { if (new URL(resolved).origin === pending) pendingSiteRef.current = undefined } catch {}
+    }
+    if (pending !== undefined) return websiteUrl(pending)
+    return resolved
+  }, [resolveUrlBase])
+  const recordIdentity = async (login: string, password: string): Promise<void> => {
+    await doca.identitiesSave({ username: login, password }).catch(() => {})
+  }
+  const bump = (): void => setAttempt(value => value + 1)
+  // 未配置连接或网页会话失效时回到身份界面；隐藏的 guest 在底下静默自动重连。
+  const needSetup = (phase === 'failed' && urlRef.current === undefined) || authed === false
+  const surface = section === 'site' && (needSetup || editing)
   return <div className="doca-home">
     <header className="doca-workbench-header">
       <div className="doca-identity"><DocaMark /><h2>{t('doca.tab.home.title')}</h2></div>
@@ -644,26 +688,30 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorksp
         {openInPanel && <IconButton label={t('doca.nav.openInPanel')} onClick={openInPanel}><IconPanelLeftOutlineRegular size={15} /></IconButton>}
       </div>
     </header>
-    {editing && <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
-      onSignedIn={(login, password) => { pendingWebLogin.current = { login, password } }}
-      onDone={() => { setEditing(false); setAttempt(value => value + 1) }} onCancel={() => setEditing(false)} />}
-    {!editing && section === 'activity' && <div className="doca-tab-scroll"><ActivityView doca={doca} t={t} sessionId={sessionId} signal={tab.signal}
+    {!surface && section === 'activity' && <div className="doca-tab-scroll"><ActivityView doca={doca} t={t} sessionId={sessionId} signal={tab.signal}
       openDocument={id => tab.actions.openResource(`${DOCUMENT_ADDRESS}${encodeURIComponent(id)}`)} /></div>}
-    {!editing && section === 'site' && <IdentityList t={t} doca={doca} signal={tab.signal}
-      onSwitch={() => { setAttempt(value => value + 1) }} onDelete={() => { setAttempt(value => value + 1) }}
-      onAdd={() => setEditing(true)} reload={() => { setAttempt(value => value + 1) }} />}
-    {!editing && section === 'site' && <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
-      loginRef={loginRef} pendingWebLogin={pendingWebLogin} reloadRef={reloadRef}
-      resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrl ?? (async () => undefined)} initialUrl={initialUrl ?? (() => undefined)}
-      noteUrl={noteUrl ?? (() => {})} onPhase={setPhase}>
-      {phase === 'failed' && <div className="doca-site-status">
-        {urlRef.current === undefined
-          ? <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
-              onSignedIn={(login, password) => { pendingWebLogin.current = { login, password } }}
-              onDone={() => { setAttempt(value => value + 1) }} />
-          : <Notice t={t} title={t('doca.site.failed')} retry={() => setAttempt(value => value + 1)} />}
-      </div>}
-    </SiteGuest>}
+    {section === 'site' && <div style={surface ? { height: 0, flex: '0 0 auto', overflow: 'hidden' } : undefined}>
+      <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
+        reloadRef={reloadRef} visible={!surface} onAuth={setAuthed}
+        resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrlWithOverride} initialUrl={initialUrl ?? (() => undefined)}
+        noteUrl={noteUrl ?? (() => {})} onPhase={setPhase}>
+        {phase === 'failed' && urlRef.current !== undefined && <div className="doca-site-status">
+          <Notice t={t} title={t('doca.site.failed')} retry={bump} />
+        </div>}
+      </SiteGuest>
+    </div>}
+    {surface && <div className="doca-site-form doca-home-surface">
+      <IdentityHero t={t} />
+      <div className="doca-hero-content">
+        <IdentityList t={t} doca={doca} signal={tab.signal} currentSite={currentSite?.()}
+          onSwitch={site => { pendingSiteRef.current = site; setAdding(false); setAuthed(undefined); bump() }} onDelete={() => {}}
+          onAdd={() => setAdding(true)} onEmpty={() => setAdding(true)} />
+        {adding && <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
+          onSignedIn={recordIdentity}
+          onDone={() => { setAdding(false); bump() }}
+          onCancel={() => setAdding(false)} />}
+      </div>
+    </div>}
   </div>
 }
 
@@ -682,11 +730,38 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
   const [attempt, setAttempt] = useState(0)
   const [phase, setPhase] = useState<SitePhase>('loading')
   const [editing, setEditing] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [authed, setAuthed] = useState<boolean | undefined>(undefined)
   const urlRef = useRef<string | undefined>(initialUrl())
   const urlGetterRef = useRef((): string => urlRef.current ?? '')
-  const loginRef = useRef((): Promise<void> => Promise.resolve())
   const reloadRef = useRef((): void => {})
-  const pendingWebLogin = useRef<{ login: string; password: string } | undefined>(undefined)
+  const pendingSiteRef = useRef<string | undefined>(undefined)
+  // 切换身份后连接状态有热重载窗口期，guest 直达选中站点，状态追上后交还。
+  const resolveUrlWithOverride = useCallback(async (signal: AbortSignal) => {
+    const pending = pendingSiteRef.current
+    const resolved = await resolveUrl(signal).catch(() => undefined)
+    if (resolved !== undefined && pending !== undefined) {
+      try { if (new URL(resolved).origin === pending) pendingSiteRef.current = undefined } catch {}
+    }
+    if (pending !== undefined) return websiteUrl(pending)
+    return resolved
+  }, [resolveUrl])
+  const recordIdentity = async (login: string, password: string): Promise<void> => {
+    await doca.identitiesSave({ username: login, password }).catch(() => {})
+  }
+  const bump = (): void => setAttempt(value => value + 1)
+  // 未配置连接或网页会话失效时回到身份界面；隐藏的 guest 在底下静默自动重连。
+  const needSetup = (phase === 'failed' && urlRef.current === undefined) || authed === false
+  const surface = needSetup || editing
+  const identityTable = <IdentityList t={t} doca={doca} currentSite={currentSite?.()}
+    onSwitch={site => { pendingSiteRef.current = site; setAdding(false); setEditing(false); setAuthed(undefined); bump() }}
+    onDelete={() => {}}
+    onAdd={() => setAdding(true)}
+    onEmpty={() => setAdding(true)} />
+  const connectForm = <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
+    onSignedIn={recordIdentity}
+    onDone={() => { setAdding(false); setEditing(false); bump() }}
+    onCancel={() => setAdding(false)} />
   return <section className="doca-site" aria-label={t('doca.tab.home.title')}>
     {/* currentSite comes from the parent's connection state and only feeds form prefill */}
     <header className="doca-site-header" data-window-drag="">
@@ -697,31 +772,22 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
       </Tooltip>
       <Button size="sm" onClick={() => hostInSidebar(urlGetterRef.current())}>{t('doca.site.openInSidebar')}</Button>
     </header>
-    <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
-      loginRef={loginRef} pendingWebLogin={pendingWebLogin} reloadRef={reloadRef}
-      resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrl} initialUrl={initialUrl} noteUrl={noteUrl} onPhase={setPhase}>
-      {phase === 'failed' && <div className="doca-site-status">
-        {urlRef.current === undefined
-          ? <ConnectionForm doca={doca} t={t} site="" connectedSite={currentSite?.()}
-              onSignedIn={(login, password) => { void doca.identitiesSave({ username: login, password }).catch(() => { pendingWebLogin.current = { login, password } }) }}
-              onDone={() => { setEditing(false); setAttempt(value => value + 1) }} />
-          : <Notice t={t} title={t('doca.site.failed')} retry={() => setAttempt(value => value + 1)} />}
+    <div className="doca-site-main">
+      <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
+        reloadRef={reloadRef} visible={!surface} onAuth={setAuthed}
+        resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrlWithOverride} initialUrl={initialUrl} noteUrl={noteUrl} onPhase={setPhase}>
+        {phase === 'failed' && urlRef.current !== undefined && !surface && <div className="doca-site-status">
+          <Notice t={t} title={t('doca.site.failed')} retry={bump} />
+        </div>}
+      </SiteGuest>
+      {surface && <div className="doca-site-status doca-site-form">
+        <IdentityHero t={t} />
+        <div className="doca-hero-content">
+          {identityTable}
+          {adding && connectForm}
+        </div>
       </div>}
-      {editing && <div className="doca-site-status doca-site-form">
-        <IdentityList t={t} doca={doca}
-          onSwitch={() => { setEditing(false); setAttempt(value => value + 1) }}
-          onDelete={() => { setAttempt(value => value + 1) }}
-          onAdd={() => setEditing(true)}
-          reload={() => { setAttempt(value => value + 1) }} />
-        <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
-          onSignedIn={(login, password) => {
-            const site = currentSite?.() ?? ''
-            void doca.identitiesSave({ username: login, password }).catch(() => { pendingWebLogin.current = { login, password } })
-          }}
-          onDone={() => { setEditing(false); setAttempt(value => value + 1) }}
-          onCancel={() => setEditing(false)} />
-      </div>}
-    </SiteGuest>
+    </div>
   </section>
 }
 

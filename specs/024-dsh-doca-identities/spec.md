@@ -1,7 +1,7 @@
 # Doca identities: multi-site credentials in the DSH plugin
 
 **Level**: full
-**Status**: accepted
+**Status**: implemented
 **Created**: 2026-11-28
 **Decision**: The user asked to save and switch between multiple Doca site identities (service address + username + password). Storage follows the standard DSH plugin pattern the connection module already uses: durable state in the plugin's own config row (edited atomically through the host `ConfigEditor`), secret values in the Harness credential store referenced from config.
 
@@ -22,8 +22,8 @@ Out of scope: real-time multi-account concurrency (one active identity per profi
 - **AC-001**: A profile with the legacy single-connection config gains exactly one synthesized identity carrying the current `serverUrl`/`tokenRef`, set active; the connection keeps working across the migration; repeated activation does not duplicate identities.
 - **AC-002**: Secret values (MCP token, website password) live only in the Harness credential store behind per-identity references; the config row holds references and non-secret fields; removing an identity removes its references and (for the MCP token) only when that identity is not active.
 - **AC-003**: Selecting an identity atomically applies its address and MCP token reference with conflict detection; a failed commit leaves the previous connection untouched; the site view reloads on the new site.
-- **AC-004**: Each identity stores its own website credentials; switching identities (or an app restart) auto-signs the hosted website in with the active identity's credentials; a wrong stored password surfaces the login form for correction instead of an error loop.
-- **AC-005**: The settings form lists identities with the active one marked, supports add/edit/delete, prefills from the stored values, and keeps the existing address/username/password echo behavior; keyboard and both locales keep working.
+- **AC-004**: Each identity stores its own website credentials. A fresh session (app restart, cookie loss) auto-signs the hosted website in silently with the active site's credentials — no login UI. A logout performed inside the website during a session is respected: the surface returns to the identity view (the website's own login page is never shown) and stays until the user picks or adds an identity; a wrong stored password behaves the same way.
+- **AC-005**: The identity management is a full surface (not a popup) shared by both site views: on wide containers it borrows the Docca landing look (brand hero left, credentials right), shows the table 服务地址/用户名/密码/MCP 密钥 with click-to-reveal secrets, marks the row matching the actual connection as 当前, switches on row click, deletes per row, and opens the connection form inline (＋, or automatically when no identity exists — first use shows the form over 暂无已保存的身份); cancel leaves the list.
 
 ## Plan
 
