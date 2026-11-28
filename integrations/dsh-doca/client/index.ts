@@ -327,13 +327,6 @@ function installStyles(): () => void {
     }
     .doca-site-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
     .doca-site-form { background: var(--dsw-alias-bg-base); align-content: start; overflow: auto; }
-    .doca-site-hint {
-      position: absolute; inset-inline: 0; top: 0; z-index: 6;
-      display: flex; align-items: center; gap: 10px; padding: 8px 12px;
-      background: var(--dsw-alias-bg-base); border-bottom: 1px solid var(--dsw-alias-border-l3);
-      font-size: 12px; color: var(--dsw-alias-label-secondary);
-    }
-    .doca-site-hint span { min-width: 0; flex: 1 1 auto; }
     .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;

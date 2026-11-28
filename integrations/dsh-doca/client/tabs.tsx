@@ -156,9 +156,10 @@ function WebsiteLink({ site, resourceId, openTab, children }: { site: string; re
   }}><IconGlobeOutlineRegular size={15} />{children}</a>
 }
 
-function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite }: {
+function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite, onSignedIn }: {
   doca: DocRemote; t: DocaTranslate; site: string; signal?: AbortSignal; onDone: () => void; onCancel?: () => void
   connectedSite?: string
+  onSignedIn?: (login: string, password: string) => void
 }) {
   const uid = useId()
   const pending = useRef<AbortController | null>(null)
@@ -184,8 +185,10 @@ function ConnectionForm({ doca, t, site, signal, onDone, onCancel, connectedSite
     try {
       const result = await doca.signIn({ serverUrl, login, password }, attempt)
       if (attempt.aborted) return
-      if (result.ok) onDone()
-      else setError(result.error.code)
+      if (result.ok) {
+        onSignedIn?.(login, password)
+        onDone()
+      } else setError(result.error.code)
     } catch {
       if (!attempt.aborted) setError('doca/unknown')
     } finally {
@@ -264,7 +267,7 @@ export function DocaConversationAction({ t, openDoca }: { t: DocaTranslate; open
 type SitePhase = 'loading' | 'live' | 'failed'
 
 /** Shared embedded-website guest: lease, webview lifecycle, and resize re-binding. */
-function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteUrl, attempt, urlRef, urlGetterRef, onPhase, children }: {
+function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteUrl, attempt, urlRef, urlGetterRef, onPhase, pendingWebLogin, loginRef, children }: {
   t: DocaTranslate
   desktop?: PanelDesktopBridge
   resolveWorkspace: (signal: AbortSignal) => Promise<string | undefined>
@@ -274,12 +277,16 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
   attempt: number
   urlRef: { current: string | undefined }
   urlGetterRef: { current: () => string }
+  loginRef: { current: (login: string, password: string) => Promise<void> }
   onPhase: (phase: SitePhase) => void
+  onWebsiteLogin?: (login: string, password: string) => Promise<void>
+  pendingWebLogin?: { current: { login: string; password: string } | undefined }
   children?: ReactNode
 }) {
   const [phase, setPhase] = useState<SitePhase>('loading')
   const [websiteAuthed, setWebsiteAuthed] = useState<boolean | undefined>(undefined)
-  const [hintDismissed, setHintDismissed] = useState(false)
+  const [webLoginBusy, setWebLoginBusy] = useState(false)
+  const [webLoginError, setWebLoginError] = useState<string | undefined>(undefined)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const targetRef = useRef<string | undefined>(undefined)
   const elementRef = useRef<PanelWebviewElement | null>(null)
@@ -351,8 +358,16 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
           element.executeJavaScript(
             `fetch('/api/v1/bootstrap', { credentials: 'include' }).then(r => r.json()).then(d => Boolean(d.user)).catch(() => null)`,
             true,
-          ).then((authed) => {
-            if (!run.signal.aborted) setWebsiteAuthed(typeof authed === 'boolean' ? authed : undefined)
+          ).then(async (authed) => {
+            if (run.signal.aborted) return
+            setWebsiteAuthed(typeof authed === 'boolean' ? authed : undefined)
+            // Credentials stashed by the connection form: one submission covers the
+            // plugin connection and the website session. Transient, dropped on use.
+            if (authed === false && pendingWebLogin?.current) {
+              const credentials = pendingWebLogin.current
+              pendingWebLogin.current = undefined
+              try { await loginRef.current(credentials.login, credentials.password) } catch {}
+            }
           }).catch(() => {})
         }
         let probeTimer: ReturnType<typeof setTimeout> | undefined
@@ -406,11 +421,59 @@ function SiteGuest({ t, desktop, resolveWorkspace, resolveUrl, initialUrl, noteU
       teardown()
     }
   }, [attempt, desktop, resolveWorkspace, resolveUrl])
+  const uid = useId()
+  const loginWebsite = async (login: string, password: string): Promise<void> => {
+    const element = elementRef.current
+    if (!element) throw new Error('The site guest is not mounted')
+    setWebLoginBusy(true)
+    setWebLoginError(undefined)
+    try {
+      const ok = await element.executeJavaScript(
+        `fetch('/api/v1/auth/login', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login: ${JSON.stringify(login)}, password: ${JSON.stringify(password)} }) }).then(r => r.ok)`,
+        true,
+      ) as boolean | null
+      if (!ok) {
+        setWebLoginError('doca/unauthorized')
+        return
+      }
+      setWebsiteAuthed(true)
+      element.executeJavaScript('location.reload()', true).catch(() => {})
+    } catch (error) {
+      setWebLoginError('doca/unknown')
+      throw error
+    } finally {
+      setWebLoginBusy(false)
+    }
+  }
+  loginRef.current = loginWebsite
   return <div className="doca-site-body">
     <div className="doca-site-viewport" ref={hostRef} aria-hidden={phase !== 'live'} />
-    {phase === 'live' && websiteAuthed === false && !hintDismissed && <div className="doca-site-hint" role="status">
-      <span>{t('doca.site.websiteLoginHint')}</span>
-      <Button size="sm" onClick={() => setHintDismissed(true)}>{t('doca.site.hintDismiss')}</Button>
+    {phase === 'live' && websiteAuthed === false && <div className="doca-site-status doca-site-form">
+      <section className="doca-setup" aria-labelledby={`${uid}-weblogin`}>
+        <div className="doca-setup-heading">
+          <DocaMark />
+          <h2 id={`${uid}-weblogin`}>{t('doca.site.webLoginTitle')}</h2>
+          <p>{t('doca.site.websiteLoginHint')}</p>
+        </div>
+        <form className="doca-signin" onSubmit={event => {
+          event.preventDefault()
+          const fields = new FormData(event.currentTarget)
+          const login = String(fields.get('login') ?? '').trim()
+          const password = String(fields.get('password') ?? '')
+          if (!login || !password || webLoginBusy) return
+          void loginWebsite(login, password).catch(() => {})
+        }} aria-busy={webLoginBusy}>
+          <label htmlFor={`${uid}-weblogin-user`}>{t('doca.connection.username')}</label>
+          <Input id={`${uid}-weblogin-user`} name="login" autoComplete="username" autoCapitalize="off" maxLength={254} required disabled={webLoginBusy} />
+          <label htmlFor={`${uid}-weblogin-pass`}>{t('doca.connection.password')}</label>
+          <Input id={`${uid}-weblogin-pass`} name="password" type="password" autoComplete="current-password" maxLength={1024} required disabled={webLoginBusy} />
+          {webLoginError && <p className="doca-form-error" role="alert">{errorText(t, webLoginError)}</p>}
+          <div className="doca-form-actions">
+            <Button size="sm" variant="primary" type="submit" disabled={webLoginBusy}>{t('doca.site.webLoginSubmit')}</Button>
+            {webLoginBusy && <span role="status" className="doca-meta">{t('doca.connection.progress')}</span>}
+          </div>
+        </form>
+      </section>
     </div>}
     {phase === 'loading' && <div className="doca-site-status"><Loading text={t('doca.site.loading')} /></div>}
     {children}
@@ -425,6 +488,8 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorksp
   const [phase, setPhase] = useState<SitePhase>('loading')
   const urlRef = useRef<string | undefined>(initialUrl?.())
   const urlGetterRef = useRef((): string => urlRef.current ?? '')
+  const loginRef = useRef((): Promise<void> => Promise.resolve())
+  const pendingWebLogin = useRef<{ login: string; password: string } | undefined>(undefined)
   const resolveWorkspace = useCallback(
     (signal: AbortSignal) => resolveWorkspaceFor?.(sessionId, signal) ?? Promise.resolve(undefined),
     [sessionId, resolveWorkspaceFor],
@@ -441,15 +506,19 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, resolveWorksp
       </div>
     </header>
     {editing && <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
+      onSignedIn={(login, password) => { pendingWebLogin.current = { login, password } }}
       onDone={() => { setEditing(false); setAttempt(value => value + 1) }} onCancel={() => setEditing(false)} />}
     {!editing && section === 'activity' && <div className="doca-tab-scroll"><ActivityView doca={doca} t={t} sessionId={sessionId} signal={tab.signal}
       openDocument={id => tab.actions.openResource(`${DOCUMENT_ADDRESS}${encodeURIComponent(id)}`)} /></div>}
     {!editing && section === 'site' && <SiteGuest t={t} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
+      loginRef={loginRef} pendingWebLogin={pendingWebLogin}
       resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrl ?? (async () => undefined)} initialUrl={initialUrl ?? (() => undefined)}
       noteUrl={noteUrl ?? (() => {})} onPhase={setPhase}>
       {phase === 'failed' && <div className="doca-site-status">
         {urlRef.current === undefined
-          ? <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()} onDone={() => { setAttempt(value => value + 1) }} />
+          ? <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
+              onSignedIn={(login, password) => { pendingWebLogin.current = { login, password } }}
+              onDone={() => { setAttempt(value => value + 1) }} />
           : <Notice t={t} title={t('doca.site.failed')} retry={() => setAttempt(value => value + 1)} />}
       </div>}
     </SiteGuest>}
@@ -473,6 +542,8 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
   const [editing, setEditing] = useState(false)
   const urlRef = useRef<string | undefined>(initialUrl())
   const urlGetterRef = useRef((): string => urlRef.current ?? '')
+  const loginRef = useRef((): Promise<void> => Promise.resolve())
+  const pendingWebLogin = useRef<{ login: string; password: string } | undefined>(undefined)
   return <section className="doca-site" aria-label={t('doca.tab.home.title')}>
     {/* currentSite comes from the parent's connection state and only feeds form prefill */}
     <header className="doca-site-header" data-window-drag="">
@@ -484,14 +555,18 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, resolveWor
       <Button size="sm" onClick={() => hostInSidebar(urlGetterRef.current())}>{t('doca.site.openInSidebar')}</Button>
     </header>
     <SiteGuest t={t} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
+      loginRef={loginRef} pendingWebLogin={pendingWebLogin}
       resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrl} initialUrl={initialUrl} noteUrl={noteUrl} onPhase={setPhase}>
       {phase === 'failed' && <div className="doca-site-status">
         {urlRef.current === undefined
-          ? <ConnectionForm doca={doca} t={t} site="" connectedSite={currentSite?.()} onDone={() => { setAttempt(value => value + 1) }} />
+          ? <ConnectionForm doca={doca} t={t} site="" connectedSite={currentSite?.()}
+              onSignedIn={(login, password) => { pendingWebLogin.current = { login, password } }}
+              onDone={() => { setAttempt(value => value + 1) }} />
           : <Notice t={t} title={t('doca.site.failed')} retry={() => setAttempt(value => value + 1)} />}
       </div>}
       {editing && <div className="doca-site-status doca-site-form">
         <ConnectionForm doca={doca} t={t} site={currentSite?.() ?? ''} connectedSite={currentSite?.()}
+          onSignedIn={(login, password) => { pendingWebLogin.current = { login, password } }}
           onDone={() => { setEditing(false); setAttempt(value => value + 1) }}
           onCancel={() => setEditing(false)} />
       </div>}
