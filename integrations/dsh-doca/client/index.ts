@@ -387,10 +387,11 @@ function installStyles(): () => void {
       background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer;
     }
     .doca-identity-add:hover { background: var(--dsw-alias-interactive-bg-hover); }
-    .doca-identity-table { display: grid; gap: 2px; }
+    .doca-identity-table { display: grid; gap: 2px; max-height: 240px; overflow-y: auto; }
     .doca-identity-head-row {
       display: grid; grid-template-columns: minmax(0, 1fr) 64px 72px 40px;
       gap: 8px; padding: 4px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary);
+      position: sticky; top: 0; z-index: 1; background: var(--dsw-alias-bg-base);
     }
     .doca-identity-row {
       display: grid; grid-template-columns: minmax(0, 1fr) 64px 72px 40px;
@@ -405,6 +406,13 @@ function installStyles(): () => void {
     }
     .doca-identity-pass { cursor: pointer; user-select: none; }
     .doca-identity-del { cursor: pointer; color: var(--dsw-alias-label-secondary); text-align: center; }
+    .doca-identity-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .doca-identity-select {
+      display: none; padding: 2px 8px; font-size: 11px; cursor: pointer;
+      border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm);
+      background: transparent; color: var(--dsw-alias-label-primary);
+    }
+    .doca-identity-select:hover { background: var(--dsw-alias-interactive-bg-hover); }
     .doca-identity-current { color: var(--dsw-alias-state-business-primary); font-weight: 500; text-align: center; }
     .doca-identities { display: grid; gap: 6px; padding: 12px; border-block-end: 1px solid var(--dsw-alias-border-l3); container-type: inline-size; }
     .doca-identities h3 { margin: 0; font-size: 13px; }
@@ -412,14 +420,15 @@ function installStyles(): () => void {
       grid-column: 1 / -1; padding: 14px 8px; text-align: center;
       color: var(--dsw-alias-label-secondary); font-size: 12px;
     }
-    /* 窄容器隐藏 MCP 密钥列；≥440px（中间面板的悬浮卡片）展开为五列。 */
+    /* 窄容器隐藏 MCP 密钥列与选择按钮；≥440px 展开为五列 + 选择/删除两操作。 */
     .doca-identity-mcp { display: none; }
     @container (min-width: 440px) {
-      .doca-identity-head-row, .doca-identity-row { grid-template-columns: minmax(0, 1fr) 88px 64px 104px 44px; }
+      .doca-identity-head-row, .doca-identity-row { grid-template-columns: minmax(0, 1fr) 88px 64px 104px 96px; }
       .doca-identity-table .doca-identity-mcp {
         display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis;
         white-space: nowrap; cursor: pointer; user-select: none;
       }
+      .doca-identity-table .doca-identity-select { display: inline-block; }
     }
     .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;

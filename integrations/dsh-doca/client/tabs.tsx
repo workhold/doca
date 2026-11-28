@@ -356,6 +356,7 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
     const run = new AbortController()
     let lease: string | undefined
     let released = false
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
     // 会话内一旦在线过，之后的掉线视为用户主动退出：不再自动重连，
     // 回到身份界面由用户决定；只有全新会话（重启、cookie 丢失）才静默重连。
     let everAuthed = false
@@ -373,7 +374,21 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
     const mount = async (): Promise<void> => {
       applyPhase('loading')
       try {
-        const [workspace, url] = [await resolveWorkspace(run.signal), await resolveUrl(run.signal)]
+        // 面板可能在插件连接仍在探测时打开：按时间预算重试（≤60s，每 4s 一次），
+        // 避免开得太早卡在身份界面不再恢复。
+        const workspace = await resolveWorkspace(run.signal)
+        let url: string | undefined
+        const deadline = Date.now() + 60_000
+        while (!run.signal.aborted) {
+          url = await resolveUrl(run.signal)
+          if (url !== undefined || run.signal.aborted) break
+          if (Date.now() > deadline) break
+          await new Promise<void>(done => {
+            retryTimer = setTimeout(done, 4000)
+            run.signal.addEventListener('abort', () => { clearTimeout(retryTimer); done() }, { once: true })
+          })
+        }
+        if (run.signal.aborted) return
         if (run.signal.aborted) return
         if (desktop === undefined || workspace === undefined || url === undefined) {
           urlRef.current = url
@@ -612,17 +627,25 @@ function IdentityList({ t, doca, onSwitch, onDelete, onAdd, onEmpty, signal, cur
           </span>
           <span className="doca-identity-pass doca-identity-mcp" role="button" title={t('doca.identity.mcpKey')}
             onClick={event => { event.stopPropagation(); reveal(identity.id, 'mcp') }}>
-            {shown === 'mcp' ? (secret?.mcpToken !== undefined && secret.mcpToken !== '' ? secret.mcpToken : '—') : '••••••••'}
+            {shown === 'mcp' ? (secret?.mcpToken !== undefined && secret.mcpToken !== '' ? `…${secret.mcpToken.slice(-8)}` : '—') : '••••••••'}
           </span>
           {active
             ? <span className="doca-identity-current">{t('doca.identity.current')}</span>
-            : <span className="doca-identity-del" role="button" title={t('doca.identity.delete')}
-              onClick={event => {
+            : <span className="doca-identity-actions">
+              <button type="button" className="doca-identity-select" onClick={event => {
                 event.stopPropagation()
-                void doca.identitiesRemove({ id: identity.id }, signal)
-                  .catch(() => {})
-                  .then(() => { onDelete(identity.id); request.reload() })
-              }}>✕</span>}
+                // 切换由宿主原子提交；传输错误可能与插件热重载竞态，按成功处理。
+                void doca.identitiesSelect({ id: identity.id }, signal).catch(() => {})
+                onSwitch(identity.serverUrl)
+              }}>{t('doca.identity.select')}</button>
+              <span className="doca-identity-del" role="button" title={t('doca.identity.delete')}
+                onClick={event => {
+                  event.stopPropagation()
+                  void doca.identitiesRemove({ id: identity.id }, signal)
+                    .catch(() => {})
+                    .then(() => { onDelete(identity.id); request.reload() })
+                }}>✕</span>
+            </span>}
         </div>
       })}
     </div>

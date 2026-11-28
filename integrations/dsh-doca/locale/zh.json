@@ -120,5 +120,6 @@
   "doca.hero.tagline": "个人记录，轻量共享。",
   "doca.hero.cardA": "发布前检查\n✓ 整理团队反馈\n✓ 核对发布说明",
   "doca.hero.cardB": "项目工时\n任务 · 工时\n方案设计 · 5\n合计 · 12",
-  "doca.hero.path": "想法 → 方案 → 评审"
+  "doca.hero.path": "想法 → 方案 → 评审",
+  "doca.identity.select": "选择"
 }
