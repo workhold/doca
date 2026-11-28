@@ -382,6 +382,18 @@ function WorkspaceApp() {
       hash !== "#/auth/complete" && hash !== "#/auth/error")
       takeLoginDocument();
   }, [bootstrap?.user, resourceId, loginResource, hash]);
+  // The DSH compact mode sticks within the workspace routes of the tab it was
+  // opened in: in-site links and the login return may strip the URL markers, but
+  // the tab stays compact until it leaves documents/libraries (sessionStorage is
+  // per tab, so ordinary windows are unaffected). Lives above the early returns:
+  // hooks must run on every render regardless of the route.
+  useEffect(() => {
+    if (isCompactWorkspaceRoute(hash, location.search)) {
+      try { sessionStorage.setItem("doca.dsh-compact", "1"); } catch {}
+    } else if (scope !== "documents" && scope !== "libraries") {
+      try { sessionStorage.removeItem("doca.dsh-compact"); } catch {}
+    }
+  }, [hash, scope]);
   const bookContextId = /^#\/knowledge-books\/([0-9a-f-]{36})(?:\?|$)/i.exec(hash)?.[1];
   const [bookContext, setBookContext] = useState<{ userId: string; resource: Resource }>();
   useEffect(() => {
@@ -1246,17 +1258,6 @@ function WorkspaceApp() {
         )}
       </div>
     );
-  // The DSH compact mode sticks within the workspace routes of the tab it was
-  // opened in: in-site links and the login return may strip the URL markers, but
-  // the tab stays compact until it leaves documents/libraries (sessionStorage is
-  // per tab, so ordinary windows are unaffected).
-  useEffect(() => {
-    if (isCompactWorkspaceRoute(hash, location.search)) {
-      try { sessionStorage.setItem("doca.dsh-compact", "1"); } catch {}
-    } else if (scope !== "documents" && scope !== "libraries") {
-      try { sessionStorage.removeItem("doca.dsh-compact"); } catch {}
-    }
-  }, [hash, scope]);
   const compactWorkspace = !!user
     && (scope === "documents" || scope === "libraries")
     && renderedPluginRoute === undefined && !waitingForPluginRoute && !unavailablePluginRoute
