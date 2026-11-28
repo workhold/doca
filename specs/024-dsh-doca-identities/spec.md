@@ -1,7 +1,7 @@
 # Doca identities: multi-site credentials in the DSH plugin
 
 **Level**: full
-**Status**: planned
+**Status**: accepted
 **Created**: 2026-11-28
 **Decision**: The user asked to save and switch between multiple Doca site identities (service address + username + password). Storage follows the standard DSH plugin pattern the connection module already uses: durable state in the plugin's own config row (edited atomically through the host `ConfigEditor`), secret values in the Harness credential store referenced from config.
 
@@ -19,11 +19,11 @@ Out of scope: real-time multi-account concurrency (one active identity per profi
 
 ## Acceptance
 
-- **AC-001 (migration)**: A profile with the legacy single-connection config gains exactly one synthesized identity carrying the current `serverUrl`/`tokenRef`, set active; the connection keeps working across the migration; repeated activation does not duplicate identities.
-- **AC-002 (storage split)**: Secret values (MCP token, website password) live only in the Harness credential store behind per-identity references; the config row holds references and non-secret fields; removing an identity removes its references and (for the MCP token) only when that identity is not active.
-- **AC-003 (switch)**: Selecting an identity atomically applies its address and MCP token reference with conflict detection; a failed commit leaves the previous connection untouched; the site view reloads on the new site.
-- **AC-004 (one login per identity)**: Each identity stores its own website credentials; switching identities (or an app restart) auto-signs the hosted website in with the active identity's credentials; a wrong stored password surfaces the login form for correction instead of an error loop.
-- **AC-005 (UI)**: The settings form lists identities with the active one marked, supports add/edit/delete, prefills from the stored values, and keeps the existing address/username/password echo behavior; keyboard and both locales keep working.
+- **AC-001**: A profile with the legacy single-connection config gains exactly one synthesized identity carrying the current `serverUrl`/`tokenRef`, set active; the connection keeps working across the migration; repeated activation does not duplicate identities.
+- **AC-002**: Secret values (MCP token, website password) live only in the Harness credential store behind per-identity references; the config row holds references and non-secret fields; removing an identity removes its references and (for the MCP token) only when that identity is not active.
+- **AC-003**: Selecting an identity atomically applies its address and MCP token reference with conflict detection; a failed commit leaves the previous connection untouched; the site view reloads on the new site.
+- **AC-004**: Each identity stores its own website credentials; switching identities (or an app restart) auto-signs the hosted website in with the active identity's credentials; a wrong stored password surfaces the login form for correction instead of an error loop.
+- **AC-005**: The settings form lists identities with the active one marked, supports add/edit/delete, prefills from the stored values, and keeps the existing address/username/password echo behavior; keyboard and both locales keep working.
 
 ## Plan
 
@@ -34,9 +34,9 @@ Out of scope: real-time multi-account concurrency (one active identity per profi
 
 ## Tasks
 
-- [ ] T001 P001 host storage + migration + unit tests (AC-001, AC-002)
-- [ ] T002 P002 queries face (manifest, service, client mirror) + unit tests (AC-002, AC-003)
-- [ ] T003 P003 client settings UI + P004 credential migration + tests (AC-004, AC-005)
+- [x] T001 P001 host storage + migration + unit tests (AC-001, AC-002)
+- [x] T002 P002 queries face (manifest, service, client mirror) + unit tests (AC-002, AC-003)
+- [x] T003 P003 client settings UI + P004 credential migration + tests (AC-004, AC-005)
 - [ ] T004 Desktop install and end-to-end verification (migration, switch, restart relogin) (AC-001, AC-003, AC-004)
 
 ## Validation
