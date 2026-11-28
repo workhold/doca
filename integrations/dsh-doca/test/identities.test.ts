@@ -113,7 +113,7 @@ describe('Doca identities', () => {
     const credentials = fakeCredentials()
     const state = await loadIdentities(credentials, LEGACY)
     const editor = fakeEditor()
-    const next = await saveIdentityFromSignIn(credentials, editor, { options: { id: 'entry' } }, {
+    const next = await saveIdentityFromSignIn(credentials, 'DOCA_MCP_TOKEN', {
       serverUrl: 'https://prod.example', username: 'dev', password: 'pw',
     })
     const identity = next.identities.find(item => item.serverUrl === 'https://prod.example')

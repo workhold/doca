@@ -36,11 +36,12 @@ export interface IdentityCredentials {
   unset(ref: string): Promise<void>
 }
 
-export const IDENTITIES_REF = 'doca-identities'
-export const WEB_PASSWORD_PREFIX = 'doca-web-'
+// Harness credential refs must match /^[A-Za-z_][A-Za-z0-9_]*$/ — no hyphens.
+export const IDENTITIES_REF = 'DOCA_IDENTITIES'
+export const WEB_PASSWORD_PREFIX = 'DOCA_WEB_'
 
 export function webPasswordRef(identityId: string): string {
-  return `${WEB_PASSWORD_PREFIX}${identityId}`
+  return `${WEB_PASSWORD_PREFIX}${identityId.replace(/-/g, '')}`
 }
 
 function parseState(raw: string | undefined): IdentityState | undefined {
@@ -93,7 +94,13 @@ export async function loadIdentities(
 }
 
 export async function saveIdentities(credentials: IdentityCredentials, state: IdentityState): Promise<void> {
-  await credentials.set(IDENTITIES_REF, JSON.stringify(state))
+  try {
+    await credentials.set(IDENTITIES_REF, JSON.stringify(state))
+  } catch (error) {
+    // The credential store validates ref names; a failure here must not take
+    // the activation down.
+    throw error instanceof Error ? error : new Error(String(error))
+  }
 }
 
 /**
