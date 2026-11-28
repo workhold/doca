@@ -1,0 +1,6 @@
+# Standalone dev workspace for this folder. At landing time this file is
+# removed and the root pnpm-workspace.yaml gains `integrations/*` instead.
+packages:
+  - .
+allowBuilds:
+  esbuild: true

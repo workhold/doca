@@ -14,6 +14,7 @@ import { WorkspaceHome } from "@web/features/workspace/home.js";
 import { OfflineWorkspace } from "@web/features/workspace/offline-workspace.js";
 import { DesktopBackendSwitch } from "@web/features/workspace/desktop-backend-switch.js";
 
+import { compactWorkspaceQuery, isCompactWorkspaceRoute } from "./compact-workspace-route.js";
 import { pluginRouteScope } from "./plugin-route-scope.js";
 
 import { navigationTitle, type MessageKey } from "@doca/i18n";
@@ -67,7 +68,7 @@ import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { loadWebPlugins } from "@web/plugins/load.js";
 import { clearDocumentStartupCache, invalidateStartupIdentity, readStartupSession, startupSessionKey } from "@web/shared/document-startup-cache.js";
 import { cacheOfflineDocument, catalogTime, forgetOfflineDocument, readOfflineDocument } from "@web/features/documents/offline-document-catalog.js";
-import { Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff } from "lucide-react";
+import { Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff, Upload, BookOpen } from "lucide-react";
 import {
   api,
   roleRank,
@@ -1243,13 +1244,18 @@ function WorkspaceApp() {
         )}
       </div>
     );
+  const compactWorkspace = !!user
+    && (scope === "documents" || scope === "libraries")
+    && renderedPluginRoute === undefined && !waitingForPluginRoute && !unavailablePluginRoute
+    && isCompactWorkspaceRoute(hash, location.search);
   return (
     <DocumentModeContext.Provider value={documentMode}>
     <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={() => setRefresh((n) => n + 1)}>
     <div
       className={`app-shell ${mobileShell ? "mobile-editor-shell" : ""} ${(!user && !currentLibraryId) || sharedPersonalView ? "public-view" : ""} ${personalDocumentPage ? "personal-document-view" : ""} ${resourceId ? "document-view" : ""} ${["spreadsheet", "canvas", "presentation"].includes(detail?.resource.format ?? "") ? "spreadsheet-view surface-view" : ""} ${navigationOpen ? "navigation-expanded" : ""} ${navigationCollapsed ? "navigation-collapsed" : ""}`}
+      data-workspace-layout={compactWorkspace ? "compact" : undefined}
     >
-      {(user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell && (
+      {!compactWorkspace && (user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell && (
         <aside
           className={`sidebar ${currentLibraryId ? "library-sidebar" : ""}`}
         >
@@ -1366,12 +1372,21 @@ function WorkspaceApp() {
                   </aside>
       )}
       <main className="workspace">
-        {user && <NavigationArea slot="web.right"/>}
+        {user && !compactWorkspace && <NavigationArea slot="web.right"/>}
         <header className={`topbar ${documentHeader ? "" : "workspace-topbar"}`}>
           <div className="document-topbar-title">
             {pluginRoute && <div id="plugin-page-header-title" className="plugin-page-header-title" />}
-            {user && !resourceId && <NavigationArea slot="web.top"/>}
-            {(user || currentLibraryId) && desktopNavigation && navigationCollapsed && (
+            {compactWorkspace ? (
+              <nav className="compact-workspace-nav">
+                <a href={`#/documents?${compactWorkspaceQuery}`} aria-current={scope === "documents" ? "page" : undefined}>
+                  {t("nav.documents")}
+                </a>
+                <a href={`#/libraries?${compactWorkspaceQuery}`} aria-current={scope === "libraries" ? "page" : undefined}>
+                  {t("home.libraries")}
+                </a>
+              </nav>
+            ) : user && !resourceId && <NavigationArea slot="web.top"/>}
+            {!compactWorkspace && (user || currentLibraryId) && desktopNavigation && navigationCollapsed && (
               <button
                 className="icon navigation-toggle"
                 title={(desktopNavigation ? !navigationCollapsed : navigationOpen) ? t("nav.collapseSidebar") : t("nav.expandSidebar")}
@@ -1530,10 +1545,51 @@ function WorkspaceApp() {
 
             {user ? (
               <div className="global-header-tools">
-                <NavigationArea slot="web.topRight" action="other" />
-                <MoreNavigation />
-
-                <Notifications />
+                {compactWorkspace ? (
+                  <>
+                    <details className="menu compact-create-menu">
+                      <summary aria-label={t("workspace.create")} title={t("workspace.create")}>
+                        <Plus size={18} aria-hidden="true" />
+                      </summary>
+                      <div className="menu-items" role="menu">
+                        <button onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          create("document", undefined, "create", event.currentTarget);
+                        }}>
+                          <Plus size={14} aria-hidden="true" />{t("home.newDocument")}
+                        </button>
+                        <button onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          create("document", undefined, "import", event.currentTarget);
+                        }}>
+                          <Upload size={14} aria-hidden="true" />{t("home.upload")}
+                        </button>
+                        <button onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          create("library", undefined, "create", event.currentTarget);
+                        }}>
+                          <BookOpen size={14} aria-hidden="true" />{t("home.createLibrary")}
+                        </button>
+                      </div>
+                    </details>
+                    <button
+                      type="button"
+                      className="icon"
+                      aria-label={t("common.search")}
+                      title={t("common.search")}
+                      onClick={() => setModal("search")}
+                    >
+                      <Search size={18} aria-hidden="true" />
+                    </button>
+                    <MoreNavigation />
+                  </>
+                ) : (
+                  <>
+                    <NavigationArea slot="web.topRight" action="other" />
+                    <MoreNavigation />
+                    <Notifications />
+                  </>
+                )}
                 <LocaleSwitch />
                 <AccountMenu
                   refresh={refreshMe}
@@ -1666,6 +1722,7 @@ function WorkspaceApp() {
           ) : (
             <Dashboard key={scope}
               section={scope}
+              documentsPath={compactWorkspace ? `/documents?${compactWorkspaceQuery}` : undefined}
               currentUserId={user?.id}
               refresh={refresh}
               preferences={me?.preferences}

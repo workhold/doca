@@ -1,0 +1,319 @@
+import type { Context } from '@deepseek-ai/cordis'
+import type { RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
+import type { UiOutcome } from '../src/queries/service.js'
+import { docaRemoteInfo } from './remote-info.js'
+import { DocaConversationAction, DocaPanelIcon, DocaSitePanel, DocumentTab, HomeTab, websiteUrl, type DocRemote, type PanelDesktopBridge } from './tabs.js'
+import en from '../locale/en.json' with { type: 'json' }
+import zh from '../locale/zh.json' with { type: 'json' }
+
+export const name = '@smartdoca/dsh-doca'
+
+export const inject = ['remote', 'sidebarRightTabs', 'sidebarRight', 'slots', 'layout', 'locale', 'workspaces']
+
+const DOCUMENT_TYPE_ID = '@smartdoca/dsh-doca/document'
+const HOME_TYPE_ID = '@smartdoca/dsh-doca/home'
+const HOME_KIND = 'doca-home'
+const PANEL_ID = '@smartdoca/dsh-doca/panel'
+const LOCALE = 'smartdoca'
+
+type DocaNamespace = {
+  [Method in keyof DocRemote]: (...args: Parameters<DocRemote[Method]>) =>
+    Promise<RemoteResult<Awaited<ReturnType<DocRemote[Method]>>>>
+}
+
+/** Hand-written face of the workspace membership service the Browser page also consumes. */
+interface WorkspaceSourceLike {
+  getSnapshot(): { phase: string; items: readonly { path: string; sessionIds: readonly string[] }[] }
+  subscribe(listener: () => void): () => void
+}
+
+function unwrap<T>(result: RemoteResult<UiOutcome<T>>): UiOutcome<T> {
+  if (result.ok) return result.value
+  return { ok: false, error: { code: result.error.code, message: 'Harness could not complete the Doca request.' } }
+}
+
+export async function apply(ctx: Context): Promise<void> {
+  await (ctx.remote as TypertClientRemote).$mount(docaRemoteInfo)
+  await ctx.inject(['remote.doca'], registerUi)
+}
+
+function registerUi(ctx: Context): void {
+  const { doca: remote } = ctx.remote as TypertClientRemote & { doca: DocaNamespace }
+  const doca: DocRemote = {
+    status: async (signal) => unwrap(await remote.status(signal)),
+    refresh: async (signal) => unwrap(await remote.refresh(signal)),
+    search: async (args, signal) => unwrap(await remote.search(args, signal)),
+    document: async (args, signal) => unwrap(await remote.document(args, signal)),
+    canvasImage: async (args, signal) => unwrap(await remote.canvasImage(args, signal)),
+    ledger: async (args, signal) => unwrap(await remote.ledger(args, signal)),
+    signIn: async (args, signal) => unwrap(await remote.signIn(args, signal)),
+  }
+  const desktopCarrier = (globalThis as { dshDesktop?: { protocolVersion: number; browser?: PanelDesktopBridge } }).dshDesktop
+  const desktop = desktopCarrier?.protocolVersion === 1 ? desktopCarrier.browser : undefined
+  const canOpenSidebarBrowser = desktop !== undefined
+  // The last conversation surface that owned the sidebar, kept so the main site view
+  // can share that workspace's browser storage (one website login for both surfaces).
+  let lastSessionId: string | undefined = ctx.sidebarRight.mounted.getSnapshot()
+  let panelUrl: string | undefined
+  const resolveWorkspace = async (signal: AbortSignal): Promise<string | undefined> => {
+    const source = (ctx as { workspaces?: { list?: WorkspaceSourceLike } }).workspaces?.list
+    if (source === undefined) return undefined
+    if (source.getSnapshot().phase !== 'ready') {
+      await new Promise<void>((resolve, reject) => {
+        const stop = source.subscribe(() => {
+          if (source.getSnapshot().phase !== 'ready') return
+          stop()
+          signal.removeEventListener('abort', onAbort)
+          resolve()
+        })
+        const onAbort = (): void => { stop(); reject(signal.reason) }
+        signal.addEventListener('abort', onAbort, { once: true })
+      })
+    }
+    signal.throwIfAborted()
+    const items = source.getSnapshot().items
+    if (lastSessionId !== undefined) {
+      const found = items.find(item => item.sessionIds.some(id => id === lastSessionId))
+      if (found !== undefined) return `cwd:${found.path}`
+    }
+    const first = items[0]
+    if (first !== undefined) return `cwd:${first.path}`
+    return lastSessionId !== undefined ? `session:${lastSessionId}` : undefined
+  }
+  const resolveUrl = async (signal: AbortSignal): Promise<string | undefined> => {
+    if (panelUrl !== undefined) return panelUrl
+    const status = await doca.status(signal)
+    if (!status.ok || status.value.state !== 'ready') return undefined
+    const url = websiteUrl(status.value.serverUrl)
+    if (url !== undefined) panelUrl = url
+    return url
+  }
+  let opening = false
+  const openDoca = async (): Promise<void> => {
+    if (opening) return
+    const sessionId = ctx.sidebarRight.mounted.getSnapshot()
+    if (sessionId === undefined) return
+    opening = true
+    try {
+      const status = await doca.status()
+      if (ctx.sidebarRight.mounted.getSnapshot() !== sessionId) return
+      const site = status.ok && status.value.state === 'ready' ? status.value.serverUrl : ''
+      const url = site === '' ? undefined : websiteUrl(site)
+      if (url !== undefined && status.ok && status.value.openInBrowserTab && canOpenSidebarBrowser) {
+        try {
+          ctx.sidebarRight.openTab('browser', { params: { url } })
+          return
+        } catch {
+          // Fall back to the Doca tab, which exposes the external link.
+        }
+      }
+      ctx.sidebarRight.openTab(HOME_KIND)
+    } finally {
+      opening = false
+    }
+  }
+  // Hand the website from the main site view to the retained conversation's Browser
+  // tab (same workspace storage, so the session follows). Restores the panel when no
+  // conversation exists to host it.
+  const hostInSidebar = (url: string): boolean => {
+    if (!canOpenSidebarBrowser) return false
+    panelUrl = url
+    ctx.layout.selectPanel(null)
+    if (ctx.sidebarRight.mounted.getSnapshot() === undefined) {
+      ctx.layout.selectPanel(PANEL_ID)
+      return false
+    }
+    try {
+      ctx.sidebarRight.openTab('browser', { params: { url } })
+      return true
+    } catch {
+      ctx.layout.selectPanel(PANEL_ID)
+      return false
+    }
+  }
+  const openInPanel = (): void => { ctx.layout.selectPanel(PANEL_ID) }
+  const inject = () => ({ doca, canOpenSidebarBrowser, openInPanel })
+  ctx.effect(() => ctx.sidebarRight.mounted.subscribe(() => {
+    const mounted = ctx.sidebarRight.mounted.getSnapshot()
+    if (mounted !== undefined) lastSessionId = mounted
+  }), 'doca last session memory')
+  ctx.effect(installStyles, 'doca styles')
+  ctx.effect(() => ctx.locale.register(LOCALE, { en, zh }), 'doca dictionaries')
+  const t = ctx.locale.bind(LOCALE)
+  ctx.effect(() => ctx.sidebarRightTabs.register({
+    id: DOCUMENT_TYPE_ID,
+    kind: 'doca-document',
+    patterns: ['dsh-resource://doca-document/**'],
+    canOpen: (address: string) => address.startsWith('dsh-resource://doca-document/'),
+    title: (address: string) => `Doca · ${address.slice(address.lastIndexOf('/') + 1, address.lastIndexOf('/') + 12)}…`,
+  }), 'doca document type')
+  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
+    { name: 'sidebar.right.pane.tab', key: DOCUMENT_TYPE_ID, inject, locale: LOCALE },
+    DocumentTab,
+  )), 'doca document body')
+  ctx.effect(() => ctx.sidebarRightTabs.register({
+    id: HOME_TYPE_ID,
+    kind: HOME_KIND,
+    title: () => t('doca.tab.home.title'),
+    guide: [{
+      id: HOME_KIND,
+      order: 40,
+      title: () => t('doca.nav.guideTitle'),
+      description: () => t('doca.nav.guideDescription'),
+      icon: DocaPanelIcon,
+    }],
+  }), 'doca home type')
+  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
+    { name: 'sidebar.right.pane.tab', key: HOME_TYPE_ID, inject, locale: LOCALE },
+    HomeTab,
+  )), 'doca home body')
+  ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main', key: PANEL_ID, locale: LOCALE,
+    inject: () => ({
+      doca,
+      backToConversation: () => ctx.layout.selectPanel(null),
+      desktop,
+      resolveWorkspace,
+      resolveUrl,
+      initialUrl: () => panelUrl,
+      hostInSidebar,
+    }),
+  }, DocaSitePanel)), 'doca main panel')
+  ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist', id: PANEL_ID, order: 15, label: () => t('doca.tab.home.title'),
+  }, DocaPanelIcon)), 'doca sidebar shortcut')
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+    name: 'conversation.session.header.actions', id: name, order: 30, locale: LOCALE,
+    inject: () => ({ openDoca }),
+  }, DocaConversationAction)), 'doca conversation shortcut')
+}
+
+export type { RemoteResult }
+
+function installStyles(): () => void {
+  const tag = document.createElement('style')
+  tag.dataset.owner = '@smartdoca/dsh-doca'
+  tag.textContent = `
+    button.doca-conversation-action { padding-inline: 6px; white-space: nowrap; }
+    @container (max-width: 460px) {
+      .doca-conversation-action > span:last-child { display: none; }
+    }
+    .doca-site {
+      display: flex; flex-direction: column; height: 100%; min-width: 0;
+      background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary);
+    }
+    .doca-site-header {
+      display: flex; align-items: center; gap: 8px; flex: none;
+      padding: calc(10px + var(--dsh-frame-top-clearance, 0px)) 12px 10px;
+      border-bottom: 1px solid var(--dsw-alias-border-l3);
+    }
+    .doca-site-title { display: flex; align-items: center; gap: 6px; margin-inline: auto; font-weight: 500; }
+    .doca-site-body { position: relative; flex: 1; min-height: 0; }
+    .doca-site-viewport { position: absolute; inset: 0; }
+    .doca-site-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--dsw-alias-bg-base); }
+    .doca-site-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
+    .doca-home, .doca-doc {
+      display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
+      color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
+    }
+    .doca-home :is(h2, h3, p), .doca-doc :is(h2, h3, p) { margin: 0; }
+    .doca-home :is(h2, h3), .doca-doc :is(h2, h3) { font-weight: 500; }
+    .doca-workbench-header, .doca-doc-header {
+      display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px;
+    }
+    .doca-workbench-header h2 { font-size: 14px; }
+    .doca-identity, .doca-connection-status, .doca-header-actions, .doca-doc-header > div {
+      display: flex; align-items: center; gap: 6px; min-width: 0;
+    }
+    .doca-identity { flex-wrap: wrap; }
+    .doca-mark, .doca-format-icon {
+      display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none;
+      border-radius: var(--dsw-radius-sm); color: var(--dsw-static-blue-600);
+    }
+    .doca-mark { background: var(--dsw-static-blue-600); color: white; }
+    .doca-format-icon { background: color-mix(in srgb, currentColor 12%, transparent); }
+    .doca-format-icon[data-format=markdown] { color: var(--dsw-static-violet-600); }
+    .doca-format-icon[data-format=spreadsheet] { color: var(--dsw-alias-state-success-primary); }
+    .doca-format-icon[data-format=presentation] { color: var(--dsw-alias-state-error-primary); }
+    .doca-format-icon[data-format=canvas] { color: var(--dsw-alias-state-warn-label); }
+    body[data-ds-dark-theme] .doca-format-icon { color: var(--dsw-static-blue-400); }
+    body[data-ds-dark-theme] .doca-format-icon[data-format=markdown] { color: var(--dsw-static-violet-400); }
+    body[data-ds-dark-theme] .doca-format-icon[data-format=spreadsheet] { color: var(--dsw-static-green-400); }
+    body[data-ds-dark-theme] .doca-format-icon[data-format=presentation] { color: var(--dsw-alias-state-error-primary); }
+    body[data-ds-dark-theme] .doca-format-icon[data-format=canvas] { color: var(--dsw-static-amber-400); }
+    .doca-connection-status, .doca-meta, .doca-hit-snippet, .doca-site, .doca-results-meta { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+    .doca-site { grid-column: 1 / -1; overflow-wrap: anywhere; }
+    .doca-home button.doca-icon-button, .doca-doc button.doca-icon-button { width: 28px; padding: 0; }
+    .doca-setup {
+      display: grid; gap: 16px; min-width: 0; padding: 16px;
+      border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg);
+    }
+    .doca-site .doca-setup { max-width: 452px; }
+    .doca-setup-heading { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; }
+    .doca-setup-heading h2, .doca-doc-header h2 { font-size: 16px; overflow-wrap: anywhere; }
+    .doca-setup-heading p { grid-column: 1 / -1; color: var(--dsw-alias-label-secondary); }
+    .doca-signin { display: grid; gap: 5px; min-width: 0; }
+    .doca-signin label:not(:first-child) { margin-block-start: 6px; }
+    .doca-signin input, .doca-search input { min-width: 0; }
+    .doca-form-actions, .doca-suggestions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .doca-form-actions { margin-block-start: 6px; }
+    .doca-form-error { color: var(--dsw-alias-state-error-primary); }
+    .doca-search { display: flex; flex-direction: column; gap: 8px; }
+    .doca-search > span { background: var(--dsw-alias-interactive-bg-hover); border-color: transparent; }
+    .doca-search > span:focus-within { border-color: var(--dsw-alias-state-business-primary); }
+    .doca-home input::placeholder { color: var(--dsw-alias-label-secondary); }
+    @media (pointer: coarse) { .doca-home input { font-size: max(16px, 1em); } }
+    .doca-empty { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 14px 12px 16px; overflow-wrap: anywhere; }
+    .doca-empty h3 { font-size: 14px; }
+    .doca-empty p { color: var(--dsw-alias-label-secondary); }
+    .doca-suggestions { justify-content: center; margin-block-start: 4px; }
+    .doca-results-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-inline: 6px; }
+    .doca-results { list-style: none; margin: 0; padding: 0; }
+    .doca-hit {
+      box-sizing: border-box; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px;
+      border: 0; border-radius: var(--dsw-radius-sm); background: transparent;
+      color: inherit; cursor: pointer; font: inherit; text-align: start; padding: 6px;
+    }
+    @media (hover: hover) {
+      .doca-hit:hover, .doca-web-link:hover { background: var(--dsw-alias-interactive-bg-hover); }
+    }
+    .doca-hit:active, .doca-web-link:active { background: var(--dsw-alias-interactive-bg-active); }
+    .doca-hit-text { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+    .doca-hit-snippet { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .doca-notice {
+      display: grid; gap: 6px; justify-items: start; padding: 12px; overflow-wrap: anywhere;
+      border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md);
+    }
+    .doca-notice p { color: var(--dsw-alias-label-secondary); }
+    .doca-loading { display: grid; place-items: center; min-height: 84px; }
+    .doca-loading-list > div { width: 100%; display: grid; gap: 12px; padding: 8px; box-sizing: border-box; }
+    .doca-loading-list span { height: 10px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); width: 75%; }
+    .doca-loading-list span:nth-child(2) { width: 55%; }
+    .doca-browse, .doca-reader-actions { display: grid; gap: 5px; padding-block-start: 10px; border-top: 1px solid var(--dsw-alias-border-l2); }
+    .doca-browse { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+    .doca-browse > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+    .doca-web-link {
+      display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-height: 28px; box-sizing: border-box;
+      padding: 3px 8px; border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm);
+      text-decoration: none; color: var(--dsw-alias-label-primary); font-weight: 500; overflow-wrap: anywhere;
+    }
+    .doca-web-link svg { flex: none; }
+    .doca-activity-toolbar { display: flex; justify-content: end; }
+    .doca-activity section { padding-block: 4px 8px; }
+    .doca-activity-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; padding: 4px; overflow-wrap: anywhere; }
+    .doca-activity-title { max-width: 100%; overflow-wrap: anywhere; }
+    .doca-doc-header > div { align-items: flex-start; }
+    .doca-doc-header > p { grid-column: 1 / -1; }
+    .doca-doc-body { overflow-wrap: anywhere; font-size: 14px; }
+    .doca-doc-body p, .doca-doc-body h3 { margin-block: 8px; }
+    .doca-doc-body pre { max-width: 100%; overflow: auto; white-space: pre-wrap; }
+    .doca-doc-body :is(strong, b) { font-weight: 500; }
+    .doca-canvas-image { max-width: 100%; height: auto; }
+    .doca-table-scroll { overflow: auto; }
+    .doca-doc-body td { border: 1px solid var(--dsw-alias-border-l3); padding: 4px 8px; }
+    .doca-structure li > span { display: block; }
+    .doca-todo { display: flex; gap: 6px; align-items: baseline; }
+  `
+  document.head.append(tag)
+  return () => tag.remove()
+}

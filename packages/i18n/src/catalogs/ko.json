@@ -1062,6 +1062,7 @@
   "workspace.collectedLibraries": "수집된 도서관들",
   "workspace.myCollections": "제 컬렉션들",
   "workspace.saved": "수집됨",
+  "workspace.create": "만들기",
   "workspace.more": "더 많은 조치",
   "workspace.greeting": "안녕하세요, {name}",
   "workspace.welcome": "이전에 멈춘 곳에서 다시 시작하세요.",

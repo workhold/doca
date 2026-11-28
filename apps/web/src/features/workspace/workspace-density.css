@@ -178,3 +178,194 @@
     flex: none;
   }
 }
+
+.app-shell[data-workspace-layout="compact"] {
+  > .workspace {
+    grid-column: 1 / -1;
+  }
+  > .workspace > .workspace-topbar {
+    height: auto;
+    min-height: 48px;
+    padding: 6px 12px;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .document-topbar-title {
+    flex: 1 1 auto;
+  }
+  .document-topbar-actions,
+  .global-header-tools {
+    gap: 6px;
+    margin-inline-start: auto;
+  }
+  .compact-workspace-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .compact-workspace-nav a {
+    padding: 7px 8px;
+    border-radius: 6px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .compact-workspace-nav a:hover,
+  .compact-workspace-nav a[aria-current="page"] {
+    background: var(--selected);
+    color: var(--selected-text);
+  }
+  .dashboard {
+    max-width: 760px;
+    margin-inline: auto;
+    background: var(--sidebar);
+    min-height: 100%;
+    box-sizing: border-box;
+  }
+  /* 快捷操作收进顶栏「＋」菜单，页面不再放 quick-actions 行 */
+  .quick-actions { display: none; }
+  .compact-create-menu summary {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 8px;
+  }
+  .compact-create-menu summary::-webkit-details-marker { display: none; }
+  .compact-create-menu summary:hover { background: var(--hover); }
+  .compact-create-menu[open] summary { background: var(--selected); }
+  .compact-create-menu .menu-items button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 10px;
+  }
+  .dashboard-controls {
+    position: static;
+  }
+  .home-tabs {
+    height: auto;
+    display: flex;
+    gap: 4px;
+    padding: 9px 0 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .home-tabs::-webkit-scrollbar { display: none; }
+  .home-tabs button {
+    flex: none;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 9px;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .home-tabs button::before {
+    inset: 1px;
+    height: auto;
+    transform: none;
+  }
+  .dashboard-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 0;
+    padding-block: 2px 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .dashboard-toolbar::-webkit-scrollbar { display: none; }
+  .dashboard-toolbar > .subtle {
+    flex: none;
+    white-space: nowrap;
+  }
+  .dashboard-toolbar > h2,
+  .dashboard-toolbar > .library-search-button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .dashboard-toolbar > .grow,
+  .document-table-head,
+  .document-table-row > :is(.table-location, .table-owner) {
+    display: none;
+  }
+  .sort-select > svg {
+    flex: none;
+  }
+  .sort-select > .select-control {
+    flex: 1;
+  }
+  .dashboard > .dashboard-results,
+  .document-table {
+    min-width: 0;
+    min-height: 0;
+  }
+  .document-table-row {
+    grid-template:
+      "title title title open" auto
+      "access type time open" auto
+      / auto minmax(0, 1fr) minmax(0, max-content) 36px;
+    gap: 2px 8px;
+    height: auto;
+    min-height: 58px;
+    padding: 8px 10px;
+    contain-intrinsic-size: auto 58px;
+    background: var(--surface, #fff);
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .document-table > .document-table-row:last-child { border-bottom: 0; }
+  .document-time-group {
+    margin: 12px 2px 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .table-title-cell {
+    grid-area: title;
+    gap: 6px;
+  }
+  .table-title-cell .table-title { font-size: 14px; font-weight: 600; }
+  .table-row-actions {
+    margin-inline-start: auto;
+  }
+  .table-row-actions :is(.hover-tip, .icon) {
+    visibility: visible;
+  }
+  .document-table-row > .table-access {
+    grid-area: access;
+  }
+  .document-table-row > .table-type {
+    grid-area: type;
+  }
+  .document-table-row > time {
+    grid-area: time;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .document-table-row > .icon {
+    grid-area: open;
+    min-height: 36px;
+  }
+  .library-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 10px;
+  }
+  .library-cover {
+    height: 112px;
+    padding: 12px;
+    gap: 4px;
+  }
+  .library-cover > svg {
+    position: static;
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  .library-card-footer {
+    flex-wrap: wrap;
+  }
+}

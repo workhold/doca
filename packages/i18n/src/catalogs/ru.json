@@ -1062,6 +1062,7 @@
   "workspace.collectedLibraries": "Собранные библиотеки",
   "workspace.myCollections": "Мои коллекции",
   "workspace.saved": "Собранные",
+  "workspace.create": "Создать",
   "workspace.more": "Другие действия",
   "workspace.greeting": "Здравствуйте, {name}",
   "workspace.welcome": "Продолжайте оттуда, где остановились.",

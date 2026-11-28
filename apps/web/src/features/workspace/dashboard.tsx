@@ -75,8 +75,10 @@ export function Dashboard({
   upload,
   changed,
   currentUserId,
+  documentsPath = "/documents",
 }: {
   section: string;
+  documentsPath?: `/${string}`;
   refresh: number;
   preferences?: Preferences;
   create: (kind: "document" | "library", anchor: HTMLElement) => void;
@@ -355,7 +357,7 @@ export function Dashboard({
           )}
           <button
             onClick={(event) =>
-              libraries ? navigateBackOr("/documents") : create("library", event.currentTarget)
+              libraries ? navigateBackOr(documentsPath) : create("library", event.currentTarget)
             }
           >
             <span className="quick-icon green">

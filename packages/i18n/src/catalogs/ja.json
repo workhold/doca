@@ -1062,6 +1062,7 @@
   "workspace.collectedLibraries": "収集された図書館",
   "workspace.myCollections": "私のコレクション",
   "workspace.saved": "収集した",
+  "workspace.create": "作成",
   "workspace.more": "さらにアクション",
   "workspace.greeting": "こんにちは、{name}",
   "workspace.welcome": "前のところから続けましょう。",

@@ -981,6 +981,7 @@ export const en = {
   "workspace.collectedLibraries": "Collected libraries",
   "workspace.myCollections": "My collections",
   "workspace.saved": "Collected",
+  "workspace.create": "Create",
   "workspace.more": "More actions",
   "workspace.greeting": "Hello, {name}",
   "workspace.welcome": "Pick up where you left off.",

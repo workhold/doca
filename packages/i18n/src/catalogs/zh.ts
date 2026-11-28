@@ -909,6 +909,7 @@ export const zh = {
   "workspace.collectedLibraries": "收录库",
   "workspace.myCollections": "我的收录",
   "workspace.saved": "已收录",
+  "workspace.create": "新建",
   "workspace.more": "更多操作",
   "workspace.greeting": "你好，{name}",
   "workspace.welcome": "从上次停下的地方继续。",

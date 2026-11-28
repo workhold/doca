@@ -1062,6 +1062,7 @@
   "workspace.collectedLibraries": "Bibliotecas coleccionadas",
   "workspace.myCollections": "Mis colecciones",
   "workspace.saved": "Recopilado",
+  "workspace.create": "Crear",
   "workspace.more": "Más acciones",
   "workspace.greeting": "Hola, {name}",
   "workspace.welcome": "Continúa desde donde lo dejaste.",
