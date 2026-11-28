@@ -68,7 +68,7 @@ import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { loadWebPlugins } from "@web/plugins/load.js";
 import { clearDocumentStartupCache, invalidateStartupIdentity, readStartupSession, startupSessionKey } from "@web/shared/document-startup-cache.js";
 import { cacheOfflineDocument, catalogTime, forgetOfflineDocument, readOfflineDocument } from "@web/features/documents/offline-document-catalog.js";
-import { Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff, Upload, BookOpen } from "lucide-react";
+import { Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff, Upload, BookOpen, LayoutGrid } from "lucide-react";
 import {
   api,
   roleRank,
@@ -1246,10 +1246,22 @@ function WorkspaceApp() {
         )}
       </div>
     );
+  // The DSH compact mode sticks within the workspace routes of the tab it was
+  // opened in: in-site links and the login return may strip the URL markers, but
+  // the tab stays compact until it leaves documents/libraries (sessionStorage is
+  // per tab, so ordinary windows are unaffected).
+  useEffect(() => {
+    if (isCompactWorkspaceRoute(hash, location.search)) {
+      try { sessionStorage.setItem("doca.dsh-compact", "1"); } catch {}
+    } else if (scope !== "documents" && scope !== "libraries") {
+      try { sessionStorage.removeItem("doca.dsh-compact"); } catch {}
+    }
+  }, [hash, scope]);
   const compactWorkspace = !!user
     && (scope === "documents" || scope === "libraries")
     && renderedPluginRoute === undefined && !waitingForPluginRoute && !unavailablePluginRoute
-    && isCompactWorkspaceRoute(hash, location.search);
+    && (isCompactWorkspaceRoute(hash, location.search)
+      || (() => { try { return sessionStorage.getItem("doca.dsh-compact") === "1"; } catch { return false; } })());
   return (
     <DocumentModeContext.Provider value={documentMode}>
     <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={() => setRefresh((n) => n + 1)}>
@@ -1583,7 +1595,14 @@ function WorkspaceApp() {
                     >
                       <Search size={18} aria-hidden="true" />
                     </button>
-                    <MoreNavigation />
+                    <details className="menu compact-more-menu">
+                      <summary aria-label={t("navigation.more")} title={t("navigation.more")}>
+                        <LayoutGrid size={18} aria-hidden="true" />
+                      </summary>
+                      <div className="menu-items compact-more-items">
+                        <NavigationArea slot="web.left" />
+                      </div>
+                    </details>
                   </>
                 ) : (
                   <>
