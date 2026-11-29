@@ -7,6 +7,12 @@ const IDLE_LIFETIME_MS = 15 * 60 * 1000
 const EXPIRY_MARGIN_MS = 2 * 60 * 1000
 /** Doca allows 16 per service; the plugin keeps well below that. */
 export const MAX_LIVE_CONTEXTS = 8
+/**
+ * Purpose Doca records for each context this plugin opens, for the reading
+ * pane and for file transfers alike. Doca shows it verbatim as the title of
+ * the execution in the site's MCP history, whatever the viewer's language.
+ */
+const CONTEXT_PURPOSE = 'DeepSeek Harness plugin: reading and file transfer'
 
 export interface ContextHandle {
   contextId: string
@@ -186,7 +192,7 @@ export class ContextPool {
       await this.evictOne(scope)
     }
     const opened = await this.wire.call(
-      { tool: 'doca_tools', input: { purpose: 'DSH 界面阅读' } },
+      { tool: 'doca_tools', input: { purpose: CONTEXT_PURPOSE } },
       signal,
     )
     if (!opened.ok) {

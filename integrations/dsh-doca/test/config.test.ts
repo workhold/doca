@@ -112,4 +112,14 @@ describe('ConfigSchema', () => {
     // A row the schema accepts also loads through validateConfig.
     expect(validateConfig(ConfigSchema({})).ok).toBe(true)
   })
+
+  it('describes every field in English', () => {
+    const fields = Object.entries(ConfigSchema.dict ?? {})
+    expect(fields.length).toBeGreaterThan(0)
+    for (const [field, node] of fields) {
+      const description = node.meta.description
+      expect(typeof description, field).toBe('string')
+      expect(description, field).not.toMatch(/\p{Script=Han}/u)
+    }
+  })
 })

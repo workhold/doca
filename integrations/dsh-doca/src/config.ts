@@ -138,16 +138,18 @@ export function validateConfig(input: Partial<DocaPluginConfig>): ValidateResult
  * Schemastery schema Cordis validates before `apply`. Settings changes reload
  * the plugin instance, so fields stay plain values rather than volatile wrappers.
  * Every constraint mirrors `validateConfig` so a row Cordis accepts also loads.
+ * Descriptions are English only: DSH does not resolve a schema description
+ * by language, so a locale map would not reach the reader.
  */
 export const ConfigSchema = z.object({
-  serverUrl: z.string().role('url').default(DEFAULT_CONFIG.serverUrl).description('Doca 站点地址（https，本机回环可用 http）'),
-  tokenRef: z.string().pattern(CREDENTIAL_REF_PATTERN).default(DEFAULT_CONFIG.tokenRef).description('访问令牌在 DSH 凭据里的引用名'),
-  serverName: z.string().pattern(SERVER_NAME_PATTERN).default(DEFAULT_CONFIG.serverName).description('注册的 MCP 服务名'),
-  userId: z.string().pattern(USER_ID_PATTERN).default('').description('公司服务的用户 ID（个人服务留空）'),
-  confirmation: z.union(['structural', 'write', 'none']).default(DEFAULT_CONFIG.confirmation).description('写操作确认：structural=结构操作前 / write=每次写入前 / none=不确认'),
-  toolCallTimeoutMs: z.number().step(1).min(TOOL_CALL_TIMEOUT_MIN_MS).max(TOOL_CALL_TIMEOUT_MAX_MS).default(DEFAULT_CONFIG.toolCallTimeoutMs).description('单次助手操作最长等待（毫秒）'),
-  interfaceEnabled: z.boolean().default(DEFAULT_CONFIG.interfaceEnabled).description('允许在 DSH 界面里查看文档和搜索'),
-  showGuideEntry: z.boolean().default(DEFAULT_CONFIG.showGuideEntry).description('在开始页显示 Doca 入口'),
-  openInBrowserTab: z.boolean().default(DEFAULT_CONFIG.openInBrowserTab).description('表格、演示、画板在侧栏浏览器里打开'),
-  downloadDir: z.string().pattern(RELATIVE_DIRECTORY_PATTERN).default(DEFAULT_CONFIG.downloadDir).description('下载目录（工作区内相对路径）'),
+  serverUrl: z.string().role('url').default(DEFAULT_CONFIG.serverUrl).description('Doca site address (HTTPS; localhost may use HTTP)'),
+  tokenRef: z.string().pattern(CREDENTIAL_REF_PATTERN).default(DEFAULT_CONFIG.tokenRef).description('Name that refers to the access token in the Harness credential store'),
+  serverName: z.string().pattern(SERVER_NAME_PATTERN).default(DEFAULT_CONFIG.serverName).description('Name of the MCP server registered in DSH'),
+  userId: z.string().pattern(USER_ID_PATTERN).default('').description('User ID on a company service (leave empty for a personal service)'),
+  confirmation: z.union(['structural', 'write', 'none']).default(DEFAULT_CONFIG.confirmation).description('Confirmation before changes: structural (creates, moves and deletes), write (every write), none (no confirmation)'),
+  toolCallTimeoutMs: z.number().step(1).min(TOOL_CALL_TIMEOUT_MIN_MS).max(TOOL_CALL_TIMEOUT_MAX_MS).default(DEFAULT_CONFIG.toolCallTimeoutMs).description('Longest wait for one assistant operation, in milliseconds'),
+  interfaceEnabled: z.boolean().default(DEFAULT_CONFIG.interfaceEnabled).description('Allow viewing documents and searching in the DSH interface'),
+  showGuideEntry: z.boolean().default(DEFAULT_CONFIG.showGuideEntry).description('Show the Doca entry on the start page'),
+  openInBrowserTab: z.boolean().default(DEFAULT_CONFIG.openInBrowserTab).description("Open spreadsheets, presentations and canvases in the right sidebar's Browser tab"),
+  downloadDir: z.string().pattern(RELATIVE_DIRECTORY_PATTERN).default(DEFAULT_CONFIG.downloadDir).description('Download directory, relative to the workspace'),
 })

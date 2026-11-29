@@ -35,7 +35,7 @@ Use an isolated DSH home and a local Doca development instance. Never run this a
 
 ## Interface
 
-19. Dark theme and English interface: all copy is readable and nothing is left in Chinese, apart from two known residues outside the plugin's own catalogs: the field descriptions of the plugin's page in DSH Settings, and the purpose label (`DSH 界面阅读`) that Doca shows for the reading contexts the plugin opens. Both are Chinese-only in the source today; note any other Chinese text as a failure.
+19. Dark theme and English interface: all copy is readable and nothing is left in Chinese; note any Chinese text as a failure.
 
 ## Model tools
 

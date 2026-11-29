@@ -29,13 +29,13 @@ function contextWire(opts: { openError?: WireResult<never>; failContextIds?: Set
 }
 
 describe('ContextPool', () => {
-  it('opens a context through doca_tools with the UI-reading purpose', async () => {
+  it('opens a context through doca_tools with an English purpose', async () => {
     const { wire } = contextWire()
     const pool = new ContextPool(wire)
     const handle = await pool.run('s1', async () => ok(1))
     expect(handle.ok).toBe(true)
     const open = wire.calls.find((call) => call.tool === 'doca_tools')
-    expect(open?.input['purpose']).toBe('DSH 界面阅读')
+    expect(open?.input['purpose']).toBe('DeepSeek Harness plugin: reading and file transfer')
   })
 
   it('reuses the context across runs', async () => {
