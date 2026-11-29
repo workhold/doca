@@ -1,0 +1,79 @@
+name: DSH plugin dev release
+
+# Development builds of @smartdoca/dsh-doca as GitHub release tarballs. Push a
+# tag dsh-doca-v<version> matching integrations/dsh-doca/package.json and the
+# workflow packs the built plugin into a prerelease with a copyable
+# `dsh plugin add <url>` line and its SHA-256. Users install the prebuilt
+# tarball; no build step runs on their machine and npm is not involved.
+on:
+  push:
+    tags:
+      - "dsh-doca-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dsh-doca-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Pack and publish the dev tarball
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Enable pnpm
+        run: corepack enable && corepack prepare pnpm@11.25.0 --activate
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Type check, test and build the plugin
+        run: pnpm check:dsh-doca
+      - name: Read the plugin version
+        id: version
+        run: |
+          version=$(node -p 'require("./integrations/dsh-doca/package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tarball=smartdoca-dsh-doca-$version.tgz" >> "$GITHUB_OUTPUT"
+      - name: Match the tag to the package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          tag="${GITHUB_REF_NAME#dsh-doca-v}"
+          if [ "$tag" != "${{ steps.version.outputs.version }}" ]; then
+            echo "Tag dsh-doca-v$tag does not match the plugin version ${{ steps.version.outputs.version }}." >&2
+            echo "Bump integrations/dsh-doca/package.json to $tag, or re-tag after the bump." >&2
+            exit 1
+          fi
+      - name: Pack
+        run: |
+          mkdir -p artifacts/verification/dsh-doca-release
+          pnpm --dir integrations/dsh-doca pack --pack-destination ../../artifacts/verification/dsh-doca-release
+      - name: Checksum
+        working-directory: artifacts/verification/dsh-doca-release
+        run: sha256sum "${{ steps.version.outputs.tarball }}" > "${{ steps.version.outputs.tarball }}.sha256"
+      - name: Create the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TARBALL: ${{ steps.version.outputs.tarball }}
+        run: |
+          tag="dsh-doca-v$VERSION"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$TARBALL"
+          body="Development build of the DeepSeek Harness plugin. Not a stable release; the plugin updates by removing and reinstalling.
+
+          Install from the DSH plugin manager (or \`dsh plugin add\`):
+
+          \`\`\`
+          dsh plugin add $url
+          \`\`\`
+
+          SHA-256: see $TARBALL.sha256."
+          gh release create "$tag" "artifacts/verification/dsh-doca-release/$TARBALL" "artifacts/verification/dsh-doca-release/$TARBALL.sha256" \
+            --title "DSH plugin $VERSION (dev)" --notes "$body" --prerelease
