@@ -4,7 +4,7 @@ English · [简体中文](./README.zh-CN.md)
 
 The official Doca plugin for DeepSeek Harness (DSH). Inside a DSH conversation the model can read, search and edit Doca documents and exchange files with a Doca site, and you can open the Doca site itself without leaving DSH.
 
-**Status**: under development, pre-release (`0.1.0-dev.*`). This directory is not yet part of the repository's root checks — root `typecheck`, `vitest` and CI do not cover `integrations/` — and is not wired into the root workspace. That wiring is planned with the landing pull request. The change specifications are `specs/020-dsh-doca-sidebar` through `specs/024-dsh-doca-identities`.
+**Status**: under development, pre-release (`0.1.0-dev.*`). This directory is a package of the repository's root workspace: `pnpm check` at the repository root runs the plugin's typecheck, tests and build, and CI runs them for pull requests that change it. The change specifications are `specs/020-dsh-doca-sidebar` through `specs/024-dsh-doca-identities`.
 
 ## What it does
 
@@ -58,16 +58,19 @@ Each connection creates a personal MCP service on the Doca site, named `DeepSeek
 
 ## Development
 
+The plugin is a package of the repository's root workspace: `integrations/*` is listed in the root `pnpm-workspace.yaml`, and its dependencies resolve from the root `pnpm-lock.yaml`. Run its checks from the repository root.
+
 ```bash
-npx pnpm@11.25.0 install
-npx pnpm@11.25.0 test      # vitest unit tests: in-memory adapters and a loopback HTTP server only;
-                           # and a jsdom harness that mounts the real sidebar site view with a fake webview.
-                           # The live contract tests run only when DOCA_CONTRACT_URL and DOCA_CONTRACT_TOKEN are set
-npx pnpm@11.25.0 build     # tsc for the host half, esbuild for the client half
-npx pnpm@11.25.0 check     # typecheck, tests and build
+pnpm install --frozen-lockfile
+pnpm typecheck:dsh-doca
+pnpm test:dsh-doca           # vitest unit tests: in-memory adapters and a loopback HTTP server only;
+                             # and a jsdom harness that mounts the real sidebar site view with a fake webview.
+                             # The live contract tests run only when DOCA_CONTRACT_URL and DOCA_CONTRACT_TOKEN are set
+pnpm build:dsh-doca          # tsc for the host half, esbuild for the client half
+pnpm check:dsh-doca          # typecheck, tests and build; the repository's `pnpm check` runs this too
 ```
 
-This directory has its own `node_modules` and lockfile and leaves the Doca root installation alone; `react`, `react-dom` and `jsdom` are development dependencies of the plugin for the component harness, which therefore runs on React 19 while DSH provides React 18 at run time (the client uses only hooks both share). [SMOKE.md](./SMOKE.md) lists what to walk through on a real DSH desktop after installing the package.
+The tests keep this directory's own `vitest.config.ts` and vitest version. The root vitest configuration, with its setup file and aliases for the application, does not apply to them. `react`, `react-dom` and `jsdom` are development dependencies of the plugin for the component harness, which therefore runs on React 19 while DSH provides React 18 at run time (the client uses only hooks both share). CI runs the three checks for pull requests that change this directory, the root manifests or the lockfile, on Node 24, which DSH requires ([`integrations.yml`](../../.github/workflows/integrations.yml)). [SMOKE.md](./SMOKE.md) lists what to walk through on a real DSH desktop after installing the package.
 
 ## Layout
 
@@ -80,3 +83,4 @@ This directory has its own `node_modules` and lockfile and leaves the Doca root 
 
 - `engines.dsh` is pinned to `>=0.2.2-rc.2 <0.3.0`. The pre-release tag has to be part of the range, otherwise `0.2.2-rc.x` does not match `>=0.2.2`. Verify before widening it after a DSH upgrade.
 - Runtime dependencies are pinned exactly. `@deepseek-ai/cordis` is a development dependency only: at run time DSH provides Cordis, so the plugin's DSH types are written by hand in `src/dsh-types.ts` and checked against the DSH source on every upgrade.
+- `engines.node` is `>=24.9` because DSH requires it. On an older Node, pnpm reports an unsupported engine for this package during `pnpm install` and whenever one of its scripts runs. That is a warning: neither the install nor the checks are stopped by it.

@@ -4,7 +4,7 @@
 
 Doca 的官方 DeepSeek Harness（DSH）插件。在 DSH 的对话里，模型可以阅读、搜索和编辑 Doca 文档、与 Doca 站点交换文件；你也可以不离开 DSH 就打开 Doca 站点本身。
 
-**状态**：开发中，尚未发布（`0.1.0-dev.*`）。这个目录还没有接入仓库的根检查——根目录的 `typecheck`、`vitest` 和 CI 都不覆盖 `integrations/`——也没有加入根 workspace，接入计划放在落地的那个 PR 里。变更规格见 `specs/020-dsh-doca-sidebar` 至 `specs/024-dsh-doca-identities`。
+**状态**：开发中，尚未发布（`0.1.0-dev.*`）。这个目录是仓库根 workspace 里的一个包：在仓库根目录执行 `pnpm check` 会运行插件的类型检查、测试和构建，改动这个目录的 PR 也会在 CI 里运行它们。变更规格见 `specs/020-dsh-doca-sidebar` 至 `specs/024-dsh-doca-identities`。
 
 ## 功能
 
@@ -58,16 +58,19 @@ Doca 的官方 DeepSeek Harness（DSH）插件。在 DSH 的对话里，模型�
 
 ## 开发
 
+插件是仓库根 workspace 里的一个包：根目录的 `pnpm-workspace.yaml` 列出了 `integrations/*`，它的依赖记录在根目录的 `pnpm-lock.yaml` 里。在仓库根目录运行它的检查。
+
 ```bash
-npx pnpm@11.25.0 install
-npx pnpm@11.25.0 test      # vitest 单元测试：只用内存适配器和本机回环 HTTP 服务；
-                           # 另有一个 jsdom 测试架，用假的 webview 挂载真实的侧栏站点视图。
-                           # 真实站点的契约测试只在设置了 DOCA_CONTRACT_URL 和 DOCA_CONTRACT_TOKEN 时运行
-npx pnpm@11.25.0 build     # 宿主半部用 tsc，界面半部用 esbuild
-npx pnpm@11.25.0 check     # typecheck、测试和构建
+pnpm install --frozen-lockfile
+pnpm typecheck:dsh-doca
+pnpm test:dsh-doca           # vitest 单元测试：只用内存适配器和本机回环 HTTP 服务；
+                             # 另有一个 jsdom 测试架，用假的 webview 挂载真实的侧栏站点视图。
+                             # 真实站点的契约测试只在设置了 DOCA_CONTRACT_URL 和 DOCA_CONTRACT_TOKEN 时运行
+pnpm build:dsh-doca          # 宿主半部用 tsc，界面半部用 esbuild
+pnpm check:dsh-doca          # 类型检查、测试和构建；仓库的 `pnpm check` 也会运行它
 ```
 
-本目录有自己的 `node_modules` 和锁文件，不触碰 Doca 根目录的安装；`react`、`react-dom` 和 `jsdom` 是插件自己的开发依赖，供组件测试使用；因此组件测试跑在 React 19 上，而 DSH 运行时提供的是 React 18（界面代码只用了两者共有的 hook）。装好包之后在真实的 DSH 桌面端要走一遍的清单见 [SMOKE.md](./SMOKE.md)。
+测试沿用本目录自己的 `vitest.config.ts` 和 vitest 版本。根目录的 vitest 配置（应用使用的 setup 文件和别名）不作用于它们。`react`、`react-dom` 和 `jsdom` 是插件自己的开发依赖，供组件测试使用；因此组件测试跑在 React 19 上，而 DSH 运行时提供的是 React 18（界面代码只用了两者共有的 hook）。改动这个目录、根目录的清单或锁文件的 PR，CI 会在 Node 24（DSH 的要求）上运行这三项检查（[`integrations.yml`](../../.github/workflows/integrations.yml)）。装好包之后在真实的 DSH 桌面端要走一遍的清单见 [SMOKE.md](./SMOKE.md)。
 
 ## 结构
 
@@ -80,3 +83,4 @@ npx pnpm@11.25.0 check     # typecheck、测试和构建
 
 - `engines.dsh` 锁定 `>=0.2.2-rc.2 <0.3.0`。预发布号必须写进范围，否则 `0.2.2-rc.x` 匹配不上 `>=0.2.2`。升级 DSH 后先验证再放宽。
 - 运行时依赖精确固定版本。`@deepseek-ai/cordis` 只是开发依赖：运行时由 DSH 提供 Cordis，所以插件用到的 DSH 类型全部手写在 `src/dsh-types.ts`，每次升级都对照 DSH 源码核实。
+- `engines.node` 是 `>=24.9`，同样来自 DSH 的要求。在更旧的 Node 上，`pnpm install` 和每次运行这个包的脚本时，pnpm 都会提示它的引擎不受支持。这只是警告：安装和检查都不会因此中止。

@@ -44,6 +44,8 @@ Not verified on the running app: a profile with a configured company user ID (it
 
 Evidence under `artifacts/verification/dsh-doca-workbench/` (not committed): `dev54-identity-surface.jpg`, `dev57-login-refused.jpg`, `dev57-failure-notice.jpg`, `dev57-failure-identity-surface.jpg`, `dev57-open-request-browser-tab.jpg`, `dev58-connection-inactive.jpg`, `dev60-plugin-manager.jpg`, `dev62-connection-without-saved-site.jpg`, and the load samples `dev57-slow-site-samples.json` and `dev57-sign-out-connect-samples.json`.
 
+Root wiring (2026-11-29, plugin `0.1.0-dev.62`): `integrations/dsh-doca` is a package of the repository's root workspace, and the same three checks run from the repository root as `pnpm typecheck:dsh-doca`, `pnpm test:dsh-doca` and `pnpm build:dsh-doca`, which `pnpm check:dsh-doca` chains and the root `pnpm check` calls. On a clean clone with Node 26.13.0 and pnpm 11.25.0, `pnpm install --frozen-lockfile` passes and `pnpm check:dsh-doca` reports the same 314 tests (309 passed, 5 skipped). The host half's build output is byte-identical to the standalone workspace's, and the client bundle differs only in the comment path of the inlined `dsh-typert-protocol` module, whose package now sits in the repository root's store. Installed with build scripts skipped, as CI does, the three checks also pass on Node 22.23.5 (where pnpm warns that the package wants Node 24.9) and on Node 24.22.3, with the same output. CI runs them on Node 24 for pull requests that change the directory, the root manifests, the lockfile or the workflow (`.github/workflows/integrations.yml`).
+
 ## Open
 
 - A refused config commit, a profile with a configured user ID and a site deployed under a path are covered by tests through `apply()`, not exercised on the running app.

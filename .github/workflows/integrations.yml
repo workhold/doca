@@ -1,0 +1,43 @@
+name: Integration checks
+
+on:
+  pull_request:
+    paths:
+      - "integrations/dsh-doca/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/integrations.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integrations-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  dsh-doca:
+    name: DSH plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          # The plugin runs inside DSH, which requires Node 24.9 or newer.
+          node-version: "24"
+      - name: Enable pnpm
+        run: corepack enable && corepack prepare pnpm@11.25.0 --activate
+      # None of the plugin's checks load the application's native modules, so
+      # their build scripts are not run.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Type check
+        run: pnpm typecheck:dsh-doca
+      - name: Test
+        run: pnpm test:dsh-doca
+      - name: Build
+        run: pnpm build:dsh-doca
