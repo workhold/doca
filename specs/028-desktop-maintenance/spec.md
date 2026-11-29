@@ -1,7 +1,7 @@
 # Desktop settings menu and maintenance
 
 **Level**: full
-**Status**: accepted
+**Status**: verified
 **Created**: 2026-11-29
 **Decision**: Put a settings menu after the new-window action. Offer the existing backend switch, WebView cache settings and a desktop release check. Include the [tab title and management header fixes](../027-desktop-tab-polish/spec.md) in Desktop 0.3.3.
 
