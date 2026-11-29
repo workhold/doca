@@ -110,5 +110,17 @@ try {
     console.log(JSON.stringify({ ...report, artifacts: root }));
   } finally { await db.destroy(); }
 } finally {
-  if (admin && database) { await admin.query(`drop database ${database} with (force)`); await admin.end(); }
+  if (admin && database) {
+    // db.destroy() resolves while the pool's server-side backends may still be closing; a forced
+    // drop that reaches one makes the closing client emit an unhandled 'error' after the report
+    // was already written. Drop only once pg_stat_activity reports the fixture database empty.
+    for (const deadline = Date.now() + 5000; ; await new Promise((done) => setTimeout(done, 100))) {
+      const { rows } = await admin.query<{ connections: number }>("select count(*)::int as connections from pg_stat_activity where datname = $1", [database]);
+      const connections = rows[0]?.connections ?? 0;
+      if (!connections) break;
+      if (Date.now() >= deadline) throw Error(`Fixture database ${database} still had ${connections} connection(s) after 5 s; it was left in place`);
+    }
+    await admin.query(`drop database ${database} with (force)`);
+    await admin.end();
+  }
 }
