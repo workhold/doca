@@ -183,7 +183,8 @@
   > .workspace {
     grid-column: 1 / -1;
   }
-  > .workspace > .workspace-topbar {
+  /* Both header variants: the dashboard top bar and the document top bar, which lacks .workspace-topbar. */
+  > .workspace > .topbar {
     height: auto;
     min-height: 48px;
     padding: 6px 12px;
@@ -191,13 +192,40 @@
     flex-wrap: wrap;
     border-bottom: 1px solid var(--line-soft);
   }
+  /* A title that owns its row is not cut short by the wide-layout width cap. */
+  > .workspace > .topbar .document-name-value { max-width: 100%; }
   .document-topbar-title {
     flex: 1 1 auto;
   }
-  .document-topbar-actions,
+  /* The document title shares a row with its actions only when it keeps a fair share of it; otherwise it takes the row and the actions wrap below. */
+  > .workspace > .topbar:not(.workspace-topbar) > .document-topbar-title {
+    flex-basis: 40%;
+  }
+  .document-topbar-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-inline-start: auto;
+  }
   .global-header-tools {
     gap: 6px;
     margin-inline-start: auto;
+  }
+  .resource-actions {
+    gap: 4px;
+  }
+  @media (max-width: 520px) {
+    .document-topbar-actions .share-button {
+      width: 30px;
+      padding: 0;
+    }
+    .document-topbar-actions .share-button > svg {
+      display: inline-block;
+    }
+    .document-topbar-actions .share-button-label {
+      display: none;
+    }
   }
   .compact-workspace-nav {
     display: flex;
@@ -223,7 +251,7 @@
     min-height: 100%;
     box-sizing: border-box;
   }
-  /* 快捷操作收进顶栏「＋」菜单，页面不再放 quick-actions 行 */
+  /* Quick actions live in the top bar create menu; the page shows no quick-actions row. */
   .quick-actions { display: none; }
   .compact-create-menu summary {
     display: grid;
@@ -256,21 +284,60 @@
   .compact-more-menu summary::-webkit-details-marker { display: none; }
   .compact-more-menu summary:hover { background: var(--hover); }
   .compact-more-menu[open] summary { background: var(--selected); }
-  .compact-more-menu .menu-items { width: 232px; }
-  .compact-more-items .nav-web-left { display: grid; gap: 2px; width: auto; }
-  .compact-more-items .configured-navigation a {
+  .compact-more-menu .menu-items {
+    width: 240px;
+    max-width: calc(100vw - 24px);
+    /* A site with many destinations must stay usable in a short dock. */
+    max-height: 65vh;
+    overflow-y: auto;
+  }
+  .compact-more-section {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .compact-more-section:not(:has(a, button, .plugin-view)) { display: none; }
+  .compact-more-section + .compact-more-section {
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .compact-more-section:not(:has(a, button, .plugin-view)) + .compact-more-section {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .compact-more-items .nav-web-left { display: grid; gap: 2px; width: auto; min-width: 0; }
+  .compact-more-items .configured-navigation > * { min-width: 0; }
+  .compact-more-items :is(.configured-navigation a, .plugin-slot > button) {
     display: flex;
     align-items: center;
+    justify-content: flex-start;
     gap: 9px;
+    width: 100%;
+    box-sizing: border-box;
     height: 36px;
     padding: 0 10px;
+    border: 0;
     border-radius: 7px;
+    background: transparent;
     color: var(--text);
     font-size: 13px;
     font-weight: 500;
   }
+  .compact-more-items :is(.configured-navigation a, .plugin-slot > button) > span:not(.plugin-store-icon) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .compact-more-items .configured-navigation a.active { background: var(--selected); color: var(--selected-text); }
-  .compact-more-items .configured-navigation a:hover { background: var(--hover); }
+  .compact-more-items :is(.configured-navigation a, .plugin-slot > button):hover { background: var(--hover); }
+  .compact-more-items .plugin-slot {
+    display: grid;
+    gap: 2px;
+    width: auto;
+    min-width: 0;
+  }
   .dashboard-controls {
     position: static;
   }
