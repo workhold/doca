@@ -1,0 +1,120 @@
+import { readFileSync } from "node:fs";
+import { afterEach, expect, test, vi } from "vitest";
+// @ts-expect-error jsdom is a runtime-only fixture dependency in this workspace.
+import { JSDOM } from "jsdom";
+
+const origin = "https://team.example.com";
+const documentHash = "#/r/03de5763-cbc4-4027-968e-727cbd18cdd8?comment=first%20note";
+const inviteHash = `#/s/${"a".repeat(43)}`;
+const shell = readFileSync(new URL("../apps/desktop/src-tauri/src/tab-shell.html", import.meta.url), "utf8")
+  .replace("__DOCA_DESKTOP_ORIGIN__", JSON.stringify(origin))
+  .replace("__DOCA_DESKTOP_MESSAGES__", readFileSync(new URL("../packages/i18n/src/catalogs/desktop.json", import.meta.url), "utf8"));
+
+let windowToClose: Window | undefined;
+afterEach(() => windowToClose?.close());
+
+async function workspace(replyToAction?: (action: { type: string }) => Response | Promise<Response> | undefined) {
+  const { window } = new JSDOM(shell, {
+    url: "http://127.0.0.1:43111/_doca/window/fixture",
+    runScripts: "outside-only",
+  }) as { window: Window & typeof globalThis };
+  windowToClose = window;
+  const state = { id: "fixture", activeTab: "home", tabs: [{ id: "home", title: "Home", hash: "#/home" }] };
+  const actions: unknown[] = [];
+  const clipboard = { writeText: vi.fn(async (_value: string) => {}) };
+  Object.defineProperty(window.navigator, "clipboard", { value: clipboard });
+  Object.assign(window, {
+    EventSource: class {},
+    fetch: async (path: string, options?: RequestInit) => {
+      if (path === "/_doca/action") {
+        const action = JSON.parse(String(options?.body));
+        actions.push(action);
+        const reply = replyToAction?.(action);
+        if (reply) return reply;
+      }
+      return Response.json({ window: state });
+    },
+  });
+  const { document } = window;
+  window.eval(document.querySelector("script:not([type])")!.textContent!);
+  const copy = document.querySelector<HTMLButtonElement>("#copy-link")!;
+  await vi.waitFor(() => expect(copy.disabled).toBe(false));
+  const dialog = document.querySelector<HTMLDialogElement>("#open-link-dialog")!;
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  return { window, document, copy, clipboard, state, actions, dialog, frame: document.querySelector("iframe")! };
+}
+
+test("copies the active frame's public URL while the saved tab still has the previous route", async () => {
+  const { copy, clipboard, frame, state, document } = await workspace();
+  frame.contentWindow!.location.hash = documentHash;
+  copy.click();
+  expect(state.tabs[0]?.hash).toBe("#/home");
+  expect(clipboard.writeText).toHaveBeenCalledWith(`${origin}/${documentHash}`);
+  await vi.waitFor(() => expect(document.querySelector("#link-feedback")?.textContent).toBe("Link copied."));
+});
+
+test("tab-strip paste leaves link opening to the dialog", async () => {
+  const { window, document, actions } = await workspace();
+  const tab = document.querySelector<HTMLButtonElement>(".tab-select")!;
+  tab.focus();
+  const paste = new window.Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { getData: () => `${origin}/${inviteHash}` } });
+  tab.dispatchEvent(paste);
+  expect(paste.defaultPrevented).toBe(false);
+  expect(actions).toEqual([]);
+  tab.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  const menuLabels = Array.from(document.querySelectorAll(".tab-menu button"), button => button.firstElementChild?.textContent);
+  expect(menuLabels).toEqual(["Duplicate tab", "Open in new window", "Close tab", "Close tabs to the left", "Close tabs to the right", "Close all tabs"]);
+});
+
+test("opens the address dialog link after an active action and keeps failed submissions editable", async () => {
+  let resolveSelection!: (response: Response) => void;
+  const selection = new Promise<Response>(resolve => { resolveSelection = resolve; });
+  let rejectFirstOpen = true;
+  const { document, actions, dialog, state } = await workspace(action => {
+    if (action.type === "selectTab") return selection;
+    if (action.type === "openTab" && rejectFirstOpen) {
+      rejectFirstOpen = false;
+      return new Response("desktop.error.tabLimit", { status: 409 });
+    }
+  });
+  document.querySelector<HTMLButtonElement>(".tab-select")!.click();
+  const openLink = document.querySelector<HTMLButtonElement>("#open-link")!;
+  expect(openLink.getAttribute("aria-label")).toBe("Open link");
+  expect(openLink.textContent?.trim()).toBe("");
+  openLink.click();
+  const form = dialog.querySelector("form")!;
+  const address = form.querySelector("input")!;
+  const message = form.querySelector("[role='alert']")!;
+  expect(dialog.open).toBe(true);
+
+  for (const invalidAddress of [
+    `https://team.example.com.other.example/${documentHash}`,
+    `https://member@team.example.com/${documentHash}`,
+    `${origin}/api/v1/${documentHash}`,
+    `${origin}/#/desktop-connect?state=example`,
+    `${origin}/#//example.com`,
+  ]) {
+    address.value = invalidAddress;
+    form.requestSubmit();
+    expect(address.getAttribute("aria-invalid")).toBe("true");
+    expect(message.textContent).toBe("Paste a Doca page link for the current service.");
+  }
+
+  address.value = `${origin}/${inviteHash}`;
+  form.requestSubmit();
+  form.requestSubmit();
+  expect(actions).toEqual([{ type: "selectTab", windowId: "fixture", tabId: "home" }]);
+  resolveSelection(Response.json({ window: state }));
+  await vi.waitFor(() => expect(message.textContent).toBe("The workspace has reached its tab limit."));
+  expect(dialog.open).toBe(true);
+  expect(address.value).toBe(`${origin}/${inviteHash}`);
+  expect(address.readOnly).toBe(false);
+  expect(actions).toHaveLength(2);
+
+  form.requestSubmit();
+  await vi.waitFor(() => expect(dialog.open).toBe(false));
+  expect(actions).toHaveLength(3);
+  expect(actions.at(-1)).toEqual({ type: "openTab", windowId: "fixture", hash: inviteHash });
+});

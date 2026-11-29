@@ -179,11 +179,18 @@ async fn tab_shell(
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
         Html(
-            include_str!("tab-shell.html").replace(
-                "__DOCA_DESKTOP_MESSAGES__",
-                &include_str!("../../../../packages/i18n/src/catalogs/desktop.json")
-                    .replace('<', "\\u003c"),
-            ),
+            include_str!("tab-shell.html")
+                .replace(
+                    "__DOCA_DESKTOP_ORIGIN__",
+                    &serde_json::json!(config.target)
+                        .to_string()
+                        .replace('<', "\\u003c"),
+                )
+                .replace(
+                    "__DOCA_DESKTOP_MESSAGES__",
+                    &include_str!("../../../../packages/i18n/src/catalogs/desktop.json")
+                        .replace('<', "\\u003c"),
+                ),
         ),
     )
         .into_response()

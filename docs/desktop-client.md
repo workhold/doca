@@ -6,7 +6,7 @@ The desktop client in `apps/desktop` uses Tauri 2. It packages the Doca Web fron
 
 ## Install and connect
 
-Download the macOS (DMG) or Windows (NSIS/MSI) installer from the [Doca 0.3.1 release](https://github.com/workhold/doca/releases/tag/v0.3.1). Current builds are unsigned and lack notarization. On macOS, right-click the app and choose **Open** the first time. Windows may show a SmartScreen prompt.
+Download the macOS (DMG) or Windows (NSIS/MSI) installer from the [Doca Desktop 0.3.2 release](https://github.com/workhold/doca/releases/tag/desktop-v0.3.2). Current builds are unsigned and lack notarization. On macOS, right-click the app and choose **Open** the first time. Windows may show a SmartScreen prompt.
 
 ![Desktop client connection manager: add a remote service](images/en/desktop-manager-add.jpg)
 
@@ -34,7 +34,9 @@ Downloading a file, attachment or export opens the system save dialog with the s
 
 In Files, select two or more files and choose **Download ZIP** to save them together. You can also drop local files onto a writable folder and check the destination in the upload dialog before confirming.
 
-Desktop links that would open an external tab use the system browser. Links to another Doca page on the same origin still open in the workspace tab strip.
+In Doca Desktop 0.3.2, use **Copy current page link** in the tab strip to copy the active page’s address on the connected Doca service. To open a shared link for that service, click the **Open link** icon in the tab strip, paste the address, and choose **Open** or press Enter. Shared links open in a new tab and use the signed-in account’s permissions. Hover over a tab-strip icon to see its action and any keyboard shortcut.
+
+Clicking a public Doca page link for the connected service in a workspace page opens it in a new workspace tab. Outside links that would open a new tab use the system browser.
 
 The local proxy normally reuses the same origin for a given backend and account. If the preferred port is busy, a different port can expose a different set of WebView preferences and offline data for that launch. Data stored at the original origin stays on disk.
 

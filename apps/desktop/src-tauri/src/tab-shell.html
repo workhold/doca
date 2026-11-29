@@ -14,9 +14,9 @@
     .skip { position: absolute; z-index: 5; top: -60px; left: 8px; padding: 8px 12px; background: white; color: #2d4cb8; }
     .skip:focus { top: 6px; }
     .chrome { height: 48px; display: flex; align-items: stretch; gap: 6px; padding: 5px 7px 0; border-bottom: 1px solid #dce1ea; background: #edf0f5; user-select: none; -webkit-user-select: none; }
-    .tabs { min-width: 0; flex: 1; display: flex; align-items: flex-end; gap: 8px; }
+    .tabs { min-width: 0; flex: 1; display: flex; align-items: flex-end; gap: 4px; }
     .tab-list { flex: 0 1 auto; min-width: 0; display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
-    .tab { min-width: 130px; max-width: 230px; flex: 0 1 160px; height: 40px; display: flex; align-items: center; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: #596171; background: #e5e9f0; }
+    .tab { width: 160px; min-width: 130px; height: 40px; display: flex; align-items: center; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: #596171; background: #e5e9f0; }
     .tab.active { color: #202634; background: white; border-color: #dce1ea; }
 .tab.dragging { position: relative; z-index: 20; background: white; border-color: #dce1ea; box-shadow: 0 10px 26px #1e293b33; transition: none; will-change: transform; }
 .tab.dragging .tab-select { color: #202634; cursor: grabbing; }
@@ -27,10 +27,11 @@
     .tab-close, .tool { flex: none; height: 34px; min-width: 34px; display: grid; place-items: center; border: 0; border-radius: 6px; color: #596171; background: transparent; }
     .tab-close { margin-right: 3px; }
     .tab-close:hover, .tool:hover { background: #d8deea; color: #252a35; }
-    #new-tab { flex: none; align-self: flex-end; width: 34px; height: 30px; margin: 0 4px 7px 4px; padding: 0; font-size: 19px; }
+    #new-tab { flex: none; align-self: flex-end; width: 34px; height: 30px; margin: 0 4px 7px 0; padding: 0; font-size: 19px; }
     .tools { flex: none; display: flex; align-items: center; gap: 2px; padding-bottom: 5px; }
     .tool { font-size: 21px; line-height: 1; }
     .tool.text { width: auto; padding: 0 10px; font-size: 12px; font-weight: 600; }
+    .toolbar-tooltip { position: fixed; z-index: 60; max-width: min(280px, calc(100vw - 16px)); padding: 5px 8px; border-radius: 5px; color: white; background: #252a35; font-size: 12px; overflow-wrap: anywhere; pointer-events: none; }
     .tab-menu { position: fixed; z-index: 50; min-width: 190px; padding: 5px; border: 1px solid #d8deea; border-radius: 9px; background: white; box-shadow: 0 10px 28px #1e293b26; }
     .tab-menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; border: 0; border-radius: 6px; padding: 8px 10px; background: transparent; color: #252a35; text-align: left; font-size: 13px; }
     .tab-menu button:hover:not(:disabled), .tab-menu button:focus-visible:not(:disabled) { background: #eef2f9; }
@@ -42,7 +43,24 @@
     .status { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; color: #68707f; text-align: center; }
     .status.error { inset: 12px 12px auto auto; display: block; width: min(360px, calc(100% - 24px)); padding: 10px 12px; border: 1px solid #f1b6b4; border-radius: 7px; background: #fff2f1; color: #a52222; text-align: left; box-shadow: 0 4px 16px #1e293b1c; z-index: 2; pointer-events: none; }
     .status[hidden] { display: none; }
-    @media (max-width: 520px) { .tab { min-width: 108px; flex-basis: 140px; } .tool.text { width: 34px; padding: 0; font-size: 0; } .tool.text::before { content: "⚙"; font-size: 18px; } }
+    .link-feedback { position: absolute; top: 12px; right: 12px; z-index: 3; max-width: min(360px, calc(100% - 24px)); padding: 8px 12px; border: 1px solid #d8deea; border-radius: 7px; background: white; box-shadow: 0 4px 16px #1e293b1c; pointer-events: none; }
+    .link-feedback:empty { opacity: 0; }
+    .link-dialog { width: min(440px, calc(100% - 28px)); max-height: calc(100% - 28px); padding: 20px; color: inherit; background: white; border: 1px solid #d8deea; border-radius: 12px; box-shadow: 0 14px 40px #1e293b33; }
+    .link-dialog::backdrop { background: #1e293b55; }
+    .link-dialog h2 { margin: 0 0 16px; font-size: 17px; }
+    .link-dialog label { display: block; margin-bottom: 6px; font-weight: 600; }
+    .link-dialog input { width: 100%; min-height: 38px; padding: 8px 10px; color: inherit; font: inherit; background: white; border: 1px solid #b6becd; border-radius: 6px; }
+    .link-dialog input:focus-visible { outline: 2px solid #465fce; outline-offset: 1px; }
+    .link-dialog input[aria-invalid="true"] { border-color: #a52222; }
+    .link-dialog-error { margin: 8px 0 0; color: #a52222; }
+    .link-dialog-error:empty { display: none; }
+    .link-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .link-dialog-actions button { min-height: 34px; padding: 6px 12px; color: inherit; background: white; border: 1px solid #d8deea; border-radius: 6px; }
+    .link-dialog-actions button:hover:not(:disabled) { background: #eef2f9; }
+    .link-dialog-actions button[type="submit"] { color: white; background: #465fce; border-color: transparent; }
+    .link-dialog-actions button[type="submit"]:hover:not(:disabled) { background: #354db3; }
+    .link-dialog-actions button[type="submit"]:focus-visible { outline-offset: 2px; }
+    @media (max-width: 520px) { .tab { width: 140px; min-width: 108px; } #backend { width: 34px; padding: 0; font-size: 0; } #backend::before { content: "⚙"; font-size: 18px; } }
   </style>
 </head>
 <body>
@@ -53,6 +71,18 @@
       <button id="new-tab" class="tool" type="button" data-hint="desktop.tabs.newTabShortcut" data-label="desktop.tabs.newTab">+</button>
     </div>
     <div class="tools">
+      <button id="copy-link" class="tool" type="button" data-hint="desktop.tabs.copyLink" data-label="desktop.tabs.copyLink" disabled>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 13a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7" />
+          <path d="M14 11a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7" />
+        </svg>
+      </button>
+      <button id="open-link" class="tool" type="button" aria-haspopup="dialog" aria-controls="open-link-dialog" data-hint="desktop.tabs.openLink" data-label="desktop.tabs.openLink" disabled>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 11H6a4 4 0 0 0 0 8h4m4-8h2a4 4 0 0 1 0 8h-2M8 15h6" />
+          <path d="M19 3v6m-3-3h6" />
+        </svg>
+      </button>
       <button id="new-window" class="tool" type="button" data-hint="desktop.tabs.newWindowShortcut" data-label="desktop.tabs.newWindow">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="8.5" width="13" height="12" rx="2.2" />
@@ -62,16 +92,44 @@
       <button id="backend" class="tool text" type="button" data-text="desktop.switchBackend" data-hint="desktop.switchBackend" data-label="desktop.switchBackend"></button>
     </div>
   </header>
+  <div id="toolbar-tooltip" class="toolbar-tooltip" role="tooltip" hidden></div>
   <main id="content" class="content" tabindex="-1">
     <div id="status" class="status" role="status"></div>
+    <div id="link-feedback" class="link-feedback" role="status"></div>
   </main>
+  <dialog id="open-link-dialog" class="link-dialog" aria-labelledby="open-link-title">
+    <form id="open-link-form" novalidate>
+      <h2 id="open-link-title" data-text="desktop.tabs.openLink"></h2>
+      <label for="open-link-address" data-text="desktop.tabs.linkAddress"></label>
+      <input id="open-link-address" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="open-link-error" autofocus />
+      <p id="open-link-error" class="link-dialog-error" role="alert"></p>
+      <div class="link-dialog-actions">
+        <button id="open-link-cancel" type="button" data-text="desktop.manager.cancel"></button>
+        <button id="open-link-submit" type="submit" data-text="desktop.tabs.openLinkSubmit"></button>
+      </div>
+    </form>
+  </dialog>
+  <script type="application/json" id="desktop-origin">__DOCA_DESKTOP_ORIGIN__</script>
   <script type="application/json" id="desktop-messages">__DOCA_DESKTOP_MESSAGES__</script>
   <script>
     (() => {
       const windowId = location.pathname.split("/").pop();
+      const toolbar = document.querySelector(".chrome");
+      const toolbarTooltip = document.getElementById("toolbar-tooltip");
       const tabs = document.getElementById("tab-list");
       const content = document.getElementById("content");
       const status = document.getElementById("status");
+      const copyLinkButton = document.getElementById("copy-link");
+      const openLinkButton = document.getElementById("open-link");
+      const openLinkDialog = document.getElementById("open-link-dialog");
+      const openLinkForm = document.getElementById("open-link-form");
+      const linkAddress = document.getElementById("open-link-address");
+      const openLinkError = document.getElementById("open-link-error");
+      const openLinkCancel = document.getElementById("open-link-cancel");
+      const openLinkSubmit = document.getElementById("open-link-submit");
+      const linkFeedback = document.getElementById("link-feedback");
+      const publicOrigin = JSON.parse(document.getElementById("desktop-origin").textContent);
+      linkAddress.placeholder = `${publicOrigin}/#/…`;
       const messages = JSON.parse(document.getElementById("desktop-messages").textContent);
       const systemLocale = navigator.languages.map(languageCode).find(Boolean) || "en";
       const frames = new Map();
@@ -79,13 +137,18 @@
       const pendingUpdates = new Map();
       const TAB_GAP = 4;
       let current = null;
-      let busy = false;
+      let activeAction = null;
       let menu = null;
       let dragSession = null;
       let suppressTabClick = false;
       let suppressUpdates = false;
       let locale;
       let statusKey = "desktop.tabs.restoring";
+      let linkFeedbackKey;
+      let linkFeedbackTimer;
+      let openLinkErrorKey = "";
+      let tooltipButton = null;
+      let tooltipTimer;
 
       function languageCode(tag) {
         if (typeof tag !== "string") return null;
@@ -103,7 +166,32 @@
         const title = tabLabel(tab);
         select.title = title;
         select.querySelector(".tab-title").textContent = title;
-        close.setAttribute("aria-label", t("desktop.tabs.closeNamed", { title }));
+        const closeLabel = t("desktop.tabs.closeNamed", { title });
+        close.setAttribute("aria-label", closeLabel);
+        close.dataset.tooltip = closeLabel;
+      }
+      function hideToolbarTooltip() {
+        clearTimeout(tooltipTimer);
+        tooltipButton?.removeAttribute("aria-describedby");
+        tooltipButton = null;
+        toolbarTooltip.hidden = true;
+      }
+      function showToolbarTooltip(button) {
+        if (tooltipButton === button || menu || openLinkDialog.open) return;
+        hideToolbarTooltip();
+        tooltipButton = button;
+        tooltipTimer = setTimeout(() => {
+          if (!button.isConnected) { hideToolbarTooltip(); return; }
+          const hint = button.dataset.tooltip;
+          toolbarTooltip.textContent = hint;
+          toolbarTooltip.hidden = false;
+          if (hint !== button.getAttribute("aria-label")) button.setAttribute("aria-describedby", toolbarTooltip.id);
+          const rect = button.getBoundingClientRect();
+          const width = toolbarTooltip.offsetWidth;
+          const left = Math.max(8, Math.min(rect.left + (rect.width - width) / 2, window.innerWidth - width - 8));
+          toolbarTooltip.style.left = `${left}px`;
+          toolbarTooltip.style.top = `${rect.bottom + 6}px`;
+        }, 350);
       }
       function syncLocale() {
         const active = frames.get(current?.activeTab);
@@ -117,9 +205,12 @@
         locale = next;
         document.documentElement.lang = locale === "zh" ? "zh-CN" : locale;
         document.querySelectorAll("[data-text]").forEach(element => { element.textContent = t(element.dataset.text); });
-        document.querySelectorAll("[data-hint]").forEach(element => { element.title = t(element.dataset.hint); });
+        document.querySelectorAll("[data-hint]").forEach(element => { element.dataset.tooltip = t(element.dataset.hint); });
         document.querySelectorAll("[data-label]").forEach(element => element.setAttribute("aria-label", t(element.dataset.label)));
         status.textContent = t(statusKey);
+        if (linkFeedbackKey) linkFeedback.textContent = t(linkFeedbackKey);
+        if (openLinkErrorKey) openLinkError.textContent = t(openLinkErrorKey);
+        hideToolbarTooltip();
         closeMenu();
         for (const select of tabs.querySelectorAll(".tab-select")) {
           const tab = tabById(select.dataset.tabId);
@@ -135,15 +226,15 @@
           .catch(error => showError("desktop.tabs.restoreFailed", error));
       }
       const updates = new EventSource("/_doca/events");
-      updates.onmessage = () => { if (!busy && !dragSession && !suppressUpdates) void refresh(); };
-      function showError(key, error) {
+      updates.onmessage = () => { if (!activeAction && !dragSession && !suppressUpdates) void refresh(); };
+      function actionErrorKey(key, error) {
         const code = error?.message ?? "";
-        if (code.startsWith("desktop.error.") && Object.hasOwn(messages.en, code)) {
-          statusKey = code;
-        } else {
-          console.error(key, error);
-          statusKey = key;
-        }
+        if (code.startsWith("desktop.error.") && Object.hasOwn(messages.en, code)) return code;
+        console.error(key, error);
+        return key;
+      }
+      function showError(key, error) {
+        statusKey = actionErrorKey(key, error);
         status.textContent = t(statusKey);
         status.classList.add("error");
         status.hidden = false;
@@ -163,12 +254,12 @@
           return result;
         });
       }
-      async function act(type, data = {}) {
-        if (busy) return;
-        busy = true;
-        try { await send(type, data); }
-        catch (error) { showError("desktop.tabs.actionFailed", error); }
-        finally { busy = false; }
+      function act(type, data = {}, onError = error => showError("desktop.tabs.actionFailed", error)) {
+        if (activeAction) return;
+        activeAction = send(type, data)
+          .then(() => true, error => { onError(error); return false; })
+          .finally(() => { activeAction = null; });
+        return activeAction;
       }
       async function closeTabs(tabIds) {
         for (const id of tabIds) {
@@ -183,6 +274,79 @@
         }
       }
       function tabById(id) { return current?.tabs.find(tab => tab.id === id); }
+      function shareableHash(hash) {
+        return hash?.startsWith("#/") && !hash.startsWith("#//") && hash.length <= 2048
+          && !/^#\/(?:auth|desktop-connect|browser-connect)(?:[/?]|$)/.test(hash);
+      }
+      function publicLinkHash(url) {
+        return url.origin === publicOrigin && url.pathname === "/" && !url.search
+          && !url.username && !url.password && shareableHash(url.hash) ? url.hash : null;
+      }
+      function activePageHash(tab) {
+        const href = frames.get(tab.id)?.contentWindow?.location.href;
+        if (!href || href === "about:blank") return tab.hash;
+        const page = new URL(href);
+        return page.origin === location.origin && page.pathname === "/" ? page.hash || "#/home" : null;
+      }
+      function showLinkFeedback(key) {
+        clearTimeout(linkFeedbackTimer);
+        linkFeedbackKey = key;
+        linkFeedback.textContent = t(key);
+        linkFeedbackTimer = setTimeout(() => {
+          linkFeedbackKey = undefined;
+          linkFeedback.textContent = "";
+        }, 4500);
+      }
+      async function copyCurrentLink() {
+        try {
+          const tab = tabById(current?.activeTab);
+          const hash = tab && activePageHash(tab);
+          if (!shareableHash(hash)) {
+            showLinkFeedback("desktop.tabs.copyLinkFailed");
+            return;
+          }
+          await navigator.clipboard.writeText(`${publicOrigin}/${hash}`);
+          showLinkFeedback("desktop.tabs.linkCopied");
+        } catch { showLinkFeedback("desktop.tabs.copyLinkFailed"); }
+      }
+      function parsePublicLink(value) {
+        const text = value.trim();
+        if (/\s/.test(text)) return null;
+        try { return publicLinkHash(new URL(text)); }
+        catch { return null; }
+      }
+      function setOpenLinkError(key = "") {
+        openLinkErrorKey = key;
+        openLinkError.textContent = key ? t(key) : "";
+        if (key === "desktop.tabs.invalidLink") linkAddress.setAttribute("aria-invalid", "true");
+        else linkAddress.removeAttribute("aria-invalid");
+      }
+      async function submitLinkAddress(event) {
+        event.preventDefault();
+        if (openLinkSubmit.disabled) return;
+        const hash = parsePublicLink(linkAddress.value);
+        if (!hash) {
+          setOpenLinkError("desktop.tabs.invalidLink");
+          linkAddress.focus();
+          return;
+        }
+        setOpenLinkError();
+        openLinkSubmit.disabled = true;
+        openLinkCancel.disabled = true;
+        linkAddress.readOnly = true;
+        try {
+          while (activeAction) await activeAction;
+          const opened = await act("openTab", { hash }, error => {
+            setOpenLinkError(actionErrorKey("desktop.tabs.actionFailed", error));
+          });
+          if (opened) openLinkDialog.close();
+        } finally {
+          openLinkSubmit.disabled = false;
+          openLinkCancel.disabled = false;
+          linkAddress.readOnly = false;
+          if (openLinkDialog.open) linkAddress.focus();
+        }
+      }
       function pageFavicon(frame) {
         try {
           const link = frame.contentDocument.querySelector("link[rel~='icon'], link[rel='shortcut icon']");
@@ -222,7 +386,7 @@
           pendingUpdates.delete(tabId);
           const frame = frames.get(tabId);
           if (!frame || !tabById(tabId)) return;
-          if (busy) { queueUpdate(tabId); return; }
+          if (activeAction) { queueUpdate(tabId); return; }
           try {
             const hash = frame.contentWindow.location.hash || "#/home";
             const title = (frame.contentDocument.title || "Doca").slice(0, 200);
@@ -257,6 +421,11 @@
                   void act("openTab", { hash: next.hash });
                   return null;
                 }
+                const hash = publicLinkHash(next);
+                if (hash) {
+                  void act("openTab", { hash });
+                  return null;
+                }
                 if (openExternalable(next)) {
                   // The WebView cannot host popups; hand outside URLs to the OS.
                   void act("openExternal", { url: next.href });
@@ -280,9 +449,14 @@
                 void act("downloadFile", { url: next.pathname + next.search });
                 return;
               }
+              const hash = publicLinkHash(next);
+              if (hash && !isDownload) {
+                event.preventDefault();
+                void act("openTab", { hash });
+                return;
+              }
               if (!(anchor.target === "_blank" || event.metaKey || event.ctrlKey)) return;
               try {
-                const next = new URL(anchor.href, child.location.href);
                 if (next.origin === location.origin && next.pathname === "/" && next.hash.startsWith("#/")) {
                   event.preventDefault();
                   void act("openTab", { hash: next.hash });
@@ -489,14 +663,21 @@
       document.addEventListener("contextmenu", event => { if (menu && !menu.contains(event.target)) closeMenu(); });
       window.addEventListener("blur", closeMenu);
       window.addEventListener("resize", closeMenu);
-      document.addEventListener("keydown", event => { if (event.key === "Escape" && menu) { closeMenu(); event.stopPropagation(); } }, true);
+      document.addEventListener("keydown", event => {
+        if (event.key !== "Escape") return;
+        hideToolbarTooltip();
+        if (menu) { closeMenu(); event.stopPropagation(); }
+      }, true);
       function render(windowState) {
         const focusedTabId = document.activeElement?.dataset?.tabId;
         const focusedPage = document.activeElement?.classList?.contains("page");
         current = windowState;
+        copyLinkButton.disabled = !current.activeTab;
+        openLinkButton.disabled = !current.activeTab;
         syncLocale();
         status.hidden = true;
         status.classList.remove("error");
+        if (tabs.contains(tooltipButton)) hideToolbarTooltip();
         tabs.replaceChildren();
         const ids = new Set(windowState.tabs.map(tab => tab.id));
         for (const [id, frame] of frames) {
@@ -553,6 +734,39 @@
           (sameTab || activeTab)?.focus();
         } else if (focusedPage) frames.get(windowState.activeTab)?.focus();
       }
+      toolbar.addEventListener("pointerover", event => {
+        if (event.pointerType === "touch") return;
+        const button = event.target.closest("button[data-tooltip]");
+        if (button && !button.contains(event.relatedTarget)) showToolbarTooltip(button);
+      });
+      toolbar.addEventListener("pointerout", event => {
+        if (tooltipButton?.contains(event.target) && !tooltipButton.contains(event.relatedTarget)) hideToolbarTooltip();
+      });
+      toolbar.addEventListener("focusin", event => {
+        const button = event.target.closest("button[data-tooltip]:focus-visible");
+        if (button) showToolbarTooltip(button);
+      });
+      toolbar.addEventListener("focusout", event => { if (event.target === tooltipButton) hideToolbarTooltip(); });
+      toolbar.addEventListener("pointerdown", hideToolbarTooltip);
+      toolbar.addEventListener("click", hideToolbarTooltip, true);
+      toolbar.addEventListener("contextmenu", hideToolbarTooltip, true);
+      tabs.addEventListener("scroll", hideToolbarTooltip);
+      window.addEventListener("blur", hideToolbarTooltip);
+      window.addEventListener("resize", hideToolbarTooltip);
+      copyLinkButton.addEventListener("click", copyCurrentLink);
+      openLinkButton.addEventListener("click", () => {
+        closeMenu();
+        openLinkForm.reset();
+        setOpenLinkError();
+        openLinkButton.focus({ preventScroll: true });
+        openLinkDialog.showModal();
+      });
+      openLinkForm.addEventListener("submit", submitLinkAddress);
+      linkAddress.addEventListener("input", () => setOpenLinkError());
+      openLinkCancel.addEventListener("click", () => openLinkDialog.close());
+      openLinkDialog.addEventListener("cancel", event => {
+        if (openLinkSubmit.disabled) event.preventDefault();
+      });
       document.getElementById("new-tab").addEventListener("click", () => act("newTab"));
       document.getElementById("new-window").addEventListener("click", () => act("newWindow"));
       document.getElementById("backend").addEventListener("click", async () => {
@@ -561,7 +775,7 @@
         catch (error) { showError("desktop.switchFailed", error); }
       });
       function handleShortcut(event) {
-        if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+        if (openLinkDialog.open || !(event.metaKey || event.ctrlKey) || event.altKey) return;
         const key = event.key.toLowerCase();
         if (key === "t") { event.preventDefault(); act("newTab"); }
         else if (key === "n") { event.preventDefault(); act("newWindow"); }

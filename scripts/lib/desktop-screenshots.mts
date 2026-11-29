@@ -85,7 +85,9 @@ export async function captureDesktopScreenshots(options: {
 
     const messages = await readFile(new URL("../../packages/i18n/src/catalogs/desktop.json", import.meta.url), "utf8");
     const template = await readFile(new URL("../../apps/desktop/src-tauri/src/tab-shell.html", import.meta.url), "utf8");
-    const shell = template.replace("__DOCA_DESKTOP_MESSAGES__", messages.replaceAll("<", "\\u003c"));
+    const shell = template
+      .replace("__DOCA_DESKTOP_ORIGIN__", JSON.stringify(origin))
+      .replace("__DOCA_DESKTOP_MESSAGES__", messages.replaceAll("<", "\\u003c"));
     const tabs = [
       { id: "home", hash: "#/home", title: "Doca" },
       { id: "doc", hash: "#/r/" + documentId, title: documentTitle },

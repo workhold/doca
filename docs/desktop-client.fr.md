@@ -8,7 +8,7 @@ Le client de bureau Doca utilise Tauri 2. Il embarque l’interface Web de Doca 
 
 ## Installation et connexion
 
-Téléchargez le programme d’installation pour macOS (DMG) ou Windows (NSIS ou MSI) depuis la [page de Doca 0.3.1](https://github.com/workhold/doca/releases/tag/v0.3.1). Ces exécutables sont distribués sans signature ni notarisation. Sur macOS, faites un clic droit puis sélectionnez **Ouvrir** au premier lancement. Windows peut afficher une invitation SmartScreen.
+Téléchargez le programme d’installation pour macOS (DMG) ou Windows (NSIS ou MSI) depuis la [page de Doca Desktop 0.3.2](https://github.com/workhold/doca/releases/tag/desktop-v0.3.2). Ces exécutables sont distribués sans signature ni notarisation. Sur macOS, faites un clic droit puis sélectionnez **Ouvrir** au premier lancement. Windows peut afficher une invitation SmartScreen.
 
 ![Formulaire d’ajout d’un serveur distant](images/fr/desktop-manager-add.jpg)
 
@@ -38,7 +38,9 @@ Télécharger un fichier, une pièce jointe ou une exportation ouvre la boîte d
 
 Dans Fichiers, sélectionnez deux ou plusieurs fichiers et choisissez **Télécharger le ZIP** Pour les sauvegarder ensemble. Vous pouvez également déposer les fichiers locaux dans un dossier écriture et vérifier la destination dans le dialogue de chargement avant de confirmer.
 
-Les liens de bureau qui ouvrent une fiche externe utilisent le navigateur système. Les liens vers une autre page Doca sur la même origine restent ouverts dans la barre des fichiers du espace de travail.
+Dans Doca Desktop 0.3.2, utilisez **Copier le lien de la page actuelle** dans la barre d’onglets pour copier l’adresse de la page sur le service Doca connecté. Pour ouvrir un lien partagé du même service, cliquez sur l’icône **Ouvrir un lien** dans la barre d’onglets, collez l’adresse, puis choisissez **Ouvrir** ou appuyez sur Entrée. Le lien s’ouvre dans un nouvel onglet avec les autorisations du compte connecté. Survolez une icône de la barre d’onglets pour voir son action et le raccourci correspondant.
+
+Dans l’espace de travail, un lien vers une page publique du service connecté s’ouvre dans un nouvel onglet Doca. Les liens externes prévus pour un nouvel onglet s’ouvrent dans le navigateur système.
 
 Le proxy local utilise normalement la même origine pour un backend et un compte donnés. Si le port préféré est occupé, un autre port peut afficher un ensemble différent de préférences WebView et de données hors ligne pour cette exécution. Les données stockées à l’origine restent sur le disque.
 

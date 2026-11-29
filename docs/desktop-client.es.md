@@ -8,7 +8,7 @@ El cliente de escritorio de Doca usa Tauri 2. Incluye la interfaz web de Doca y 
 
 ## Instalación y conexión
 
-Descarga el instalador para macOS (DMG) o Windows (NSIS o MSI) desde la [versión 0.3.1 de Doca](https://github.com/workhold/doca/releases/tag/v0.3.1). Los instaladores se distribuyen sin firma ni notarización. En el primer inicio en macOS, haz clic derecho en la aplicación y selecciona **Abrir**. Windows puede mostrar un aviso de SmartScreen.
+Descarga el instalador para macOS (DMG) o Windows (NSIS o MSI) desde la [versión 0.3.2 de Doca Desktop](https://github.com/workhold/doca/releases/tag/desktop-v0.3.2). Los instaladores se distribuyen sin firma ni notarización. En el primer inicio en macOS, haz clic derecho en la aplicación y selecciona **Abrir**. Windows puede mostrar un aviso de SmartScreen.
 
 ![Formulario para añadir un servidor remoto](images/es/desktop-manager-add.jpg)
 
@@ -38,7 +38,9 @@ Al descargar un archivo, un archivo adjunto o una exportación, se abre el diál
 
 En Archivos, seleccione dos o más archivos y elija **Descargar ZIP** Para guardarlos juntos. También puedes descargar archivos locales en una carpeta de escritura y verificar el destino en el diálogo de subida antes de confirmar.
 
-Los enlaces de escritorio que abren una pestaña externa utilizan el navegador del sistema. Los enlaces a otra página Doca en la misma origen se abren todavía en la barra de pestañas del espacio de trabajo.
+En Doca Desktop 0.3.2, usa **Copiar el enlace de la página actual** en la barra de pestañas para copiar su dirección en el servicio Doca conectado. Para abrir un enlace compartido del mismo servicio, haz clic en el icono **Abrir enlace** de la barra de pestañas, pega la dirección y elige **Abrir** o pulsa Intro. El enlace se abre en una pestaña nueva con los permisos de la cuenta activa. Pasa el puntero sobre un icono de la barra de pestañas para ver su acción y el atajo correspondiente.
+
+Si haces clic en un enlace público a una página del servicio conectado dentro del espacio de trabajo, se abre una pestaña nueva de Doca. Los enlaces externos que abrirían una pestaña nueva se abren en el navegador del sistema.
 
 El proxy local normalmente reutiliza la misma origen para un determinado backend y cuenta. Si el puerto preferido está ocupado, un puerto diferente puede exponer un conjunto distinto de preferencias de WebView y datos sin conexión para esa ejecución. Los datos almacenados en la origen original permanecen en el disco.
 
