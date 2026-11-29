@@ -1175,23 +1175,25 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
             <span className="doca-identity-name">{name}</span>
             <span className="doca-identity-host">{hostOf(identity.serverUrl)}</span>
           </span>
-          {pill(identity, 'password')}
-          {pill(identity, 'mcp', ' doca-secret-mcp')}
-          {active
-            ? <span className="doca-identity-actions">
-              {onReconnect !== undefined && <button type="button" className="doca-identity-reconnect"
-                onClick={event => { event.stopPropagation(); onReconnect() }}>{t('doca.identity.reconnect')}</button>}
-              <span className="doca-identity-current">{t('doca.identity.current')}</span>
-            </span>
-            : <span className="doca-identity-actions">
-              <button type="button" className="doca-identity-select" disabled={busy}
-                onClick={event => { event.stopPropagation(); void switchTo(identity) }}>{t('doca.identity.select')}</button>
-              {confirmDelete === id
-                ? <Button size="sm" variant="outline" className="doca-identity-del-confirm"
-                  onClick={event => { event.stopPropagation(); void remove(identity) }}>{t('doca.identity.confirmDelete')}</Button>
-                : <IconButton label={t('doca.identity.delete')} disabled={busy}
-                  onClick={event => { event.stopPropagation(); void remove(identity) }}><IconCloseOutlineRegular size={14} /></IconButton>}
-            </span>}
+          <span className="doca-identity-trail">
+            {pill(identity, 'password')}
+            {pill(identity, 'mcp', ' doca-secret-mcp')}
+            {active
+              ? <span className="doca-identity-actions">
+                {onReconnect !== undefined && <button type="button" className="doca-identity-reconnect"
+                  onClick={event => { event.stopPropagation(); onReconnect() }}>{t('doca.identity.reconnect')}</button>}
+                <span className="doca-identity-current">{t('doca.identity.current')}</span>
+              </span>
+              : <span className="doca-identity-actions">
+                <button type="button" className="doca-identity-select" disabled={busy}
+                  onClick={event => { event.stopPropagation(); void switchTo(identity) }}>{t('doca.identity.select')}</button>
+                {confirmDelete === id
+                  ? <Button size="sm" variant="outline" className="doca-identity-del-confirm"
+                    onClick={event => { event.stopPropagation(); void remove(identity) }}>{t('doca.identity.confirmDelete')}</Button>
+                  : <IconButton label={t('doca.identity.delete')} disabled={busy}
+                    onClick={event => { event.stopPropagation(); void remove(identity) }}><IconCloseOutlineRegular size={14} /></IconButton>}
+              </span>}
+          </span>
         </div>
       })}
     </div>

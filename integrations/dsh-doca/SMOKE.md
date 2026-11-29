@@ -35,7 +35,7 @@ Use an isolated DSH home and a local Doca development instance. Never run this a
 
 ## Interface
 
-19. Dark theme and English interface: all copy is readable and nothing is left in Chinese; note any Chinese text as a failure.
+19. Dark theme and English interface: all copy is readable and nothing is left in Chinese; note any Chinese text as a failure. In the dark theme the main-column identity surface is dark as well, its brand column like its credentials card. In English every row shows the full username and site address, with the pills and the actions on the line under them.
 
 ## Model tools
 

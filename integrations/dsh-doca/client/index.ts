@@ -428,6 +428,23 @@ function installStyles(): () => void {
     .doca-hero-path { font-size: 12px; color: #5d5a75; }
     @keyframes doca-hero-float { from { translate: 0 -5px; } to { translate: 0 6px; } }
     @media (prefers-reduced-motion: reduce) { .doca-hero-card { animation: none; } }
+    /* Dark theme: the same wash and floating cards, on the host's dark base, so the
+     * brand column belongs to the credentials column beside it. */
+    @container (min-width: 700px) {
+      body[data-ds-dark-theme] .doca-site-form {
+        background: linear-gradient(160deg, var(--dsw-alias-bg-base) 0%,
+          color-mix(in srgb, var(--dsw-static-violet-400) 8%, var(--dsw-alias-bg-base)) 58%,
+          color-mix(in srgb, var(--dsw-static-violet-400) 14%, var(--dsw-alias-bg-base)) 100%);
+      }
+    }
+    body[data-ds-dark-theme] .doca-hero h3 { color: var(--dsw-static-violet-400); }
+    body[data-ds-dark-theme] .doca-hero p { color: var(--dsw-alias-label-secondary); }
+    body[data-ds-dark-theme] .doca-hero-path { color: var(--dsw-alias-label-tertiary); }
+    body[data-ds-dark-theme] .doca-hero-card {
+      background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, var(--dsw-alias-bg-base));
+      box-shadow: 0 0 0 1px var(--dsw-alias-border-l2), 0 12px 32px rgba(0, 0, 0, 0.45);
+      color: var(--dsw-alias-label-primary);
+    }
     /* The sidebar surface is an in-flow block: it fills the tab and scrolls inside itself. */
     .doca-home .doca-site-form.doca-home-surface { position: static; flex: 1 1 auto; min-height: 0; }
 
@@ -450,9 +467,15 @@ function installStyles(): () => void {
     }
     @media (hover: hover) { .doca-identity-add:hover { background: var(--dsw-alias-interactive-bg-hover); } }
     .doca-identity-add.open { transform: rotate(45deg); }
-    .doca-identity-rows { display: grid; gap: 4px; max-height: 280px; overflow-y: auto; }
+    /* About five two-line rows before the list scrolls inside the card. */
+    .doca-identity-rows { display: grid; gap: 4px; max-height: 420px; overflow-y: auto; }
+    /* Two lines: the name and the site address, then the pills and the actions under
+     * them. The card is 540px at its widest, and on one line the controls of the
+     * longer dictionary leave the name too little room to be read. The trail wraps
+     * its own content where even that line is too narrow. */
     .doca-identity-row {
-      display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+      display: grid; grid-template-columns: 30px minmax(0, 1fr); grid-template-rows: auto auto;
+      align-items: center; gap: 4px 10px; padding: 9px 10px;
       border-radius: var(--dsw-radius-sm); font-size: 12px;
       transition: background 160ms ease;
     }
@@ -461,12 +484,13 @@ function installStyles(): () => void {
     .doca-identity-row.active { background: var(--dsw-alias-interactive-bg-hover); }
     .doca-identity-row.pending { opacity: 0.6; }
     .doca-identity-avatar {
-      width: 30px; height: 30px; display: grid; place-items: center; flex: none;
+      grid-column: 1; grid-row: 1;
+      width: 30px; height: 30px; display: grid; place-items: center;
       border-radius: 999px; corner-shape: round;
       background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
       color: var(--dsw-alias-state-business-primary); font-weight: 500; font-size: 13px;
     }
-    .doca-identity-main { display: grid; gap: 1px; min-width: 0; flex: 1 1 auto; }
+    .doca-identity-main { grid-column: 2; grid-row: 1; display: grid; gap: 1px; min-width: 0; }
     .doca-identity-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .doca-identity-host {
       color: var(--dsw-alias-label-secondary); font-size: 11px;
@@ -489,6 +513,10 @@ function installStyles(): () => void {
       border-color: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-state-business-primary);
     }
     .doca-secret-mcp { display: none; }
+    .doca-identity-trail {
+      grid-column: 2; grid-row: 2; min-width: 0;
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
+    }
     .doca-identity-actions { display: flex; align-items: center; gap: 6px; flex: none; }
     .doca-identity-select, .doca-identity-reconnect {
       padding: 3px 10px; font-family: inherit; font-size: 11px; cursor: pointer;

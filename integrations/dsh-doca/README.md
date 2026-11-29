@@ -27,7 +27,7 @@ Switching between the main column and the sidebar keeps the page that was open. 
 
 ## Connecting a site
 
-The identity surface lists the saved sites, one row each: the username over the site address, a password pill and an MCP key pill. Click a pill to reveal its value, click again to copy the full value to the clipboard, click once more to hide it. The MCP key is shown by its last eight characters only.
+The identity surface lists the saved sites, one row each: the username over the site address, and under them a password pill, an MCP key pill and the row's actions. Click a pill to reveal its value, click again to copy the full value to the clipboard, click once more to hide it. The MCP key is shown by its last eight characters only.
 
 - **First use** opens the connection form over an empty list. Enter the service address, the username and the password; the address is empty by default, and everything but a loopback address must use HTTPS.
 - **＋** adds a site the same way. A new site is verified before it becomes the current connection; the previous connection is not touched while verification runs.

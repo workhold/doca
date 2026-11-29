@@ -1118,4 +1118,21 @@ describe('guest lifecycle', () => {
     expect(row(hostB()).querySelector('.doca-identity-select')).not.toBeNull()
     await view.unmount()
   })
+
+  it('keeps the pills and the actions of every row in one group after the name', async () => {
+    const doca = docaMock({ status: connection('failed', A), identitiesList: listed([identity('id-a', A, 'ua'), identity('id-b', B, 'ub')], 'id-a') })
+    const view = await mountHome(doca, { resolveUrl: async () => null })
+    await advance(100)
+    // The stylesheet places these three parts on the row's two lines: a control
+    // outside the group would land in a line of its own.
+    const parts = (host: string): string[][] => [...row(host).children].map(node => [node.className, ...[...node.children].map(child => child.className)])
+    const shape = [
+      ['doca-identity-avatar'],
+      ['doca-identity-main', 'doca-identity-name', 'doca-identity-host'],
+      ['doca-identity-trail', 'doca-secret-pill', 'doca-secret-pill doca-secret-mcp', 'doca-identity-actions'],
+    ]
+    expect(parts(hostA())).toEqual(shape)
+    expect(parts(hostB())).toEqual(shape)
+    await view.unmount()
+  })
 })

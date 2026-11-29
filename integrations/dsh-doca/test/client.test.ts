@@ -44,6 +44,31 @@ const stubStorage = (): void => {
   })
 }
 
+/** The stylesheet the client installs, as one string. */
+async function installedStyles(): Promise<string> {
+  const styles: string[] = []
+  vi.stubGlobal('document', {
+    createElement: () => ({ dataset: {}, set textContent(value: string) { styles.push(value) }, remove() {} }),
+    head: { append() {} },
+  })
+  stubStorage()
+  const uiScope = {
+    remote: { doca: {} },
+    effect: (setup: () => unknown) => setup(),
+    sidebarRightTabs: { register: () => () => {} },
+    sidebarRight: { openTab: () => {}, mounted: { getSnapshot: () => undefined, subscribe: () => () => {} } },
+    layout: { selectPanel: () => {} },
+    locale: { register: () => () => {}, bind: () => () => 'Doca' },
+    slots: { inject: (_name: string, setup: () => unknown) => setup(), register: () => () => {} },
+    workspaces: { list: { getSnapshot: () => ({ phase: 'ready', items: [] }), subscribe: () => () => {} } },
+  } as unknown as Parameters<typeof apply>[0]
+  await apply({
+    remote: { $mount: async () => async () => {} },
+    inject: (_services: string[], setup: (ctx: typeof uiScope) => void) => setup(uiScope),
+  } as unknown as Parameters<typeof apply>[0])
+  return styles.join('')
+}
+
 describe('Doca sidebar tabs', () => {
   it('wires the left site panel and conversation action without changing the right-sidebar entry', async () => {
     const connection = { ok: true, value: { state: 'ready', serverUrl: 'https://doca.example.test', openInBrowserTab: true } }
@@ -231,27 +256,7 @@ describe('Doca sidebar tabs', () => {
   })
 
   it('covers the guest with an opaque status layer until its first probe settles', async () => {
-    const styles: string[] = []
-    vi.stubGlobal('document', {
-      createElement: () => ({ dataset: {}, set textContent(value: string) { styles.push(value) }, remove() {} }),
-      head: { append() {} },
-    })
-    stubStorage()
-    const uiScope = {
-      remote: { doca: {} },
-      effect: (setup: () => unknown) => setup(),
-      sidebarRightTabs: { register: () => () => {} },
-      sidebarRight: { openTab: () => {}, mounted: { getSnapshot: () => undefined, subscribe: () => () => {} } },
-      layout: { selectPanel: () => {} },
-      locale: { register: () => () => {}, bind: () => () => 'Doca' },
-      slots: { inject: (_name: string, setup: () => unknown) => setup(), register: () => () => {} },
-      workspaces: { list: { getSnapshot: () => ({ phase: 'ready', items: [] }), subscribe: () => () => {} } },
-    } as unknown as Parameters<typeof apply>[0]
-    await apply({
-      remote: { $mount: async () => async () => {} },
-      inject: (_services: string[], setup: (ctx: typeof uiScope) => void) => setup(uiScope),
-    } as unknown as Parameters<typeof apply>[0])
-    const css = styles.join('')
+    const css = await installedStyles()
     // The loading cover and the failure notice sit over the live page: without a
     // background the site's login page would show beneath the spinner.
     const status = /\.doca-site-status \{([^}]*)\}/u.exec(css)?.[1] ?? ''
@@ -261,5 +266,31 @@ describe('Doca sidebar tabs', () => {
     const form = /\.doca-site-form \{([^}]*)\}/u.exec(css)?.[1] ?? ''
     expect(form).toMatch(/background: var\(--dsw-alias-bg-base\)/)
     expect(css.indexOf('.doca-site-form {')).toBeGreaterThan(css.indexOf('.doca-site-status {'))
+  })
+
+  it('lays each identity row out on two lines and gives the wide surface a dark palette', async () => {
+    const css = await installedStyles()
+    // The name and the address take the first line, the pills and the actions the
+    // second: on one line the English controls left the name about 20px of the card.
+    const row = /\.doca-identity-row \{([^}]*)\}/u.exec(css)?.[1] ?? ''
+    expect(row).toMatch(/display: grid; grid-template-columns: 30px minmax\(0, 1fr\); grid-template-rows: auto auto;/)
+    expect(css).toMatch(/\.doca-identity-avatar \{\s*grid-column: 1; grid-row: 1;/u)
+    expect(css).toMatch(/\.doca-identity-main \{ grid-column: 2; grid-row: 1;/u)
+    const trail = /\.doca-identity-trail \{([^}]*)\}/u.exec(css)?.[1] ?? ''
+    expect(trail).toMatch(/grid-column: 2; grid-row: 2;/)
+    expect(trail).toMatch(/flex-wrap: wrap/)
+    // Only the wide surface carries the brand wash, and in the dark theme it is
+    // drawn with the host's tokens, like the credentials column beside it.
+    const wide = css.indexOf('@container (min-width: 700px) {')
+    const dark = /@container \(min-width: 700px\) \{\s*body\[data-ds-dark-theme\] \.doca-site-form \{([^}]*)\}/u.exec(css)?.[1] ?? ''
+    expect(dark).toMatch(/background: linear-gradient\(160deg, var\(--dsw-alias-bg-base\) 0%,/)
+    expect(dark).toMatch(/var\(--dsw-static-violet-400\)/)
+    expect(css.indexOf(dark)).toBeGreaterThan(wide)
+    for (const selector of ['.doca-hero h3', '.doca-hero p', '.doca-hero-path', '.doca-hero-card']) {
+      expect(css).toContain(`body[data-ds-dark-theme] ${selector} {`)
+    }
+    // The narrow surface keeps the host's base colour in both themes.
+    const narrow = /\.doca-site-form \{([^}]*)\}/u.exec(css)?.[1] ?? ''
+    expect(narrow).toMatch(/background: var\(--dsw-alias-bg-base\)/)
   })
 })
