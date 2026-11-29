@@ -1,5 +1,8 @@
-use super::{CacheResult, CacheSelection};
-use tauri::{AppHandle, WebviewWindow};
+use super::{CacheInventory, CacheResult, CacheSelection};
+use tauri::WebviewWindow;
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod measure;
 
 #[cfg(target_os = "macos")]
 mod platform {
@@ -12,7 +15,7 @@ mod platform {
         WKWebsiteDataTypeMemoryCache,
     };
     use std::{cell::Cell, ptr::NonNull, rc::Rc, time::Duration};
-    use tauri::Manager;
+    use tauri::{AppHandle, Manager};
     use tokio::sync::oneshot;
 
     async fn visit_stores(app: &AppHandle, clear: Option<CacheSelection>) -> Result<usize, String> {
@@ -80,8 +83,26 @@ mod platform {
             .map_err(|error| error.to_string())
     }
 
-    pub(crate) async fn count(app: &AppHandle) -> Result<usize, String> {
-        visit_stores(app, None).await
+    pub(crate) async fn inventory(window: &WebviewWindow) -> Result<CacheInventory, String> {
+        let app = window.app_handle();
+        let profiles = visit_stores(app, None).await?;
+        let cache = app
+            .path()
+            .app_cache_dir()
+            .map_err(|error| error.to_string())?
+            .join("WebKit");
+        let website_data = app
+            .path()
+            .home_dir()
+            .map_err(|error| error.to_string())?
+            .join("Library")
+            .join("WebKit")
+            .join(&app.config().identifier);
+        tokio::task::spawn_blocking(move || {
+            measure::webkit_inventory(&cache, &website_data, profiles)
+        })
+        .await
+        .map_err(|error| error.to_string())
     }
 
     pub(crate) async fn clear(
@@ -96,55 +117,87 @@ mod platform {
 #[cfg(target_os = "windows")]
 mod platform {
     use super::*;
-    use std::{io::ErrorKind, os::windows::fs::MetadataExt, path::PathBuf, time::Duration};
+    use std::{
+        path::{Component, PathBuf},
+        time::Duration,
+    };
     use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
     use tokio::sync::oneshot;
     use webview2_com::{
-        ClearBrowsingDataCompletedHandler,
+        take_pwstr, ClearBrowsingDataCompletedHandler,
         Microsoft::Web::WebView2::Win32::{
-            ICoreWebView2Profile2, ICoreWebView2_13, COREWEBVIEW2_BROWSING_DATA_KINDS,
-            COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE,
+            ICoreWebView2Environment7, ICoreWebView2Profile2, ICoreWebView2_13, ICoreWebView2_2,
+            COREWEBVIEW2_BROWSING_DATA_KINDS, COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE,
             COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE,
         },
     };
-    use windows_core::Interface;
+    use windows_core::{Interface, PWSTR};
 
-    async fn workspace_profiles(app: &AppHandle) -> Result<Vec<PathBuf>, String> {
-        const REPARSE_POINT: u32 = 0x400;
-        let root = crate::workspace_webviews_dir(app)?;
-        let metadata = match tokio::fs::symlink_metadata(&root).await {
-            Ok(metadata) => metadata,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(error.to_string()),
-        };
-        if !metadata.is_dir() || metadata.file_attributes() & REPARSE_POINT != 0 {
-            return Err("Invalid workspace WebView directory".into());
-        }
-        let mut directories = Vec::new();
-        let mut entries = tokio::fs::read_dir(root)
-            .await
+    async fn webview2_default_paths(window: &WebviewWindow) -> Result<(PathBuf, PathBuf), String> {
+        let (send, receive) = oneshot::channel();
+        window
+            .with_webview(move |webview| {
+                let paths = (|| unsafe {
+                    let core = webview.controller().CoreWebView2()?;
+                    let profile = core.cast::<ICoreWebView2_13>()?.Profile()?;
+                    let environment = core
+                        .cast::<ICoreWebView2_2>()?
+                        .Environment()?
+                        .cast::<ICoreWebView2Environment7>()?;
+                    let mut folder = PWSTR::null();
+                    environment.UserDataFolder(&mut folder)?;
+                    let folder = PathBuf::from(take_pwstr(folder));
+                    let mut path = PWSTR::null();
+                    profile.ProfilePath(&mut path)?;
+                    Ok::<_, windows_core::Error>((folder, PathBuf::from(take_pwstr(path))))
+                })();
+                let _ = send.send(paths.map_err(|error| error.to_string()));
+            })
             .map_err(|error| error.to_string())?;
-        while let Some(entry) = entries
-            .next_entry()
+        tokio::time::timeout(Duration::from_secs(15), receive)
             .await
+            .map_err(|_| "WebView2 profile lookup timed out".to_string())?
             .map_err(|error| error.to_string())?
-        {
-            let name = entry.file_name();
-            let Some(name) = name.to_str() else { continue };
-            if name.len() == 64 && name.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                let metadata = tokio::fs::symlink_metadata(entry.path())
-                    .await
-                    .map_err(|error| error.to_string())?;
-                if metadata.is_dir() && metadata.file_attributes() & REPARSE_POINT == 0 {
-                    directories.push(entry.path());
-                }
-            }
-        }
-        Ok(directories)
     }
 
-    pub(crate) async fn count(app: &AppHandle) -> Result<usize, String> {
-        Ok(workspace_profiles(app).await?.len() + 1)
+    pub(crate) async fn inventory(window: &WebviewWindow) -> Result<CacheInventory, String> {
+        let root = crate::workspace_webviews_dir(window.app_handle())?;
+        let paths = webview2_default_paths(window).await;
+        tokio::task::spawn_blocking(move || {
+            let mut workspaces =
+                measure::windows_workspace_directories(&root).map_err(|error| error.to_string())?;
+            let profiles = workspaces.len() + 1;
+            let unavailable = CacheInventory {
+                profiles,
+                ..Default::default()
+            };
+            let (user_data_folder, default_profile) = match paths {
+                Ok(paths) => paths,
+                Err(error) => {
+                    eprintln!("doca-desktop: could not locate the WebView2 cache profile: {error}");
+                    return Ok(unavailable);
+                }
+            };
+            let Ok(suffix) = default_profile.strip_prefix(user_data_folder) else {
+                return Ok(unavailable);
+            };
+            if suffix.as_os_str().is_empty()
+                || !suffix
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_)))
+            {
+                return Ok(unavailable);
+            }
+            // All Doca workspace views use the same default WebView2 profile
+            // layout relative to their individually assigned user-data folder.
+            for workspace in &mut workspaces {
+                workspace.push(suffix);
+            }
+            workspaces.push(default_profile);
+            Ok(measure::webview2_inventory(&workspaces))
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
 
     async fn clear_profile(
@@ -190,7 +243,12 @@ mod platform {
         selection: CacheSelection,
     ) -> Result<CacheResult, String> {
         let app = window.app_handle();
-        let directories = workspace_profiles(app).await?;
+        let root = crate::workspace_webviews_dir(app)?;
+        let directories =
+            tokio::task::spawn_blocking(move || measure::windows_workspace_directories(&root))
+                .await
+                .map_err(|error| error.to_string())?
+                .map_err(|error| error.to_string())?;
         let mut kinds = COREWEBVIEW2_BROWSING_DATA_KINDS(0);
         if selection.resources {
             kinds |= COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE;
@@ -240,7 +298,7 @@ mod platform {
 mod platform {
     use super::*;
 
-    pub(crate) async fn count(_: &AppHandle) -> Result<usize, String> {
+    pub(crate) async fn inventory(_: &WebviewWindow) -> Result<CacheInventory, String> {
         Err("Desktop cache controls are unavailable on this platform".into())
     }
 
@@ -249,4 +307,4 @@ mod platform {
     }
 }
 
-pub(super) use platform::{clear, count};
+pub(super) use platform::{clear, inventory};

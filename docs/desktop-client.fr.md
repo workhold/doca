@@ -32,7 +32,7 @@ Dans l’espace de travail et les pages de paramètres, ouvrez le menu de la rou
 
 La barre d’onglets et les fenêtres de paramètres suivent la langue de la page active. Le sélecteur **Langue** du gestionnaire enregistre sa préférence sur l’appareil. Chaque espace de travail utilise son propre réglage de langue.
 
-Les **Paramètres du cache** permettent de vider séparément ou ensemble le cache des ressources Web et le Cache Storage des sites, y compris les profils d’espaces fermés. **Rechercher des mises à jour** affiche la version installée, la dernière version stable et un lien vers GitHub.
+Les **Paramètres du cache** permettent de vider séparément ou ensemble le cache des ressources Web et le Cache Storage des sites, y compris les profils d’espaces fermés. **Rechercher des mises à jour** affiche la version installée, la dernière version stable et un lien vers GitHub. La fenêtre affiche la taille sur disque de chaque catégorie et leur total, puis recalcule les valeurs après le vidage.
 
 Un relancement normal restaure tous les fenêtres et pages sauvegardées pour cet hôte. Fermer une fenêtre d’espace de travail tandis que d’autres fenêtres d’espace de travail restent ouvertes ne ferme que cette fenêtre, qui n’est pas restaurée ; fermer la dernière fenêtre d’espace de travail met fin à l’application et conserve toutes les fenêtres enregistrées, de sorte que le prochain relancement les restaure toutes. Lorsqu’un hôte n’a pas de fenêtres sauvegardées, l’application ouvre une nouvelle fiche d’accueil. Les extensions commerciales restent installées et exécutées sur votre serveur et sont chargées via le proxy authentifié ; voir [extensions dans le client de bureau](#plugins-in-the-desktop-client).
 

@@ -6,27 +6,39 @@ import { createDesktopTranslator, htmlLang, isLocale, type Locale } from "@doca/
 type Translator = ReturnType<typeof createDesktopTranslator>;
 type Selection = { resources: boolean; siteStorage: boolean };
 type CacheResult = { cleared: number; failed: number };
+type CacheInventory = { profiles: number; resourceBytes: number | null; siteStorageBytes: number | null };
 type Release = { version: string; available: boolean };
 
 const releasesPage = "https://github.com/workhold/doca/releases";
 
-function CacheSettings({ t }: { t: Translator }) {
+function formatSize(bytes: number, locale: Locale) {
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  let unit = 0;
+  while (bytes >= 1024 && unit < units.length - 1) {
+    bytes /= 1024;
+    unit += 1;
+  }
+  const amount = new Intl.NumberFormat(htmlLang(locale), { maximumFractionDigits: unit === 0 ? 0 : 1 }).format(bytes);
+  return `${amount} ${units[unit]}`;
+}
+
+function CacheSettings({ locale, t }: { locale: Locale; t: Translator }) {
   const [selection, setSelection] = useState<Selection>({ resources: true, siteStorage: true });
-  const [profiles, setProfiles] = useState<number | "error">();
+  const [inventory, setInventory] = useState<CacheInventory | "error">();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<CacheResult | "error">();
 
-  async function loadProfiles() {
-    setProfiles(undefined);
+  async function loadInventory() {
+    setInventory(undefined);
     try {
-      setProfiles(await invoke<number>("desktop_cache_profiles"));
+      setInventory(await invoke<CacheInventory>("desktop_cache_inventory"));
     } catch (error) {
       console.error(error);
-      setProfiles("error");
+      setInventory("error");
     }
   }
 
-  useEffect(() => { void loadProfiles(); }, []);
+  useEffect(() => { void loadInventory(); }, []);
 
   async function clearSelected() {
     setBusy(true);
@@ -37,33 +49,49 @@ function CacheSettings({ t }: { t: Translator }) {
       console.error(error);
       setResult("error");
     } finally {
+      await loadInventory();
       setBusy(false);
     }
   }
+
+  const sizes = inventory === "error" ? undefined : inventory;
+  const total = sizes?.resourceBytes != null && sizes.siteStorageBytes != null
+    ? sizes.resourceBytes + sizes.siteStorageBytes
+    : undefined;
+  const displaySize = (bytes: number | null | undefined) => {
+    if (inventory === undefined) return "…";
+    return bytes == null ? t("desktop.cache.sizeUnavailable") : formatSize(bytes, locale);
+  };
 
   return (
     <>
       <div className="page-heading">
         <h1>{t("desktop.settings.cache")}</h1>
-        {profiles !== "error" && (
-          <p role="status">{typeof profiles === "number"
-            ? t("desktop.cache.scope", { count: profiles })
+        {inventory !== "error" && (
+          <p role="status">{sizes
+            ? t("desktop.cache.scope", { count: sizes.profiles })
             : t("desktop.cache.reading")}</p>
         )}
       </div>
-      <fieldset className="maintenance-list" aria-label={t("desktop.cache.types")} disabled={busy || typeof profiles !== "number"}>
+      <div className="cache-total">
+        <span>{t("desktop.cache.total")}</span>
+        <strong aria-live="polite">{displaySize(total)}</strong>
+      </div>
+      <fieldset className="maintenance-list" aria-label={t("desktop.cache.types")} disabled={busy || !sizes}>
         <label className="cache-row">
           <input type="checkbox" checked={selection.resources}
             onChange={(event) => setSelection({ ...selection, resources: event.target.checked })} />
           <span><strong>{t("desktop.cache.resources")}</strong><small>{t("desktop.cache.resourcesDescription")}</small></span>
+          <span className="cache-size">{displaySize(sizes?.resourceBytes)}</span>
         </label>
         <label className="cache-row">
           <input type="checkbox" checked={selection.siteStorage}
             onChange={(event) => setSelection({ ...selection, siteStorage: event.target.checked })} />
           <span><strong>{t("desktop.cache.siteStorage")}</strong><small>{t("desktop.cache.siteStorageDescription")}</small></span>
+          <span className="cache-size">{displaySize(sizes?.siteStorageBytes)}</span>
         </label>
       </fieldset>
-      {profiles === "error" && <p className="notice error" role="alert">{t("desktop.cache.inventoryFailed")}</p>}
+      {inventory === "error" && <p className="notice error" role="alert">{t("desktop.cache.inventoryFailed")}</p>}
       {result === "error" && <p className="notice error" role="alert">{t("desktop.cache.clearFailed")}</p>}
       {result && result !== "error" && (
         result.failed > 0
@@ -71,11 +99,11 @@ function CacheSettings({ t }: { t: Translator }) {
           : <p className="notice success" role="status">{t("desktop.cache.cleared")}</p>
       )}
       <div className="actions maintenance-actions">
-        {profiles === "error" ? (
-          <button onClick={() => void loadProfiles()}>{t("desktop.settings.retry")}</button>
+        {inventory === "error" ? (
+          <button onClick={() => void loadInventory()}>{t("desktop.settings.retry")}</button>
         ) : (
           <button className="primary" onClick={() => void clearSelected()}
-            disabled={busy || typeof profiles !== "number" || (!selection.resources && !selection.siteStorage)}>
+            disabled={busy || !sizes || (!selection.resources && !selection.siteStorage)}>
             {t(busy ? "desktop.cache.clearing" : "desktop.cache.clear")}
           </button>
         )}
@@ -167,7 +195,7 @@ export function Maintenance({ panel, initialLocale, version }: {
 
   return (
     <main className="shell maintenance">
-      {panel === "cache" ? <CacheSettings t={t} /> : <CheckForUpdates current={version} revision={revision} t={t} />}
+      {panel === "cache" ? <CacheSettings locale={locale} t={t} /> : <CheckForUpdates current={version} revision={revision} t={t} />}
     </main>
   );
 }

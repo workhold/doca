@@ -1592,7 +1592,7 @@ pub fn run() {
             sign_out,
             start_login,
             open_profile,
-            maintenance::desktop_cache_profiles,
+            maintenance::desktop_cache_inventory,
             maintenance::clear_desktop_caches,
             maintenance::check_desktop_release,
             maintenance::open_desktop_release

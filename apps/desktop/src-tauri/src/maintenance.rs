@@ -93,10 +93,20 @@ pub(crate) struct CacheResult {
     failed: usize,
 }
 
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CacheInventory {
+    profiles: usize,
+    resource_bytes: Option<u64>,
+    site_storage_bytes: Option<u64>,
+}
+
 #[tauri::command]
-pub(crate) async fn desktop_cache_profiles(window: WebviewWindow) -> Result<usize, String> {
+pub(crate) async fn desktop_cache_inventory(
+    window: WebviewWindow,
+) -> Result<CacheInventory, String> {
     Panel::Cache.check_window(&window)?;
-    cache::count(window.app_handle()).await
+    cache::inventory(&window).await
 }
 
 #[tauri::command]

@@ -32,7 +32,7 @@ En el espacio de trabajo y las páginas de configuración, abre el menú del eng
 
 La barra de pestañas y las ventanas de configuración usan el idioma de la página activa. El selector **Idioma** del gestor guarda su preferencia en el dispositivo. Cada espacio de trabajo usa su propia configuración de idioma.
 
-En **Configuración de caché** puedes borrar por separado o en conjunto la caché de recursos web y el Cache Storage de los sitios, incluidos los perfiles de espacios cerrados. **Buscar actualizaciones** muestra la versión instalada y la última versión estable, con un enlace de descarga en GitHub.
+En **Configuración de caché** puedes borrar por separado o en conjunto la caché de recursos web y el Cache Storage de los sitios, incluidos los perfiles de espacios cerrados. **Buscar actualizaciones** muestra la versión instalada y la última versión estable, con un enlace de descarga en GitHub. La ventana muestra el tamaño en disco de cada categoría y el total, y los actualiza después del borrado.
 
 Un reinicio normal restaura todas las ventanas y páginas guardadas de ese host. Cerrar una ventana de espacio de trabajo mientras otras ventanas de espacio de trabajo permanecen cierra solo esa ventana, que no se restaura; cerrar la última ventana de espacio de trabajo termina la aplicación y conserva todas las ventanas registradas, por lo que el próximo reinicio las restaura todas. Cuando un host no tiene ventanas guardadas, la aplicación abre una nueva pestaña de inicio. Los complementos empresariales permanecen instalados y ejecutados en su servidor y se cargan a través del proxy autenticado; véase [plugins en el cliente de escritorio](#plugins-in-the-desktop-client).
 

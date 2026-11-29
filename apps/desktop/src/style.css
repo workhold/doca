@@ -161,11 +161,14 @@ footer { margin-top: 22px; color: var(--text-secondary); font-size: 12px; }
 .notice.success { border-color: #bee8cf; background: #f0faf3; color: #23744e; }
 
 .maintenance-list { min-width: 0; margin: 0 0 16px; padding: 0; border: 1px solid var(--line); border-radius: 9px; }
-.cache-row { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; cursor: pointer; }
+.cache-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 9px; }
+.cache-total strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.cache-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 12px 14px; cursor: pointer; }
 .cache-row + .cache-row, .version-list > div + div { border-top: 1px solid var(--line); }
-.cache-row input { width: 16px; height: 16px; margin: 3px 0 0; flex: none; accent-color: var(--brand); }
+.cache-row input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--brand); }
 .cache-row strong, .cache-row small { display: block; }
 .cache-row small { margin-top: 2px; color: var(--text-secondary); font-size: 12px; }
+.cache-size { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .maintenance-list:disabled .cache-row { cursor: default; }
 .version-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; }
 .version-list dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; text-align: end; overflow-wrap: anywhere; }

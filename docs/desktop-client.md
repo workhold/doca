@@ -28,7 +28,7 @@ In the workspace and settings pages, open the gear menu in the desktop tab strip
 
 The tab strip and its settings windows follow the active page’s interface language. The connection manager’s **Language** selector saves a device-local preference for the manager. Change a connected workspace’s language in its own settings.
 
-Choose **Cache settings** to clear the WebView resource cache and site Cache Storage together or separately, including profiles for closed workspaces. **Check for updates** shows the installed desktop version and the latest stable desktop release, with a link to GitHub for downloads.
+Choose **Cache settings** to clear the WebView resource cache and site Cache Storage together or separately, including profiles for closed workspaces. **Check for updates** shows the installed desktop version and the latest stable desktop release, with a link to GitHub for downloads. The window shows the disk size of each category and their total, and refreshes the values after clearing.
 
 A normal relaunch restores all saved windows and pages for that host. Closing a workspace window while other workspace windows remain closes only that window, which is not restored; closing the last workspace window quits the app and keeps every recorded window, so the next launch restores them all. When a host has no saved windows, the app opens a new home tab. Business plugins stay installed and executed on your server and load through the authenticated proxy; see [plugins in the desktop client](#plugins-in-the-desktop-client).
 
