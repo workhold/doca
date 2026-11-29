@@ -3,7 +3,9 @@
  * functions over the URL type, so they run in tests without a renderer.
  */
 
-/** Read by the site in the hash of a link that DSH opened; it keeps the tab in the narrow layout. */
+/** Read by the site in the hash of a link that DSH opened. The marker names the display
+ * as the pair of source and layout: the layout value keeps the tab in the narrow layout,
+ * and the source stays part of the marker so the site may present sources differently. */
 const NARROW_LAYOUT_MARKER = '?from=dsh&layout=compact'
 
 /**

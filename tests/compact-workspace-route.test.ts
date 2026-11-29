@@ -26,6 +26,12 @@ it.each([
   ["#/documents", `?${compactWorkspaceQuery}`],
   ["#/documents?other=value", `?${compactWorkspaceQuery}`],
   [`#/documents?${compactWorkspaceQuery}`, "?from=web&layout=full"],
+  // The layout alone names the display; `from` only records the source.
+  ["#/documents?layout=compact", ""],
+  [`#/r/${documentId}?layout=compact`, ""],
+  ["#/documents?from=app&layout=compact", ""],
+  ["#/documents?from=web&layout=compact", ""],
+  ["#/documents?layout=compact", "?from=dsh"],
 ])("shows the compact workspace for %s with query %s", (hash, search) => {
   expect(isCompactWorkspaceRoute(hash, search)).toBe(true);
 });
@@ -33,17 +39,15 @@ it.each([
 it.each([
   ["#/documents", ""],
   ["#/libraries", ""],
+  // A source alone names no display.
   ["#/documents?from=dsh", ""],
-  ["#/documents?layout=compact", ""],
-  ["#/documents?from=web&layout=compact", ""],
+  ["#/documents?from=web", ""],
   ["#/documents?from=dsh&layout=compact?extra", ""],
-  ["#/documents?layout=compact", "?from=dsh"],
   ["#/documents?layout=full", `?${compactWorkspaceQuery}`],
   [`#/home?${compactWorkspaceQuery}`, ""],
   [`#/documents/nested?${compactWorkspaceQuery}`, ""],
   [`#/r/not-a-document?${compactWorkspaceQuery}`, ""],
   [`#/r/${documentId}/history?${compactWorkspaceQuery}`, ""],
-  [`#/r/${documentId}?from=web&layout=compact`, ""],
   // Document ids are lower-case, as in the app's own resource id patterns.
   [`#/r/${documentId.toUpperCase()}?${compactWorkspaceQuery}`, ""],
   ["#/preferences", `?${compactWorkspaceQuery}`],
@@ -86,6 +90,8 @@ describe("compact flag transition", () => {
     ["#/documents"],
     ["#/libraries"],
     [`#/documents?other=value`],
+    // A source alone names no display, so it neither opts out nor opts in.
+    [`#/documents?from=web`],
     [`#/r/${documentId}`],
     [`#/r/${documentId}?comment=thread-1`],
     [`#/m/r/${documentId}`],
@@ -127,15 +133,13 @@ describe("compact flag transition", () => {
 
   it.each([
     [`#/documents?layout=full`],
-    [`#/documents?from=web`],
     [`#/libraries?from=dsh&layout=full`],
     [`#/r/${documentId}?layout=full`],
-    [`#/m/r/${documentId}?from=web`],
+    [`#/m/r/${documentId}?layout=normal`],
     [`#/documents?layout=full`, `?${compactWorkspaceQuery}`],
-    [`#/documents?from=web&layout=compact`, `?${compactWorkspaceQuery}`],
-    // The display may be named in the address search when the hash is silent.
+    // The display may be named in the address search when the hash names no layout.
     ["#/documents", "?layout=full"],
-    [`#/r/${documentId}`, "?from=web"],
+    [`#/r/${documentId}`, "?layout=normal"],
   ])("treats the explicit non-compact marker on %s with query %s as an opt-out", (hash, search = "") => {
     expect(compactFlagTransition(hash, true, search)).toBe("clear");
     expect(compactFlagTransition(hash, false, search)).toBe("keep");
@@ -249,13 +253,13 @@ describe("the tab's layout choice", () => {
   it("names the routes whose marker leaves compact browsing", () => {
     for (const [named, search = ""] of [
       [`#/documents?layout=full`],
-      [`#/documents?from=web`],
+      [`#/documents?from=web&layout=normal`],
       [`#/libraries?from=dsh&layout=normal`],
       [`#/r/${documentId}?layout=full`],
-      [`#/m/r/${documentId}?from=web`],
-      // The display may be named in the address search when the hash is silent.
+      [`#/m/r/${documentId}?layout=normal`],
+      // The display may be named in the address search when the hash names no layout.
       ["#/documents", "?layout=full"],
-      [`#/r/${documentId}`, "?from=web"],
+      [`#/r/${documentId}`, "?layout=normal"],
     ] as Array<[string, string?]>) {
       expect(isRegularDisplayRoute(named, search)).toBe(true);
       expect(compactFlagTransition(named, true, search)).toBe("clear");
@@ -264,10 +268,12 @@ describe("the tab's layout choice", () => {
       [`#/documents?${compactWorkspaceQuery}`],
       ["#/documents"],
       [`#/documents?other=value`],
+      // A source alone names no display.
+      [`#/documents?from=web`],
       [`#/r/${documentId}?comment=thread-1`],
       ["#/home?layout=full"],
-      ["#/u/123?from=web"],
-      // The search applies only where the hash says nothing about the display.
+      ["#/u/123?layout=normal"],
+      // The search applies only where the hash names no layout.
       [`#/documents?layout=compact`, `?${compactWorkspaceQuery}`],
     ] as Array<[string, string?]>)
       expect(isRegularDisplayRoute(named, search)).toBe(false);

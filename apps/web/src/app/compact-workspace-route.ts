@@ -1,6 +1,6 @@
 import type { NavigationSlot, ResolvedNavigation } from "@smartdoca/web-plugin-registry";
 
-export const compactWorkspaceQuery = "from=dsh&layout=compact";
+export const compactWorkspaceQuery = "layout=compact";
 
 /** Session-storage key of the per-tab choice that keeps a tab compact, or ordinary, after a URL marker named it. */
 export const compactWorkspaceFlag = "doca.dsh-compact";
@@ -33,15 +33,17 @@ export function isCompactWorkspaceListRoute(path: string): boolean {
 /** The display a hash names, falling back to the address search when the hash says nothing about it — the same display the marker reads. */
 function displayParams(hash: string, search: string): URLSearchParams {
   const { params } = splitHash(hash);
-  return params.has("from") || params.has("layout") ? params : new URLSearchParams(search);
+  return params.has("layout") ? params : new URLSearchParams(search);
 }
 
-/** The URL marker on a list route or a document route. Hash params name the display; location.search applies only when they say nothing about it. */
+/** The URL marker on a list route or a document route. The display is named by the pair
+ * of source and layout: the layout value decides, and the source travels with it so the
+ * site can present sources differently later. location.search applies only when the hash
+ * names no layout. */
 export function isCompactWorkspaceRoute(hash: string, search: string): boolean {
   const { path } = splitHash(hash);
   if (!isCompactWorkspaceListRoute(path) && !documentRoute.test(path)) return false;
-  const display = displayParams(hash, search);
-  return display.get("from") === "dsh" && display.get("layout") === "compact";
+  return displayParams(hash, search).get("layout") === "compact";
 }
 
 /** Routes that render inside the compact workspace shell. */
@@ -80,31 +82,30 @@ export function isCompactWorkspaceWorkspaceRoute(hash: string): boolean {
 
 export type CompactFlagTransition = "set" | "clear" | "keep";
 
-function namesOtherDisplay(params: URLSearchParams): boolean {
+function namesOrdinaryDisplay(params: URLSearchParams): boolean {
   const layout = params.get("layout");
-  const from = params.get("from");
-  return (layout !== null && layout !== "compact") || (from !== null && from !== "dsh");
+  return layout !== null && layout !== "compact";
 }
 
 /**
- * A DSH marker opts a tab into compact browsing. The preference survives ordinary
- * authenticated workspace navigation; only an explicit noncompact display marker or
- * an auth/public/isolated route ends it.
+ * A layout value opts a tab into compact or ordinary browsing; `from` only records the
+ * source. The preference survives ordinary authenticated workspace navigation; only an
+ * explicit ordinary display marker or an auth/public/isolated route ends it.
  */
 export function compactFlagTransition(hash: string, present: boolean, search = ""): CompactFlagTransition {
   const { path } = splitHash(hash);
   if (isCompactWorkspaceRoute(hash, search)) return present ? "keep" : "set";
   if (isCompactWorkspaceListRoute(path) || documentRoute.test(path))
-    return namesOtherDisplay(displayParams(hash, search)) && present ? "clear" : "keep";
+    return namesOrdinaryDisplay(displayParams(hash, search)) && present ? "clear" : "keep";
   if (isCompactWorkspaceTransientRoute(hash)) return "keep";
   if (!isCompactWorkspaceWorkspaceRoute(hash)) return present ? "clear" : "keep";
   return "keep";
 }
 
-/** A list or document route whose marker names another layout or source: the explicit way out of compact browsing. */
+/** A list or document route whose layout value names the ordinary display: the explicit way out of compact browsing. */
 export function isRegularDisplayRoute(hash: string, search = ""): boolean {
   const { path } = splitHash(hash);
-  return (isCompactWorkspaceListRoute(path) || documentRoute.test(path)) && namesOtherDisplay(displayParams(hash, search));
+  return (isCompactWorkspaceListRoute(path) || documentRoute.test(path)) && namesOrdinaryDisplay(displayParams(hash, search));
 }
 
 /** Whether a tab browses compact: its own choice, else the default of its viewport. */

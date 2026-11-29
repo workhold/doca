@@ -9,8 +9,8 @@ export function isDocumentLocation(hash: string): boolean {
 
 /**
  * Where sign-in returns: the hash itself when it is a document location, otherwise the
- * marker-bearing list route when a compact tab lost its session on a marker-less list
- * route, otherwise nothing (the default home applies).
+ * compact list route when a compact tab lost its session on a list route that names no
+ * layout, otherwise nothing (the default home applies).
  */
 export function loginReturnLocation(hash: string, compactSticky: boolean): string | null {
   if (isDocumentLocation(hash)) return hash;
@@ -19,7 +19,7 @@ export function loginReturnLocation(hash: string, compactSticky: boolean): strin
   const path = queryStart === -1 ? hash : hash.slice(0, queryStart);
   if (!isCompactWorkspaceListRoute(path)) return null;
   const params = new URLSearchParams(queryStart === -1 ? "" : hash.slice(queryStart + 1));
-  if (params.has("from") || params.has("layout")) return null;
+  if (params.has("layout")) return null;
   for (const [name, value] of new URLSearchParams(compactWorkspaceQuery)) params.set(name, value);
   return `${path}?${params}`;
 }
