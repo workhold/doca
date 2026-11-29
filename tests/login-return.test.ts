@@ -36,7 +36,6 @@ it("rejects external destinations and login callbacks", () => {
     "#/home",
     "#/r/invalid",
     "#/documents",
-    "#/libraries?layout=compact",
     `#/r/${documentId}/history`,
   ])
     expect(isDocumentLocation(target)).toBe(false);
@@ -53,6 +52,9 @@ it("remembers a compact list route and a marked document link like a document", 
     `#/documents?${compactWorkspaceQuery}`,
     `#/libraries?${compactWorkspaceQuery}`,
     `#/r/${documentId}?${compactWorkspaceQuery}`,
+    // The layout alone names the display.
+    "#/documents?layout=compact",
+    "#/libraries?layout=compact",
   ]) {
     expect(isDocumentLocation(target)).toBe(true);
     rememberLoginDocument(target);
@@ -68,7 +70,8 @@ it("returns a compact tab that lost its session on a marker-less list route to t
   );
   expect(loginReturnLocation("#/home", true)).toBeNull();
   expect(loginReturnLocation("#/documents?layout=full", true)).toBeNull();
-  expect(loginReturnLocation("#/documents?layout=compact", true)).toBeNull();
+  // A compact-marked list route is already a document location and returns to itself.
+  expect(loginReturnLocation("#/documents?layout=compact", true)).toBe("#/documents?layout=compact");
 });
 
 it("keeps the ordinary return for tabs that are not compact", () => {
