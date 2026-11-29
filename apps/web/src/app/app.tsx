@@ -77,7 +77,7 @@ import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { loadWebPlugins } from "@web/plugins/load.js";
 import { clearDocumentStartupCache, invalidateStartupIdentity, readStartupSession, startupSessionKey } from "@web/shared/document-startup-cache.js";
 import { cacheOfflineDocument, catalogTime, forgetOfflineDocument, readOfflineDocument } from "@web/features/documents/offline-document-catalog.js";
-import { Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff, Upload, BookOpen, LayoutGrid } from "lucide-react";
+import { Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff, Upload, BookOpen, LayoutGrid, ListTree } from "lucide-react";
 import {
   api,
   roleRank,
@@ -251,6 +251,7 @@ function WorkspaceApp() {
       libraryId: string | null;
     }>({ kind: "document", parentId: null, libraryId: null });
   const [compactSticky, setCompactSticky] = useState(readCompactWorkspaceFlag);
+  const [compactTreeOpen, setCompactTreeOpen] = useState(false);
   useEffect(() => {
     if (modal === "create") setResourceTitle("");
     else if (modal === "rename") setResourceTitle(detail?.resource.title ?? "");
@@ -414,6 +415,19 @@ function WorkspaceApp() {
     writeCompactWorkspaceFlag(transition === "set");
     setCompactSticky(transition === "set");
   }, [hash, compactSticky]);
+  // The compact library overlay shows the same sidebar body as the ordinary layout.
+  // It closes on navigation, Escape and scrim clicks, never across documents.
+  useEffect(() => {
+    setCompactTreeOpen(false);
+  }, [resourceId, currentLibraryId, libraryView]);
+  useEffect(() => {
+    if (!compactTreeOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setCompactTreeOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [compactTreeOpen]);
   const bookContextId = /^#\/knowledge-books\/([0-9a-f-]{36})(?:\?|$)/i.exec(hash)?.[1];
   const [bookContext, setBookContext] = useState<{ userId: string; resource: Resource }>();
   useEffect(() => {
@@ -1154,11 +1168,17 @@ function WorkspaceApp() {
       />
     );
   const user = bootstrap.user;
+  const hashPath = hash.split("?")[0];
+  const compactFlag = compactFlagTransition(hash, compactSticky, location.search);
+  const compactMode = !!user
+    && isCompactWorkspaceSurface(hash)
+    && compactFlag !== "clear"
+    && (isCompactWorkspaceRoute(hash, location.search) || compactSticky);
 
   const displayName = user?.display_name || user?.public_id || user?.id || "用户";
   if (user && (adminPage || adminPluginPage || accountPage || preferencesPage || mcpPage || browserClipperPage))
     return (
-      <div className={`settings-shell ${(adminPage || adminPluginPage) && adminNavigationCollapsed ? "admin-navigation-collapsed" : ""}`}>
+      <div className={`settings-shell ${compactMode ? "compact-settings-shell" : ""} ${(adminPage || adminPluginPage) && adminNavigationCollapsed ? "admin-navigation-collapsed" : ""}`} data-workspace-layout={compactMode ? "compact" : undefined}>
         <header className="settings-shell-header">
           {(adminPage || adminPluginPage) && <button className="icon" title={adminNavigationCollapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")} aria-label={adminNavigationCollapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")} aria-expanded={!adminNavigationCollapsed} onClick={() => setAdminNavigationCollapsed(!adminNavigationCollapsed)}><PanelLeft size={19} /></button>}
           <BackLink fallback="/home" className="settings-back">
@@ -1278,19 +1298,10 @@ function WorkspaceApp() {
         )}
       </div>
     );
-  // The compact links read their current state from the address: the rendered scope
-  // boots as home for a document URL that was reloaded or handed over.
-  const hashPath = hash.split("?")[0];
-  const compactFlag = compactFlagTransition(hash, compactSticky, location.search);
-  // A document route is never a plugin route, so it does not wait for plugin
-  // discovery: waiting would paint the ordinary layout first and then snap.
-  const pluginRouteSettled =
-    resourceId !== undefined || (renderedPluginRoute === undefined && !waitingForPluginRoute && !unavailablePluginRoute);
-  const compactWorkspace = !!user
-    && isCompactWorkspaceSurface(hash)
-    && pluginRouteSettled
-    && compactFlag !== "clear"
-    && (isCompactWorkspaceRoute(hash, location.search) || compactSticky);
+  // The workspace area itself renders the plugin loading, unavailable and plugin
+  // page states, so a compact tab keeps its shell on those routes too instead of
+  // flashing the ordinary layout while plugin discovery settles.
+  const compactWorkspace = compactMode;
   return (
     <DocumentModeContext.Provider value={documentMode}>
     <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={() => setRefresh((n) => n + 1)}>
@@ -1298,10 +1309,22 @@ function WorkspaceApp() {
       className={`app-shell ${mobileShell ? "mobile-editor-shell" : ""} ${(!user && !currentLibraryId) || sharedPersonalView ? "public-view" : ""} ${personalDocumentPage ? "personal-document-view" : ""} ${resourceId ? "document-view" : ""} ${["spreadsheet", "canvas", "presentation"].includes(detail?.resource.format ?? "") ? "spreadsheet-view surface-view" : ""} ${navigationOpen ? "navigation-expanded" : ""} ${navigationCollapsed ? "navigation-collapsed" : ""}`}
       data-workspace-layout={compactWorkspace ? "compact" : undefined}
     >
-      {!compactWorkspace && (user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell && (
-        <aside
-          className={`sidebar ${currentLibraryId ? "library-sidebar" : ""}`}
-        >
+      {(user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell
+        && (!compactWorkspace || (!!currentLibraryId && compactTreeOpen)) && (
+        <>
+          {compactWorkspace && (
+            <button
+              type="button"
+              className="compact-sidebar-scrim"
+              aria-label={t("nav.collapseSidebar")}
+              onClick={() => setCompactTreeOpen(false)}
+            />
+          )}
+          <aside
+            className={`sidebar ${currentLibraryId ? "library-sidebar" : ""} ${compactWorkspace ? "compact-sidebar-overlay" : ""}`}
+            id={compactWorkspace ? "compact-library-sidebar" : undefined}
+            aria-label={compactWorkspace ? libraryTitle : undefined}
+          >
           <div className="library-brand-row">
             {currentLibraryId ? (
               user ? (
@@ -1412,7 +1435,8 @@ function WorkspaceApp() {
             create={(r, anchor) => create("document", r, "create", anchor)}
             changed={() => setRefresh((n) => n + 1)}
           />}
-                  </aside>
+          </aside>
+        </>
       )}
       <main className="workspace">
         {user && !compactWorkspace && <NavigationArea slot="web.right"/>}
@@ -1427,6 +1451,17 @@ function WorkspaceApp() {
                 <a href={`#/libraries?${compactWorkspaceQuery}`} aria-current={hashPath === "#/libraries" ? "page" : undefined}>
                   {t("home.libraries")}
                 </a>
+                {currentLibraryId && !workspaceOffline && (
+                  <button
+                    type="button"
+                    aria-expanded={compactTreeOpen}
+                    aria-controls="compact-library-sidebar"
+                    onClick={() => setCompactTreeOpen(true)}
+                  >
+                    <ListTree size={15} />
+                    {t("nav.contents")}
+                  </button>
+                )}
               </nav>
             ) : user && !resourceId && <NavigationArea slot="web.top"/>}
             {!compactWorkspace && (user || currentLibraryId) && desktopNavigation && navigationCollapsed && (

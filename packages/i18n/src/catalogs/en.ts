@@ -868,6 +868,8 @@ export const en = {
   "navigation.group": "Group name",
   "navigation.preview": "Layout preview",
   "navigation.more": "More",
+  "navigation.webOnly": "Site sections",
+  "navigation.openInBrowser": "Open in browser",
   "navigation.unavailable": "This feature is unavailable",
   "navigation.openFailed": "Unable to open page. Try again.",
   "plugins.contentUnsupported":
@@ -903,7 +905,7 @@ export const en = {
   "navigation.slot.web.leftMore": "Sidebar More",
   "navigation.slot.web.admin": "Administration",
   "navigation.slot.mobile.drawer": "Drawer",
-  "navigation.slot.mobile.bottom": "Bottom navigation",
+  "navigation.slot.mobile.bottom": "Mobile navigation",
   "navigation.slot.mobile.topRight": "Header actions",
   "navigation.slot.mobile.account": "Account",
   "navigation.slot.mobile.home": "Home shortcuts",
