@@ -1020,19 +1020,24 @@ dependencies = [
 
 [[package]]
 name = "doca-desktop"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "aes-gcm",
  "axum",
  "base64 0.22.1",
+ "block2",
  "dirs",
  "futures-util",
  "hex",
  "keyring",
+ "objc2",
+ "objc2-foundation",
+ "objc2-web-kit",
  "open",
  "rand 0.8.8",
  "reqwest 0.12.28",
  "security-framework 3.7.0",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -1045,6 +1050,8 @@ dependencies = [
  "tokio-tungstenite 0.26.2",
  "url",
  "uuid",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

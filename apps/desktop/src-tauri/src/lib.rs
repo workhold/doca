@@ -1,4 +1,5 @@
 mod credentials;
+mod maintenance;
 mod proxy;
 mod session;
 mod settings;
@@ -157,6 +158,14 @@ fn window_snapshot(
     Ok(serde_json::json!({ "window": window }))
 }
 
+#[cfg(not(target_os = "macos"))]
+fn workspace_webviews_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map(|directory| directory.join("webviews"))
+        .map_err(|error| error.to_string())
+}
+
 fn build_workspace_window(
     app: &tauri::AppHandle,
     gate_url: &str,
@@ -189,13 +198,7 @@ fn build_workspace_window(
     #[cfg(not(target_os = "macos"))]
     {
         let safe_id = hex::encode(Sha256::digest(profile_id.as_bytes()));
-        builder = builder.data_directory(
-            app.path()
-                .app_local_data_dir()
-                .map_err(|e| e.to_string())?
-                .join("webviews")
-                .join(safe_id),
-        );
+        builder = builder.data_directory(workspace_webviews_dir(app)?.join(safe_id));
     }
     let app_for_downloads = app.clone();
     let endpoint_for_downloads = endpoint_id.to_string();
@@ -1345,6 +1348,16 @@ async fn open_profile_inner(
                         let _ = window.set_focus();
                     }
                 }
+                proxy::Control::ShowMaintenance {
+                    panel,
+                    locale,
+                    reply,
+                } => {
+                    let app = control_app.clone();
+                    tokio::spawn(async move {
+                        let _ = reply.send(maintenance::show_panel(&app, panel, locale).await);
+                    });
+                }
                 proxy::Control::Action(action, reply) => {
                     let _ = reply.send(handle_action(&control_app, generation, action).await);
                 }
@@ -1520,6 +1533,7 @@ pub fn run() {
                 sessions: SyncMutex::new(sessions),
                 closing_all: AtomicBool::new(false),
             });
+            app.manage(maintenance::Maintenance::default());
             let manager = app
                 .config()
                 .app
@@ -1577,7 +1591,11 @@ pub fn run() {
             remove_endpoint,
             sign_out,
             start_login,
-            open_profile
+            open_profile,
+            maintenance::desktop_cache_inventory,
+            maintenance::clear_desktop_caches,
+            maintenance::check_desktop_release,
+            maintenance::open_desktop_release
         ])
         .build(tauri::generate_context!())
         .expect("Doca desktop failed to start")

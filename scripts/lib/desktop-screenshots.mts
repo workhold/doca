@@ -133,8 +133,9 @@ export async function captureDesktopScreenshots(options: {
       exact: true,
     }).waitFor();
     await workspaceFrame.getByText(documentTitle, { exact: true }).first().waitFor();
-    const switchBackend = page.getByRole("button", { name: t("desktop.switchBackend"), exact: true });
-    await switchBackend.waitFor();
+    const settings = page.getByRole("button", { name: t("desktop.settings.menu"), exact: true });
+    await settings.click();
+    const switchBackend = page.getByRole("menuitem", { name: t("desktop.switchBackend"), exact: true });
     assert.equal(await page.locator("html").getAttribute("lang"), language);
     await Promise.all([
       page.waitForResponse(response => response.url() === origin + "/_doca/manager"),

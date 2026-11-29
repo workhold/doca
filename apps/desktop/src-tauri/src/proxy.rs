@@ -84,6 +84,11 @@ pub enum Action {
 
 pub enum Control {
     ShowManager(Option<&'static str>),
+    ShowMaintenance {
+        panel: crate::maintenance::Panel,
+        locale: Option<&'static str>,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
     Action(Action, oneshot::Sender<Result<serde_json::Value, String>>),
     SaveFile {
         path: String,
@@ -145,24 +150,61 @@ async fn gate(
     response
 }
 
-async fn show_manager(State(config): State<Arc<ProxyConfig>>, headers: HeaderMap) -> StatusCode {
-    if !allowed(&config, &headers)
-        || headers
+fn allowed_post(config: &ProxyConfig, headers: &HeaderMap) -> bool {
+    allowed(config, headers)
+        && headers
             .get(header::ORIGIN)
             .and_then(|value| value.to_str().ok())
-            != Some(config.origin.as_str())
-    {
-        return StatusCode::FORBIDDEN;
-    }
+            == Some(config.origin.as_str())
+}
+
+fn requested_locale(headers: &HeaderMap) -> Option<&'static str> {
     const LOCALES: [&str; 8] = ["zh", "en", "zh-Hant", "ja", "fr", "ko", "es", "ru"];
-    let locale = headers
+    headers
         .get(header::ACCEPT_LANGUAGE)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| LOCALES.into_iter().find(|locale| *locale == value));
-    if config.control.send(Control::ShowManager(locale)).is_err() {
+        .and_then(|value| LOCALES.into_iter().find(|locale| *locale == value))
+}
+
+async fn show_manager(State(config): State<Arc<ProxyConfig>>, headers: HeaderMap) -> StatusCode {
+    if !allowed_post(&config, &headers) {
+        return StatusCode::FORBIDDEN;
+    }
+    if config
+        .control
+        .send(Control::ShowManager(requested_locale(&headers)))
+        .is_err()
+    {
         return StatusCode::SERVICE_UNAVAILABLE;
     }
     StatusCode::NO_CONTENT
+}
+
+async fn show_maintenance(
+    Path(panel): Path<crate::maintenance::Panel>,
+    State(config): State<Arc<ProxyConfig>>,
+    headers: HeaderMap,
+) -> StatusCode {
+    if !allowed_post(&config, &headers) {
+        return StatusCode::FORBIDDEN;
+    }
+    let (reply, response) = oneshot::channel();
+    let action = Control::ShowMaintenance {
+        panel,
+        locale: requested_locale(&headers),
+        reply,
+    };
+    if config.control.send(action).is_err() {
+        return StatusCode::SERVICE_UNAVAILABLE;
+    }
+    match response.await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT,
+        Ok(Err(error)) => {
+            eprintln!("doca-desktop: could not open a maintenance window: {error}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
 }
 
 async fn tab_shell(
@@ -258,9 +300,7 @@ async fn session_action(
     headers: HeaderMap,
     axum::Json(action): axum::Json<Action>,
 ) -> impl IntoResponse {
-    if !allowed(&config, &headers)
-        || headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(config.origin.as_str())
-    {
+    if !allowed_post(&config, &headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     match execute_action(&config, action).await {
@@ -599,6 +639,7 @@ pub async fn start(
         .route("/_doca_gate/{secret}", get(gate))
         .route("/_doca/window/{id}", get(tab_shell))
         .route("/_doca/manager", post(show_manager))
+        .route("/_doca/maintenance/{panel}", post(show_maintenance))
         .route("/_doca/session", get(session_snapshot))
         .route("/_doca/action", post(session_action))
         .route("/_doca/events", get(session_events))
@@ -960,6 +1001,49 @@ mod tests {
                 matches!(receiver.try_recv(), Ok(Control::ShowManager(locale)) if locale == expected)
             );
         }
+    }
+
+    #[tokio::test]
+    async fn maintenance_only_opens_an_allowed_panel_from_the_authenticated_origin() {
+        use crate::maintenance::Panel;
+        let (control, mut receiver) = mpsc::unbounded_channel();
+        let config = test_config(control);
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "127.0.0.1:43111".parse().unwrap());
+        headers.insert(header::ORIGIN, config.origin.parse().unwrap());
+        assert_eq!(
+            show_maintenance(Path(Panel::Cache), State(config.clone()), headers.clone()).await,
+            StatusCode::FORBIDDEN
+        );
+        headers.insert(
+            header::COOKIE,
+            "doca_desktop_proxy=test-capability".parse().unwrap(),
+        );
+        headers.insert(header::ORIGIN, "https://unrelated.example".parse().unwrap());
+        assert_eq!(
+            show_maintenance(Path(Panel::Cache), State(config.clone()), headers.clone()).await,
+            StatusCode::FORBIDDEN
+        );
+        assert!(receiver.try_recv().is_err());
+
+        headers.insert(header::ORIGIN, config.origin.parse().unwrap());
+        headers.insert(header::ACCEPT_LANGUAGE, "zh-Hant".parse().unwrap());
+        let (status, ()) = tokio::join!(
+            show_maintenance(Path(Panel::Updates), State(config), headers),
+            async {
+                let Some(Control::ShowMaintenance {
+                    panel: Panel::Updates,
+                    locale: Some("zh-Hant"),
+                    reply,
+                }) = receiver.recv().await
+                else {
+                    panic!("Expected native update window request in Traditional Chinese");
+                };
+                reply.send(Ok(())).unwrap();
+            }
+        );
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert!(serde_json::from_str::<Panel>(r#""unsupported""#).is_err());
     }
 
     #[tokio::test]
