@@ -45,6 +45,7 @@ on:
       - "tests/ai-source-lifecycle.test.ts"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "scripts/verify-mcp-execution-decoupling.mts"
       - ".github/workflows/database-upgrade.yml"
   push:
     branches: [main]
@@ -91,6 +92,7 @@ on:
       - "tests/ai-source-lifecycle.test.ts"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "scripts/verify-mcp-execution-decoupling.mts"
       - ".github/workflows/database-upgrade.yml"
 
 permissions:
