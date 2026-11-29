@@ -30,6 +30,25 @@ export function websiteUrl(site: string, resourceId?: string, narrow = true): st
 }
 
 /**
+ * The address with the narrow-layout marker added, for handing a page to a surface
+ * whose webview starts without the tab's memory. The marker only rides on the hash,
+ * so an address that already names a layout is returned unchanged.
+ */
+export function withNarrowMarker(site: string, url: string): string {
+  if (!isSiteAddress(site, url)) return url
+  try {
+    const parsed = new URL(url)
+    const hash = parsed.hash || '#/'
+    const query = hash.includes('?') ? new URLSearchParams(hash.slice(hash.indexOf('?') + 1)) : new URLSearchParams()
+    if (query.has('layout')) return url
+    query.set('from', 'dsh')
+    query.set('layout', 'compact')
+    parsed.hash = (hash.split('?')[0] || '#/') + '?' + query.toString()
+    return parsed.href
+  } catch { return url }
+}
+
+/**
  * Identity of a site for safety checks: origin plus deployment path, so two
  * deployments under one origin (/a, /b) are different sites. '' for anything that
  * is not an http(s) address.

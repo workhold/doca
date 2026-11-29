@@ -1,7 +1,7 @@
 import type { RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
 import type { UiOutcome } from '../src/queries/service.js'
 import { docaRemoteInfo } from './remote-info.js'
-import { isSiteAddress, websiteUrl } from './site-address.js'
+import { isSiteAddress, websiteUrl, withNarrowMarker } from './site-address.js'
 import { DocaConversationAction, DocaPanelIcon, DocaSitePanel, DocumentTab, HomeTab, type DocRemote, type PanelDesktopBridge } from './tabs.js'
 import en from '../locale/en.json' with { type: 'json' }
 import zh from '../locale/zh.json' with { type: 'json' }
@@ -246,7 +246,7 @@ function registerUi(ctx: UiContext): void {
   // plugin tab: compact site, identity surface, and the back-to-panel button).
   // The retained conversation's raw Browser tab stays for document opens.
   const hostInSidebar = (url: string): boolean => {
-    panelUrl = url
+    panelUrl = withNarrowMarker(panelSite, url)
     // The sidebar view shows the page the middle view was showing, whether it is
     // mounted already or mounts for this hand-off.
     homeTabUrl = url
@@ -268,8 +268,10 @@ function registerUi(ctx: UiContext): void {
     }
   }
   const openInPanel = (): void => {
-    // The middle view resumes from the page the sidebar view was showing.
-    if (homeTabUrl !== undefined) panelUrl = homeTabUrl
+    // The middle view resumes from the page the sidebar view was showing. The page
+    // carries the marker again: the panel's webview starts without the tab's stored
+    // layout choice, and the site keeps its compact presentation in the middle too.
+    if (homeTabUrl !== undefined) panelUrl = withNarrowMarker(panelSite, homeTabUrl)
     writeSiteLocation('panel')
     ctx.layout.selectPanel(PANEL_ID)
   }

@@ -108,5 +108,6 @@
   "meta": {
     "title": "Doca",
     "description": "Read, search and edit Doca documents from the conversation, with confirmation before files are created, moved or deleted; transfer files with a Doca site, and browse the site in the sidebar."
-  }
+  },
+  "doca.site.refresh": "Reload the page"
 }

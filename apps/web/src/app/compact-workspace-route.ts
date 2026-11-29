@@ -36,13 +36,13 @@ function displayParams(hash: string, search: string): URLSearchParams {
   return params.has("layout") ? params : new URLSearchParams(search);
 }
 
-/** The URL marker on a list route or a document route. The display is named by the pair
+/** The URL marker on any authenticated workspace route. The display is named by the pair
  * of source and layout: the layout value decides, and the source travels with it so the
  * site can present sources differently later. location.search applies only when the hash
  * names no layout. */
 export function isCompactWorkspaceRoute(hash: string, search: string): boolean {
   const { path } = splitHash(hash);
-  if (!isCompactWorkspaceListRoute(path) && !documentRoute.test(path)) return false;
+  if (!isCompactWorkspaceWorkspaceRoute(hash) && !documentRoute.test(path)) return false;
   return displayParams(hash, search).get("layout") === "compact";
 }
 
@@ -94,18 +94,19 @@ function namesOrdinaryDisplay(params: URLSearchParams): boolean {
  */
 export function compactFlagTransition(hash: string, present: boolean, search = ""): CompactFlagTransition {
   const { path } = splitHash(hash);
-  if (isCompactWorkspaceRoute(hash, search)) return present ? "keep" : "set";
-  if (isCompactWorkspaceListRoute(path) || documentRoute.test(path))
+  // The workspace routes and the mobile editor route both keep the tab's choice.
+  if (isCompactWorkspaceWorkspaceRoute(hash) || documentRoute.test(path)) {
+    if (isCompactWorkspaceRoute(hash, search)) return present ? "keep" : "set";
     return namesOrdinaryDisplay(displayParams(hash, search)) && present ? "clear" : "keep";
+  }
   if (isCompactWorkspaceTransientRoute(hash)) return "keep";
-  if (!isCompactWorkspaceWorkspaceRoute(hash)) return present ? "clear" : "keep";
-  return "keep";
+  return present ? "clear" : "keep";
 }
 
-/** A list or document route whose layout value names the ordinary display: the explicit way out of compact browsing. */
+/** A workspace route whose layout value names the ordinary display: the explicit way out of compact browsing. */
 export function isRegularDisplayRoute(hash: string, search = ""): boolean {
   const { path } = splitHash(hash);
-  return (isCompactWorkspaceListRoute(path) || documentRoute.test(path)) && namesOrdinaryDisplay(displayParams(hash, search));
+  return (isCompactWorkspaceWorkspaceRoute(hash) || documentRoute.test(path)) && namesOrdinaryDisplay(displayParams(hash, search));
 }
 
 /** Whether a tab browses compact: its own choice, else the default of its viewport. */

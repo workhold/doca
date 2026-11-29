@@ -481,7 +481,7 @@ const SESSION_PROBE = `fetch('/api/v1/bootstrap', { credentials: 'include' }).th
  * login page is never what the user sees: a fresh session is signed in silently
  * with stored credentials, and otherwise the identity surface takes over.
  */
-function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl, noteUrl, attempt, urlRef, urlGetterRef, identityRef, navigateRef, onPhase, onAuth, visible, openInBrowser, children }: {
+function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl, noteUrl, attempt, urlRef, urlGetterRef, identityRef, navigateRef, refreshRef, onPhase, onAuth, visible, openInBrowser, children }: {
   t: DocaTranslate
   doca: DocRemote
   desktop?: PanelDesktopBridge
@@ -497,6 +497,7 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
   identityRef: { current: string | undefined }
   /** Lets the surface move the mounted guest to another page of the same site. */
   navigateRef: { current: ((url: string) => void) | undefined }
+  refreshRef: { current: (() => void) | undefined }
   onPhase: (phase: SitePhase) => void
   /** Publishes the website session once it is known; a lost one comes with its reason. */
   onAuth: (authed: boolean, loss?: AuthLoss) => void
@@ -884,6 +885,11 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
           if (run.signal.aborted || !isSiteAddress(site, address)) return
           void element.loadURL(address).catch(() => {})
         }
+        // A plain reload of the embedded page: the way to pick up a site that was
+        // updated on the server while the guest stayed open.
+        refreshRef.current = (): void => {
+          void element.executeJavaScript('location.reload()', true).catch(() => {})
+        }
         // Electron's webview does not follow percentage sizes reliably: after the
         // container changes (dock animation, surface switch, panel resize) the guest
         // keeps its old size and shows as a half-height page. Setting explicit pixel
@@ -917,6 +923,7 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
     return () => {
       run.abort()
       navigateRef.current = undefined
+      refreshRef.current = undefined
       teardown()
     }
   }, [attempt, desktop, resolveWorkspace, resolveUrl])
@@ -1236,6 +1243,7 @@ function useSiteSurface(resolveUrl: SiteUrlResolver | undefined, closeOverlays: 
   const urlRef = useRef<string | undefined>(undefined)
   const urlGetterRef = useRef((): string => urlRef.current ?? '')
   const navigateRef = useRef<((url: string) => void) | undefined>(undefined)
+  const refreshRef = useRef<(() => void) | undefined>(undefined)
   const pendingSiteRef = useRef<string | undefined>(undefined)
   const pendingIdentityRef = useRef<string | undefined>(undefined)
   const closeRef = useRef(closeOverlays)
@@ -1313,7 +1321,7 @@ function useSiteSurface(resolveUrl: SiteUrlResolver | undefined, closeOverlays: 
   // password once more). With nothing stored for the site there is nothing it could
   // send, and when the host itself cannot connect the surface names that instead.
   const reconnectWhenSessionLost = authed === false && (authLoss === 'signed-out' || authLoss === 'refused') ? reconnect : undefined
-  return { attempt, phase, setPhase, authed, authLoss, setAuthed, bump, urlRef, urlGetterRef, navigateRef, pendingIdentityRef, resolveUrlForGuest, needSetup, switchTo, finishSignIn, reconnect, reconnectWhenSessionLost, entryUrl, listVersion }
+  return { attempt, phase, setPhase, authed, authLoss, setAuthed, bump, urlRef, urlGetterRef, navigateRef, refreshRef, pendingIdentityRef, resolveUrlForGuest, needSetup, switchTo, finishSignIn, reconnect, reconnectWhenSessionLost, entryUrl, listVersion }
 }
 
 async function saveIdentity(doca: DocRemote, login: string, password: string): Promise<boolean> {
@@ -1339,7 +1347,7 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, openInBrowser
   const closeOverlays = useCallback(() => { setAdding(false); setEditing(false) }, [])
   const onAdd = (): void => setAdding(value => !value)
   const site = useSiteSurface(resolveUrl, closeOverlays)
-  const { attempt, phase, setPhase, setAuthed, authLoss, bump, urlRef, urlGetterRef, navigateRef, pendingIdentityRef, resolveUrlForGuest, needSetup, listVersion } = site
+  const { attempt, phase, setPhase, setAuthed, authLoss, bump, urlRef, urlGetterRef, navigateRef, refreshRef, pendingIdentityRef, resolveUrlForGuest, needSetup, listVersion } = site
   const closeForm = useCallback((): void => setAdding(false), [])
   useNoFormForCompany(authLoss, closeForm)
   // This tab stays mounted, so a page handed over from the main column reaches an
@@ -1366,6 +1374,7 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, openInBrowser
           onClick={() => setSection(value => value === 'site' ? 'activity' : 'site')}>
           <IconDeliverDocRegular size={15} />
         </IconButton>
+        <IconButton label={t('doca.site.refresh')} onClick={() => refreshRef.current?.()}><IconRefreshOutlineRegular size={15} /></IconButton>
         <IconButton label={t('doca.connection.edit')} onClick={toggleEditing}><IconSettingsOutlineRegular size={15} /></IconButton>
         {openInPanel && <IconButton label={t('doca.nav.openInPanel')} onClick={openInPanel}><IconPanelLeftOutlineRegular size={15} /></IconButton>}
       </div>
@@ -1376,7 +1385,7 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, openInBrowser
         the open page survives both and the silent sign-in can run underneath. */}
     <div className={surface || showActivity ? 'doca-home-guest-collapsed' : 'doca-home-guest'}>
       <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
-        identityRef={pendingIdentityRef} navigateRef={navigateRef} onPhase={setPhase} visible={!surface && !showActivity} onAuth={setAuthed}
+        identityRef={pendingIdentityRef} navigateRef={navigateRef} refreshRef={refreshRef} onPhase={setPhase} visible={!surface && !showActivity} onAuth={setAuthed}
         openInBrowser={openInBrowser}
         resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrlForGuest} initialUrl={() => site.entryUrl() ?? initialUrl?.()}
         noteUrl={noteUrl ?? (() => {})}>
@@ -1418,7 +1427,7 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, openInBrow
   const closeOverlays = useCallback(() => { setAdding(false); setEditing(false) }, [])
   const onAdd = (): void => setAdding(value => !value)
   const site = useSiteSurface(resolveUrl, closeOverlays)
-  const { attempt, phase, setPhase, setAuthed, authLoss, bump, urlRef, urlGetterRef, navigateRef, pendingIdentityRef, resolveUrlForGuest, needSetup, listVersion } = site
+  const { attempt, phase, setPhase, setAuthed, authLoss, bump, urlRef, urlGetterRef, navigateRef, refreshRef, pendingIdentityRef, resolveUrlForGuest, needSetup, listVersion } = site
   const closeForm = useCallback((): void => setAdding(false), [])
   useNoFormForCompany(authLoss, closeForm)
   const surface = needSetup || editing
@@ -1430,6 +1439,7 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, openInBrow
   return <section className="doca-site" aria-label={t('doca.tab.home.title')}>
     <header className="doca-site-header" data-window-drag="">
       <Button size="sm" onClick={backToConversation} icon={<IconChevronLeftOutlineRegular size={16} />}>{t('doca.nav.backToConversation')}</Button>
+      <IconButton label={t('doca.site.refresh')} onClick={() => refreshRef.current?.()}><IconRefreshOutlineRegular size={15} /></IconButton>
       <span className="doca-site-title"><DocaMark />{t('doca.tab.home.title')}</span>
       <Tooltip label={t('doca.connection.edit')} side="bottom" delayMs={500} portal>
         <Button size="sm" className="doca-icon-button" aria-label={t('doca.connection.edit')} aria-expanded={editing}
@@ -1439,7 +1449,7 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, openInBrow
     </header>
     <div className="doca-site-main">
       <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
-        identityRef={pendingIdentityRef} navigateRef={navigateRef} onPhase={setPhase} visible={!surface} onAuth={setAuthed}
+        identityRef={pendingIdentityRef} navigateRef={navigateRef} refreshRef={refreshRef} onPhase={setPhase} visible={!surface} onAuth={setAuthed}
         openInBrowser={openInBrowser}
         resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrlForGuest} initialUrl={() => site.entryUrl() ?? initialUrl()} noteUrl={noteUrl}>
         {phase === 'failed' && urlRef.current !== undefined && <div className="doca-site-status">
