@@ -48,10 +48,13 @@ it.each([
   ["#/documents", true],
   [`#/documents?${compactWorkspaceQuery}`, true],
   ["#/libraries", true],
+  ["#/home", true],
+  ["#/files", true],
+  ["#/groups", true],
+  ["#/tickets", true],
+  ["#/account", true],
   [`#/r/${documentId}?comment=thread-1`, true],
-  [`#/m/r/${documentId}`, true],
-  ["#/home", false],
-  ["#/account", false],
+  [`#/m/r/${documentId}`, false],
   ["#/auth/complete", false],
   [`#/r/${documentId}/history`, false],
   ["", false],
@@ -86,21 +89,28 @@ describe("compact flag transition", () => {
   });
 
   it.each([
-    // Settings and sign-in pages are stepped into from a document; coming back
-    // returns to the compact tab.
+    // A compact tab retains its browsing preference on authenticated workspace pages.
+    ["#/home"],
+    ["#/trash"],
+    ["#/files"],
+    ["#/knowledge-books"],
+    ["#/tickets"],
+    ["#/admin"],
     ["#/account"],
     ["#/preferences"],
-    ["#/mcp"],
-    ["#/admin"],
-    ["#/admin?tab=users"],
-    ["#/admin/plugins/notes"],
-    ["#/browser-assistant"],
+  ])("keeps a present flag on workspace route %s", (hash) => {
+    expect(compactFlagTransition(hash, true)).toBe("keep");
+    expect(compactFlagTransition(hash, false)).toBe("keep");
+  });
+
+  it.each([
+    ["#/auth/complete"],
+    ["#/auth/error"],
     ["#/browser-connect?token=abc"],
     ["#/desktop-connect?ticket=abc"],
     ["#/offline"],
-    // A share accepted in the same tab leads back into a document.
     ["#/s/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"],
-  ])("keeps a present flag on the side page %s", (hash) => {
+  ])("keeps a present flag on transient route %s", (hash) => {
     expect(compactFlagTransition(hash, true)).toBe("keep");
     expect(compactFlagTransition(hash, false)).toBe("keep");
   });
@@ -117,18 +127,13 @@ describe("compact flag transition", () => {
     expect(compactFlagTransition(hash, true, search)).toBe("clear");
     expect(compactFlagTransition(hash, false, search)).toBe("keep");
   });
-
   it.each([
-    ["#/home"],
-    [`#/home?${compactWorkspaceQuery}`],
-    ["#/trash"],
-    ["#/files"],
-    ["#/knowledge"],
-    ["#/tickets"],
+    ["#/u/123"],
+    ["#/m/plugins/example"],
     ["#/r/not-a-document"],
     ["#/documents/nested"],
     ["", `?${compactWorkspaceQuery}`],
-  ])("clears a present flag on %s with query %s", (hash, search = "") => {
+  ])("clears a present flag on excluded route %s with query %s", (hash, search = "") => {
     expect(compactFlagTransition(hash, true, search)).toBe("clear");
     expect(compactFlagTransition(hash, false, search)).toBe("keep");
   });

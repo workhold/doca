@@ -10,21 +10,7 @@ const compactHeaderEntries = new Set(["doca.documents", "doca.libraries", "doca.
 
 // Lower-case like the app's own resource id patterns.
 const documentRoute = /^#\/(?:m\/)?r\/[a-f0-9-]{36}$/;
-// Pages a user steps into from a document and comes back from: the flag waits for them.
-const flagKeepingRoutes = new Set([
-  "#/auth/complete",
-  "#/auth/error",
-  "#/account",
-  "#/preferences",
-  "#/mcp",
-  "#/admin",
-  "#/browser-assistant",
-  "#/browser-connect",
-  "#/desktop-connect",
-  "#/offline",
-]);
-// The same for everything below these: a share being accepted, an admin plugin page.
-const flagKeepingPrefixes = ["#/admin/", "#/s/"];
+const standaloneRoute = /^#\/(?:auth|m|s|u|browser-connect|desktop-connect|offline)(?:\/|$)/;
 
 function splitHash(hash: string) {
   const queryStart = hash.indexOf("?");
@@ -46,20 +32,45 @@ export function isCompactWorkspaceRoute(hash: string, search: string): boolean {
   return display.get("from") === "dsh" && display.get("layout") === "compact";
 }
 
-/** Routes that render inside the compact workspace shell: the two lists and document pages. */
+/** Routes that render inside the compact workspace shell. */
 export function isCompactWorkspaceSurface(hash: string): boolean {
+  return isCompactWorkspaceWorkspaceRoute(hash);
+}
+
+/** Routes that are intentionally outside the authenticated workspace shell. */
+export function isCompactWorkspaceExcludedRoute(hash: string): boolean {
   const { path } = splitHash(hash);
-  return isCompactWorkspaceListRoute(path) || documentRoute.test(path);
+  return standaloneRoute.test(path);
+}
+
+/** Temporary flows entered from a compact tab and expected to return to it. */
+export function isCompactWorkspaceTransientRoute(hash: string): boolean {
+  const { path } = splitHash(hash);
+  return path === "#/auth/complete"
+    || path === "#/auth/error"
+    || path === "#/browser-connect"
+    || path === "#/desktop-connect"
+    || path === "#/offline"
+    || path.startsWith("#/s/");
+}
+
+/** A compact tab retains its browsing preference on every authenticated workspace route. */
+export function isCompactWorkspaceWorkspaceRoute(hash: string): boolean {
+  const { path } = splitHash(hash);
+  if (!path || isCompactWorkspaceExcludedRoute(hash)) return false;
+  // Resource pages keep the strict UUID shape; the remaining authenticated routes
+  // are dispatched by the workspace or an installed web plugin.
+  if (path.startsWith("#/documents/") || path.startsWith("#/libraries/")) return false;
+  if (path.startsWith("#/r/") || path.startsWith("#/m/r/")) return documentRoute.test(path);
+  return true;
 }
 
 export type CompactFlagTransition = "set" | "clear" | "keep";
 
 /**
- * What a navigation does to the tab's compact flag. Decided by the hash path rather than
- * the rendered scope, which boots as home for a document URL: the marker sets the flag,
- * list routes, document routes and the settings and sign-in pages a user steps into
- * from them keep it, every other route clears it, and a list or document route whose
- * own params name another layout or source is an explicit opt-out that clears it too.
+ * A DSH marker opts a tab into compact browsing. The preference survives ordinary
+ * authenticated workspace navigation; only an explicit noncompact display marker or
+ * an auth/public/isolated route ends it.
  */
 export function compactFlagTransition(hash: string, present: boolean, search = ""): CompactFlagTransition {
   const { path, params } = splitHash(hash);
@@ -71,8 +82,9 @@ export function compactFlagTransition(hash: string, present: boolean, search = "
       return present ? "clear" : "keep";
     return "keep";
   }
-  if (flagKeepingRoutes.has(path) || flagKeepingPrefixes.some((prefix) => path.startsWith(prefix))) return "keep";
-  return present ? "clear" : "keep";
+  if (isCompactWorkspaceTransientRoute(hash)) return "keep";
+  if (!isCompactWorkspaceWorkspaceRoute(hash)) return present ? "clear" : "keep";
+  return "keep";
 }
 
 export function readCompactWorkspaceFlag(): boolean {

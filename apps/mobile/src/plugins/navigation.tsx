@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, Fragment } from "react";
 import { AppState, Pressable, View } from "react-native";
 import { Text } from "react-native-paper";
-import { useRouter, type Href } from "expo-router";
+import { usePathname, useRouter, type Href } from "expo-router";
 import {
   Package,
   Home,
@@ -14,6 +14,17 @@ import {
   UserRound,
   Mail,
   MoreHorizontal,
+  FileText,
+  BookMarked,
+  Share2,
+  Compass,
+  Users,
+  Trash2,
+  Plug,
+  Ticket,
+  Shield,
+  Bell,
+  Search,
 } from "lucide-react-native";
 import {
   builtinNavigation,
@@ -58,7 +69,7 @@ export function mobileEntryPath(entry: NavigationEntry): Href {
       : (entry.mobilePath ?? "/")
   ) as Href;
 }
-const icons: Record<string, typeof Package> = {
+export const mobileNavigationIcons: Record<string, typeof Package> = {
   home: Home,
   libraries: BookOpen,
   files: FolderOpen,
@@ -66,19 +77,33 @@ const icons: Record<string, typeof Package> = {
   preferences: Settings,
   account: UserRound,
   mail: Mail,
+  documents: FileText,
+  "knowledge-books": BookMarked,
+  "shared-files": Share2,
+  discover: Compass,
+  groups: Users,
+  trash: Trash2,
+  mcp: Plug,
+  tickets: Ticket,
+  admin: Shield,
+  notifications: Bell,
+  search: Search,
 };
 export function MobileNavigationArea({
   slot,
   close,
   horizontal = false,
+  iconOnly = false,
 }: {
   slot: NavigationSlot;
   close?: () => void;
   horizontal?: boolean;
+  iconOnly?: boolean;
 }) {
   const { data } = useMobileNavigation(),
     { locale, t } = useI18n(),
-    router = useRouter();
+    router = useRouter(),
+    pathname = usePathname();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const placements = data.layout.placements.filter((p) => p.slot === slot);
   return (
@@ -94,15 +119,17 @@ export function MobileNavigationArea({
         .map((p, index) => {
           const entry = data.entries.find((e) => e.id === p.entryId);
           if (!entry) return null;
-          const Icon = icons[p.icon ?? entry.icon] ?? Package,
-            title = navigationTitle(locale, entry, p.title);
+          const Icon = mobileNavigationIcons[p.icon ?? entry.icon] ?? Package,
+            title = navigationTitle(locale, entry, p.title),
+            target = mobileEntryPath(entry),
+            active = pathname === target || (target !== "/" && pathname.startsWith(`${target}/`));
           const group = p.group ?? "";
           const first =
             group && !placements.slice(0, index).some((x) => x.group === group);
           const folded = collapsed[group] ?? p.collapsed ?? false;
           return (
             <Fragment key={entry.id}>
-              {!horizontal && first && (
+              {!horizontal && !iconOnly && first && (
                 <Pressable
                   onPress={() =>
                     setCollapsed({ ...collapsed, [group]: !folded })
@@ -113,7 +140,7 @@ export function MobileNavigationArea({
                   </Text>
                 </Pressable>
               )}
-              {(horizontal || !group || !folded) && (
+              {(horizontal || !group || !folded || iconOnly) && (
                 <Pressable
                   key={entry.id}
                   accessibilityLabel={title}
@@ -121,18 +148,21 @@ export function MobileNavigationArea({
                     close?.();
                     router.navigate(mobileEntryPath(entry));
                   }}
-                  style={{
-                    padding: 12,
+                  style={({ pressed }) => ({
+                    padding: iconOnly ? 9 : 12,
                     flexDirection: horizontal ? "column" : "row",
-                    gap: 8,
+                    gap: iconOnly ? 0 : 8,
                     alignItems: "center",
+                    justifyContent: iconOnly || horizontal ? "center" : "flex-start",
                     flex: horizontal ? 1 : undefined,
-                  }}
+                    borderRadius: 9,
+                    backgroundColor: active ? colors.selected : pressed ? colors.bg : "transparent",
+                  })}
                 >
-                  {p.display !== "text" && (
-                    <Icon color={colors.accent} size={20} />
+                  {(iconOnly || p.display !== "text") && (
+                    <Icon color={active ? colors.accent : colors.muted} size={iconOnly ? 21 : 20} />
                   )}
-                  {p.display !== "icon" && <Text>{title}</Text>}
+                  {p.display !== "icon" && !iconOnly && <Text>{title}</Text>}
                 </Pressable>
               )}
             </Fragment>
@@ -140,12 +170,19 @@ export function MobileNavigationArea({
         })}
       {slot === "mobile.bottom" && (
         <Pressable
-          onPress={() => router.push("/extensions" as Href)}
+          onPress={() => router.navigate("/extensions" as Href)}
           accessibilityLabel={t("navigation.more")}
-          style={{ padding: 12, alignItems: "center", flex: 1 }}
+          style={({ pressed }) => ({
+            padding: iconOnly ? 9 : 12,
+            alignItems: "center",
+            justifyContent: "center",
+            flex: horizontal ? 1 : undefined,
+            borderRadius: 9,
+            backgroundColor: pathname === "/extensions" && iconOnly ? colors.selected : pressed ? colors.bg : "transparent",
+          })}
         >
-          <MoreHorizontal color={colors.accent} size={20} />
-          <Text>{t("navigation.more")}</Text>
+          <MoreHorizontal color={colors.accent} size={iconOnly ? 21 : 20} />
+          {!iconOnly && <Text>{t("navigation.more")}</Text>}
         </Pressable>
       )}
     </View>

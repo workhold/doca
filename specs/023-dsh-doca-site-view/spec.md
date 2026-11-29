@@ -1,5 +1,7 @@
 # Doca site view and mobile layout for DeepSeek Harness
 
+> Compact coverage was later extended from the routes below to every authenticated workspace route by [025-compact-workspace-browsing](../025-compact-workspace-browsing/spec.md), which replaces this spec's web layout scope and AC-006. The historical validation below still describes the dev.13 behavior it verified.
+
 **Level**: standard
 **Status**: implemented
 **Created**: 2026-11-28

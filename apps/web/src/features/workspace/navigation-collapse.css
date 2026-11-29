@@ -11,7 +11,9 @@
   .app-shell.navigation-collapsed:not(.public-view) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .app-shell.navigation-collapsed > .sidebar { display: none; }
+  /* The collapse preference addresses the ordinary sidebar; a compact tab's library
+   * contents overlay is opened explicitly and must not inherit the hidden state. */
+  .app-shell.navigation-collapsed:not([data-workspace-layout="compact"]) > .sidebar { display: none; }
 }
 
 /* Personal document pages hide the sidebar, so the workspace must occupy the

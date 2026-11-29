@@ -3,6 +3,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { RefreshControl, View } from "react-native";
 import { List } from "react-native-paper";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, formatLabel, type Resource } from "./api";
 import { useAuth } from "./auth";
 import { Card, EmptyState, LoadingState, colors } from "./chrome";
@@ -26,6 +27,7 @@ export function ResourceList({
 }) {
   const router = useRouter();
   const { session } = useAuth();
+  const insets = useSafeAreaInsets();
   const queryText = new URLSearchParams(params).toString();
   type ResourcePage = {
     items: Resource[];
@@ -52,7 +54,7 @@ export function ResourceList({
     <FlashList
       data={items}
       estimatedItemSize={84}
-      contentContainerStyle={{ paddingBottom: 24 }}
+      contentContainerStyle={{ paddingBottom: Math.max(24, insets.bottom + 12) }}
       onEndReachedThreshold={0.6}
       onEndReached={() => {
         if (query.hasNextPage && !query.isFetchingNextPage)

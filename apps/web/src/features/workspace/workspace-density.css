@@ -244,6 +244,24 @@
     background: var(--selected);
     color: var(--selected-text);
   }
+  .compact-workspace-nav button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .compact-workspace-nav button:hover,
+  .compact-workspace-nav button[aria-expanded="true"] {
+    background: var(--selected);
+    color: var(--selected-text);
+  }
   .dashboard {
     max-width: 760px;
     margin-inline: auto;
@@ -460,7 +478,134 @@
     height: 18px;
     flex: none;
   }
-  .library-card-footer {
-    flex-wrap: wrap;
-  }
+}
+
+/* The DSH tab keeps this shell while it visits any authenticated workspace route. */
+.app-shell[data-workspace-layout="compact"] .main-scroll,
+.app-shell[data-workspace-layout="compact"] .plugin-content-layout,
+.app-shell[data-workspace-layout="compact"] .plugin-scroll-host,
+.app-shell[data-workspace-layout="compact"] .dashboard-scroll-host {
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+/* Files and shared folders have wide desktop tables. Keep the folder/file list useful
+ * in a dock rather than letting the table widen the whole embedded page. */
+.app-shell[data-workspace-layout="compact"] .files-page,
+.app-shell[data-workspace-layout="compact"] .files-body,
+.app-shell[data-workspace-layout="compact"] .files-content,
+.app-shell[data-workspace-layout="compact"] .shared-folders-page {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.app-shell[data-workspace-layout="compact"] .files-list-header,
+.app-shell[data-workspace-layout="compact"] .files-list .file-entry {
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+.app-shell[data-workspace-layout="compact"] .files-list .file-entry {
+  padding-inline: 8px;
+}
+.app-shell[data-workspace-layout="compact"] .files-list-header {
+  padding-inline: 8px;
+  column-gap: 11px;
+}
+/* Only the name label stays; it belongs to the name track, beside the rows' icon track. */
+.app-shell[data-workspace-layout="compact"] .files-list-header > :not(:first-child) {
+  display: none;
+}
+.app-shell[data-workspace-layout="compact"] .files-list-header > span:first-child {
+  grid-column: 2;
+}
+.app-shell[data-workspace-layout="compact"] .files-list .file-entry > :is(.file-entry-date, .file-entry-size, .file-entry-kind) {
+  display: none;
+}
+.app-shell[data-workspace-layout="compact"] .shared-folders-table {
+  min-width: 0;
+  overflow-x: auto;
+}
+.app-shell[data-workspace-layout="compact"] .shared-folder-row {
+  min-width: 480px;
+}
+
+.app-shell[data-workspace-layout="compact"] .groups-page {
+  min-width: 0;
+  padding-inline: 12px;
+}
+.app-shell[data-workspace-layout="compact"] .groups-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+.app-shell[data-workspace-layout="compact"] .ticket-table {
+  min-width: 0;
+  overflow-x: auto;
+}
+.app-shell[data-workspace-layout="compact"] .ticket-table-row,
+.app-shell[data-workspace-layout="compact"] .ticket-table-head {
+  min-width: 460px;
+}
+
+/* Settings already has a stacked layout below 580px; this class makes the intent
+ * explicit for compact tabs and prevents the desktop nav from taking a pane-wide
+ * minimum when the shell is between 280 and 560px. */
+.settings-shell[data-workspace-layout="compact"] {
+  min-width: 0;
+}
+.settings-shell[data-workspace-layout="compact"] .personal-settings-content,
+.settings-shell[data-workspace-layout="compact"] .admin-content {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* Library contents in a compact tab: the ordinary sidebar body as a bounded overlay,
+ * opened from the Contents control in the compact header. */
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  padding: 0;
+  border: 0;
+  background: rgb(15 18 25 / 0.38);
+}
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay {
+  position: fixed;
+  inset-block: 0;
+  left: 0;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, 86vw);
+  overflow-y: auto;
+  box-shadow: 0 10px 36px rgb(15 18 25 / 0.22);
+}
+/* Losing to .app-shell .navigation-toggle's !important would keep a dead collapse
+ * control in the overlay; the overlay variant must win. */
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .sidebar-navigation-toggle {
+  display: none !important;
+}
+/* The <=1200px icon-rail rules in document-layout.css also match this aside. The overlay
+ * is a deliberate full sidebar, so restore the labelled presentation the way
+ * .app-shell.navigation-expanded does for the ordinary narrow-window overlay. */
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay {
+  padding: 20px 10px 8px;
+}
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .brand {
+  padding: 0 12px 25px;
+}
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .brand > span:last-child,
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .sidebar-search span,
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .sidebar-search kbd,
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .document-tree,
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .sidebar-create-label {
+  display: revert;
+}
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .sidebar-tree-heading,
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .library-identity {
+  display: flex;
+}
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay nav button {
+  font-size: 14px;
+  justify-content: flex-start;
+}
+.app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .sidebar-search {
+  justify-content: flex-start;
 }
