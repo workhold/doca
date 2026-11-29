@@ -14,7 +14,17 @@ import { WorkspaceHome } from "@web/features/workspace/home.js";
 import { OfflineWorkspace } from "@web/features/workspace/offline-workspace.js";
 import { DesktopBackendSwitch } from "@web/features/workspace/desktop-backend-switch.js";
 
+import {
+  compactFlagTransition,
+  compactMenuNavigation,
+  compactWorkspaceQuery,
+  isCompactWorkspaceRoute,
+  isCompactWorkspaceSurface,
+  readCompactWorkspaceFlag,
+  writeCompactWorkspaceFlag,
+} from "./compact-workspace-route.js";
 import { pluginRouteScope } from "./plugin-route-scope.js";
+import { useDismissibleDetails } from "@web/shared/dismissible-details.js";
 
 import { navigationTitle, type MessageKey } from "@doca/i18n";
 import { AIProvider } from "@web/features/ai/ai-context.js";
@@ -26,7 +36,7 @@ import "@web/features/account/account-menu.css";
 import { AccountMenu } from "@web/features/account/account-menu.js";
 import { LocaleSwitch } from "@web/features/account/locale-switch.js";
 import { AccountLogin } from "@web/features/auth/account-login.js";
-import { rememberedShareToken, shareTokenFromHash, rememberLoginDocument, takeLoginDocument } from "@web/features/auth/login-return.js";
+import { loginReturnLocation, rememberedShareToken, shareTokenFromHash, rememberLoginDocument, takeLoginDocument } from "@web/features/auth/login-return.js";
 import { AccountOnboarding } from "@web/features/auth/account-fields.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { BackLink } from "@web/shared/components/back-link.js";
@@ -67,7 +77,7 @@ import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { loadWebPlugins } from "@web/plugins/load.js";
 import { clearDocumentStartupCache, invalidateStartupIdentity, readStartupSession, startupSessionKey } from "@web/shared/document-startup-cache.js";
 import { cacheOfflineDocument, catalogTime, forgetOfflineDocument, readOfflineDocument } from "@web/features/documents/offline-document-catalog.js";
-import { Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff } from "lucide-react";
+import { Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff, Upload, BookOpen, LayoutGrid } from "lucide-react";
 import {
   api,
   roleRank,
@@ -190,10 +200,15 @@ function WorkspaceApp() {
   const detailAccount = useRef<string | undefined>(undefined);
   const { locale, t, reloadLocale } = useI18n();
   const navigationLayout = useNavigationLayout();
+  const compactNavigation = useMemo(() => compactMenuNavigation(navigationLayout), [navigationLayout]);
   const [navigationCollapsed, setNavigationCollapsed] = useNavigationCollapse("doca.navigation.collapsed");
   const [adminNavigationCollapsed, setAdminNavigationCollapsed] = useNavigationCollapse("doca.admin-navigation.collapsed");
   const desktopNavigation = useDesktopNavigation();
   useDismissMenus();
+  const compactCreateMenu = useRef<HTMLDetailsElement>(null);
+  const compactMoreMenu = useRef<HTMLDetailsElement>(null);
+  useDismissibleDetails(compactCreateMenu);
+  useDismissibleDetails(compactMoreMenu);
   const [createAnchor, setCreateAnchor] = useState<DOMRect | null>(null);
   const [templateFormat, setTemplateFormat] = useState<Resource["format"] | null>(null);
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(startup),
@@ -235,6 +250,7 @@ function WorkspaceApp() {
       parentId: string | null;
       libraryId: string | null;
     }>({ kind: "document", parentId: null, libraryId: null });
+  const [compactSticky, setCompactSticky] = useState(readCompactWorkspaceFlag);
   useEffect(() => {
     if (modal === "create") setResourceTitle("");
     else if (modal === "rename") setResourceTitle(detail?.resource.title ?? "");
@@ -373,12 +389,31 @@ function WorkspaceApp() {
   const currentDetail = detail?.resource.id === resourceId && detailAccount.current === bootstrap?.user?.id ? detail : null;
   const [loginResource, setLoginResource] = useState<string | null>(null);
   useEffect(() => {
-    if (!bootstrap?.user && resourceId && loginResource === resourceId)
+    if (!bootstrap?.user && resourceId && loginResource === resourceId) {
       rememberLoginDocument(hash);
-    else if (bootstrap && !bootstrap.user && !resourceId &&
-      hash !== "#/auth/complete" && hash !== "#/auth/error")
+      return;
+    }
+    if (!bootstrap?.user) {
+      const target = loginReturnLocation(hash, compactSticky);
+      if (target) {
+        rememberLoginDocument(target);
+        return;
+      }
+    }
+    if (bootstrap && !bootstrap.user && !resourceId && hash !== "#/auth/complete" && hash !== "#/auth/error")
       takeLoginDocument();
-  }, [bootstrap?.user, resourceId, loginResource, hash]);
+  }, [bootstrap?.user, resourceId, loginResource, hash, compactSticky]);
+  // The DSH compact mode sticks within the tab it was opened in: in-site links and the
+  // login return may strip the URL markers, but the tab stays compact on the list and
+  // document routes until it navigates elsewhere (sessionStorage is per tab, so ordinary
+  // windows are unaffected). Lives above the early returns: hooks must run on every
+  // render regardless of the route.
+  useEffect(() => {
+    const transition = compactFlagTransition(hash, compactSticky, location.search);
+    if (transition === "keep") return;
+    writeCompactWorkspaceFlag(transition === "set");
+    setCompactSticky(transition === "set");
+  }, [hash, compactSticky]);
   const bookContextId = /^#\/knowledge-books\/([0-9a-f-]{36})(?:\?|$)/i.exec(hash)?.[1];
   const [bookContext, setBookContext] = useState<{ userId: string; resource: Resource }>();
   useEffect(() => {
@@ -1243,13 +1278,27 @@ function WorkspaceApp() {
         )}
       </div>
     );
+  // The compact links read their current state from the address: the rendered scope
+  // boots as home for a document URL that was reloaded or handed over.
+  const hashPath = hash.split("?")[0];
+  const compactFlag = compactFlagTransition(hash, compactSticky, location.search);
+  // A document route is never a plugin route, so it does not wait for plugin
+  // discovery: waiting would paint the ordinary layout first and then snap.
+  const pluginRouteSettled =
+    resourceId !== undefined || (renderedPluginRoute === undefined && !waitingForPluginRoute && !unavailablePluginRoute);
+  const compactWorkspace = !!user
+    && isCompactWorkspaceSurface(hash)
+    && pluginRouteSettled
+    && compactFlag !== "clear"
+    && (isCompactWorkspaceRoute(hash, location.search) || compactSticky);
   return (
     <DocumentModeContext.Provider value={documentMode}>
     <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={() => setRefresh((n) => n + 1)}>
     <div
       className={`app-shell ${mobileShell ? "mobile-editor-shell" : ""} ${(!user && !currentLibraryId) || sharedPersonalView ? "public-view" : ""} ${personalDocumentPage ? "personal-document-view" : ""} ${resourceId ? "document-view" : ""} ${["spreadsheet", "canvas", "presentation"].includes(detail?.resource.format ?? "") ? "spreadsheet-view surface-view" : ""} ${navigationOpen ? "navigation-expanded" : ""} ${navigationCollapsed ? "navigation-collapsed" : ""}`}
+      data-workspace-layout={compactWorkspace ? "compact" : undefined}
     >
-      {(user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell && (
+      {!compactWorkspace && (user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell && (
         <aside
           className={`sidebar ${currentLibraryId ? "library-sidebar" : ""}`}
         >
@@ -1366,12 +1415,21 @@ function WorkspaceApp() {
                   </aside>
       )}
       <main className="workspace">
-        {user && <NavigationArea slot="web.right"/>}
+        {user && !compactWorkspace && <NavigationArea slot="web.right"/>}
         <header className={`topbar ${documentHeader ? "" : "workspace-topbar"}`}>
           <div className="document-topbar-title">
             {pluginRoute && <div id="plugin-page-header-title" className="plugin-page-header-title" />}
-            {user && !resourceId && <NavigationArea slot="web.top"/>}
-            {(user || currentLibraryId) && desktopNavigation && navigationCollapsed && (
+            {compactWorkspace ? (
+              <nav className="compact-workspace-nav">
+                <a href={`#/documents?${compactWorkspaceQuery}`} aria-current={hashPath === "#/documents" ? "page" : undefined}>
+                  {t("nav.documents")}
+                </a>
+                <a href={`#/libraries?${compactWorkspaceQuery}`} aria-current={hashPath === "#/libraries" ? "page" : undefined}>
+                  {t("home.libraries")}
+                </a>
+              </nav>
+            ) : user && !resourceId && <NavigationArea slot="web.top"/>}
+            {!compactWorkspace && (user || currentLibraryId) && desktopNavigation && navigationCollapsed && (
               <button
                 className="icon navigation-toggle"
                 title={(desktopNavigation ? !navigationCollapsed : navigationOpen) ? t("nav.collapseSidebar") : t("nav.expandSidebar")}
@@ -1504,12 +1562,13 @@ function WorkspaceApp() {
                       <button
                         className="primary share-button"
                         data-permissions-trigger
+                        aria-label={t("shell.share")}
                         onClick={() =>
                           setModal(modal === "permissions" ? "" : "permissions")
                         }
                       >
                         <ShieldCheck size={16} />
-                        {t("shell.share")}
+                        <span className="share-button-label">{t("shell.share")}</span>
                       </button>
                       <DocumentModeSwitch />
                       {user && (
@@ -1530,10 +1589,66 @@ function WorkspaceApp() {
 
             {user ? (
               <div className="global-header-tools">
-                <NavigationArea slot="web.topRight" action="other" />
-                <MoreNavigation />
-
-                <Notifications />
+                {compactWorkspace ? (
+                  <>
+                    <details className="menu compact-create-menu" ref={compactCreateMenu}>
+                      <summary aria-label={t("workspace.create")} title={t("workspace.create")}>
+                        <Plus size={18} aria-hidden="true" />
+                      </summary>
+                      <div className="menu-items">
+                        <button onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          create("document", undefined, "create", event.currentTarget);
+                        }}>
+                          <Plus size={14} aria-hidden="true" />{t("home.newDocument")}
+                        </button>
+                        <button onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          create("document", undefined, "import", event.currentTarget);
+                        }}>
+                          <Upload size={14} aria-hidden="true" />{t("home.upload")}
+                        </button>
+                        <button onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          create("library", undefined, "create", event.currentTarget);
+                        }}>
+                          <BookOpen size={14} aria-hidden="true" />{t("home.createLibrary")}
+                        </button>
+                      </div>
+                    </details>
+                    <button
+                      type="button"
+                      className="icon"
+                      aria-label={t("common.search")}
+                      title={t("common.search")}
+                      onClick={() => setModal("search")}
+                    >
+                      <Search size={18} aria-hidden="true" />
+                    </button>
+                    <details className="menu compact-more-menu" ref={compactMoreMenu}>
+                      <summary aria-label={t("navigation.more")} title={t("navigation.more")}>
+                        <LayoutGrid size={18} aria-hidden="true" />
+                      </summary>
+                      <div className="menu-items compact-more-items">
+                        <section className="compact-more-section">
+                          <NavigationArea slot="web.left" data={compactNavigation.pages} />
+                          <PluginSlot slot="global.leftMore" scope="global" display="both" />
+                        </section>
+                        <section className="compact-more-section">
+                          <NavigationArea slot="web.left" data={compactNavigation.tools} />
+                          <PluginSlot slot="global.more" scope="global" display="both" />
+                        </section>
+                      </div>
+                    </details>
+                    <Notifications />
+                  </>
+                ) : (
+                  <>
+                    <NavigationArea slot="web.topRight" action="other" />
+                    <MoreNavigation />
+                    <Notifications />
+                  </>
+                )}
                 <LocaleSwitch />
                 <AccountMenu
                   refresh={refreshMe}
@@ -2049,9 +2164,11 @@ function Notifications() {
   useEffect(() => {
     const action = (event: Event) => {
       if ((event as CustomEvent).detail !== "doca.notifications") return;
-      triggerRef.current = document.activeElement?.closest<HTMLElement>('[data-entry-id="doca.notifications"]')
+      const entry = document.activeElement?.closest<HTMLElement>('[data-entry-id="doca.notifications"]')
         ?? panelRef.current?.closest(".global-header-tools")?.querySelector<HTMLElement>('[data-entry-id="doca.notifications"]')
         ?? null;
+      // An entry inside a details menu vanishes with the menu, so the panel follows the menu's summary instead.
+      triggerRef.current = entry?.closest("details.menu")?.querySelector<HTMLElement>("summary") ?? entry;
       setOpen((current) => !current);
       void load().catch((e) => setError(e.message));
     };

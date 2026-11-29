@@ -1062,6 +1062,7 @@
   "workspace.collectedLibraries": "收錄庫",
   "workspace.myCollections": "我的收錄",
   "workspace.saved": "已收錄",
+  "workspace.create": "新增",
   "workspace.more": "更多操作",
   "workspace.greeting": "你好，{name}",
   "workspace.welcome": "從上次停下的地方繼續。",
