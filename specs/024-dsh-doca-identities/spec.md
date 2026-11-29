@@ -53,6 +53,15 @@ Preservation: the change deletes, rewrites or converts no stored data. Validatio
 - [x] T006 Third review: one sign-in request per site whoever asks, the legacy entry bound to the bare identity (removed again with it by T007), a sign-in re-arming only its own site, no website password for a company-service profile, the session asked about while the site is visible, and tests for the guards that had none (AC-002, AC-004, AC-005)
 - [x] T007 Both conversions of earlier builds' data removed at the user's decision, with tests that nothing is read or written for them; the surface for a connection without a saved site, and no connection form by itself for a company-service profile, whose list is empty now (AC-001, AC-005)
 
+## Related changes
+
+This specification is the primary record of the pull request that adds the plugin. The others it carries:
+
+- [021-dsh-doca-connection](../021-dsh-doca-connection/spec.md) (full): connecting a Doca site through a sign-in that mints a personal MCP service, and the plugin's configuration row.
+- [023-dsh-doca-site-view](../023-dsh-doca-site-view/spec.md) (standard): the site embedded in the main column and the right sidebar of DSH, and the compact layout of the Doca web tab.
+- [020-dsh-doca-sidebar](../020-dsh-doca-sidebar/spec.md) (standard, superseded): the first reading tab and sidebar entry.
+- [022-dsh-doca-workbench](../022-dsh-doca-workbench/spec.md) (standard, superseded): the compact Documents and Libraries dashboards that 023 keeps.
+
 ## Validation
 
 See [validation.md](./validation.md).
