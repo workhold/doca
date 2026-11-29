@@ -31,7 +31,7 @@
     .tools { flex: none; display: flex; align-items: center; gap: 2px; padding-bottom: 5px; }
     .tool { font-size: 21px; line-height: 1; }
     .tool[aria-expanded="true"] { background: #d8deea; color: #252a35; }
-    .toolbar-tooltip { position: fixed; z-index: 60; max-width: min(280px, calc(100vw - 16px)); padding: 5px 8px; border-radius: 5px; color: white; background: #252a35; font-size: 12px; overflow-wrap: anywhere; pointer-events: none; }
+    .toolbar-tooltip { position: fixed; z-index: 60; width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: 5px 8px; border-radius: 5px; color: white; background: #252a35; font-size: 12px; overflow-wrap: anywhere; pointer-events: none; }
     .tab-menu { position: fixed; z-index: 50; min-width: 190px; padding: 5px; border: 1px solid #d8deea; border-radius: 9px; background: white; box-shadow: 0 10px 28px #1e293b26; }
     .tab-menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; border: 0; border-radius: 6px; padding: 8px 10px; background: transparent; color: #252a35; text-align: left; font-size: 13px; }
     .tab-menu button:hover:not(:disabled), .tab-menu button:focus-visible:not(:disabled) { background: #eef2f9; }
@@ -195,7 +195,7 @@
           toolbarTooltip.hidden = false;
           if (hint !== button.getAttribute("aria-label")) button.setAttribute("aria-describedby", toolbarTooltip.id);
           const rect = button.getBoundingClientRect();
-          const width = toolbarTooltip.offsetWidth;
+          const width = toolbarTooltip.getBoundingClientRect().width;
           const left = Math.max(8, Math.min(rect.left + (rect.width - width) / 2, window.innerWidth - width - 8));
           toolbarTooltip.style.left = `${left}px`;
           toolbarTooltip.style.top = `${rect.bottom + 6}px`;

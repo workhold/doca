@@ -7,8 +7,9 @@
 ## Local results
 
 - The 0.3.3 arm64 macOS preview opened the existing Chinese connection manager from the gear menu. Its management and preferences pages showed the desktop gear and no duplicate Web header action. The long-tab tooltip showed the complete title. (AC-001, AC-004)
-- The preview showed both cache categories and completed single-category and batch requests. (AC-002)
+- In the preview’s isolated workspace, clearing web resources made WebKit refetch a cached HTTP asset. Clearing both categories evicted the Cache Storage fixture. The local storage and IndexedDB sentinels survived both operations. (AC-002)
 - The preview displayed the installed 0.3.3 version and the then-published stable desktop 0.3.2 version from GitHub. The test found the GitHub release link. (AC-003)
+- Chromium verified the gear menu at a 320 px viewport, keyboard focus, dismissal inside the workspace frame, and localized requests for all three options. It also verified selectable cache categories, partial failure, and update retry and release links with mocked native responses. (AC-001 through AC-003)
 - The 29 locked Rust tests, 35 targeted Vitest tests, `pnpm typecheck`, `pnpm sdd:check`, and `pnpm docs:check` passed on the release branch. The GitHub packaging results are pending. (AC-001 through AC-004)
 
 ## Checks
