@@ -2,15 +2,17 @@
 
 Spec: [spec.md](./spec.md).
 
-- [x] T001 Host storage + migration (P001) — config schema (`identities`, `activeId`), guarded migration pass, unit tests with the in-memory editor/credentials fakes. Covers AC-001, AC-002.
-- [x] T002 Queries face (P002) — manifest additions (`identitiesList/Save/Delete/Select`, `websiteLoginInfo`), service methods wired to ConfigEditor + credentials, client `remote-info` mirror, unit tests. Covers AC-002, AC-003.
-- [x] T003 Client settings UI + credential migration (P003/P004) — identity header in the settings form, add/edit/delete/select, prefills, per-identity auto-relogin source, localStorage migration, client tests. Covers AC-004, AC-005.
-- [x] T004 Desktop end-to-end verification (AC-001, AC-003, AC-004) — verified on the isolated Harness Dev profile through dev.39: legacy profile migration, add/re-save identities, row-click switching between the two local sites, restart relogin, in-session logout semantics, delete flow; recorded in validation.md. Deployed-site verification remains for the compact-layout release.
+- [x] T001 Host storage and migration (P001): the identity document in the credential store, the reference-grammar guard, the lazy migration of a legacy connection, with unit tests. Covers AC-001, AC-002.
+- [x] T002 Queries face (P002): manifest, service methods, owner gate of all five methods, client mirror, with unit tests. Covers AC-002, AC-003, AC-004.
+- [x] T003 Client identity surface and website session (P003): the surface, switching, silent sign-in, the logout rule and failure reporting. Its session rules are pinned by the component harness (T005) and its appearance verified in the running app. Covers AC-003, AC-004, AC-005.
+- [x] T004 Desktop end-to-end verification on the isolated Harness Dev profile against two local sites: migration, first use, add, switch in both directions, restart sign-in, logout, delete. Covers AC-001, AC-003, AC-004, AC-005.
+- [x] T005 Second audit round (P004): a refused password sent once per run, bounds on the legacy entry, the reasons named on the surface, and the component harness. Covers AC-004, AC-005.
+- [x] T006 Third review: one sign-in request per site, the legacy entry bound to the bare identity, a sign-in re-arming only its own site, no website password for a company-service profile, the session asked about while the site is visible, and the guards that had no test. Covers AC-002, AC-004, AC-005.
 
 ## Verification mapping
 
-- AC-001 → T001 unit tests + T004 migration observation on the real dev profile.
-- AC-002 → T001/T002 tests (credential refs only in config; unset guards).
-- AC-003 → T002 unit tests + T004 live switch.
-- AC-004 → T003 tests + T004 restart relogin.
-- AC-005 → T003 client tests + manual UI pass in T004.
+- AC-001 → T001 unit tests (migration is re-entrant) and T004 (the dev profile migrated on first read).
+- AC-002 → T001 unit tests (reference grammar, password write failure, token removal rules) and T002 (owner gate); T006 extends the company-service case of `test/identities-backend.test.ts` to the website password.
+- AC-003 → T001 unit tests (a refused commit restores the marker) and T004 (switch in both directions).
+- AC-004 → T005 and T006 component harness (credentials only on their own site, a refused password once per run whatever the 4xx, the legacy entry's bounds, one request per site) and T004 and T006 (restart sign-in, logout, switch, a refused password, the legacy entry on the running app).
+- AC-005 → T004 and T005 (the surface in the running app; what it names in the harness).

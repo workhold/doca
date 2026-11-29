@@ -1,7 +1,7 @@
 # Doca workbench in DeepSeek Harness
 
 **Level**: standard
-**Status**: implemented
+**Status**: superseded
 **Created**: 2026-11-27
 **Decision**: The user chose the real Doca website with a compact layout in Harness, rather than a second implementation of Doca inside the plugin. This changes presentation and navigation only.
 
@@ -20,6 +20,10 @@ Extend `@smartdoca/dsh-doca` dev.8 for Harness Desktop 0.2.2-rc.2 and the Doca W
 ## Design
 
 Reuse the registered Harness Desktop `browser` page with `openTab` and scope the launch to the currently mounted conversation. The left Doca panel is a global panel without a session sidebar, so its `openTab` callback first returns to the retained conversation (`selectPanel(null)` — a synchronous store notification for user gestures) and only opens the Browser tab once a conversation surface is mounted; with none, the callback throws and the link keeps its ordinary external behavior. Doca consumes the exact, presentation-only hash marker; reuse the Documents and Libraries dashboards, the existing `GET /api/v1/resources` access filtering and native document routes. The compact layout uses existing translations, collapses repeated navigation and moves secondary controls out of the primary reading path. The [integration README](../../integrations/dsh-doca/README.md) describes the existing shortcuts and this workbench behavior.
+
+## Superseded
+
+This design was replaced before release by [023-dsh-doca-site-view](../023-dsh-doca-site-view/spec.md) and has no remaining user-visible part: the site is no longer hosted in a Browser tab but embedded in a main-column view and in the plugin's own right-sidebar tab, and the compact layout is no longer tied to the exact URL marker alone. The compact Documents and Libraries dashboards it introduced (AC-001, AC-002, AC-005) are still the basis of the narrow layout and are specified there. The login-return limitation recorded below was later lifted at the user's request (023 validation); that change to Doca's own login-return flow was excluded here pending a separate agreement and still awaits one. One use of the Browser tab this spec introduced remains: a reading tab's link to the full document. It opens a Browser tab only once the website session is confirmed; while the session is gone it shows the plugin's site view instead, so the Browser tab does not open on the site's login page ([023](../023-dsh-doca-site-view/spec.md), AC-003).
 
 ## Compatibility decision
 
