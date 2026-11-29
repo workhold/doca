@@ -9,7 +9,7 @@ import { HttpDocaWire } from './wire/http-adapter.js'
 import { ContextPool } from './contexts/contexts.js'
 import { Reading } from './reading/reading.js'
 import DocaQueriesService, { type DocaQueriesBackend, type IdentitiesBackend, type UiConnectionState, type UiIdentityState } from './queries/service.js'
-import { deleteIdentity, loadIdentities, saveIdentityFromSignIn, saveIdentities, selectIdentity, upsertIdentity, guardedCredentials, sameSite } from './identities/identities.js'
+import { deleteIdentity, loadIdentities, saveIdentityFromSignIn, selectIdentity, guardedCredentials, sameSite } from './identities/identities.js'
 import { normalizeServerUrl } from './config.js'
 import { buildManifest } from './queries/manifest.js'
 import { transferToolDefinitions } from './transfer/tools.js'
@@ -403,7 +403,7 @@ export const apply = (ctx: DshContext, config: Partial<DocaPluginConfig>): (() =
         return {
           list: async () => {
             try {
-              const identityState = await loadIdentities(store, { serverUrl, tokenRef })
+              const identityState = await loadIdentities(store)
               return { ok: true, value: wrapIdentities(identityState) }
             } catch (error) {
               return failed('list', 'list-failed', 'Could not read the saved Doca identities.')(error)
@@ -433,7 +433,7 @@ export const apply = (ctx: DshContext, config: Partial<DocaPluginConfig>): (() =
           remove: async (args, signal) => {
             try {
               signal.throwIfAborted()
-              const identityState = await loadIdentities(store, { serverUrl, tokenRef })
+              const identityState = await loadIdentities(store)
               // The token the connection runs on is the committed row's, which may be
               // one this instance has not reloaded for yet.
               const inUse = committedRow(editor, entry).tokenRef ?? tokenRef
@@ -447,7 +447,7 @@ export const apply = (ctx: DshContext, config: Partial<DocaPluginConfig>): (() =
               signal.throwIfAborted()
               const refused = companyRefusal()
               if (refused !== undefined) return refused
-              const identityState = await loadIdentities(store, { serverUrl, tokenRef })
+              const identityState = await loadIdentities(store)
               const applied = await selectIdentity(store, editor, entry, identityState, args.id)
               if (!applied) return failure('identity-not-found', 'This identity no longer exists.')
               // The config change hot-reloads the plugin, which reconnects to the
@@ -465,7 +465,7 @@ export const apply = (ctx: DshContext, config: Partial<DocaPluginConfig>): (() =
               // its website is not signed in from here, so no password is handed out.
               const refused = companyRefusal()
               if (refused !== undefined) return refused
-              const identityState = await loadIdentities(store, { serverUrl, tokenRef })
+              const identityState = await loadIdentities(store)
               // An explicit id wins (the surface names the identity it just selected).
               // Otherwise only an identity of the connected site qualifies: credentials
               // of another site are never handed out for it.

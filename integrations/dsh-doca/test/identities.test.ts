@@ -49,33 +49,47 @@ function fakeEditor(current: Applied = { serverUrl: 'https://old.example', token
   return { applied, edit }
 }
 
-const LEGACY = { serverUrl: 'https://prod.example', tokenRef: 'DOCA_MCP_SITE_prod_abcdef' }
+const PROD = { name: 'Prod', serverUrl: 'https://prod.example', username: '', tokenRef: 'DOCA_MCP_SITE_prod_abcdef' }
 const LOCAL = { name: 'Local', serverUrl: 'http://127.0.0.1:39130', username: 'dev', tokenRef: 'DOCA_MCP_SITE_local_1' }
 const readState = async (credentials: ReturnType<typeof fakeCredentials>): Promise<IdentityState> =>
   JSON.parse(credentials.store.get(IDENTITIES_REF) ?? '{}') as IdentityState
 
+/** A store that already holds one saved site, the way every site is saved: through the store's own write path. */
+async function savedCredentials() {
+  const credentials = fakeCredentials()
+  const state = await upsertIdentity(credentials, { identities: [] }, PROD)
+  return { credentials, state }
+}
+
 describe('Doca identities', () => {
-  it('migrates a legacy connection into one active identity and persists it', async () => {
+  it('lists nothing when nothing is stored, and a read never writes', async () => {
     const credentials = fakeCredentials()
-    const first = await loadIdentities(credentials, LEGACY)
-    expect(first.identities).toHaveLength(1)
-    expect(first.identities[0]).toMatchObject({ name: 'Default site', serverUrl: LEGACY.serverUrl, tokenRef: LEGACY.tokenRef })
-    expect(first.activeId).toBe(first.identities[0]?.id)
-    // Persisted: a second read returns the same state and synthesizes nothing.
-    const second = await loadIdentities(credentials, LEGACY)
-    expect(second.identities[0]?.id).toBe(first.identities[0]?.id)
+    // No conversion of an earlier connection: a site enters the list only through a
+    // sign-in or an explicit save, never through a read.
+    expect(await loadIdentities(credentials)).toEqual({ identities: [] })
+    expect(credentials.store.size).toBe(0)
+    expect(await loadIdentities(credentials)).toEqual({ identities: [] })
   })
 
-  it('returns an empty state when nothing is configured', async () => {
+  it('returns what is stored, unchanged', async () => {
+    const { credentials, state } = await savedCredentials()
+    expect(await loadIdentities(credentials)).toEqual(state)
+    expect(state.identities).toHaveLength(1)
+    expect(state.activeId).toBe(state.identities[0]?.id)
+  })
+
+  it('records a sign-in as the first identity of an empty list, under its site', async () => {
     const credentials = fakeCredentials()
-    const state = await loadIdentities(credentials, undefined)
-    expect(state.identities).toEqual([])
-    expect(state.activeId).toBeUndefined()
+    // The row as committed may carry a trailing slash.
+    const next = await saveIdentityFromSignIn(credentials, 'DOCA_MCP_TOKEN', { serverUrl: 'https://prod.example/', username: 'dev', password: 'pw' })
+    expect(next.identities).toHaveLength(1)
+    expect(next.identities[0]).toMatchObject({ name: 'prod.example', serverUrl: 'https://prod.example', tokenRef: 'DOCA_MCP_TOKEN', username: 'dev' })
+    expect(next.activeId).toBe(next.identities[0]?.id)
+    expect(credentials.store.get(next.identities[0]?.passwordRef ?? '')).toBe('pw')
   })
 
   it('upserts identities with stable ids and stores the website password separately', async () => {
-    const credentials = fakeCredentials()
-    const state = await loadIdentities(credentials, LEGACY)
+    const { credentials, state } = await savedCredentials()
     const next = await upsertIdentity(credentials, state, { ...LOCAL, password: 'dev-passphrase' })
     expect(next.identities).toHaveLength(2)
     const added = next.identities.find(item => item.serverUrl === LOCAL.serverUrl)
@@ -91,8 +105,7 @@ describe('Doca identities', () => {
   })
 
   it('fails the save when the password cannot be stored, leaving the list unchanged', async () => {
-    const credentials = fakeCredentials()
-    const state = await loadIdentities(credentials, LEGACY)
+    const { credentials, state } = await savedCredentials()
     // The password reference of a new identity is derived from a random id, so make
     // every write of a password-shaped reference fail.
     const original = credentials.set.bind(credentials)
@@ -105,28 +118,26 @@ describe('Doca identities', () => {
   })
 
   it('deletes an identity but keeps the token the active connection runs on', async () => {
-    const credentials = fakeCredentials()
-    const state = await loadIdentities(credentials, LEGACY)
-    credentials.store.set(LEGACY.tokenRef, 'token-in-use')
-    const removed = await deleteIdentity(credentials, state, state.activeId, LEGACY.tokenRef)
+    const { credentials, state } = await savedCredentials()
+    credentials.store.set(PROD.tokenRef, 'token-in-use')
+    const removed = await deleteIdentity(credentials, state, state.activeId, PROD.tokenRef)
     expect(removed.identities).toHaveLength(0)
     expect(removed.activeId).toBeUndefined()
     // The connection still runs on that token, so it stays in the store.
-    expect(credentials.store.get(LEGACY.tokenRef)).toBe('token-in-use')
+    expect(credentials.store.get(PROD.tokenRef)).toBe('token-in-use')
   })
 
   it('deletes the minted token of an identity nothing uses any more, and never a user-managed one', async () => {
-    const credentials = fakeCredentials()
-    const state = await loadIdentities(credentials, LEGACY)
+    const { credentials, state } = await savedCredentials()
     credentials.store.set(LOCAL.tokenRef, 'local-token')
     credentials.store.set('DOCA_MCP_TOKEN', 'user-managed')
     const withLocal = await upsertIdentity(credentials, state, LOCAL)
     const local = withLocal.identities.find(item => item.serverUrl === LOCAL.serverUrl)!
-    const removed = await deleteIdentity(credentials, withLocal, local.id, LEGACY.tokenRef)
+    const removed = await deleteIdentity(credentials, withLocal, local.id, PROD.tokenRef)
     expect(removed.identities).toHaveLength(1)
     expect(credentials.store.has(LOCAL.tokenRef)).toBe(false)
-    // The migrated identity keeps the user's own reference untouched when it is deleted
-    // while not in use.
+    // An identity that carries the user's own reference leaves it untouched when it
+    // is deleted while not in use.
     const managed = await upsertIdentity(credentials, removed, { ...LOCAL, id: 'keep', tokenRef: 'DOCA_MCP_TOKEN', serverUrl: 'https://second.example' })
     const second = managed.identities.find(item => item.id === 'keep')!
     const last = await deleteIdentity(credentials, managed, second.id, 'some-other-ref')
@@ -135,31 +146,28 @@ describe('Doca identities', () => {
   })
 
   it('keeps a token another identity still refers to', async () => {
-    const credentials = fakeCredentials()
-    const state = await loadIdentities(credentials, LEGACY)
-    credentials.store.set(LEGACY.tokenRef, 'shared')
-    const shared = await upsertIdentity(credentials, state, { ...LOCAL, id: 'shared', tokenRef: LEGACY.tokenRef, serverUrl: 'https://mirror.example' })
+    const { credentials, state } = await savedCredentials()
+    credentials.store.set(PROD.tokenRef, 'shared')
+    const shared = await upsertIdentity(credentials, state, { ...LOCAL, id: 'shared', tokenRef: PROD.tokenRef, serverUrl: 'https://mirror.example' })
     const removed = await deleteIdentity(credentials, shared, 'shared', undefined)
     expect(removed.identities).toHaveLength(1)
-    expect(credentials.store.get(LEGACY.tokenRef)).toBe('shared')
+    expect(credentials.store.get(PROD.tokenRef)).toBe('shared')
   })
 
   it('select applies the identity and marks it active; an unknown id changes nothing', async () => {
-    const credentials = fakeCredentials()
-    const state = await loadIdentities(credentials, LEGACY)
+    const { credentials, state } = await savedCredentials()
     const next = await upsertIdentity(credentials, state, LOCAL)
     const local = next.identities.find(item => item.serverUrl === LOCAL.serverUrl)!
-    const editor = fakeEditor({ serverUrl: LEGACY.serverUrl, tokenRef: LEGACY.tokenRef })
+    const editor = fakeEditor({ serverUrl: PROD.serverUrl, tokenRef: PROD.tokenRef })
     expect(await selectIdentity(credentials, editor, { options: { id: 'entry' } }, next, local.id)).toBe(true)
     expect(editor.applied).toEqual({ serverUrl: local.serverUrl, tokenRef: local.tokenRef })
-    expect((await loadIdentities(credentials, LEGACY)).activeId).toBe(local.id)
+    expect((await loadIdentities(credentials)).activeId).toBe(local.id)
     const refusing = fakeEditor({}, true)
     expect(await selectIdentity(credentials, refusing, { options: { id: 'entry' } }, next, 'missing-id')).toBe(false)
   })
 
   it('puts the active marker back when the config commit is refused', async () => {
-    const credentials = fakeCredentials()
-    const state = await loadIdentities(credentials, LEGACY)
+    const { credentials, state } = await savedCredentials()
     const next = await upsertIdentity(credentials, state, LOCAL)
     const before = await readState(credentials)
     const local = next.identities.find(item => item.serverUrl === LOCAL.serverUrl)!
@@ -169,11 +177,9 @@ describe('Doca identities', () => {
   })
 
   it('records the committed token of a sign-in under the normalized site address', async () => {
-    const credentials = fakeCredentials()
-    const state = await loadIdentities(credentials, LEGACY)
+    const { credentials, state } = await savedCredentials()
     // The row as committed may carry a trailing slash; it names the same site as the
-    // identity the migration created, so it must update that one instead of adding
-    // a duplicate.
+    // saved identity, so it must update that one instead of adding a duplicate.
     const next = await saveIdentityFromSignIn(credentials, 'DOCA_MCP_TOKEN', {
       serverUrl: 'https://prod.example/', username: 'dev', password: 'pw',
     })
@@ -182,8 +188,7 @@ describe('Doca identities', () => {
   })
 
   it('moves the active marker to the identity the sign-in just committed', async () => {
-    const credentials = fakeCredentials()
-    const migrated = await loadIdentities(credentials, LEGACY)
+    const { credentials, state: before } = await savedCredentials()
     // The config row is the active connection: stored credentials for the silent
     // sign-in are looked up by it, so the marker has to follow.
     const next = await saveIdentityFromSignIn(credentials, 'DOCA_MCP_TOKEN_B', {
@@ -191,19 +196,18 @@ describe('Doca identities', () => {
     })
     const saved = next.identities.find(item => item.serverUrl === 'https://other.example')
     expect(next.activeId).toBe(saved?.id)
-    expect(migrated.activeId).not.toBe(next.activeId)
+    expect(before.activeId).not.toBe(next.activeId)
   })
 
   it('drops the token a replaced identity was minted once nothing uses it, never a user-managed one', async () => {
-    const credentials = fakeCredentials()
-    await loadIdentities(credentials, LEGACY)
-    credentials.store.set(LEGACY.tokenRef, 'old-minted-token')
-    const signIn = { serverUrl: LEGACY.serverUrl, username: 'dev', password: 'pw' }
+    const { credentials } = await savedCredentials()
+    credentials.store.set(PROD.tokenRef, 'old-minted-token')
+    const signIn = { serverUrl: PROD.serverUrl, username: 'dev', password: 'pw' }
     // The row already runs on the newly committed token, so the previous minted one
     // has no user left.
     const next = await saveIdentityFromSignIn(credentials, 'DOCA_MCP_SITE_prod_new', signIn, 'DOCA_MCP_SITE_prod_new')
     expect(next.identities).toHaveLength(1)
-    expect(credentials.store.has(LEGACY.tokenRef)).toBe(false)
+    expect(credentials.store.has(PROD.tokenRef)).toBe(false)
     // A reference the user manages themselves is never removed by the plugin.
     credentials.store.set('DOCA_MCP_TOKEN', 'user-managed')
     await saveIdentityFromSignIn(credentials, 'DOCA_MCP_TOKEN', signIn, 'DOCA_MCP_TOKEN')

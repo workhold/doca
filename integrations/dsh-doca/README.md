@@ -34,7 +34,7 @@ The identity surface lists the saved sites, one row each: the username over the 
 - **选择** (Select) on a row switches to that site. The current row is marked 当前 (Current).
 - **✕** on a row deletes the saved site and its stored credentials. It asks for a second click, and cannot be undone.
 - **连接** (Connect) on the current row signs in to that site again and enters it on its document list. It is offered when a password is stored for the site and its session is gone: after you signed out, and after the site refused the stored login — then Connect tries that password once more.
-- **Why the site is not signed in** is written under the rows: the site refused the stored login (connect again to update the password), or no password is stored for it. A site carried over from an earlier build is in the second case: use ＋ once to save its password.
+- **Why the site is not signed in** is written under the rows: the site refused the stored login (connect again to update the password), or no password is stored for it. The second case is what you see when the plugin was connected by hand in DSH Settings, with an address and a token reference but no saved site. There the connection form opens over the empty list with the address filled in: sign in there to save the site. Data written by earlier development builds of the plugin is not converted.
 - **When the site cannot be connected at all** — it cannot be reached, Doca did not allow MCP access, or the saved token is no longer in the credential store — the surface names the reason instead of the list's Connect, and 重新连接 (Connect again) opens the connection form with the address filled in.
 
 Each connection creates a personal MCP service on the Doca site, named `DeepSeek Harness`. A site you delete here keeps its MCP service; revoke it on the site's MCP settings page if you no longer want it.
@@ -50,7 +50,7 @@ Each connection creates a personal MCP service on the Doca site, named `DeepSeek
 ## Known limitations
 
 - **Password sign-in only.** A site that signs users in through an external provider cannot be connected, and the site's own login page is never shown inside the plugin.
-- **Company-service profiles** (a configured user ID) keep their fixed connection. They cannot switch identities, and the hosted website is not signed in from the plugin: the surface says so instead.
+- **Company-service profiles** (a configured user ID) keep their fixed connection. They cannot switch identities, and the hosted website is not signed in from the plugin: the surface says so instead, and the connection form does not open by itself there.
 - **The narrow layout ships with a Doca release.** A site that runs an older Doca shows its ordinary layout on the same address.
 - **Harness Desktop only** for the embedded site. Without the desktop browser bridge the Doca entries offer the connection and identity surfaces but no site view.
 - **Attachments that download rather than display** (a PDF, an archive) cannot be saved from inside DSH: its embedded browser cancels downloads.

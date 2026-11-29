@@ -188,8 +188,6 @@ const documentView = () => vi.fn(async () => ({
 const creds = (site: string, username: string, password: string) =>
   vi.fn(async () => ({ ok: true, value: { username, password, mcpToken: `tok-${username}`, serverUrl: site } }))
 const noCreds = vi.fn(async () => ({ ok: false, error: { code: 'doca/not-configured', message: '' } }))
-/** An identity that never had a website login: what a connection of a build that predates identities becomes on first read. */
-const bare = (site: string) => vi.fn(async () => ({ ok: true, value: { username: '', password: '', mcpToken: 'tok', serverUrl: site } }))
 const listed = (items: unknown[], activeId?: string) => vi.fn(async () => ({ ok: true, value: { identities: items, activeId } }))
 const identity = (id: string, site: string, username: string) => ({ id, name: username, serverUrl: site, username })
 const connection = (state: 'ready' | 'failed', serverUrl: string) =>
@@ -454,18 +452,28 @@ describe('why the site is not signed in', () => {
     await view.unmount()
   })
 
-  it('says that a company-service profile does not sign the website in, and offers no Connect', async () => {
-    const doca = docaMock({
-      websiteLoginInfo: vi.fn(async () => ({ ok: false, error: { code: 'doca/company-connection', message: '' } })),
-      identitiesList: listed([identity('id-a', A, 'ua')], 'id-a'),
-    })
-    const view = await mountHome(doca)
+  it('says that a company-service profile does not sign the website in, offers no Connect, and opens no form by itself', async () => {
+    const refused = vi.fn(async () => ({ ok: false, error: { code: 'doca/company-connection', message: '' } }))
+    // Such a profile cannot save a site, so its list is empty: the note has to show
+    // over it, not a form that could only be refused.
+    const withEmptyList = await mountHome(docaMock({ websiteLoginInfo: refused, identitiesList: listed([]) }))
     await advance(COMMIT_PROBE_DELAY + 10)
     expect(identities()).toBe(true)
     expect(text()).toContain('[doca.error.company-connection]')
+    expect(text()).toContain('[doca.identity.empty]')
+    expect(document.querySelector('form.doca-signin')).toBeNull()
     expect(button('[doca.identity.reconnect]')).toBeUndefined()
     expect(world.logins).toEqual([])
-    await view.unmount()
+    // ＋ still opens the form when the user asks for it.
+    await click(button('[doca.identity.add]'), 'add an identity')
+    expect(text()).toContain('[doca.connection.connectTitle]')
+    await withEmptyList.unmount()
+    const withOneIdentity = await mountHome(docaMock({ websiteLoginInfo: refused, identitiesList: listed([identity('id-a', A, 'ua')], 'id-a') }))
+    await advance(COMMIT_PROBE_DELAY + 10)
+    expect(text()).toContain('[doca.error.company-connection]')
+    expect(button('[doca.identity.reconnect]')).toBeUndefined()
+    expect(document.querySelector('form.doca-signin')).toBeNull()
+    await withOneIdentity.unmount()
   })
 
   it('is raised for a sign-out that changes no address', async () => {
@@ -486,6 +494,21 @@ describe('why the site is not signed in', () => {
     await click(button('[doca.site.showActivity]'), 'back to the site')
     await advance(COMMIT_PROBE_DELAY + 10)
     expect(identities()).toBe(true)
+    expect(world.logins).toEqual([])
+    await view.unmount()
+  })
+
+  it('closes the connection form again when the surface finds a company-service profile', async () => {
+    const refused = vi.fn(async () => ({ ok: false, error: { code: 'doca/company-connection', message: '' } }))
+    const view = await mountHome(docaMock({ websiteLoginInfo: refused, identitiesList: listed([]) }))
+    // The identity surface is opened before the guest has looked at the session: the
+    // empty list opens the form, as it does on first use.
+    await click(button('[doca.connection.edit]'), 'open the identity surface')
+    expect(text()).toContain('[doca.connection.connectTitle]')
+    await advance(COMMIT_PROBE_DELAY + 10)
+    // The answer arrives: the form goes, the note stays.
+    expect(document.querySelector('form.doca-signin')).toBeNull()
+    expect(text()).toContain('[doca.error.company-connection]')
     expect(world.logins).toEqual([])
     await view.unmount()
   })
@@ -572,88 +595,7 @@ describe('a refused stored password', () => {
     await again.unmount()
   })
 
-  it('stops the legacy migration at the refusal: one request, the old copy kept, the surface shown at once', async () => {
-    world.loginStatus = 401
-    localStorage.setItem('doca.dsh-web-login', JSON.stringify({ login: 'legacy', password: 'legacy-pw' }))
-    const save = vi.fn(async () => ({ ok: true, value: { identities: [], activeId: undefined } }))
-    const view = await mountHome(docaMock({ websiteLoginInfo: bare(A), identitiesSave: save }))
-    // Within the first probe window: the refusal ends the attempt, no retry round follows.
-    await advance(PROBE_WINDOW + 1)
-    expect(world.logins.map(entry => entry.body)).toEqual([{ login: 'legacy', password: 'legacy-pw' }])
-    expect(save).not.toHaveBeenCalled()
-    expect(localStorage.getItem('doca.dsh-web-login')).not.toBeNull()
-    expect(text()).toContain('[doca.connection.connectTitle]')
-    await advance(PROBE_WINDOW * 2)
-    expect(world.logins).toHaveLength(1)
-    await view.unmount()
-  })
-
-  it('tries the legacy entry once per site and run, so a site that refuses it does not see it again', async () => {
-    world.loginStatus = 401
-    localStorage.setItem('doca.dsh-web-login', JSON.stringify({ login: 'legacy', password: 'legacy-pw' }))
-    const view = await mountHome(docaMock({ websiteLoginInfo: bare(A) }))
-    await advance(PROBE_WINDOW)
-    expect(world.logins).toHaveLength(1)
-    await view.unmount()
-    const again = await mountHome(docaMock({ websiteLoginInfo: bare(A) }))
-    await advance(PROBE_WINDOW * 3)
-    expect(world.logins).toHaveLength(1)
-    expect(identities()).toBe(true)
-    await again.unmount()
-  })
-
-  it('does not repeat a legacy attempt that did not complete, not even on a remount', async () => {
-    // The site fails the request instead of refusing it: nothing is recorded as a refusal.
-    world.loginStatus = 500
-    localStorage.setItem('doca.dsh-web-login', JSON.stringify({ login: 'legacy', password: 'legacy-pw' }))
-    const view = await mountHome(docaMock({ websiteLoginInfo: bare(A) }))
-    await advance(PROBE_WINDOW)
-    expect(world.logins).toHaveLength(1)
-    expect(identities()).toBe(true)
-    await view.unmount()
-    const again = await mountHome(docaMock({ websiteLoginInfo: bare(A) }))
-    await advance(PROBE_WINDOW * 3)
-    expect(world.logins).toHaveLength(1)
-    await again.unmount()
-  })
-
-  it('stops at the refusal on the identity it belongs to, leading to the no-password hint and no Connect', async () => {
-    world.loginStatus = 401
-    localStorage.setItem('doca.dsh-web-login', JSON.stringify({ login: 'legacy', password: 'legacy-pw' }))
-    const view = await mountHome(docaMock({ websiteLoginInfo: bare(A), identitiesList: listed([identity('id-a', A, '')], 'id-a') }))
-    await advance(COMMIT_PROBE_DELAY + 10)
-    expect(world.logins).toHaveLength(1)
-    expect(text()).toContain('[doca.identity.noPassword]')
-    expect(text()).not.toContain('[doca.identity.loginRefused]')
-    expect(button('[doca.identity.reconnect]')).toBeUndefined()
-    // A later look at the hidden page says the same, not a refused password Connect could retry.
-    await act(async () => { world.webviews[0]!.__url = `${A}/#/home`; emit(world.webviews[0]!, 'did-navigate-in-page') })
-    await advance(PROBE_WINDOW + 1)
-    expect(text()).toContain('[doca.identity.noPassword]')
-    expect(button('[doca.identity.reconnect]')).toBeUndefined()
-    expect(world.logins).toHaveLength(1)
-    await view.unmount()
-  })
-
-  it('is not tried on an identity that has a username but no password, nor where the site has no identity', async () => {
-    localStorage.setItem('doca.dsh-web-login', JSON.stringify({ login: 'legacy', password: 'legacy-pw' }))
-    // The entry cannot say which site it belonged to: an identity that once had a login is not the one to try it on.
-    const withoutPassword = vi.fn(async () => ({ ok: true, value: { username: 'ua', password: '', mcpToken: 'tok', serverUrl: A } }))
-    const view = await mountHome(docaMock({ websiteLoginInfo: withoutPassword, identitiesList: listed([identity('id-a', A, 'ua')], 'id-a') }))
-    await advance(COMMIT_PROBE_DELAY + 10)
-    expect(withoutPassword).toHaveBeenCalled()
-    expect(world.logins).toEqual([])
-    expect(text()).toContain('[doca.identity.noPassword]')
-    await view.unmount()
-    const stranger = await mountHome(docaMock({ websiteLoginInfo: noCreds }))
-    await advance(COMMIT_PROBE_DELAY + 10)
-    expect(world.logins).toEqual([])
-    expect(text()).toContain('[doca.connection.connectTitle]')
-    await stranger.unmount()
-  })
-
-  it('never tries the legacy entry on a site the user is switching to', async () => {
-    localStorage.setItem('doca.dsh-web-login', JSON.stringify({ login: 'legacy', password: 'legacy-pw' }))
+  it('sends nothing of another identity when the user switches to a site that holds no password', async () => {
     let followed = false
     // The host answers for the chosen identity, and for B by default once it has followed the switch.
     const loginInfo = vi.fn(async (args: { id?: string }) => args.id === 'id-b' || followed
@@ -669,10 +611,10 @@ describe('a refused stored password', () => {
     await click(button('[doca.connection.edit]'), 'open the identity surface')
     await click(row(hostB()).querySelector('.doca-identity-select'), 'select B')
     await advance(PROBE_WINDOW * 3)
-    // B holds no password: the surface says so, and the old entry of another site is not posted to B.
+    // B holds no password: the surface says so, and the login stored for A is not posted to B.
     expect(world.logins).toEqual([])
     expect(text()).toContain('[doca.identity.noPassword]')
-    // The host has followed the switch by now; a later move of B's page does not reach for the entry either.
+    // The host has followed the switch by now; a later move of B's page changes nothing.
     const guest = world.webviews.at(-1)!
     await act(async () => { guest.__url = `${B}/#/home`; emit(guest, 'did-navigate-in-page') })
     await advance(PROBE_WINDOW + 1)
@@ -932,6 +874,24 @@ describe('credential rules of the guest', () => {
     await view.unmount()
   })
 
+  it('ignores the website login that earlier builds of the plugin kept in the browser, on a site without a saved login and on one without any saved site', async () => {
+    // Such an entry cannot say which site it belonged to: it is neither used nor removed.
+    localStorage.setItem('doca.dsh-web-login', JSON.stringify({ login: 'legacy', password: 'legacy-pw' }))
+    const withoutLogin = vi.fn(async () => ({ ok: true, value: { username: '', password: '', mcpToken: 'tok', serverUrl: A } }))
+    const view = await mountHome(docaMock({ websiteLoginInfo: withoutLogin, identitiesList: listed([identity('id-a', A, '')], 'id-a') }))
+    await advance(COMMIT_PROBE_DELAY + 10)
+    expect(world.logins).toEqual([])
+    expect(text()).toContain('[doca.identity.noPassword]')
+    await view.unmount()
+    // The shape of a connection in the plugin's config row that never saved its site.
+    const stranger = await mountHome(docaMock({ websiteLoginInfo: noCreds, identitiesList: listed([]) }))
+    await advance(COMMIT_PROBE_DELAY + 10)
+    expect(world.logins).toEqual([])
+    expect(text()).toContain('[doca.connection.connectTitle]')
+    expect(localStorage.getItem('doca.dsh-web-login')).not.toBeNull()
+    await stranger.unmount()
+  })
+
   it('C-04: a logout inside the site is not undone by the Activity toggle or a document link, only by Connect', async () => {
     const view = await mountSignedIn(docaMock({ websiteLoginInfo: creds(A, 'ua', 'secret-a'), identitiesList: listed([identity('id-a', A, 'ua')], 'id-a') }))
     expect(world.logins).toEqual([])
@@ -964,15 +924,35 @@ describe('credential rules of the guest', () => {
     expect(world.loads).toHaveLength(loads)
     await view.unmount()
   })
+})
 
-  it('F17: legacy credentials are kept until the identity save confirms', async () => {
-    localStorage.setItem('doca.dsh-web-login', JSON.stringify({ login: 'legacy', password: 'legacy-pw' }))
-    const save = vi.fn(async () => ({ ok: false, error: { code: 'doca/save-failed', message: 'nope' } }))
-    const view = await mountHome(docaMock({ websiteLoginInfo: bare(A), identitiesSave: save }))
-    await advance(PROBE_WINDOW + 1)
-    expect(world.logins.map(entry => entry.body)).toEqual([{ login: 'legacy', password: 'legacy-pw' }])
-    expect(save).toHaveBeenCalledTimes(1)
-    expect(localStorage.getItem('doca.dsh-web-login')).not.toBeNull()
+describe('a connection that never saved its site', () => {
+  it('gets the connection form over the empty list with the address filled in, and the first sign-in saves the site', async () => {
+    let saved = false
+    const loginInfo = vi.fn(async () => saved
+      ? { ok: true, value: { username: 'ua', password: 'secret-a', mcpToken: 'tok', serverUrl: A } }
+      : { ok: false, error: { code: 'doca/not-configured', message: '' } })
+    const save = vi.fn(async () => { saved = true; return { ok: true, value: { identities: [], activeId: undefined } } })
+    const view = await mountHome(docaMock({ websiteLoginInfo: loginInfo, identitiesList: listed([]), identitiesSave: save }))
+    // At once: nothing is stored that could sign the site in, so nothing is waited for.
+    await advance(COMMIT_PROBE_DELAY + 10)
+    expect(identities()).toBe(true)
+    expect(text()).toContain('[doca.identity.empty]')
+    expect(text()).toContain('[doca.connection.connectTitle]')
+    expect(text()).toContain('[doca.connection.connectHint]')
+    expect(text()).not.toContain('[doca.identity.noPassword]')
+    expect((document.querySelector('input[name="serverUrl"]') as HTMLInputElement).value).toBe(A)
+    expect(button('[doca.identity.reconnect]')).toBeUndefined()
+    expect(world.logins).toEqual([])
+    await type(document.querySelector('input[name="login"]'), 'ua')
+    await type(document.querySelector('input[name="password"]'), 'secret-a')
+    await act(async () => { document.querySelector('form.doca-signin')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await advance(PROBE_WINDOW * 3)
+    expect(save).toHaveBeenCalledWith({ username: 'ua', password: 'secret-a' })
+    // The rebuilt guest finds the saved login and signs the site in.
+    expect(world.logins.map(entry => entry.body)).toEqual([{ login: 'ua', password: 'secret-a' }])
+    expect(identities()).toBe(false)
+    expect(covered()).toBe(false)
     await view.unmount()
   })
 })

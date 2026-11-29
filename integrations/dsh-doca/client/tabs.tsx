@@ -23,27 +23,6 @@ type DocaKey = keyof typeof en
 type DocaTranslate = (key: DocaKey, params?: Record<string, string | number>) => string
 export type BrowserTab = (kind: 'browser', options: { params: { url: string } }) => void
 
-/** Legacy pre-identity credentials, migrated into the identity store on use. */
-interface LegacyWebLogin {
-  login: string
-  password: string
-}
-const LEGACY_WEB_LOGIN_KEY = 'doca.dsh-web-login'
-function readLegacyWebLogin(): LegacyWebLogin | undefined {
-  try {
-    const raw = localStorage.getItem(LEGACY_WEB_LOGIN_KEY)
-    if (!raw) return undefined
-    const parsed = JSON.parse(raw) as Partial<LegacyWebLogin>
-    if (typeof parsed.login === 'string' && typeof parsed.password === 'string' && parsed.login && parsed.password) {
-      return { login: parsed.login, password: parsed.password }
-    }
-    return undefined
-  } catch { return undefined }
-}
-function clearLegacyWebLogin(): void {
-  try { localStorage.removeItem(LEGACY_WEB_LOGIN_KEY) } catch {}
-}
-
 /** Hand-written shape of the desktop browser lease bridge exposed on `dshDesktop`. */
 export interface PanelDesktopBridge {
   acquire: (workspace: string) => Promise<{ lease: string; partition: string }>
@@ -193,11 +172,6 @@ function FormatIcon({ format, t }: { format: string; t: DocaTranslate }) {
  */
 const seenSessions = new Map<string, 'in' | 'out' | 'refused'>()
 
-/** Sites on which the legacy website login was tried in this renderer run. */
-const legacyLoginTried = new Set<string>()
-/** Sites that refused a legacy login while nothing else is stored for them: nothing there that Connect could retry. */
-const refusedWithoutLogin = new Set<string>()
-
 /** `ok` signed in, `rejected` the site refused these credentials, `failed` the attempt did not complete. */
 type SignInOutcome = 'ok' | 'rejected' | 'failed'
 
@@ -206,13 +180,8 @@ const signInFlights = new Map<string, Promise<SignInOutcome>>()
 
 /** Explicit intent to enter a site again (select, sign in, reconnect) re-arms its automatic sign-in. */
 function resumeSiteSession(site?: string): void {
-  if (site === undefined) {
-    seenSessions.clear()
-    refusedWithoutLogin.clear()
-  } else {
-    seenSessions.delete(siteKeyOf(site))
-    refusedWithoutLogin.delete(siteKeyOf(site))
-  }
+  if (site === undefined) seenSessions.clear()
+  else seenSessions.delete(siteKeyOf(site))
 }
 
 /** Consecutive commits to another origin after which the guest stops turning the navigation back. */
@@ -760,19 +729,15 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
         }
         type StoredLogin = { username: string; password: string }
         /**
-         * The website login the host holds for the site this guest shows:
-         * - the credentials themselves;
-         * - `bare`: an identity of this site that never had a website login, which is
-         *   what a connection of a build that predates identities becomes on its
-         *   first read;
-         * - `missing`: nothing is stored that could sign this site in;
-         * - `company`: this Harness profile runs a company service with a fixed user
-         *   ID, for which the website is not signed in from here;
-         * - undefined when there is no answer — also while the host still answers for
-         *   another site, the reload a switch triggers — so nothing of that other
-         *   site is ever sent here.
+         * The website login the host holds for the site this guest shows: the
+         * credentials; `missing` when nothing is stored that could sign this site
+         * in; `company` when this Harness profile runs a company service with a
+         * fixed user ID, for which the website is not signed in from here;
+         * undefined when there is no answer — also while the host still answers
+         * for another site, the reload a switch triggers — so nothing of that other
+         * site is ever sent here.
          */
-        type HeldLogin = StoredLogin | 'bare' | 'missing' | 'company' | undefined
+        type HeldLogin = StoredLogin | 'missing' | 'company' | undefined
         const storedLogin = async (): Promise<HeldLogin> => {
           const args = identityRef.current === undefined ? {} : { id: identityRef.current }
           const result = await doca.websiteLoginInfo(args, run.signal).catch(() => undefined)
@@ -783,28 +748,9 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
           }
           const stored = result.value
           if (!isSiteAddress(site, stored.serverUrl)) return undefined
-          if (stored.username === '' && stored.password === '') return 'bare'
           return stored.username === '' || stored.password === ''
             ? 'missing'
             : { username: stored.username, password: stored.password }
-        }
-        // Credentials kept by builds that predate identities are moved into the
-        // identity store; the old copy is dropped only after that store confirmed
-        // the save. The entry cannot say which site it belonged to, so it is used
-        // only where it can belong — on the bare identity such a connection
-        // becomes — and once per site and run. `rejected`: the site refused them
-        // (recorded for the run by postSignIn); `skipped`: nothing was tried, or the
-        // attempt did not complete.
-        const migrateLegacyLogin = async (): Promise<'ok' | 'rejected' | 'skipped'> => {
-          if (legacyLoginTried.has(siteKey)) return 'skipped'
-          const legacy = readLegacyWebLogin()
-          if (legacy === undefined) return 'skipped'
-          legacyLoginTried.add(siteKey)
-          const outcome = await guestSignIn(legacy.login, legacy.password)
-          if (outcome !== 'ok') return outcome === 'rejected' ? 'rejected' : 'skipped'
-          const saved = await doca.identitiesSave({ username: legacy.login, password: legacy.password }, run.signal).catch(() => undefined)
-          if (saved?.ok === true) clearLegacyWebLogin()
-          return 'ok'
         }
         let probeTimer: ReturnType<typeof setTimeout> | undefined
         let probeScheduled = false
@@ -848,9 +794,8 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
             const seen = seenSessions.get(siteKey)
             if (seen === 'refused') {
               // The stored password was refused earlier in this run; the surface
-              // offers Connect instead of sending it again — unless what was refused
-              // is a legacy login and nothing else is stored for the site.
-              settle(false, refusedWithoutLogin.has(siteKey) ? 'no-credentials' : 'refused')
+              // offers Connect instead of sending it again.
+              settle(false, 'refused')
               return
             }
             if (seen !== undefined) {
@@ -871,14 +816,9 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
               if (outcome === 'ok') return
               if (outcome === 'rejected') return settle(false, 'refused')
             } else if (stored !== undefined) {
-              // The entry of builds that predate identities is tried on the bare
-              // identity such a connection becomes, and only there. Whatever its
-              // answer, nothing else is stored for this site, and waiting does not
-              // change that: the surface says so.
-              const legacy = stored === 'bare' ? await migrateLegacyLogin() : 'skipped'
-              if (run.signal.aborted) return
-              if (legacy === 'ok') return
-              if (legacy === 'rejected') refusedWithoutLogin.add(siteKey)
+              // Nothing is stored that could sign this site in, and waiting does
+              // not change that: the surface says so. A login that an earlier build
+              // of the plugin kept elsewhere is not looked for.
               return settle(false, stored === 'company' ? 'company' : 'no-credentials')
             }
             // The attempt did not complete, or the host gave no answer yet (the
@@ -1045,6 +985,8 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
   const emptyNoted = useRef(false)
   const onEmptyRef = useRef(onEmpty)
   onEmptyRef.current = onEmpty
+  const lossRef = useRef(loss)
+  lossRef.current = loss
   const empty = !request.loading && request.value?.ok === true && request.value.value.identities.length === 0
   useEffect(() => {
     if (!empty) {
@@ -1052,6 +994,9 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
       return
     }
     if (emptyNoted.current) return
+    // A company-service profile cannot sign a site in from here: an empty list does
+    // not open the form for it, so the note that names the reason stays visible.
+    if (lossRef.current === 'company') return
     emptyNoted.current = true
     onEmptyRef.current?.()
   }, [empty])
@@ -1374,6 +1319,14 @@ async function saveIdentity(doca: DocRemote, login: string, password: string): P
   return saved?.ok === true
 }
 
+/**
+ * A company-service profile is never shown the connection form by itself: it cannot
+ * sign a site in from here, and the form would only end in a refusal.
+ */
+function useNoFormForCompany(loss: AuthLoss | undefined, closeForm: () => void): void {
+  useEffect(() => { if (loss === 'company') closeForm() }, [loss, closeForm])
+}
+
 /** Right sidebar tab: the site in a narrow surface, the session activity, and the identity surface. */
 export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, openInBrowser, onSidebarHandoff, resolveWorkspaceFor, resolveUrl, noteUrl, initialUrl, currentSite, openInPanel }: DocaTabProps) {
   const { tab } = useTabInfo()
@@ -1385,6 +1338,8 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, openInBrowser
   const onAdd = (): void => setAdding(value => !value)
   const site = useSiteSurface(resolveUrl, closeOverlays)
   const { attempt, phase, setPhase, setAuthed, authLoss, bump, urlRef, urlGetterRef, navigateRef, pendingIdentityRef, resolveUrlForGuest, needSetup, listVersion } = site
+  const closeForm = useCallback((): void => setAdding(false), [])
+  useNoFormForCompany(authLoss, closeForm)
   // This tab stays mounted, so a page handed over from the main column reaches an
   // already mounted guest. A guest that is not mounted yet reads the page on mount.
   useEffect(() => onSidebarHandoff?.(url => {
@@ -1462,6 +1417,8 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, openInBrow
   const onAdd = (): void => setAdding(value => !value)
   const site = useSiteSurface(resolveUrl, closeOverlays)
   const { attempt, phase, setPhase, setAuthed, authLoss, bump, urlRef, urlGetterRef, navigateRef, pendingIdentityRef, resolveUrlForGuest, needSetup, listVersion } = site
+  const closeForm = useCallback((): void => setAdding(false), [])
+  useNoFormForCompany(authLoss, closeForm)
   const surface = needSetup || editing
   const toggleEditing = (): void => {
     setEditing(value => !value)

@@ -100,42 +100,16 @@ function parseState(raw: string | undefined): IdentityState | undefined {
   }
 }
 
-/** Legacy single connection carried by the plugin config row, if any. */
-export interface LegacyConnection {
-  serverUrl: string
-  tokenRef: string
-}
-
-/** The migration write in flight, shared by every caller: two first reads must not synthesize two identities. */
-let migrating: Promise<void> | undefined
-
 /**
- * Read the identity state. When nothing is stored yet, a legacy config row
- * with a real connection migrates into one synthesized identity and the state
- * is persisted. The write is repeated until it succeeds, so the step is
- * re-entrant; concurrent first reads share one migration.
+ * Read the identity state; nothing stored is an empty list. A read never
+ * writes: a site enters the list only through a sign-in or an explicit save.
+ * A connection that an earlier build of the plugin left in the config row is
+ * not converted into an identity — the identity surface offers the connection
+ * form for that site instead.
  */
-export async function loadIdentities(
-  credentials: IdentityCredentials,
-  legacy: LegacyConnection | undefined,
-): Promise<IdentityState> {
+export async function loadIdentities(credentials: IdentityCredentials): Promise<IdentityState> {
   const stored = parseState((await credentials.resolve(IDENTITIES_REF).catch(() => undefined))?.value)
-  if (stored !== undefined) return stored
-  if (!legacy || !legacy.serverUrl || !legacy.tokenRef) return { identities: [] }
-  const identity: DocaIdentity = {
-    id: randomUUID(),
-    name: 'Default site',
-    serverUrl: legacy.serverUrl,
-    username: '',
-    tokenRef: legacy.tokenRef,
-    passwordRef: '',
-  }
-  const state: IdentityState = { identities: [identity], activeId: identity.id }
-  migrating ??= credentials.set(IDENTITIES_REF, JSON.stringify(state))
-    .catch(() => {})
-    .finally(() => { migrating = undefined })
-  await migrating
-  return state
+  return stored ?? { identities: [] }
 }
 
 export async function saveIdentities(credentials: IdentityCredentials, state: IdentityState): Promise<void> {
@@ -286,20 +260,28 @@ async function restoreActiveMarker(credentials: IdentityCredentials, activeId: s
   }
 }
 
+/** An identity as the save below records it. */
+interface SignInRecord {
+  name?: string
+  serverUrl: string
+  username: string
+  password?: string
+}
+
 /**
  * Record the site a successful sign-in just connected to. The site address is
- * normalized the way the config row stores it, so it matches the identity a
- * migration created for the same site. `committedTokenRef` is the token reference
+ * normalized the way the config row stores it, so it matches an identity saved
+ * for the same site. `committedTokenRef` is the token reference
  * the config row now holds; the recorded identity becomes the active one, because
  * the row is the active connection.
  */
 export async function saveIdentityFromSignIn(
   credentials: IdentityCredentials,
   committedTokenRef: string,
-  input: { name?: string; serverUrl: string; username: string; password?: string },
+  input: SignInRecord,
   inUseTokenRef?: string,
 ): Promise<IdentityState> {
-  const state = await loadIdentities(credentials, undefined)
+  const state = await loadIdentities(credentials)
   const normalized = normalizeServerUrl(input.serverUrl)
   const serverUrl = normalized.ok ? normalized.url : input.serverUrl
   const existing = state.identities.find(item => sameSite(item.serverUrl, serverUrl))

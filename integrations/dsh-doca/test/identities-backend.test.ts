@@ -113,20 +113,21 @@ function localWire() {
 }
 
 describe('the identities face of the plugin', () => {
-  it('migrates a legacy row into one identity and records a sign-in on that identity', async () => {
+  it('lists nothing for a profile that never saved a site, and records a sign-in as its first identity', async () => {
     localWire()
     const h = await start({ row: { serverUrl: `${PROD}/`, tokenRef: TOKEN } })
     try {
-      const listed = await h.service().identitiesList(signal())
-      // The list names the site; token references stay inside the host.
-      expect(listed).toEqual({ ok: true, value: { identities: [{ id: expect.any(String), name: 'Default site', serverUrl: PROD, username: '', active: true }], activeId: expect.any(String) } })
-      // A row written with a trailing slash names the same site: the save updates the
-      // migrated identity instead of adding a second one for it.
+      // A connection in the plugin's config row is not turned into an identity, and
+      // reading the list writes nothing to the store.
+      expect(await h.service().identitiesList(signal())).toEqual({ ok: true, value: { identities: [] } })
+      expect(h.store.has(IDENTITIES_REF)).toBe(false)
+      // The list names the site and carries no token reference. A row written with a
+      // trailing slash names the site under its normalized address.
       const saved = await h.service().identitiesSave({ username: 'dev', password: 'pw' }, signal())
       expect(saved.ok).toBe(true)
       if (!saved.ok) return
       expect(saved.value.identities).toHaveLength(1)
-      expect(saved.value.identities[0]).toMatchObject({ serverUrl: PROD, username: 'dev', active: true })
+      expect(saved.value.identities[0]).toEqual({ id: expect.any(String), name: 'prod.example', serverUrl: PROD, username: 'dev', active: true })
       const state = readState(h.store)
       expect(h.store.get(state.identities[0]!.passwordRef)).toBe('pw')
       expect(state.activeId).toBe(state.identities[0]!.id)
@@ -229,20 +230,14 @@ describe('the identities face of the plugin', () => {
     // A password saved for this site by a sibling profile sits in the shared store.
     const h = await start({ userId: '11111111-1111-4111-8111-111111111111' })
     try {
-      // The legacy row becomes an identity on the first read.
-      await h.service().identitiesList(signal())
-      const seeded = readState(h.store)
-      h.store.set(IDENTITIES_REF, JSON.stringify({
-        identities: seeded.identities.map(item => ({ ...item, username: 'dev', passwordRef: webPasswordRef(item.id) })),
-        activeId: seeded.activeId,
-      }))
-      const passwordRef = readState(h.store).identities[0]!.passwordRef
-      h.store.set(passwordRef, 'dev-pw')
+      const own = { id: 'own-id', name: 'Prod', serverUrl: PROD, username: 'dev', tokenRef: TOKEN, passwordRef: webPasswordRef('own-id') }
+      h.store.set(IDENTITIES_REF, JSON.stringify({ identities: [own], activeId: own.id }))
+      h.store.set(own.passwordRef, 'dev-pw')
       expect(await h.service().identitiesSave({ username: 'dev', password: 'pw' }, signal())).toMatchObject({ ok: false, error: { code: 'doca/company-connection' } })
       expect(await h.service().identitiesSelect({ id: 'any' }, signal())).toMatchObject({ ok: false, error: { code: 'doca/company-connection' } })
       // Neither for the connected site nor for the identity named explicitly.
       expect(await h.service().websiteLoginInfo({}, signal())).toMatchObject({ ok: false, error: { code: 'doca/company-connection' } })
-      expect(await h.service().websiteLoginInfo({ id: seeded.identities[0]!.id }, signal())).toMatchObject({ ok: false, error: { code: 'doca/company-connection' } })
+      expect(await h.service().websiteLoginInfo({ id: own.id }, signal())).toMatchObject({ ok: false, error: { code: 'doca/company-connection' } })
       expect(h.commits).toHaveLength(0)
     } finally {
       await h.fiber.dispose()

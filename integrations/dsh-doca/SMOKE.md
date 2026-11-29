@@ -52,4 +52,4 @@ Use an isolated DSH home and a local Doca development instance. Never run this a
 
 ## Not covered here
 
-Real-time collaboration inside the embedded site; company-service profiles (a configured user ID); sites that sign in through an external provider; the deployed site before it runs a Doca release with the narrow layout; attachments that download rather than display (DSH cancels downloads); a reading tab's link to the full document while the site is signed out (it needs model activity to open a reading tab, and is covered by the component tests); and the legacy website login kept by builds `0.1.0-dev.13` to `dev.20` in the renderer's local storage.
+Real-time collaboration inside the embedded site; company-service profiles (a configured user ID); sites that sign in through an external provider; the deployed site before it runs a Doca release with the narrow layout; attachments that download rather than display (DSH cancels downloads); a reading tab's link to the full document while the site is signed out (it needs model activity to open a reading tab, and is covered by the component tests).
