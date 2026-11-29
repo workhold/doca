@@ -143,6 +143,48 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
 .ai-document-layout:has(.region-comments-drawer) .document-scroll-buttons {
   right: calc(min(360px, max(240px, 42%)) + 22px);
 }
+/* While the dock is open a compact pane keeps its rows one under another: the toolbars
+ * stay above the document, and the dock follows as a sheet over the lower part of a
+ * narrow pane or as a panel at the right of a wider one. */
+.app-shell[data-workspace-layout="compact"] .ai-document-layout:has(.region-comments-drawer) {
+  --comments-sheet-height: min(48dvh, 440px);
+  --comments-dock-width: min(360px, max(240px, 42%));
+}
+.app-shell[data-workspace-layout="compact"] .ai-document-main:has(> .document-comment-dock) {
+  display: flex;
+}
+.app-shell[data-workspace-layout="compact"] .ai-document-main:has(> .document-comment-dock) > .document-comment-dock {
+  flex: none;
+  height: var(--comments-sheet-height);
+  border-top: 1px solid var(--line-soft);
+  box-shadow: 0 -8px 24px rgb(15 18 25 / 12%);
+}
+/* The floating entry stays above the sheet; scrolling needs no buttons on a phone. */
+.app-shell[data-workspace-layout="compact"] .ai-document-layout:has(.region-comments-drawer) > .ai-document-trigger {
+  right: 22px;
+  bottom: calc(var(--comments-sheet-height) + 12px);
+}
+.app-shell[data-workspace-layout="compact"] .ai-document-layout:has(.region-comments-drawer) .document-scroll-buttons {
+  display: none;
+}
+@media (min-width: 560px) {
+  .app-shell[data-workspace-layout="compact"] .ai-document-main:has(> .document-comment-dock) > :not(.document-comment-dock) {
+    margin-right: var(--comments-dock-width);
+  }
+  .app-shell[data-workspace-layout="compact"] .ai-document-main:has(> .document-comment-dock) > .document-comment-dock {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: var(--comments-dock-width);
+    height: auto;
+    border-top: 0;
+    border-left: 1px solid var(--line-soft);
+    box-shadow: none;
+  }
+  .app-shell[data-workspace-layout="compact"] .ai-document-layout:has(.region-comments-drawer) > .ai-document-trigger {
+    right: calc(var(--comments-dock-width) + 22px);
+    bottom: 54px;
+  }
+}
 .surface-editor > .feedback {
   position: absolute;
   top: 8px;

@@ -11,16 +11,21 @@ import { MobilePluginPage } from "@web/plugins/mobile-page.js";
 import { NavigationArea, MoreNavigation, LeftNavigation, useNavigationLayout } from "@web/plugins/navigation.js";
 import { isAdminNavigationPath } from "@smartdoca/web-plugin-registry";
 import { WorkspaceHome } from "@web/features/workspace/home.js";
+import { FitPaneContext } from "@web/features/workspace/fit-pane.js";
 import { OfflineWorkspace } from "@web/features/workspace/offline-workspace.js";
 
 import {
   compactFlagTransition,
   compactMenuNavigation,
   compactWorkspaceQuery,
+  isCompactTab,
+  isCompactViewport,
   isCompactWorkspaceRoute,
   isCompactWorkspaceSurface,
-  readCompactWorkspaceFlag,
-  writeCompactWorkspaceFlag,
+  isRegularDisplayRoute,
+  readCompactTabChoice,
+  subscribeCompactViewport,
+  writeCompactTabChoice,
 } from "./compact-workspace-route.js";
 import { pluginRouteScope } from "./plugin-route-scope.js";
 import { useDismissibleDetails } from "@web/shared/dismissible-details.js";
@@ -249,7 +254,9 @@ function WorkspaceApp() {
       parentId: string | null;
       libraryId: string | null;
     }>({ kind: "document", parentId: null, libraryId: null });
-  const [compactSticky, setCompactSticky] = useState(readCompactWorkspaceFlag);
+  const [compactChoice, setCompactChoice] = useState(readCompactTabChoice);
+  const compactViewport = useSyncExternalStore(subscribeCompactViewport, isCompactViewport, () => false);
+  const compactSticky = isCompactTab(compactChoice, compactViewport);
   const [compactTreeOpen, setCompactTreeOpen] = useState(false);
   useEffect(() => {
     if (modal === "create") setResourceTitle("");
@@ -394,7 +401,8 @@ function WorkspaceApp() {
       return;
     }
     if (!bootstrap?.user) {
-      const target = loginReturnLocation(hash, compactSticky);
+      // Only a layout the marker chose returns to the marker's route; a viewport's default needs no marker.
+      const target = loginReturnLocation(hash, compactChoice === "compact");
       if (target) {
         rememberLoginDocument(target);
         return;
@@ -402,17 +410,20 @@ function WorkspaceApp() {
     }
     if (bootstrap && !bootstrap.user && !resourceId && hash !== "#/auth/complete" && hash !== "#/auth/error")
       takeLoginDocument();
-  }, [bootstrap?.user, resourceId, loginResource, hash, compactSticky]);
-  // The DSH compact mode sticks within the tab it was opened in: in-site links and the
-  // login return may strip the URL markers, but the tab stays compact on the list and
-  // document routes until it navigates elsewhere (sessionStorage is per tab, so ordinary
-  // windows are unaffected). Lives above the early returns: hooks must run on every
-  // render regardless of the route.
+  }, [bootstrap?.user, resourceId, loginResource, hash, compactChoice]);
+  // A tab keeps its layout without the URL markers: in-site links and the login
+  // return may strip them, so the tab stays compact, or ordinary, on the workspace
+  // routes until it navigates elsewhere (sessionStorage is per tab, so other
+  // windows are unaffected). A tab that never met a marker follows its viewport.
+  // Lives above the early returns: hooks must run on every render regardless of the route.
   useEffect(() => {
     const transition = compactFlagTransition(hash, compactSticky, location.search);
     if (transition === "keep") return;
-    writeCompactWorkspaceFlag(transition === "set");
-    setCompactSticky(transition === "set");
+    // A marker that names another layout is the tab's choice. Leaving the workspace
+    // only ends the choice, so the viewport's default applies again.
+    const choice = transition === "set" ? "compact" : isRegularDisplayRoute(hash, location.search) ? "regular" : undefined;
+    writeCompactTabChoice(choice);
+    setCompactChoice(choice);
   }, [hash, compactSticky]);
   // The compact library overlay shows the same sidebar body as the ordinary layout.
   // It closes on navigation, Escape and scrim clicks, never across documents.
@@ -1300,8 +1311,106 @@ function WorkspaceApp() {
   // page states, so a compact tab keeps its shell on those routes too instead of
   // flashing the ordinary layout while plugin discovery settles.
   const compactWorkspace = compactMode;
+  // A compact document header keeps the way back to the documents with the title.
+  const documentBack = (
+    <BackLink
+      fallback="/documents"
+      className="icon document-back-button"
+      aria-label={t("workspace.backDocuments")}
+      title={t("workspace.backDocuments")}
+    >
+      <ArrowLeft size={19} />
+    </BackLink>
+  );
+  // The account-level tools of the header. A compact header places them beside the
+  // workspace tabs, so that a document's own actions get the row below, and hosts the
+  // language choice in the account menu.
+  const headerTools = user ? (
+    <div className="global-header-tools">
+      {compactWorkspace ? (
+        <>
+          <details className="menu compact-create-menu" ref={compactCreateMenu}>
+            <summary aria-label={t("workspace.create")} title={t("workspace.create")}>
+              <Plus size={18} aria-hidden="true" />
+            </summary>
+            <div className="menu-items">
+              <button onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                create("document", undefined, "create", event.currentTarget);
+              }}>
+                <Plus size={14} aria-hidden="true" />{t("home.newDocument")}
+              </button>
+              <button onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                create("document", undefined, "import", event.currentTarget);
+              }}>
+                <Upload size={14} aria-hidden="true" />{t("home.upload")}
+              </button>
+              <button onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                create("library", undefined, "create", event.currentTarget);
+              }}>
+                <BookOpen size={14} aria-hidden="true" />{t("home.createLibrary")}
+              </button>
+            </div>
+          </details>
+          <button
+            type="button"
+            className="icon compact-search-button"
+            aria-label={t("common.search")}
+            title={t("common.search")}
+            onClick={() => setModal("search")}
+          >
+            <Search size={18} aria-hidden="true" />
+          </button>
+          <details className="menu compact-more-menu" ref={compactMoreMenu}>
+            <summary aria-label={t("navigation.more")} title={t("navigation.more")}>
+              <LayoutGrid size={18} aria-hidden="true" />
+            </summary>
+            <div className="menu-items compact-more-items">
+              <section className="compact-more-section">
+                <NavigationArea slot="web.left" data={compactNavigation.pages} />
+                <PluginSlot slot="global.leftMore" scope="global" display="both" />
+              </section>
+              <section className="compact-more-section">
+                <NavigationArea slot="web.left" data={compactNavigation.tools} />
+                <PluginSlot slot="global.more" scope="global" display="both" />
+              </section>
+            </div>
+          </details>
+          <Notifications />
+        </>
+      ) : (
+        <>
+          <NavigationArea slot="web.topRight" action="other" />
+          <MoreNavigation />
+          <Notifications />
+        </>
+      )}
+      {/* A compact header offers the language inside the account menu instead. */}
+      {!compactWorkspace && <LocaleSwitch />}
+      <AccountMenu
+        refresh={refreshMe}
+        user={user}
+        me={me}
+        onError={setError}
+        logout={() => void api("/auth/logout", "POST")
+          .then(() => {
+            setBootstrap({ ...bootstrap, user: null });
+            setMe(null);
+            location.hash = "/home";
+          })
+          .catch((e) => setError(e.message))}
+      >
+        {compactWorkspace && <LocaleSwitch icon />}
+      </AccountMenu>
+    </div>
+  ) : (
+    <a href="#/home">{t("shell.signIn")}</a>
+  );
   return (
     <DocumentModeContext.Provider value={documentMode}>
+    <FitPaneContext.Provider value={compactWorkspace}>
     <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={() => setRefresh((n) => n + 1)}>
     <div
       className={`app-shell ${mobileShell ? "mobile-editor-shell" : ""} ${(!user && !currentLibraryId) || sharedPersonalView ? "public-view" : ""} ${personalDocumentPage ? "personal-document-view" : ""} ${resourceId ? "document-view" : ""} ${["spreadsheet", "canvas", "presentation"].includes(detail?.resource.format ?? "") ? "spreadsheet-view surface-view" : ""} ${navigationOpen ? "navigation-expanded" : ""} ${navigationCollapsed ? "navigation-collapsed" : ""}`}
@@ -1452,16 +1561,21 @@ function WorkspaceApp() {
                 {currentLibraryId && !workspaceOffline && (
                   <button
                     type="button"
+                    aria-label={t("nav.contents")}
                     aria-expanded={compactTreeOpen}
                     aria-controls="compact-library-sidebar"
                     onClick={() => setCompactTreeOpen(true)}
                   >
                     <ListTree size={15} />
-                    {t("nav.contents")}
+                    <span className="compact-contents-label">{t("nav.contents")}</span>
                   </button>
                 )}
               </nav>
             ) : user && !resourceId && <NavigationArea slot="web.top"/>}
+            {/* A document header opens its title box into the header's rows and keeps the
+             * account tools with the tabs, so that focus follows the rows and the
+             * document's actions close the header. A list header keeps them at its end. */}
+            {compactWorkspace && documentHeader && headerTools}
             {!compactWorkspace && (user || currentLibraryId) && desktopNavigation && navigationCollapsed && (
               <button
                 className="icon navigation-toggle"
@@ -1473,16 +1587,7 @@ function WorkspaceApp() {
                 <PanelLeft size={19} />
               </button>
             )}
-            {personalDocumentPage && (
-              <BackLink
-                fallback="/documents"
-                className="icon document-back-button"
-                aria-label={t("workspace.backDocuments")}
-                title={t("workspace.backDocuments")}
-              >
-                <ArrowLeft size={19} />
-              </BackLink>
-            )}
+            {!compactWorkspace && personalDocumentPage && documentBack}
             {librarySystemPage && <div className="files-topbar-title knowledge-topbar-title"><BookOpenCheck size={20}/><h1>{t("nav.librarySystem")}</h1></div>}
             {!resourceId && scope === "knowledge-books" && <div id="knowledge-books-header-title" />}
             {!resourceId && scope === "ai" && <div id="ai-header-slot" />}
@@ -1509,6 +1614,7 @@ function WorkspaceApp() {
             )}
             {documentHeader && <div className="document-title-lines">
               <div className="document-name-line">
+                {compactWorkspace && personalDocumentPage && documentBack}
                 <div
                   className="document-name-value"
                   key="document-title"
@@ -1620,86 +1726,8 @@ function WorkspaceApp() {
                 </>
               )}
 
-            {user ? (
-              <div className="global-header-tools">
-                {compactWorkspace ? (
-                  <>
-                    <details className="menu compact-create-menu" ref={compactCreateMenu}>
-                      <summary aria-label={t("workspace.create")} title={t("workspace.create")}>
-                        <Plus size={18} aria-hidden="true" />
-                      </summary>
-                      <div className="menu-items">
-                        <button onClick={(event) => {
-                          event.currentTarget.closest("details")?.removeAttribute("open");
-                          create("document", undefined, "create", event.currentTarget);
-                        }}>
-                          <Plus size={14} aria-hidden="true" />{t("home.newDocument")}
-                        </button>
-                        <button onClick={(event) => {
-                          event.currentTarget.closest("details")?.removeAttribute("open");
-                          create("document", undefined, "import", event.currentTarget);
-                        }}>
-                          <Upload size={14} aria-hidden="true" />{t("home.upload")}
-                        </button>
-                        <button onClick={(event) => {
-                          event.currentTarget.closest("details")?.removeAttribute("open");
-                          create("library", undefined, "create", event.currentTarget);
-                        }}>
-                          <BookOpen size={14} aria-hidden="true" />{t("home.createLibrary")}
-                        </button>
-                      </div>
-                    </details>
-                    <button
-                      type="button"
-                      className="icon"
-                      aria-label={t("common.search")}
-                      title={t("common.search")}
-                      onClick={() => setModal("search")}
-                    >
-                      <Search size={18} aria-hidden="true" />
-                    </button>
-                    <details className="menu compact-more-menu" ref={compactMoreMenu}>
-                      <summary aria-label={t("navigation.more")} title={t("navigation.more")}>
-                        <LayoutGrid size={18} aria-hidden="true" />
-                      </summary>
-                      <div className="menu-items compact-more-items">
-                        <section className="compact-more-section">
-                          <NavigationArea slot="web.left" data={compactNavigation.pages} />
-                          <PluginSlot slot="global.leftMore" scope="global" display="both" />
-                        </section>
-                        <section className="compact-more-section">
-                          <NavigationArea slot="web.left" data={compactNavigation.tools} />
-                          <PluginSlot slot="global.more" scope="global" display="both" />
-                        </section>
-                      </div>
-                    </details>
-                    <Notifications />
-                  </>
-                ) : (
-                  <>
-                    <NavigationArea slot="web.topRight" action="other" />
-                    <MoreNavigation />
-                    <Notifications />
-                  </>
-                )}
-                <LocaleSwitch />
-                <AccountMenu
-                  refresh={refreshMe}
-                  user={user}
-                  me={me}
-                  onError={setError}
-                  logout={() => void api("/auth/logout", "POST")
-                    .then(() => {
-                      setBootstrap({ ...bootstrap, user: null });
-                      setMe(null);
-                      location.hash = "/home";
-                    })
-                    .catch((e) => setError(e.message))}
-                />
-              </div>
-            ) : (
-              <a href="#/home">{t("shell.signIn")}</a>
-            )}
+            {!compactWorkspace && headerTools}
+            {compactWorkspace && !documentHeader && headerTools}
           </div>
         </header>
         <AIDocumentLayout
@@ -1989,6 +2017,7 @@ function WorkspaceApp() {
       )}
     </div>
     </AIProvider>
+    </FitPaneContext.Provider>
     </DocumentModeContext.Provider>
   );
 }

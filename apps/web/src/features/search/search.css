@@ -8,7 +8,15 @@
   overflow: hidden;
 }
 
-.search-hit { display: grid; }
+/* The single track may shrink, so a long title ends with an ellipsis inside the results
+ * instead of running past them; the metadata line simply wraps inside the same track. */
+.search-hit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.search-hit > .search-result {
+  min-width: 0;
+}
 .search-result-evidence {
   display: flex;
   align-items: center;
@@ -596,6 +604,19 @@
   }
   .global-search .search-results {
     padding: 0 8px 16px 16px;
+  }
+}
+/* On a phone the query field takes the row it needs; the mode switch moves below it. */
+@media (max-width: 480px) {
+  .global-search .search-input {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .global-search .search-input > input {
+    flex: 1 1 140px;
+  }
+  .global-search .search-input .search-mode-switch {
+    margin-left: auto;
   }
 }
 

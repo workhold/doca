@@ -1,6 +1,8 @@
 # Doca site view and mobile layout for DeepSeek Harness
 
 > Compact coverage was later extended from the routes below to every authenticated workspace route by [025-compact-workspace-browsing](../025-compact-workspace-browsing/spec.md), which replaces this spec's web layout scope and AC-006. The historical validation below still describes the dev.13 behavior it verified.
+>
+> [029-compact-layout-narrow-viewport](../029-compact-layout-narrow-viewport/spec.md) later made the compact layout the default in phone-sized browser viewports and rearranged the narrow document header and page. The statements below about which tab is compact and about the document header describe the behavior before it.
 
 **Level**: standard
 **Status**: implemented

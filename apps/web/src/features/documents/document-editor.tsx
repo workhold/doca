@@ -6,6 +6,7 @@ import { useAIBridge } from "@web/features/ai/ai-context.js";
 import { captureRichSelection } from "@web/features/comments/rich-selection-anchor.js";
 import { resolveRichAnchor, type RichAnchor } from "@core/modules/documents/codecs/rich-anchor.js";
 import { useDocumentEditorMode } from "@web/features/documents/document-mode.js";
+import { useFitPane } from "@web/features/workspace/fit-pane.js";
 import { DocumentFind } from "@web/features/documents/document-find.js";
 import { CommentNavigation } from "@web/features/comments/comment-navigation.js";
 import { ResolvedComments } from "@web/features/comments/resolved-comments.js";
@@ -89,7 +90,7 @@ import { EditorToolbar } from "@web/features/documents/editor-toolbar.js";
 import { documentUploadProblem, uploadDocumentResource } from "./document-upload.js";
 import { OutlineDrawer } from "@web/features/documents/outline-drawer.js";
 import { DocumentOutline } from "@web/features/documents/document-outline.js";
-import { documentPageLayout } from "@web/features/documents/document-page-layout.js";
+import { documentPageLayout, documentPaperWidth, paperFitsPane, type DocumentPageWidth } from "@web/features/documents/document-page-layout.js";
 import { DocumentPageWidthMenu, canEditPageWidth, useDocumentPageWidth } from "@web/features/documents/document-page-width.js";
 import { useAttachmentPreview } from "@web/features/documents/attachment-preview.js";
 import { UpdateOutbox } from "@web/features/documents/update-outbox.js";
@@ -307,9 +308,26 @@ function RichDocument({
   }, [targetComment, ready, detail.comments.length]);
   const contentHost = useRef<HTMLDivElement | null>(null);
   const mobileEditor = /^#\/m\/r\//.test(location.hash);
-  const pageLayout = documentPageLayout(availableWidth, mobileEditor ? "fluid" : pageWidth, mobileEditor ? false : !outlineCollapsed);
-  const compact = !pageLayout.commentsInline;
+  const fitPane = useFitPane();
+  const outlineWanted = mobileEditor ? false : !outlineCollapsed;
+  const laidOut = documentPageLayout(availableWidth, mobileEditor ? "fluid" : pageWidth, outlineWanted);
+  const compact = !laidOut.commentsInline;
   const commentsOpen = commentsChoice ?? (!compact && availableWidth > 0);
+  // Beside the page the comments area is a column. A narrow pane without sideways
+  // scrolling shows it as a sheet over the lower part of the page instead.
+  const commentsSheet = fitPane && commentsOpen && compact && availableWidth > 0 && availableWidth < 720;
+  const commentsColumn = commentsOpen && !commentsSheet ? (compact ? Math.min(360, Math.max(240, availableWidth * 0.42)) : 280) : 0;
+  // The outline column and the comments column take from the same width, each with the
+  // 16px grid gap before it — the same arithmetic documentPageLayout applies to its
+  // thresholds, so the page fits a pane exactly where the layout says it should.
+  const reserved =
+    (laidOut.outlineInline && !outlineCollapsed ? 216 : 0)
+    + (commentsOpen && !commentsSheet ? commentsColumn + 16 : 0);
+  // A page wider than the room it has in such a pane fills that room instead of its
+  // paper. Until the pane is measured, a compact pane assumes it is too narrow.
+  const shownPageWidth: DocumentPageWidth =
+    mobileEditor || (fitPane && (availableWidth <= 0 || !paperFitsPane(availableWidth - reserved, pageWidth))) ? "fluid" : pageWidth;
+  const pageLayout = documentPageLayout(availableWidth, shownPageWidth, outlineWanted);
   useCommentPages(id, commentsOpen, detail.commentsNextCursor, loadMoreComments);
   const outlineInline = !mobileEditor && pageLayout.outlineInline && !outlineCollapsed;
   // Determine the initial responsive state once. Later AI/viewport changes
@@ -729,7 +747,7 @@ function RichDocument({
   return (
     <RichPluginElements documentId={id} handle={toolbarHandle} editable={editable}>{elementInsert => <section
       ref={shell}
-      data-page-width={pageWidth}
+      data-page-width={shownPageWidth}
       style={{ "--document-paper-width": `${pageLayout.paper}px` } as React.CSSProperties}
       className={`document-editor-shell ${compact ? "compact-document" : ""}`}
       onKeyDownCapture={(e) => {
@@ -772,7 +790,10 @@ function RichDocument({
             if (format === "pdf") {
               const page = shell.current?.querySelector<HTMLElement>(".sk-page");
               if (!page) throw Error(t("pdf.previewNotReady"));
-              downloadResult(await pdfProjection.exportPdf(session.runtime.getValue(), id, detail.resource.title, page.getBoundingClientRect().width, shell.current));
+              // The export keeps the chosen paper — and its page-width attribute — even
+              // where the on-screen page fills a narrower pane.
+              const paper = mobileEditor ? 0 : documentPaperWidth(pageWidth);
+              downloadResult(await pdfProjection.exportPdf(session.runtime.getValue(), id, detail.resource.title, paper || page.getBoundingClientRect().width, shell.current, paper ? pageWidth : undefined));
               return;
             }
             downloadResult(
@@ -949,9 +970,9 @@ function RichDocument({
           })
         }
       />
-      <div className={`editor-columns ${commentsOpen ? "with-comments" : ""} ${!outlineInline ? "outline-collapsed" : ""}`}
+      <div className={`editor-columns ${commentsOpen ? "with-comments" : ""} ${!outlineInline ? "outline-collapsed" : ""} ${commentsSheet ? "comments-sheet" : ""}`}
         style={{
-          gridTemplateColumns: mobileEditor ? "minmax(0, 1fr)" : `${outlineInline ? "200px " : ""}minmax(0, 1fr)${commentsOpen ? compact ? " min(360px, max(240px, 42cqw))" : " 280px" : ""}`,
+          gridTemplateColumns: mobileEditor || commentsSheet ? "minmax(0, 1fr)" : `${outlineInline ? "200px " : ""}minmax(0, 1fr)${commentsOpen ? compact ? " min(360px, max(240px, 42cqw))" : " 280px" : ""}`,
           minWidth: mobileEditor || commentsOpen ? 0 : pageLayout.paper ? pageLayout.paper + 40 + (outlineInline ? 216 : 0) : 0,
         }}>
         {ready && (

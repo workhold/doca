@@ -2,8 +2,14 @@ import type { NavigationSlot, ResolvedNavigation } from "@smartdoca/web-plugin-r
 
 export const compactWorkspaceQuery = "from=dsh&layout=compact";
 
-/** Session-storage key of the per-tab flag that keeps a tab compact after its first compact route. */
+/** Session-storage key of the per-tab choice that keeps a tab compact, or ordinary, after a URL marker named it. */
 export const compactWorkspaceFlag = "doca.dsh-compact";
+
+/** What a tab chose with a URL marker; a tab without a choice follows its viewport. */
+export type CompactTabChoice = "compact" | "regular";
+
+// Phone-sized in either orientation; a desktop window narrowed is covered by the first clause only.
+const compactViewportQuery = "(max-width: 480px), (pointer: coarse) and (max-width: 960px) and (max-height: 480px)";
 
 /** Entries the compact header offers itself, so the more menu does not repeat them. */
 const compactHeaderEntries = new Set(["doca.documents", "doca.libraries", "doca.search"]);
@@ -24,11 +30,17 @@ export function isCompactWorkspaceListRoute(path: string): boolean {
   return path === "#/documents" || path === "#/libraries";
 }
 
+/** The display a hash names, falling back to the address search when the hash says nothing about it — the same display the marker reads. */
+function displayParams(hash: string, search: string): URLSearchParams {
+  const { params } = splitHash(hash);
+  return params.has("from") || params.has("layout") ? params : new URLSearchParams(search);
+}
+
 /** The URL marker on a list route or a document route. Hash params name the display; location.search applies only when they say nothing about it. */
 export function isCompactWorkspaceRoute(hash: string, search: string): boolean {
-  const { path, params } = splitHash(hash);
+  const { path } = splitHash(hash);
   if (!isCompactWorkspaceListRoute(path) && !documentRoute.test(path)) return false;
-  const display = params.has("from") || params.has("layout") ? params : new URLSearchParams(search);
+  const display = displayParams(hash, search);
   return display.get("from") === "dsh" && display.get("layout") === "compact";
 }
 
@@ -56,8 +68,9 @@ export function isCompactWorkspaceTransientRoute(hash: string): boolean {
 
 /** A compact tab retains its browsing preference on every authenticated workspace route. */
 export function isCompactWorkspaceWorkspaceRoute(hash: string): boolean {
-  const { path } = splitHash(hash);
-  if (!path || isCompactWorkspaceExcludedRoute(hash)) return false;
+  // Before the first navigation there is no hash; the app opens the home route.
+  const { path } = splitHash(hash || "#/home");
+  if (isCompactWorkspaceExcludedRoute(hash)) return false;
   // Resource pages keep the strict UUID shape; the remaining authenticated routes
   // are dispatched by the workspace or an installed web plugin.
   if (path.startsWith("#/documents/") || path.startsWith("#/libraries/")) return false;
@@ -67,35 +80,62 @@ export function isCompactWorkspaceWorkspaceRoute(hash: string): boolean {
 
 export type CompactFlagTransition = "set" | "clear" | "keep";
 
+function namesOtherDisplay(params: URLSearchParams): boolean {
+  const layout = params.get("layout");
+  const from = params.get("from");
+  return (layout !== null && layout !== "compact") || (from !== null && from !== "dsh");
+}
+
 /**
  * A DSH marker opts a tab into compact browsing. The preference survives ordinary
  * authenticated workspace navigation; only an explicit noncompact display marker or
  * an auth/public/isolated route ends it.
  */
 export function compactFlagTransition(hash: string, present: boolean, search = ""): CompactFlagTransition {
-  const { path, params } = splitHash(hash);
+  const { path } = splitHash(hash);
   if (isCompactWorkspaceRoute(hash, search)) return present ? "keep" : "set";
-  if (isCompactWorkspaceListRoute(path) || documentRoute.test(path)) {
-    const layout = params.get("layout");
-    const from = params.get("from");
-    if ((layout !== null && layout !== "compact") || (from !== null && from !== "dsh"))
-      return present ? "clear" : "keep";
-    return "keep";
-  }
+  if (isCompactWorkspaceListRoute(path) || documentRoute.test(path))
+    return namesOtherDisplay(displayParams(hash, search)) && present ? "clear" : "keep";
   if (isCompactWorkspaceTransientRoute(hash)) return "keep";
   if (!isCompactWorkspaceWorkspaceRoute(hash)) return present ? "clear" : "keep";
   return "keep";
 }
 
-export function readCompactWorkspaceFlag(): boolean {
-  try { return sessionStorage.getItem(compactWorkspaceFlag) === "1"; } catch { return false; }
+/** A list or document route whose marker names another layout or source: the explicit way out of compact browsing. */
+export function isRegularDisplayRoute(hash: string, search = ""): boolean {
+  const { path } = splitHash(hash);
+  return (isCompactWorkspaceListRoute(path) || documentRoute.test(path)) && namesOtherDisplay(displayParams(hash, search));
 }
 
-export function writeCompactWorkspaceFlag(present: boolean) {
+/** Whether a tab browses compact: its own choice, else the default of its viewport. */
+export function isCompactTab(choice: CompactTabChoice | undefined, compactViewport: boolean): boolean {
+  return choice === "compact" || (choice === undefined && compactViewport);
+}
+
+export function readCompactTabChoice(): CompactTabChoice | undefined {
   try {
-    if (present) sessionStorage.setItem(compactWorkspaceFlag, "1");
+    const stored = sessionStorage.getItem(compactWorkspaceFlag);
+    return stored === "1" ? "compact" : stored === "0" ? "regular" : undefined;
+  } catch { return undefined; }
+}
+
+export function writeCompactTabChoice(choice: CompactTabChoice | undefined) {
+  try {
+    if (choice) sessionStorage.setItem(compactWorkspaceFlag, choice === "compact" ? "1" : "0");
     else sessionStorage.removeItem(compactWorkspaceFlag);
   } catch {}
+}
+
+export function isCompactViewport(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(compactViewportQuery).matches;
+}
+
+/** Calls back when the viewport's default layout changes. */
+export function subscribeCompactViewport(onChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const query = window.matchMedia(compactViewportQuery);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
 }
 
 /**

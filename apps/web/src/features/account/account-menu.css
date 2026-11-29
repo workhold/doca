@@ -27,7 +27,10 @@
   border-radius: 12px;
   background: var(--surface, #fff);
   box-shadow: 0 10px 35px #14213a20;
-  overflow: hidden;
+  /* A menu taller than the window, such as one with the languages expanded on a phone, scrolls. */
+  max-height: calc(100dvh - 60px);
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .account-menu nav {
   display: flex;
@@ -144,6 +147,46 @@
 .locale-switch-menu button:hover,
 .locale-switch-menu button[aria-selected="true"] {
   background: var(--surface-soft, #f4f6fa);
+}
+
+/* A header that hands its language choice to this menu shows it as an entry that
+ * expands in place, like the menu's other rows. */
+.account-menu .locale-switch > summary {
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.account-menu .locale-switch > summary::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  padding: 2px;
+  transform: translateY(-2px) rotate(45deg);
+  opacity: 0.55;
+}
+.account-menu .locale-switch[open] > summary::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+.account-menu .locale-switch-menu {
+  position: static;
+  max-height: none;
+  margin: 0 0 4px 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+}
+.account-menu .locale-switch-menu button {
+  justify-content: flex-start;
+  text-align: left;
 }
 
 .account-menu nav.configured-navigation {

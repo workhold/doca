@@ -632,7 +632,8 @@ describe('document links of a reading tab', () => {
     const openTab = vi.fn()
     const show = vi.fn()
     const reading = await mountDocument(docaMock({ document: documentView() }), openTab, show)
-    // Outside DSH the document is an ordinary page: the link itself carries no narrow-layout marker.
+    // The link carries no narrow-layout marker: the site picks the layout itself (the marker, a
+    // phone-sized viewport, or the ordinary window) and the tab keeps it while browsing.
     const link = document.querySelector('a.doca-web-link')
     expect(link?.getAttribute('href')).toBe(`${A}/#/r/${DOC}`)
     await click(link, 'open the full document')
