@@ -104,7 +104,7 @@ suite('HTTP adapter contract (real Doca)', () => {
     // cleanup: delete the uploaded file through the same pool
     const del = await pool.run('contract:cleanup', async (contextId) =>
       await w.call({ tool: 'file_manage', input: { action: 'delete', fileIds: [fileId] }, contextId, requestId: newRequestId() }),
-    { retryOnUnavailable: false })
+    undefined, { retryOnUnavailable: false })
     expect(del.ok).toBe(true)
 
     await pool.dispose()

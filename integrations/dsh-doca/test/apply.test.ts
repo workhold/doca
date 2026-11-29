@@ -8,6 +8,7 @@ import { DOCA_SKILL } from '../src/skill/skill.js'
 import { CHUNK_BYTES, TRANSFER_ERROR_CODES } from '../src/transfer/transfer.js'
 import { ok } from '../src/wire/result.js'
 import type { DocaPluginConfig } from '../src/config.js'
+import type { transferToolDefinitions } from '../src/transfer/tools.js'
 import type { ConfigEditor, DshContext, DshLogger, PreToolDecision, SandboxPolicy, ToolExecution, ToolExecutionResult, ToolRunContext } from '../src/dsh-types.js'
 import type { WireCall } from '../src/wire/types.js'
 import { fakeDshFs, FAKE_HOME } from './fixtures/fake-dsh-fs.js'
@@ -478,7 +479,7 @@ describe('transfer tool wiring', () => {
     apply(ctx, {})
     expect(tools.map(tool => tool.name)).toEqual(['doca_put_files', 'doca_get_file'])
     for (const tool of tools) {
-      const output = (tool as { output: { render(args: unknown, value: unknown): Array<{ type: string }> } }).output
+      const output = (tool as ReturnType<typeof transferToolDefinitions>[number]).output
       expect(output.render({}, { saved: [], failed: [] })[0]?.type).toBe('text')
     }
   })
@@ -486,10 +487,10 @@ describe('transfer tool wiring', () => {
 
 describe('pipeline riders', () => {
   it('parses both transfer tools and the MCP meta-tool call', () => {
-    expect(parseDocaCall({ name: 'doca_get_file', arguments: { fileId: 'f1', path: 'a.md' } }, 'doca')).toEqual({ tool: 'doca_get_file', input: { fileId: 'f1', path: 'a.md' } })
-    expect(parseDocaCall({ name: 'doca_put_files', arguments: { paths: ['a'] } }, 'doca')).toEqual({ tool: 'doca_put_files', input: { paths: ['a'] } })
-    expect(parseDocaCall({ name: 'mcp__doca__doca_call', arguments: { tool: 'document_read', input: { resourceId: 'd' }, userId: 'u' } }, 'doca')).toEqual({ tool: 'document_read', input: { resourceId: 'd' }, userId: 'u' })
-    expect(parseDocaCall({ name: 'write', arguments: {} }, 'doca')).toBeUndefined()
+    expect(parseDocaCall({ callId: 'c1', name: 'doca_get_file', arguments: { fileId: 'f1', path: 'a.md' } }, 'doca')).toEqual({ tool: 'doca_get_file', input: { fileId: 'f1', path: 'a.md' } })
+    expect(parseDocaCall({ callId: 'c1', name: 'doca_put_files', arguments: { paths: ['a'] } }, 'doca')).toEqual({ tool: 'doca_put_files', input: { paths: ['a'] } })
+    expect(parseDocaCall({ callId: 'c1', name: 'mcp__doca__doca_call', arguments: { tool: 'document_read', input: { resourceId: 'd' }, userId: 'u' } }, 'doca')).toEqual({ tool: 'document_read', input: { resourceId: 'd' }, userId: 'u' })
+    expect(parseDocaCall({ callId: 'c1', name: 'write', arguments: {} }, 'doca')).toBeUndefined()
   })
 
   it('asks before a download in the default mode and records it in the ledger', async () => {

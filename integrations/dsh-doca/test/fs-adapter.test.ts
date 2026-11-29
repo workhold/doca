@@ -29,7 +29,7 @@ describe('dshFsPort.session', () => {
     for (const outside of ['~/.dsh/.credentials.yaml', '/etc/hosts', '../outside.txt', `${WORKSPACE}/notes.md`, '~']) {
       const attempt = await port.resolve(outside).catch(error => error as DocaToolError)
       expect(attempt, outside).toBeInstanceOf(DocaToolError)
-      expect(attempt.code, outside).toBe(TRANSFER_ERROR_CODES.pathOutsideWorkspace)
+      expect((attempt as DocaToolError).code, outside).toBe(TRANSFER_ERROR_CODES.pathOutsideWorkspace)
     }
     // Resolution alone is not a read: nothing outside the workspace was stat'ed or opened.
     expect(disk.reads).toEqual([])

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { MemoryDocaWire, MOCK_META_TOOLS } from '../src/wire/memory-adapter.ts'
-import { mapHttpStatus, type DocaWireError } from '../src/wire/types.ts'
-import { ok, err } from '../src/wire/result.ts'
+import { MemoryDocaWire, MOCK_META_TOOLS } from '../src/wire/memory-adapter.js'
+import { mapHttpStatus, type DocaWireError } from '../src/wire/types.js'
+import { ok, err } from '../src/wire/result.js'
 
 describe('MemoryDocaWire', () => {
   it('defaults to the six meta tools and a mock version', async () => {

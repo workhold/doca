@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SessionLedger, classifyOutcome, envelopePayload, LEDGER_CAPACITY, LEDGER_SCOPE_IDLE_MS } from '../src/ledger/ledger.ts'
-import type { ToolExecutionResult } from '../src/dsh-types.ts'
+import { SessionLedger, classifyOutcome, envelopePayload, LEDGER_CAPACITY, LEDGER_SCOPE_IDLE_MS } from '../src/ledger/ledger.js'
+import type { ToolExecutionResult } from '../src/dsh-types.js'
 
 function okResult(value: unknown = {}): ToolExecutionResult {
   return { isError: false, value }

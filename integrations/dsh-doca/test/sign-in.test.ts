@@ -3,6 +3,7 @@ import { createSignIn } from '../src/account/connection.js'
 import { abortedFailure, withPersonalMcpToken, type SignInFetch } from '../src/account/sign-in.js'
 import { matchesCredentialSite } from '../src/config.js'
 import { MemoryDocaWire } from '../src/wire/memory-adapter.js'
+import type { ConfigEditor } from '../src/dsh-types.js'
 
 const OLD_SITE = 'https://old.example.test'
 const SITE = 'https://new.example.test/doca'
@@ -41,13 +42,20 @@ function fixture({ unsupported = false, firstRun = false, cancel, conflict = fal
       profile = change(profile)
     },
   }
+  // Only the config editor is mounted; the sign-in looks up no other optional service.
+  function get(name: 'configEditor'): ConfigEditor | undefined
+  function get(name: 'sandboxPolicy'): undefined
+  function get(name: 'workingDirectory'): undefined
+  function get(name: string): ConfigEditor | undefined {
+    return name === 'configEditor' ? editor : undefined
+  }
   const connect = createSignIn({
     credentials: {
       resolve: async ref => credentials.has(ref) ? { value: credentials.get(ref)!, source: 'test' } : undefined,
       set: async (ref, value) => { credentials.set(ref, value); cancel?.abort() },
       unset: async ref => { credentials.delete(ref) },
     },
-    get: () => editor,
+    get,
     fiber: { entry: { options: { id: '@smartdoca/dsh-doca' } } },
   }, firstRun ? { serverUrl: '', tokenRef: PREVIOUS.tokenRef } : PREVIOUS, new AbortController().signal, {
     mint: (site, login, password, signal, accept) => withPersonalMcpToken(site, login, password, signal, accept, fetch),

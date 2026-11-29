@@ -62,13 +62,15 @@ Doca 的官方 DeepSeek Harness（DSH）插件。在 DSH 的对话里，模型�
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm typecheck:dsh-doca
+pnpm typecheck:dsh-doca      # tsc 检查宿主半部、界面半部和测试
 pnpm test:dsh-doca           # vitest 单元测试：只用内存适配器和本机回环 HTTP 服务；
                              # 另有一个 jsdom 测试架，用假的 webview 挂载真实的侧栏站点视图。
                              # 真实站点的契约测试只在设置了 DOCA_CONTRACT_URL 和 DOCA_CONTRACT_TOKEN 时运行
 pnpm build:dsh-doca          # 宿主半部用 tsc，界面半部用 esbuild
 pnpm check:dsh-doca          # 类型检查、测试和构建；仓库的 `pnpm check` 也会运行它
 ```
+
+测试也在类型检查的范围内：`tsconfig.test.json` 用界面半部的编译选项检查 `test/` 和 `vitest.config.ts`，与宿主、界面两个程序并列，所以测试的类型和它所检验的代码不再匹配时，`check` 在 vitest 运行之前就会失败。
 
 测试沿用本目录自己的 `vitest.config.ts` 和 vitest 版本。根目录的 vitest 配置（应用使用的 setup 文件和别名）不作用于它们。`react`、`react-dom` 和 `jsdom` 是插件自己的开发依赖，供组件测试使用；因此组件测试跑在 React 19 上，而 DSH 运行时提供的是 React 18（界面代码只用了两者共有的 hook）。改动这个目录、根目录的清单或锁文件的 PR，CI 会在 Node 24（DSH 的要求）上运行这三项检查（[`integrations.yml`](../../.github/workflows/integrations.yml)）。装好包之后在真实的 DSH 桌面端要走一遍的清单见 [SMOKE.md](./SMOKE.md)。
 

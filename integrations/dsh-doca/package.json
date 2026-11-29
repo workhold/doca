@@ -30,7 +30,7 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "build:host": "tsc -p tsconfig.json",
     "build:client": "node build.mjs",
     "build": "pnpm run build:host && pnpm run build:client",

@@ -62,13 +62,15 @@ The plugin is a package of the repository's root workspace: `integrations/*` is 
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm typecheck:dsh-doca
+pnpm typecheck:dsh-doca      # tsc over the host half, the client half and the tests
 pnpm test:dsh-doca           # vitest unit tests: in-memory adapters and a loopback HTTP server only;
                              # and a jsdom harness that mounts the real sidebar site view with a fake webview.
                              # The live contract tests run only when DOCA_CONTRACT_URL and DOCA_CONTRACT_TOKEN are set
 pnpm build:dsh-doca          # tsc for the host half, esbuild for the client half
 pnpm check:dsh-doca          # typecheck, tests and build; the repository's `pnpm check` runs this too
 ```
+
+The tests are type-checked as well: `tsconfig.test.json` compiles `test/` and `vitest.config.ts` with the client settings, next to the host and client programs, so a test whose types no longer match the code it exercises fails `check` before vitest runs.
 
 The tests keep this directory's own `vitest.config.ts` and vitest version. The root vitest configuration, with its setup file and aliases for the application, does not apply to them. `react`, `react-dom` and `jsdom` are development dependencies of the plugin for the component harness, which therefore runs on React 19 while DSH provides React 18 at run time (the client uses only hooks both share). CI runs the three checks for pull requests that change this directory, the root manifests or the lockfile, on Node 24, which DSH requires ([`integrations.yml`](../../.github/workflows/integrations.yml)). [SMOKE.md](./SMOKE.md) lists what to walk through on a real DSH desktop after installing the package.
 

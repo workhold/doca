@@ -1,5 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import type { z } from 'zod'
 import { buildManifest } from '../src/queries/manifest.js'
 import DocaQueriesService, { type DocaQueriesBackend } from '../src/queries/service.js'
 import { SessionLedger } from '../src/ledger/ledger.js'
@@ -41,8 +42,10 @@ describe('hand-written typert manifest', () => {
   })
 
   it('validates its zod factories by building them', () => {
+    // Every codec the manifest builds is a zod factory; the typert descriptor type promises only `parse`.
+    type ZodFactory = { create: () => z.ZodType }
     for (const invocation of manifest.invocations) {
-      const result = invocation.result as { create: () => { safeParse(value: unknown): { success: boolean } } }
+      const result = invocation.result as unknown as ZodFactory
       const schema = result.create()
       expect(schema.safeParse({ ok: true, value: {} }).success).toBe(true)
       expect(schema.safeParse({ ok: false, error: { code: 'x', message: 'y' } }).success).toBe(true)
@@ -50,7 +53,7 @@ describe('hand-written typert manifest', () => {
     }
     for (const invocation of manifest.invocations) {
       for (const parameter of invocation.parameters) {
-        const codec = parameter.codec as { create: () => { safeParse(value: unknown): { success: boolean } } }
+        const codec = parameter.codec as unknown as ZodFactory
         expect(codec.create()).toBeDefined()
       }
     }

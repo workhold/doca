@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as docaModule from '../src/index.js'
-import { IDENTITIES_REF, webPasswordRef } from '../src/identities/identities.js'
+import { IDENTITIES_REF, webPasswordRef, type IdentityState } from '../src/identities/identities.js'
 import DocaQueriesService, { type DocaQueriesBackend } from '../src/queries/service.js'
 import { HttpDocaWire } from '../src/wire/http-adapter.js'
 import { ok } from '../src/wire/result.js'
@@ -87,8 +87,8 @@ async function start(options: StartOptions = {}) {
   return { ...host, fiber, store, row, commits, service, refuse: (value: boolean) => { refusing.now = value } }
 }
 
-const readState = (store: Map<string, string>) =>
-  JSON.parse(store.get(IDENTITIES_REF) ?? '{}') as { identities: Array<{ id: string; serverUrl: string; tokenRef: string; passwordRef: string }>, activeId?: string }
+const readState = (store: Map<string, string>): IdentityState =>
+  JSON.parse(store.get(IDENTITIES_REF) ?? '{}') as IdentityState
 
 /** Add a second saved identity by hand, the way an earlier session would have left it. */
 function addOtherIdentity(store: Map<string, string>, withPassword = true) {

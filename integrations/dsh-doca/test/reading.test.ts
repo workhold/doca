@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Reading } from '../src/reading/reading.js'
 import { ContextPool } from '../src/contexts/contexts.js'
-import { MemoryDocaWire } from '../src/wire/memory-adapter.ts'
+import { MemoryDocaWire } from '../src/wire/memory-adapter.js'
 import { ok } from '../src/wire/result.js'
 import type { WireCall } from '../src/wire/types.js'
 

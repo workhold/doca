@@ -124,14 +124,15 @@ async function execute(el: FakeWebview, code: string): Promise<unknown> {
   ;(document as unknown as { createElement: unknown }).createElement = (tag: string, options?: ElementCreationOptions) => {
     const el = create(tag as keyof HTMLElementTagNameMap, options)
     if (String(tag).toLowerCase() !== 'webview') return el
-    const view = el as FakeWebview
-    view.__url = ''
-    view.getURL = () => view.__url
-    view.loadURL = (url: string) => {
-      world.loads.push(url)
-      return world.slowCommit ? new Promise<void>(() => {}) : commit(view, url)
-    }
-    view.executeJavaScript = (code: string) => execute(view, code)
+    const view: FakeWebview = Object.assign(el, {
+      __url: '',
+      getURL: () => view.__url,
+      loadURL: (url: string) => {
+        world.loads.push(url)
+        return world.slowCommit ? new Promise<void>(() => {}) : commit(view, url)
+      },
+      executeJavaScript: (code: string) => execute(view, code),
+    })
     const setAttribute = view.setAttribute.bind(view)
     view.setAttribute = (name: string, value: string) => {
       setAttribute(name, value)
@@ -265,7 +266,7 @@ async function mountDocument(doca: DocRemote, openTab: () => void, openSiteView?
         actions: { openResource: () => {}, openTab, bindCommands: () => () => {} },
       },
     }),
-    doca, t: (key: string) => `[${key}]`, canOpenSidebarBrowser: true, openSiteView,
+    doca, sessionId: 's1', t: (key: string) => `[${key}]`, canOpenSidebarBrowser: true, openSiteView,
   }
   await act(async () => { root.render(createElement(DocumentTab, props)) })
   await flush()
@@ -758,7 +759,7 @@ describe('credential rules of the guest', () => {
   })
 
   it('C-01(b) / C-08: a refused switch keeps the current site; a committed switch reads the chosen identity by id', async () => {
-    const select = vi.fn(async () => ({ ok: false, error: { code: 'doca/select-failed', message: 'refused' } }))
+    const select = vi.fn<DocRemote['identitiesSelect']>().mockResolvedValue({ ok: false, error: { code: 'doca/select-failed', message: 'refused' } })
     const loginInfo = vi.fn(async (args: { id?: string }) => args.id === 'id-b'
       ? { ok: true, value: { username: 'ub', password: 'secret-b', mcpToken: 'tok-b', serverUrl: B } }
       : { ok: false, error: { code: 'doca/not-configured', message: '' } })
@@ -771,7 +772,7 @@ describe('credential rules of the guest', () => {
     expect(text()).toContain('[doca.error.select-failed]')
     expect(world.loads.some(url => url.startsWith(B))).toBe(false)
     expect(world.webviews).toHaveLength(1)
-    select.mockResolvedValueOnce({ ok: true, value: { connected: true as const } })
+    select.mockResolvedValueOnce({ ok: true, value: { connected: true } })
     await flush()
     const beforeSwitch = loginInfo.mock.calls.length
     await click(row(hostB()).querySelector('.doca-identity-select'), 'select B again')
@@ -782,7 +783,7 @@ describe('credential rules of the guest', () => {
     // Every credential read after the switch names the chosen identity, whatever the host still answers.
     const afterSwitch = loginInfo.mock.calls.slice(beforeSwitch)
     expect(afterSwitch.length).toBeGreaterThan(0)
-    expect(afterSwitch.every(([args]: Array<[{ id?: string }, AbortSignal]>) => args.id === 'id-b')).toBe(true)
+    expect(afterSwitch.every(([args]) => args.id === 'id-b')).toBe(true)
     await view.unmount()
   })
 

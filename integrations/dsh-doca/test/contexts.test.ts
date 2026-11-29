@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ContextPool, ContextOpenError, isContextUnavailable, MAX_LIVE_CONTEXTS } from '../src/contexts/contexts.js'
-import { MemoryDocaWire } from '../src/wire/memory-adapter.ts'
+import { MemoryDocaWire } from '../src/wire/memory-adapter.js'
 import { ok } from '../src/wire/result.js'
 import type { WireCall, WireResult } from '../src/wire/types.js'
 

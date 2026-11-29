@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { classifyCall, classifiedDocaTools } from '../src/traits/classification.ts'
+import { classifyCall, classifiedDocaTools } from '../src/traits/classification.js'
 
 // The table must cover every tool recorded from real catalogs:
 // the 0.2.45 snapshot (63 tools) and the live 0.2.46 catalog (72; nine new

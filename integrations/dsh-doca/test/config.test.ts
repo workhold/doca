@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeServerUrl, validateConfig, DEFAULT_CONFIG, ConfigSchema } from '../src/config.ts'
+import { normalizeServerUrl, validateConfig, DEFAULT_CONFIG, ConfigSchema } from '../src/config.js'
 
 describe('normalizeServerUrl', () => {
   it('adds the https scheme and strips the trailing slash', () => {
@@ -40,6 +40,7 @@ describe('validateConfig', () => {
     expect(validateConfig({ serverName: 'has space' }).ok).toBe(false)
     expect(validateConfig({ tokenRef: 'a b' }).ok).toBe(false)
     expect(validateConfig({ userId: 'not-a-uuid' }).ok).toBe(false)
+    // @ts-expect-error an unknown mode is deliberately outside the type: a profile row reaches the validator untyped
     expect(validateConfig({ confirmation: 'sometimes' }).ok).toBe(false)
     expect(validateConfig({ toolCallTimeoutMs: 500 }).ok).toBe(false)
     expect(validateConfig({ toolCallTimeoutMs: 1e12 }).ok).toBe(false)

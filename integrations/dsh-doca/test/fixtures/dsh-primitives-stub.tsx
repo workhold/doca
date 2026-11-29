@@ -5,7 +5,7 @@
  */
 import type { ComponentType, ReactNode } from 'react'
 
-type Props = { children?: ReactNode; [key: string]: unknown }
+type Props = { children?: ReactNode; icon?: ReactNode; [key: string]: unknown }
 
 const passthrough: ComponentType<Props> = ({ children }) => <span data-icon="">{children}</span>
 

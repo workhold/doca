@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { evaluate, evaluateCall, describe as describeCard, type ConfirmationMode, type ConfirmationRequirement } from '../src/gate/gate.ts'
-import type { OperationClass } from '../src/traits/classification.ts'
+import { evaluate, evaluateCall, describe as describeCard, type ConfirmationMode, type ConfirmationRequirement } from '../src/gate/gate.js'
+import type { OperationClass } from '../src/traits/classification.js'
 
 const MODES: ConfirmationMode[] = ['structural', 'write', 'none']
 

@@ -120,7 +120,7 @@ describe('Doca identities', () => {
   it('deletes an identity but keeps the token the active connection runs on', async () => {
     const { credentials, state } = await savedCredentials()
     credentials.store.set(PROD.tokenRef, 'token-in-use')
-    const removed = await deleteIdentity(credentials, state, state.activeId, PROD.tokenRef)
+    const removed = await deleteIdentity(credentials, state, state.activeId!, PROD.tokenRef)
     expect(removed.identities).toHaveLength(0)
     expect(removed.activeId).toBeUndefined()
     // The connection still runs on that token, so it stays in the store.

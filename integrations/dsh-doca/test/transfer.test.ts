@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { putFiles, getFile, DocaToolError, DocaCancelledError, MAX_FILE_BYTES, CHUNK_BYTES, transferScopeOf, SHARED_TRANSFER_SCOPE, defaultDownloadPath, TRANSFER_ERROR_CODES, type LocalFileTarget, type LocalFsPort, type TransferDeps, type TransferErrorCode } from '../src/transfer/transfer.js'
 import { transferToolDefinitions } from '../src/transfer/tools.js'
 import { ContextPool } from '../src/contexts/contexts.js'
-import { MemoryDocaWire } from '../src/wire/memory-adapter.ts'
+import { MemoryDocaWire } from '../src/wire/memory-adapter.js'
 import { ok } from '../src/wire/result.js'
 import { createHash } from 'node:crypto'
 import type { DocaWireError, WireCall } from '../src/wire/types.js'
@@ -228,8 +228,8 @@ describe('doca_put_files', () => {
     const controller = new AbortController()
     const stalled = transferWire({ beginError: { kind: 'aborted' } })
     const original = stalled.wire.call.bind(stalled.wire)
-    stalled.wire.call = async (request, signal) => {
-      const answer = await original(request, signal)
+    stalled.wire.call = async request => {
+      const answer = await original(request)
       if (request.tool === 'file_upload_begin') controller.abort()
       return answer
     }
@@ -248,12 +248,12 @@ describe('doca_put_files', () => {
     const held = new Promise<void>(resolve => { release = resolve })
     const inFlight = new Promise<void>(resolve => { began = resolve })
     const original = wire.call.bind(wire)
-    wire.call = async (request, signal) => {
+    wire.call = async request => {
       if (request.tool === 'file_upload_begin') {
         began()
         await held
       }
-      return original(request, signal)
+      return original(request)
     }
     const first = putFiles(deps, { paths: ['a.txt'] })
     await inFlight
@@ -286,8 +286,8 @@ describe('doca_put_files', () => {
     const { wire, beginIds } = transferWire()
     const controller = new AbortController()
     const originalCall = wire.call.bind(wire)
-    wire.call = async (request, signal) => {
-      const result = await originalCall(request, signal)
+    wire.call = async request => {
+      const result = await originalCall(request)
       if (request.tool === 'file_upload_complete') controller.abort()
       return result
     }
@@ -307,8 +307,8 @@ describe('doca_put_files', () => {
     const { wire, aborted } = transferWire()
     const controller = new AbortController()
     const originalCall = wire.call.bind(wire)
-    wire.call = async (request, signal) => {
-      const result = await originalCall(request, signal)
+    wire.call = async request => {
+      const result = await originalCall(request)
       if (request.tool === 'file_upload_begin') controller.abort()
       return result
     }
@@ -501,9 +501,9 @@ describe('doca_get_file', () => {
     const remote = new Uint8Array(300_000).fill(6)
     const { wire } = transferWire({ fileBytes: remote })
     const original = wire.call.bind(wire)
-    wire.call = async (request, signal) => {
+    wire.call = async request => {
       if (request.tool === 'file_content') await new Promise(resolve => setTimeout(resolve, 40))
-      return original(request, signal)
+      return original(request)
     }
     const fs = fakeFs(new Map())
     const budget = AbortSignal.any([new AbortController().signal, AbortSignal.timeout(15)])
@@ -648,8 +648,8 @@ describe('transferToolDefinitions', () => {
     const { tools, wire, fs } = toolHarness({ timeoutMs: 60_000 })
     const controller = new AbortController()
     const original = wire.call.bind(wire)
-    wire.call = async (request, signal) => {
-      const answer = await original(request, signal)
+    wire.call = async request => {
+      const answer = await original(request)
       if (request.tool === 'file_upload_begin') controller.abort()
       return answer
     }
