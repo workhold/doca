@@ -11,13 +11,16 @@ export function useRichTextPdfProjection(options: Options) {
   const [projection, setProjection] = useState<Projection | null>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  async function exportPdf(value: EditorValue, resourceId: string, filename: string, width: number, shell?: HTMLElement | null) {
+  async function exportPdf(value: EditorValue, resourceId: string, filename: string, width: number, shell?: HTMLElement | null, pageWidth?: string) {
     if (controller.current) throw Error("pdf_render_busy");
     const abort = new AbortController();
     controller.current = abort;
     const mount = document.createElement("div");
     mount.className = shell?.className ?? "document-editor-shell";
-    if (shell?.dataset.pageWidth) mount.dataset.pageWidth = shell.dataset.pageWidth;
+    // The width the caller passes decides the page's own width; its page-width attribute
+    // must describe the same layout, not the on-screen shell's narrowed one.
+    const pageWidthAttribute = pageWidth ?? shell?.dataset.pageWidth;
+    if (pageWidthAttribute) mount.dataset.pageWidth = pageWidthAttribute;
     mount.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;pointer-events:none`;
     mount.setAttribute("aria-hidden", "true");
     document.body.append(mount);

@@ -60,6 +60,20 @@
   min-width: 0;
   flex-wrap: wrap;
 }
+/* In a compact pane the tools keep one row that scrolls sideways, with the view
+ * switcher first, instead of stacking two or three rows above the text. */
+@media (max-width: 839px) {
+  .app-shell[data-workspace-layout="compact"] .markdown-toolbar > .toolbar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .app-shell[data-workspace-layout="compact"] .markdown-toolbar > .toolbar > .view-switcher {
+    order: -1;
+    margin-left: 6px;
+  }
+}
 .markdown-toolbar .toolbar {
   justify-content: center;
   gap: 4px;

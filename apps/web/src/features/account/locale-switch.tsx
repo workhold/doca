@@ -1,8 +1,10 @@
 import { htmlLang, localeLabel, locales } from "@doca/i18n";
 import { useEffect, useRef } from "react";
+import { Globe } from "lucide-react";
 import { useI18n } from "@web/shared/i18n.js";
 
-export function LocaleSwitch() {
+/** `icon` adds a globe before the language's name, for a place without a label of its own. */
+export function LocaleSwitch({ icon = false }: { icon?: boolean } = {}) {
   const { locale, setLocale, t } = useI18n();
   const root = useRef<HTMLDetailsElement>(null);
   const close = () => {
@@ -29,6 +31,7 @@ export function LocaleSwitch() {
   return (
     <details className="locale-switch" ref={root}>
       <summary aria-label={t("settings.language")} lang={htmlLang(locale)}>
+        {icon && <Globe size={16} aria-hidden="true" />}
         {t(localeLabel[locale])}
       </summary>
       <div

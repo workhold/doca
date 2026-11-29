@@ -1,11 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { builtinNavigation, resolveNavigation } from "../packages/web-plugin-registry/src/index.js";
 import {
   compactFlagTransition,
   compactMenuNavigation,
+  compactWorkspaceFlag,
   compactWorkspaceQuery,
+  isCompactTab,
+  isCompactViewport,
   isCompactWorkspaceRoute,
   isCompactWorkspaceSurface,
+  isRegularDisplayRoute,
+  readCompactTabChoice,
+  subscribeCompactViewport,
+  writeCompactTabChoice,
 } from "@web/app/compact-workspace-route.js";
 
 const documentId = "12345678-1234-4234-8234-123456789abc";
@@ -57,7 +64,8 @@ it.each([
   [`#/m/r/${documentId}`, false],
   ["#/auth/complete", false],
   [`#/r/${documentId}/history`, false],
-  ["", false],
+  // Before the first navigation there is no hash; the app opens the home route.
+  ["", true],
 ])("decides whether %s renders inside the compact workspace shell", (hash, expected) => {
   expect(isCompactWorkspaceSurface(hash)).toBe(expected);
 });
@@ -98,6 +106,8 @@ describe("compact flag transition", () => {
     ["#/admin"],
     ["#/account"],
     ["#/preferences"],
+    // The hash the app opens on before its first navigation names the home route.
+    [""],
   ])("keeps a present flag on workspace route %s", (hash) => {
     expect(compactFlagTransition(hash, true)).toBe("keep");
     expect(compactFlagTransition(hash, false)).toBe("keep");
@@ -123,6 +133,9 @@ describe("compact flag transition", () => {
     [`#/m/r/${documentId}?from=web`],
     [`#/documents?layout=full`, `?${compactWorkspaceQuery}`],
     [`#/documents?from=web&layout=compact`, `?${compactWorkspaceQuery}`],
+    // The display may be named in the address search when the hash is silent.
+    ["#/documents", "?layout=full"],
+    [`#/r/${documentId}`, "?from=web"],
   ])("treats the explicit non-compact marker on %s with query %s as an opt-out", (hash, search = "") => {
     expect(compactFlagTransition(hash, true, search)).toBe("clear");
     expect(compactFlagTransition(hash, false, search)).toBe("keep");
@@ -132,7 +145,6 @@ describe("compact flag transition", () => {
     ["#/m/plugins/example"],
     ["#/r/not-a-document"],
     ["#/documents/nested"],
-    ["", `?${compactWorkspaceQuery}`],
   ])("clears a present flag on excluded route %s with query %s", (hash, search = "") => {
     expect(compactFlagTransition(hash, true, search)).toBe("clear");
     expect(compactFlagTransition(hash, false, search)).toBe("keep");
@@ -229,4 +241,97 @@ it("lists the header's destinations as labelled rows without repeating the compa
     expect(placement.display).toBe("both");
   }
   expect(pages.entries).toBe(layout.entries);
+});
+
+describe("the tab's layout choice", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("names the routes whose marker leaves compact browsing", () => {
+    for (const [named, search = ""] of [
+      [`#/documents?layout=full`],
+      [`#/documents?from=web`],
+      [`#/libraries?from=dsh&layout=normal`],
+      [`#/r/${documentId}?layout=full`],
+      [`#/m/r/${documentId}?from=web`],
+      // The display may be named in the address search when the hash is silent.
+      ["#/documents", "?layout=full"],
+      [`#/r/${documentId}`, "?from=web"],
+    ] as Array<[string, string?]>) {
+      expect(isRegularDisplayRoute(named, search)).toBe(true);
+      expect(compactFlagTransition(named, true, search)).toBe("clear");
+    }
+    for (const [named, search = ""] of [
+      [`#/documents?${compactWorkspaceQuery}`],
+      ["#/documents"],
+      [`#/documents?other=value`],
+      [`#/r/${documentId}?comment=thread-1`],
+      ["#/home?layout=full"],
+      ["#/u/123?from=web"],
+      // The search applies only where the hash says nothing about the display.
+      [`#/documents?layout=compact`, `?${compactWorkspaceQuery}`],
+    ] as Array<[string, string?]>)
+      expect(isRegularDisplayRoute(named, search)).toBe(false);
+  });
+
+  it("lets a choice win over the viewport and a wide viewport stay ordinary", () => {
+    expect(isCompactTab("compact", false)).toBe(true);
+    expect(isCompactTab("compact", true)).toBe(true);
+    expect(isCompactTab("regular", true)).toBe(false);
+    expect(isCompactTab("regular", false)).toBe(false);
+    expect(isCompactTab(undefined, true)).toBe(true);
+    expect(isCompactTab(undefined, false)).toBe(false);
+  });
+
+  it("stores compact and ordinary in the per-tab key and reads the choice back", () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+    expect(readCompactTabChoice()).toBeUndefined();
+    writeCompactTabChoice("compact");
+    expect([...values]).toEqual([[compactWorkspaceFlag, "1"]]);
+    expect(readCompactTabChoice()).toBe("compact");
+    writeCompactTabChoice("regular");
+    expect([...values]).toEqual([[compactWorkspaceFlag, "0"]]);
+    expect(readCompactTabChoice()).toBe("regular");
+    writeCompactTabChoice(undefined);
+    expect(values.size).toBe(0);
+    expect(readCompactTabChoice()).toBeUndefined();
+    // A tab of an earlier build holds no stored value it could misread.
+    sessionStorage.setItem(compactWorkspaceFlag, "yes");
+    expect(readCompactTabChoice()).toBeUndefined();
+  });
+
+  it("asks the viewport with a query that covers phones in both orientations", () => {
+    const queries: string[] = [];
+    vi.stubGlobal("window", { matchMedia: (query: string) => (queries.push(query), { matches: false }) });
+    expect(isCompactViewport()).toBe(false);
+    expect(queries).toEqual([
+      "(max-width: 480px), (pointer: coarse) and (max-width: 960px) and (max-height: 480px)",
+    ]);
+  });
+
+  it("is ordinary where no viewport can be asked", () => {
+    expect(isCompactViewport()).toBe(false);
+    expect(() => subscribeCompactViewport(() => {})).not.toThrow();
+  });
+
+  it("follows the viewport's changes while subscribed", () => {
+    let listener: (() => void) | undefined;
+    vi.stubGlobal("window", {
+      matchMedia: () => ({
+        addEventListener: (_: "change", onChange: () => void) => (listener = onChange),
+        removeEventListener: () => (listener = undefined),
+      }),
+    });
+    let changes = 0;
+    const stop = subscribeCompactViewport(() => changes++);
+    listener?.();
+    listener?.();
+    expect(changes).toBe(2);
+    stop();
+    expect(listener).toBeUndefined();
+  });
 });

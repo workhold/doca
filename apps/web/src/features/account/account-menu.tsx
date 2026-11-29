@@ -1,5 +1,5 @@
 import { NavigationArea } from "@web/plugins/navigation.js";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Tooltip } from "antd";
 import { Globe, House, LogOut, WifiOff } from "lucide-react";
 import type { Me, User } from "@web/shared/api.js";
@@ -12,6 +12,7 @@ export function AccountMenu({
   onError,
   refresh,
   showWorkspaceLink = false,
+  children,
 }: {
   user: User;
   me: Me | null;
@@ -19,6 +20,8 @@ export function AccountMenu({
   onError: (message: string) => void;
   refresh: () => Promise<void>;
   showWorkspaceLink?: boolean;
+  /** Entries of the header that this menu hosts instead, shown before signing out. */
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
   const root = useRef<HTMLDetailsElement>(null);
@@ -30,18 +33,21 @@ export function AccountMenu({
       if (e.target instanceof Node && !root.current?.contains(e.target))
         close();
     };
+    // Capture runs before an inner menu's own handler, which is still open at that
+    // point: that Escape belongs to the inner menu, this one closes around it.
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape" && root.current?.open) {
+        if (root.current.querySelector("details[open]")) return;
         close();
         root.current.querySelector("summary")?.focus();
       }
     };
     document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", escape);
+    document.addEventListener("keydown", escape, true);
     window.addEventListener("hashchange", close);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", escape);
+      document.removeEventListener("keydown", escape, true);
       window.removeEventListener("hashchange", close);
     };
   }, []);
@@ -106,6 +112,7 @@ export function AccountMenu({
             <WifiOff size={16} aria-hidden="true" />
             {t("offline.title")}
           </a>
+          {children}
           <button
             type="button"
             onClick={() => {

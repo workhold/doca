@@ -325,6 +325,27 @@
   top: 0;
   padding-block: 12px;
 }
+/* A compact page cannot be scrolled sideways, so a code line longer than the page
+ * scrolls inside its block. */
+.app-shell[data-workspace-layout="compact"] .editor-content :is(.sk-code, .sk-code-body, .sk-code-editor) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* A narrow pane without sideways scrolling gives the page the whole width: the comments
+ * area is a sheet over the lower part of the page, pinned while the page scrolls on. */
+.editor-columns.comments-sheet > .content-comments {
+  --comments-sheet-height: min(48dvh, 440px);
+  order: -1;
+  align-self: start;
+  position: sticky;
+  top: calc(100% - var(--comments-sheet-height));
+  z-index: 30;
+  box-sizing: border-box;
+  height: var(--comments-sheet-height);
+  margin-bottom: calc(-1 * var(--comments-sheet-height));
+  overflow-y: auto;
+  box-shadow: 0 -8px 24px rgb(15 18 25 / 12%);
+}
 .comment-cards {
   position: relative;
   min-height: 1px;
@@ -521,6 +542,12 @@
   border: 0;
   box-shadow: none;
 }
+/* The link control sits near the end of its row; in a compact pane the form opens
+  towards the left so that it stays inside the pane. */
+.app-shell[data-workspace-layout="compact"] .editor-toolbar-buttons .menu > .toolbar-link-form {
+  left: auto;
+  right: 0;
+}
 .editor-toolbar-buttons .menu > div button {
   justify-content: flex-start;
   display: flex;
@@ -529,6 +556,10 @@
 .editor-toolbar-buttons .emoji-palette {
   bottom: auto;
   top: 38px;
+}
+.app-shell[data-workspace-layout="compact"] .editor-toolbar-buttons .emoji-palette {
+  left: auto;
+  right: 0;
 }
 .toolbar-divider {
   height: 18px;

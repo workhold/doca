@@ -197,10 +197,6 @@
   .document-topbar-title {
     flex: 1 1 auto;
   }
-  /* The document title shares a row with its actions only when it keeps a fair share of it; otherwise it takes the row and the actions wrap below. */
-  > .workspace > .topbar:not(.workspace-topbar) > .document-topbar-title {
-    flex-basis: 40%;
-  }
   .document-topbar-actions {
     flex: 0 1 auto;
     flex-wrap: wrap;
@@ -229,7 +225,7 @@
   }
   .compact-workspace-nav {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 4px;
   }
   .compact-workspace-nav a {
@@ -381,17 +377,15 @@
     height: auto;
     transform: none;
   }
+  /* List filters wrap rather than hide the sorting behind a scroll that shows no bar. */
   .dashboard-toolbar {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     min-height: 0;
-    padding-block: 2px 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    padding: 2px 10px 8px;
   }
-  .dashboard-toolbar::-webkit-scrollbar { display: none; }
   .dashboard-toolbar > .subtle {
     flex: none;
     white-space: nowrap;
@@ -480,6 +474,190 @@
   }
 }
 
+/* A compact document header gives every group a row of its own: the workspace tabs and
+ * the account tools share the first, the document's title follows on the same row while
+ * it keeps room for its name, and the document's own actions close the header. The title
+ * box opens up (display: contents) so that its row is laid out beside the other rows. */
+.app-shell[data-workspace-layout="compact"] > .workspace > .topbar:not(.workspace-topbar) {
+  row-gap: 6px;
+  > .document-topbar-title {
+    display: contents;
+  }
+  .compact-workspace-nav,
+  .document-back-button {
+    flex: none;
+  }
+  /* The title row is as tall on every document: the way back is a full target, not a text line. */
+  .document-back-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 8px;
+  }
+  .document-name-line {
+    min-height: 34px;
+  }
+  .last-editor {
+    min-height: 30px;
+  }
+  .document-title-lines {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  /* The document's own menu trigger is as tall as its neighbours. */
+  .resource-actions > details.menu > summary {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 8px;
+  }
+  /* Presence sits at the left of its row: its list opens to the right, into the page. */
+  .document-people > div {
+    right: auto;
+    left: 0;
+  }
+  /* The name takes the row that is left; the access tag and the quick marks sit at its end. */
+  .document-name-value {
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+  #document-search-slot {
+    margin-inline-start: auto;
+  }
+  /* The header follows its markup: tabs, account tools, title, and the document's
+   * actions last — the order shifts only where the title takes its own row. */
+  .global-header-tools {
+    order: 1;
+    margin-inline-start: auto;
+  }
+  .document-topbar-actions {
+    order: 2;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 8px;
+    margin-inline-start: 0;
+  }
+  /* Where the tabs, the title with its marks and the tools would not leave the title a
+   * fair share of the row, the title takes the row below the tabs. */
+  @media (max-width: 839px) {
+    .compact-workspace-nav {
+      order: -2;
+    }
+    .global-header-tools {
+      order: -1;
+    }
+    .document-title-lines {
+      flex-basis: 100%;
+    }
+    /* The document menu lists the history too; the title keeps the row to itself. */
+    .last-editor {
+      display: none;
+    }
+  }
+}
+
+/* Phones: no group splits across rows. The language choice lives in the account menu,
+ * the contents control keeps to its icon, and a document leaves creating and searching
+ * to the documents list, one tap away in the tabs. */
+@media (max-width: 480px) {
+  .app-shell[data-workspace-layout="compact"] {
+    > .workspace > .topbar {
+      padding-inline: 8px;
+      column-gap: 6px;
+    }
+    .compact-workspace-nav {
+      gap: 2px;
+    }
+    .compact-workspace-nav a,
+    .compact-workspace-nav button {
+      padding-inline: 6px;
+    }
+    .compact-contents-label {
+      display: none;
+    }
+    /* A control reduced to its icon stays a full target. */
+    .compact-workspace-nav button:has(> .compact-contents-label) {
+      justify-content: center;
+      min-width: 34px;
+      padding-inline: 0;
+    }
+    .global-header-tools {
+      gap: 4px;
+    }
+    > .workspace > .topbar:not(.workspace-topbar) :is(.compact-create-menu, .compact-search-button) {
+      display: none;
+    }
+    /* A touch needs a larger target than a pointer: the quick marks of a list row and the
+     * controls of the files page grow to 32px, and a page scrolls by hand without buttons. */
+    .document-table-row .table-row-actions .icon {
+      width: 28px;
+      height: 28px;
+    }
+    .table-row-actions .menu > summary {
+      padding: 8px;
+    }
+    .document-scroll-buttons {
+      display: none;
+    }
+    .ticket-table-row,
+    .ticket-table-head {
+      min-width: 0;
+    }
+    /* The path is the files page's title; the page itself names the folder below. */
+    .files-topbar-title > svg,
+    .files-topbar-title > strong,
+    .files-topbar-separator {
+      display: none;
+    }
+    .files-topbar-title nav {
+      max-width: none;
+    }
+  }
+}
+
+/* Pages whose header carries a title and actions of its own (the knowledge books) stack
+ * them under the tabs on narrow windows. A compact header keeps them beside the tabs and
+ * the account tools, and only what does not fit moves to the row below. */
+.app-shell[data-workspace-layout="compact"] > .workspace > .topbar:has(#knowledge-books-header-title) {
+  min-height: 48px;
+  padding: 6px 12px;
+  gap: 6px 12px;
+  > .document-topbar-title {
+    flex-basis: auto;
+  }
+  > .document-topbar-actions {
+    width: auto;
+    flex: 0 1 auto;
+  }
+}
+
+/* A row of the trash ends with two buttons, not with the open arrow the other lists have. */
+.app-shell[data-workspace-layout="compact"] .dashboard-trash .document-table-row {
+  grid-template:
+    "title title title actions" auto
+    "access type time actions" auto
+    / auto minmax(0, 1fr) minmax(0, max-content) max-content;
+}
+.app-shell[data-workspace-layout="compact"] .dashboard-trash .trash-row-actions {
+  grid-area: actions;
+  flex-direction: column;
+  align-self: center;
+  justify-content: center;
+  gap: 4px;
+}
+.app-shell[data-workspace-layout="compact"] .dashboard-trash .trash-row-actions button {
+  min-height: 32px;
+  margin: 0;
+}
+
 /* The DSH tab keeps this shell while it visits any authenticated workspace route. */
 .app-shell[data-workspace-layout="compact"] .main-scroll,
 .app-shell[data-workspace-layout="compact"] .plugin-content-layout,
@@ -516,6 +694,13 @@
 }
 .app-shell[data-workspace-layout="compact"] .files-list-header > span:first-child {
   grid-column: 2;
+}
+/* The folder path is the files page's header title: it reads as one, not as a crumb. */
+.app-shell[data-workspace-layout="compact"] .files-topbar-title nav button {
+  min-height: 32px;
+  color: #303743;
+  font-size: 14px;
+  font-weight: 600;
 }
 .app-shell[data-workspace-layout="compact"] .files-list .file-entry > :is(.file-entry-date, .file-entry-size, .file-entry-kind) {
   display: none;
