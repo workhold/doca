@@ -12,7 +12,6 @@ import { NavigationArea, MoreNavigation, LeftNavigation, useNavigationLayout } f
 import { isAdminNavigationPath } from "@smartdoca/web-plugin-registry";
 import { WorkspaceHome } from "@web/features/workspace/home.js";
 import { OfflineWorkspace } from "@web/features/workspace/offline-workspace.js";
-import { DesktopBackendSwitch } from "@web/features/workspace/desktop-backend-switch.js";
 
 import {
   compactFlagTransition,
@@ -1187,7 +1186,6 @@ function WorkspaceApp() {
           <div className="global-header-tools">
           <NavigationArea slot="web.topRight" action="other"/>
           <MoreNavigation />
-          <DesktopBackendSwitch onError={setError} />
           <Notifications />
           <LocaleSwitch />
           <AccountMenu

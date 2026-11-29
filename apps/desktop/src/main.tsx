@@ -19,6 +19,7 @@ import {
   type DesktopMessageKey,
   type Locale,
 } from "@doca/i18n/desktop";
+import { Maintenance } from "./maintenance.js";
 import "./style.css";
 
 type Endpoint = {
@@ -500,4 +501,12 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+const parameters = new URLSearchParams(location.search);
+const panel = parameters.get("panel");
+const panelLocale = parameters.get("locale");
+createRoot(document.getElementById("root")!).render(
+  panel === "cache" || panel === "updates"
+    ? <Maintenance panel={panel} initialLocale={isLocale(panelLocale) ? panelLocale : initialLocale()}
+        version={parameters.get("version") ?? "—"} />
+    : <App />,
+);

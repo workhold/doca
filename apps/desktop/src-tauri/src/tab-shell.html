@@ -30,13 +30,14 @@
     #new-tab { flex: none; align-self: flex-end; width: 34px; height: 30px; margin: 0 4px 7px 0; padding: 0; font-size: 19px; }
     .tools { flex: none; display: flex; align-items: center; gap: 2px; padding-bottom: 5px; }
     .tool { font-size: 21px; line-height: 1; }
-    .tool.text { width: auto; padding: 0 10px; font-size: 12px; font-weight: 600; }
+    .tool[aria-expanded="true"] { background: #d8deea; color: #252a35; }
     .toolbar-tooltip { position: fixed; z-index: 60; max-width: min(280px, calc(100vw - 16px)); padding: 5px 8px; border-radius: 5px; color: white; background: #252a35; font-size: 12px; overflow-wrap: anywhere; pointer-events: none; }
     .tab-menu { position: fixed; z-index: 50; min-width: 190px; padding: 5px; border: 1px solid #d8deea; border-radius: 9px; background: white; box-shadow: 0 10px 28px #1e293b26; }
     .tab-menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; border: 0; border-radius: 6px; padding: 8px 10px; background: transparent; color: #252a35; text-align: left; font-size: 13px; }
     .tab-menu button:hover:not(:disabled), .tab-menu button:focus-visible:not(:disabled) { background: #eef2f9; }
     .tab-menu button:disabled { color: #9aa3b2; cursor: default; }
     .tab-menu .hint { color: #8a93a3; font-size: 12px; }
+    #desktop-settings-menu { min-width: min(196px, calc(100vw - 16px)); max-width: calc(100vw - 16px); }
     .content { position: relative; height: calc(100vh - 48px); background: white; }
     .page { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: white; }
     .page[hidden] { display: none; }
@@ -60,7 +61,7 @@
     .link-dialog-actions button[type="submit"] { color: white; background: #465fce; border-color: transparent; }
     .link-dialog-actions button[type="submit"]:hover:not(:disabled) { background: #354db3; }
     .link-dialog-actions button[type="submit"]:focus-visible { outline-offset: 2px; }
-    @media (max-width: 520px) { .tab { width: 140px; min-width: 108px; } #backend { width: 34px; padding: 0; font-size: 0; } #backend::before { content: "⚙"; font-size: 18px; } }
+    @media (max-width: 520px) { .tab { width: 140px; min-width: 108px; } }
   </style>
 </head>
 <body>
@@ -89,7 +90,12 @@
           <path d="M8 4.5h10.8A2.2 2.2 0 0 1 21 6.7v9.3" />
         </svg>
       </button>
-      <button id="backend" class="tool text" type="button" data-text="desktop.switchBackend" data-hint="desktop.switchBackend" data-label="desktop.switchBackend"></button>
+      <button id="settings" class="tool" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="desktop-settings-menu" data-hint="desktop.settings.menu" data-label="desktop.settings.menu">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.73v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.73l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      </button>
     </div>
   </header>
   <div id="toolbar-tooltip" class="toolbar-tooltip" role="tooltip" hidden></div>
@@ -116,6 +122,7 @@
       const windowId = location.pathname.split("/").pop();
       const toolbar = document.querySelector(".chrome");
       const toolbarTooltip = document.getElementById("toolbar-tooltip");
+      const settingsButton = document.getElementById("settings");
       const tabs = document.getElementById("tab-list");
       const content = document.getElementById("content");
       const status = document.getElementById("status");
@@ -164,7 +171,8 @@
       function tabLabel(tab) { return tab.title || t("desktop.tabs.newTab"); }
       function labelTab(tab, select, close) {
         const title = tabLabel(tab);
-        select.title = title;
+        select.dataset.tooltip = title;
+        select.setAttribute("aria-label", title);
         select.querySelector(".tab-title").textContent = title;
         const closeLabel = t("desktop.tabs.closeNamed", { title });
         close.setAttribute("aria-label", closeLabel);
@@ -434,6 +442,7 @@
               } catch { /* Delegate invalid or external links to the WebView. */ }
               return originalOpen(url, target, features);
             };
+            child.document.addEventListener("pointerdown", () => closeMenu(), true);
             child.document.addEventListener("click", event => {
               const anchor = event.target?.closest?.("a[href]");
               if (!anchor) return;
@@ -611,9 +620,14 @@
       window.addEventListener("pointerup", dragEnd);
       window.addEventListener("pointercancel", dragEnd);
 
-      function closeMenu() {
+      function closeMenu(restoreFocus = false) {
+        const settingsOpen = menu?.id === settingsButton.getAttribute("aria-controls");
         menu?.remove();
         menu = null;
+        if (settingsOpen) {
+          settingsButton.setAttribute("aria-expanded", "false");
+          if (restoreFocus) settingsButton.focus({ preventScroll: true });
+        }
       }
       function menuItem(label, { hint = "", disabled = false, run }) {
         const button = document.createElement("button");
@@ -629,7 +643,7 @@
           note.textContent = hint;
           button.append(note);
         }
-        button.addEventListener("click", () => { closeMenu(); void run(); });
+        button.addEventListener("click", () => { closeMenu(true); void run(); });
         return button;
       }
       function openTabMenu(event, tab) {
@@ -659,14 +673,56 @@
         const first = [...menu.querySelectorAll("button")].find(button => !button.disabled);
         first?.focus();
       }
-      document.addEventListener("click", event => { if (menu && !menu.contains(event.target)) closeMenu(); });
-      document.addEventListener("contextmenu", event => { if (menu && !menu.contains(event.target)) closeMenu(); });
-      window.addEventListener("blur", closeMenu);
-      window.addEventListener("resize", closeMenu);
-      document.addEventListener("keydown", event => {
-        if (event.key !== "Escape") return;
+      async function openDesktopPanel(path, errorKey) {
+        syncLocale();
+        try { await request(path, { method: "POST", headers: { "Accept-Language": locale } }); }
+        catch (error) { showError(errorKey, error); }
+      }
+      function openSettingsMenu(focusLast = false) {
+        closeMenu();
         hideToolbarTooltip();
-        if (menu) { closeMenu(); event.stopPropagation(); }
+        menu = document.createElement("div");
+        menu.id = settingsButton.getAttribute("aria-controls");
+        menu.className = "tab-menu";
+        menu.setAttribute("role", "menu");
+        menu.setAttribute("aria-labelledby", settingsButton.id);
+        const items = [
+          menuItem(t("desktop.switchBackend"), { run: () => openDesktopPanel("/_doca/manager", "desktop.switchFailed") }),
+          menuItem(t("desktop.settings.cache"), { run: () => openDesktopPanel("/_doca/maintenance/cache", "desktop.settings.openFailed") }),
+          menuItem(t("desktop.settings.updates"), { run: () => openDesktopPanel("/_doca/maintenance/updates", "desktop.settings.openFailed") }),
+        ];
+        for (const item of items) item.tabIndex = -1;
+        menu.append(...items);
+        document.body.append(menu);
+        settingsButton.setAttribute("aria-expanded", "true");
+        const trigger = settingsButton.getBoundingClientRect();
+        const bounds = menu.getBoundingClientRect();
+        menu.style.left = `${Math.max(8, trigger.right - bounds.width)}px`;
+        menu.style.top = `${trigger.bottom + 5}px`;
+        menu.addEventListener("keydown", event => {
+          const active = items.indexOf(document.activeElement);
+          let next;
+          if (event.key === "ArrowDown") next = (active + 1) % items.length;
+          else if (event.key === "ArrowUp") next = (active - 1 + items.length) % items.length;
+          else if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = items.length - 1;
+          else return;
+          event.preventDefault();
+          items[next].focus();
+        });
+        items[focusLast ? items.length - 1 : 0].focus();
+      }
+      document.addEventListener("click", event => {
+        if (menu && !menu.contains(event.target) && !settingsButton.contains(event.target)) closeMenu();
+      });
+      document.addEventListener("contextmenu", event => { if (menu && !menu.contains(event.target)) closeMenu(); });
+      window.addEventListener("blur", () => closeMenu());
+      window.addEventListener("resize", () => closeMenu());
+      document.addEventListener("keydown", event => {
+        if (event.key === "Tab" && menu?.id === settingsButton.getAttribute("aria-controls")) closeMenu(true);
+        if (event.key !== "Escape") return;
+        if (menu) { closeMenu(true); event.stopPropagation(); }
+        hideToolbarTooltip();
       }, true);
       function render(windowState) {
         const focusedTabId = document.activeElement?.dataset?.tabId;
@@ -769,10 +825,14 @@
       });
       document.getElementById("new-tab").addEventListener("click", () => act("newTab"));
       document.getElementById("new-window").addEventListener("click", () => act("newWindow"));
-      document.getElementById("backend").addEventListener("click", async () => {
-        syncLocale();
-        try { await request("/_doca/manager", { method: "POST", headers: { "Accept-Language": locale } }); }
-        catch (error) { showError("desktop.switchFailed", error); }
+      settingsButton.addEventListener("click", () => {
+        if (settingsButton.getAttribute("aria-expanded") === "true") closeMenu(true);
+        else openSettingsMenu();
+      });
+      settingsButton.addEventListener("keydown", event => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        openSettingsMenu(event.key === "ArrowUp");
       });
       function handleShortcut(event) {
         if (openLinkDialog.open || !(event.metaKey || event.ctrlKey) || event.altKey) return;

@@ -1,0 +1,19 @@
+# Desktop maintenance validation
+
+[Specification](spec.md)
+
+**Result**: pending
+
+## Local results
+
+- The 0.3.3 arm64 macOS preview opened the existing Chinese connection manager from the gear menu. Its management and preferences pages showed the desktop gear and no duplicate Web header action. The long-tab tooltip showed the complete title. (AC-001, AC-004)
+- The preview showed both cache categories and completed single-category and batch requests. (AC-002)
+- The preview displayed the installed 0.3.3 version and the then-published stable desktop 0.3.2 version from GitHub. The test found the GitHub release link. (AC-003)
+- The 29 locked Rust tests, 35 targeted Vitest tests, `pnpm typecheck`, `pnpm sdd:check`, and `pnpm docs:check` passed on the release branch. The GitHub packaging results are pending. (AC-001 through AC-004)
+
+## Checks
+
+- **AC-001**: Exercise keyboard and pointer menu paths and open the existing connection manager in the workspace language.
+- **AC-002**: Use an isolated profile with disposable WebView cache data and retained settings and IndexedDB. Verify selected clearing, repeated clearing and retention.
+- **AC-003**: Test selection across GitHub tag types and check live display, release link and failure state.
+- **AC-004**: Run platform workflow checks, verify tag and version, inspect installers and verify the public checksums.

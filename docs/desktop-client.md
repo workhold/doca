@@ -6,7 +6,7 @@ The desktop client in `apps/desktop` uses Tauri 2. It packages the Doca Web fron
 
 ## Install and connect
 
-Download the macOS (DMG) or Windows (NSIS/MSI) installer from the [Doca Desktop 0.3.2 release](https://github.com/workhold/doca/releases/tag/desktop-v0.3.2). Current builds are unsigned and lack notarization. On macOS, right-click the app and choose **Open** the first time. Windows may show a SmartScreen prompt.
+Download the macOS (DMG) or Windows (NSIS/MSI) installer from the [Doca Desktop 0.3.3 release](https://github.com/workhold/doca/releases/tag/desktop-v0.3.3). Current builds are unsigned and lack notarization. On macOS, right-click the app and choose **Open** the first time. Windows may show a SmartScreen prompt.
 
 ![Desktop client connection manager: add a remote service](images/en/desktop-manager-add.jpg)
 
@@ -24,9 +24,11 @@ The connection manager can add, rename, select, sign out of and remove multiple 
 
 Each workspace window has its own tab strip. Tabs are independent same-origin Doca Web page contexts within that window; switching tabs keeps an open page running, and closing a tab disposes its page. Background tabs pause navigation, notification, and presence polling and refresh when reselected. Document collaboration and saves continue while the tab is open. Users can create tabs and windows, open same-origin links in a new tab, and use Ctrl/Command+T, Ctrl/Command+W, Ctrl/Command+N and Ctrl/Command+Tab (Shift reverses tab direction). The new-tab button follows the tab list and the new-window tool has a tooltip; right-clicking a tab title offers duplicate (same URL), open in a new window, close, close left, close right and close all, and tabs drag to reorder within their own window.
 
-The signed-in workspace shows **Switch backend** in its tab strip, and settings pages keep a header control because they have no tab strip. Several backends can stay connected at once: opening a backend starts its own proxy and windows without closing other backends' windows, and re-opening a connected backend focuses its existing windows. Selecting another backend in the manager closes every previous workspace window before opening the new host, so check pending document saves first. Sign-out, credential expiry, or endpoint removal close only that backend's windows.
+In the workspace and settings pages, open the gear menu in the desktop tab strip and choose **Switch backend** to open the connection manager. Hover over a tab to read its full title. Several backends can stay connected at once: opening a backend starts its own proxy and windows without closing other backends' windows, and re-opening a connected backend focuses its existing windows. Selecting another backend in the manager closes every previous workspace window before opening the new host, so check pending document saves first. Sign-out, credential expiry, or endpoint removal close only that backend's windows.
 
-In source builds with desktop language support, the tab strip follows the active page's interface language. **Switch backend** opens the manager in that language. The manager's **Language** selector sets a device-local preference for the manager. Use the workspace's own language setting to change the language of a connected workspace.
+The tab strip and its settings windows follow the active page’s interface language. The connection manager’s **Language** selector saves a device-local preference for the manager. Change a connected workspace’s language in its own settings.
+
+Choose **Cache settings** to clear the WebView resource cache and site Cache Storage together or separately, including profiles for closed workspaces. **Check for updates** shows the installed desktop version and the latest stable desktop release, with a link to GitHub for downloads.
 
 A normal relaunch restores all saved windows and pages for that host. Closing a workspace window while other workspace windows remain closes only that window, which is not restored; closing the last workspace window quits the app and keeps every recorded window, so the next launch restores them all. When a host has no saved windows, the app opens a new home tab. Business plugins stay installed and executed on your server and load through the authenticated proxy; see [plugins in the desktop client](#plugins-in-the-desktop-client).
 

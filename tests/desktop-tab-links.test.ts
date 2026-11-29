@@ -6,6 +6,7 @@ import { JSDOM } from "jsdom";
 const origin = "https://team.example.com";
 const documentHash = "#/r/03de5763-cbc4-4027-968e-727cbd18cdd8?comment=first%20note";
 const inviteHash = `#/s/${"a".repeat(43)}`;
+const tabTitle = "Long workspace page title that does not fit in the visible tab";
 const shell = readFileSync(new URL("../apps/desktop/src-tauri/src/tab-shell.html", import.meta.url), "utf8")
   .replace("__DOCA_DESKTOP_ORIGIN__", JSON.stringify(origin))
   .replace("__DOCA_DESKTOP_MESSAGES__", readFileSync(new URL("../packages/i18n/src/catalogs/desktop.json", import.meta.url), "utf8"));
@@ -19,13 +20,18 @@ async function workspace(replyToAction?: (action: { type: string }) => Response 
     runScripts: "outside-only",
   }) as { window: Window & typeof globalThis };
   windowToClose = window;
-  const state = { id: "fixture", activeTab: "home", tabs: [{ id: "home", title: "Home", hash: "#/home" }] };
+  const state = { id: "fixture", activeTab: "home", tabs: [{ id: "home", title: tabTitle, hash: "#/home" }] };
   const actions: unknown[] = [];
+  const panelRequests: unknown[] = [];
   const clipboard = { writeText: vi.fn(async (_value: string) => {}) };
   Object.defineProperty(window.navigator, "clipboard", { value: clipboard });
   Object.assign(window, {
     EventSource: class {},
     fetch: async (path: string, options?: RequestInit) => {
+      if (path === "/_doca/manager" || path.startsWith("/_doca/maintenance/")) {
+        panelRequests.push({ path, method: options?.method, locale: new Headers(options?.headers).get("Accept-Language") });
+        return new Response(null, { status: 204 });
+      }
       if (path === "/_doca/action") {
         const action = JSON.parse(String(options?.body));
         actions.push(action);
@@ -42,7 +48,7 @@ async function workspace(replyToAction?: (action: { type: string }) => Response 
   const dialog = document.querySelector<HTMLDialogElement>("#open-link-dialog")!;
   dialog.showModal = () => { dialog.open = true; };
   dialog.close = () => { dialog.open = false; };
-  return { window, document, copy, clipboard, state, actions, dialog, frame: document.querySelector("iframe")! };
+  return { window, document, copy, clipboard, state, actions, panelRequests, dialog, frame: document.querySelector("iframe")! };
 }
 
 test("copies the active frame's public URL while the saved tab still has the previous route", async () => {
@@ -52,6 +58,55 @@ test("copies the active frame's public URL while the saved tab still has the pre
   expect(state.tabs[0]?.hash).toBe("#/home");
   expect(clipboard.writeText).toHaveBeenCalledWith(`${origin}/${documentHash}`);
   await vi.waitFor(() => expect(document.querySelector("#link-feedback")?.textContent).toBe("Link copied."));
+});
+
+test("shows the full tab title in the desktop tooltip", async () => {
+  const { window, document } = await workspace();
+  const tab = document.querySelector<HTMLButtonElement>(".tab-select")!;
+  const tooltip = document.querySelector<HTMLElement>("#toolbar-tooltip")!;
+  expect(tab.getAttribute("aria-label")).toBe(tabTitle);
+  tab.dispatchEvent(new window.MouseEvent("pointerover", { bubbles: true }));
+  await vi.waitFor(() => expect(tooltip.hidden).toBe(false));
+  expect(tooltip.textContent).toBe(tabTitle);
+  document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(tooltip.hidden).toBe(true);
+});
+
+test("opens the localized settings menu and dispatches the three native panels", async () => {
+  const { document, window, panelRequests } = await workspace();
+  const settings = document.querySelector<HTMLButtonElement>("#settings")!;
+  const key = (value: string) => document.activeElement!.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true }),
+  );
+  const items = () => Array.from(document.querySelectorAll<HTMLButtonElement>("#desktop-settings-menu button"));
+  expect(settings.previousElementSibling?.id).toBe("new-window");
+  expect(settings.getAttribute("aria-label")).toBe("Settings");
+  expect(settings.textContent?.trim()).toBe("");
+  settings.focus();
+  key("ArrowDown");
+  expect(items().map((button) => button.textContent)).toEqual(["Switch backend", "Cache settings", "Check for updates"]);
+  expect(settings.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(items()[0]);
+  key("ArrowUp");
+  expect(document.activeElement).toBe(items()[2]);
+  key("Home");
+  expect(document.activeElement).toBe(items()[0]);
+  key("Escape");
+  expect(document.activeElement).toBe(settings);
+  expect(settings.getAttribute("aria-expanded")).toBe("false");
+
+  for (const index of [0, 1, 2]) {
+    settings.click();
+    items()[index]!.click();
+    expect(items()).toHaveLength(0);
+  }
+  expect(panelRequests).toEqual(
+    ["/_doca/manager", "/_doca/maintenance/cache", "/_doca/maintenance/updates"]
+      .map(path => ({ path, method: "POST", locale: "en" })),
+  );
+  settings.click();
+  document.body.click();
+  expect(settings.getAttribute("aria-expanded")).toBe("false");
 });
 
 test("tab-strip paste leaves link opening to the dialog", async () => {

@@ -160,6 +160,19 @@ footer { margin-top: 22px; color: var(--text-secondary); font-size: 12px; }
 .notice.error { border-color: #f8c5c3; background: #fff2f1; color: #c4322e; }
 .notice.success { border-color: #bee8cf; background: #f0faf3; color: #23744e; }
 
+.maintenance-list { min-width: 0; margin: 0 0 16px; padding: 0; border: 1px solid var(--line); border-radius: 9px; }
+.cache-row { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; cursor: pointer; }
+.cache-row + .cache-row, .version-list > div + div { border-top: 1px solid var(--line); }
+.cache-row input { width: 16px; height: 16px; margin: 3px 0 0; flex: none; accent-color: var(--brand); }
+.cache-row strong, .cache-row small { display: block; }
+.cache-row small { margin-top: 2px; color: var(--text-secondary); font-size: 12px; }
+.maintenance-list:disabled .cache-row { cursor: default; }
+.version-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.version-list dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; text-align: end; overflow-wrap: anywhere; }
+.maintenance-actions { align-items: center; justify-content: flex-end; }
+.maintenance-actions a { padding: 7px 2px; color: #3853b9; font-weight: 600; }
+.maintenance-actions a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
 @media (max-width: 400px) {
   .desktop-topbar { padding: 0 16px; }
   .shell { padding: 22px 16px 30px; }
