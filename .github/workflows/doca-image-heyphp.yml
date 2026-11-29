@@ -1,0 +1,60 @@
+name: Doca image to docker.heyphp.com
+
+# Builds the Doca server image for amd64 from main and pushes it to the
+# private registry docker.heyphp.com as smartdoca/doca:<tag>, where <tag> is
+# the workflow input (for example 0.3.1-dev.20261130). The deployed compose
+# stack references the pushed tag; nothing is published to Docker Hub.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag (for example 0.3.1-dev.20261130)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doca-image-heyphp-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  push:
+    name: Build and push amd64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Free space for the render-runtime image
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      - uses: docker/setup-docker-action@v5
+        with:
+          daemon-config: |
+            {"features":{"containerd-snapshotter":true}}
+      - uses: docker/setup-buildx-action@v3
+      - name: Sign in to the private registry
+        env:
+          REGISTRY_USER: ${{ secrets.HEYPHP_REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.HEYPHP_REGISTRY_TOKEN }}
+        run: |
+          test -n "$REGISTRY_USER" && test -n "$REGISTRY_TOKEN"
+          printf '%s' "$REGISTRY_TOKEN" | docker login docker.heyphp.com --username "$REGISTRY_USER" --password-stdin
+      - name: Build and push
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          docker buildx build \
+            --file Dockerfile \
+            --platform linux/amd64 \
+            --push \
+            --build-arg DOCA_APT_MIRROR=mirrors.tuna.tsinghua.edu.cn \
+            --tag "docker.heyphp.com/smartdoca/doca:$TAG" \
+            .
+      - name: Report the pushed digest
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          docker buildx imagetools inspect "docker.heyphp.com/smartdoca/doca:$TAG" \
+            | head -20
