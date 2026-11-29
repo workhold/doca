@@ -1,20 +1,55 @@
-# 真实 DSH 冒烟清单
+[简体中文](./SMOKE.zh-CN.md) · English
 
-在一台装了 DSH 桌面端（`>=0.2.2-rc.2 <0.3.0`，预发布号必须写进范围）的机器上，用 `dsh plugin --profile <name> add <本包 tarball>` 装上 `@smartdoca/dsh-doca` 后按本清单走一遍。每一项记通过 / 失败 / 跳过。
+# Smoke checklist on a real DSH desktop
 
-源码桌面端（`deepseek-harness` 仓库的 Harness Dev，不用已安装的 DeepSeek Harness.app）已在隔离的开发 home 里启动，插件 `@smartdoca/dsh-doca@0.1.0-dev.4` 装上后没有再报 `did not activate`。开始页入口的 `guide` 必须是带 `id` / `order` / `title()` 的数组，对象形式会让界面半部加载失败。访问令牌还没写进这个开发 home，所以下面的读写步骤还没在这个窗口里走过。
+Install the package into a DSH desktop (`>=0.2.2-rc.2 <0.3.0`) with `dsh plugin --profile <name> add <tarball>`, then walk through this list. Record pass, fail or skipped for each item, and where the evidence is.
 
-1. 安装后 DSH 启动，未配置时界面与原版一致。
-2. 填写站点地址和 `DOCA_MCP_TOKEN` 后，工具列表出现 `mcp__doca__doca_tools` 等 6 个元工具（不是 63/72 个助手工具）。
-3. 对 DSH 说「在 Doca 里搜测试」：模型能调用 Doca 工具并返回结果。
-4. 让 DSH 删除一个测试文件：确认卡片弹出，Esc 拒绝后文件仍在；再放行后文件消失。
-5. 开始页出现「Doca 文档」格子；点开后能搜索并点结果打开文档标签页。
-6. 富文本 / Markdown 文档在右侧栏可读；表格 / 演示显示结构。
-7. 「在侧栏浏览器中打开」新增浏览器标签页而不是替换；关掉能回到文档标签页。
-8. `doca_put_files` 把工作区一个文本文件传进 Doca；`doca_get_file` 能取回同一内容。
-9. 二进制文件的 `doca_get_file` 说明取不了，并给出 Doca 文件 id。
-10. 关掉或卸载插件后，开始页格子、工具、技能都消失。
-11. 深色主题下文案可读。
-12. 英文界面下没有残留中文（文档内容除外）。
+Use an isolated DSH home and a local Doca development instance. Never run this against a real account or real documents.
 
-未覆盖（需另测）：画板 `canvas_view` 真实画面、公司服务 `userId`、申请访问走完、对话里的操作记录行、`@` 引用菜单。
+## Start-up and connection
+
+1. DSH starts with the plugin enabled and no `did not activate` in the host log. The Plugin Manager shows the title **Doca** and the plugin's description, in the interface language — not the bare package name `@smartdoca/dsh-doca` with an empty description, which is what the host falls back to when the installed package does not export its locale files.
+2. Before anything is configured, every Doca entry shows the identity surface at once, with the connection form open over "No saved identities yet". No loading state lasts more than a moment.
+3. On an empty list, the ＋ control (shown as a cross while the form is open) closes the form and opens it again; Cancel leaves the list only.
+4. Signing in to the local site with its address, username and password connects the plugin, saves the identity, and shows the site in the narrow layout without a login page. A wrong password is reported in the form.
+5. A site that is slow to answer (put a proxy in front of it that delays the HTML by a few seconds): a cover with a spinner hides the page until the site is signed in. The site's own login page is never visible, however long the load takes. When the site has loaded but its API does not answer, the cover lifts after a few seconds onto the site's own page, not its login form.
+
+## The site in DSH
+
+6. The left entry shows the site in the main column; the title action moves it to the right sidebar and back; the start-pane entry opens it in the right sidebar. Each surface shows the site at full height.
+7. Open a document, then switch between the main column and the sidebar: the document stays open. The same holds for the session activity view (the 活动记录 control in the sidebar tab's header).
+8. Inside the site, a link that opens a new window stays in the embedded site when it is one of the site's own pages (a document, the ticket list). An attachment of the site opens in a dock Browser tab that is signed in, and so does a link to another site. From the main-column view, a link to another site leaves for the system browser and the site view stays open.
+9. Quit DSH with a saved identity and start it again, then open a Doca entry: the site is signed in by itself, with no identity surface shown in between.
+10. Sign out inside the site: the identity surface appears within a second and the site stays signed out. The current row offers **Connect** and carries no hint. Click **Connect**: the site is signed in again on its document list, and the surface closes.
+11. Switch to a site that is not running: within a second the view shows a failure notice with **Retry** and **Choose another identity**, instead of loading forever. The second action opens the identity surface, where that site's row is marked current and the working site can be selected again.
+
+## Identities
+
+12. With two saved sites, **Select** on the other row switches the connection and the site; the current marker moves to that row. The server log of the new site shows the silent sign-in succeed on its first attempt.
+13. Each pill: one click reveals the value, the second copies the full value and shows **Copied**, the third hides it. The MCP key is shown by its last eight characters only.
+14. **✕** asks for a second click (**Confirm delete**) and then removes the row; its stored credentials are gone from the credential store. The row of the current connection has no delete control.
+15. Keyboard only: Tab reaches the pills, Select, delete and ＋ of every row, and Enter activates them.
+16. A password the site refuses: in `.credentials.yaml`, put a wrong value under the reference named as the current identity's `passwordRef` (inside `DOCA_IDENTITIES`), and start DSH. The surface appears within a second with "The site did not accept the saved login" under the rows and **Connect** on the current row. The server log shows exactly one login attempt — still one after a hand-off to the other surface and back — and **Connect** adds exactly one. **＋** opens the form with the stored username and password; correcting the password signs the site in and saves it.
+17. No stored password (an identity whose `passwordRef` in `DOCA_IDENTITIES` is empty): the surface says so under the rows and offers no **Connect**. **＋** opens the form with the address filled in; signing in saves the password and shows the site.
+18. A connection that is not active (the plugin's row in the profile's `cordis.patch.yml` names a `tokenRef` that has no value in the credential store): the surface says "The current site is not connected" with the reason, and **Connect again** opens the form with the address filled in. Signing in connects the site again.
+
+## Interface
+
+19. Dark theme and English interface: all copy is readable and nothing is left in Chinese, apart from two known residues outside the plugin's own catalogs: the field descriptions of the plugin's page in DSH Settings, and the purpose label (`DSH 界面阅读`) that Doca shows for the reading contexts the plugin opens. Both are Chinese-only in the source today; note any other Chinese text as a failure.
+
+## Model tools
+
+20. With the plugin connected, the tool list contains `mcp__doca__doca_tools` and the other meta-tools (not the assistant tools themselves).
+21. Ask the model to search Doca: it calls a Doca tool and reports the result. Open a document it read: the reading tab shows it, with headings and lists rendered as such.
+22. Ask the model to delete a test file: a confirmation card appears, Esc refuses and the file remains; allowing it removes the file. The session activity lists the operation with its outcome.
+23. `doca_put_files` with a path outside the session workspace (`~/…`, `/etc/hosts`, `../…`) is refused and nothing is uploaded. A workspace file is uploaded, and the card names the files.
+24. `doca_get_file` shows a confirmation card, then saves a text file into the session workspace. Saving to a path that already exists is refused and the existing file is untouched.
+25. A binary file is reported with its Doca file id and not written.
+
+## Shutdown
+
+26. Disable or uninstall the plugin: the entries, the tools and the skill disappear, and no embedded site survives.
+
+## Not covered here
+
+Real-time collaboration inside the embedded site; company-service profiles (a configured user ID); sites that sign in through an external provider; the deployed site before it runs a Doca release with the narrow layout; attachments that download rather than display (DSH cancels downloads); a reading tab's link to the full document while the site is signed out (it needs model activity to open a reading tab, and is covered by the component tests); and the legacy website login kept by builds `0.1.0-dev.13` to `dev.20` in the renderer's local storage.

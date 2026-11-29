@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createSignIn } from '../src/account/connection.js'
-import { withPersonalMcpToken, type SignInFetch } from '../src/account/sign-in.js'
+import { abortedFailure, withPersonalMcpToken, type SignInFetch } from '../src/account/sign-in.js'
 import { matchesCredentialSite } from '../src/config.js'
 import { MemoryDocaWire } from '../src/wire/memory-adapter.js'
 
@@ -128,5 +128,14 @@ describe('self-hosted Doca login', () => {
     await expect(f.connect({ ...FORM, serverUrl }, new AbortController().signal)).resolves.toMatchObject({ ok: false })
     expect(f.fetch).not.toHaveBeenCalled()
     expect(f.profile()).toMatchObject(PREVIOUS)
+  })
+})
+
+describe('a sign-in that ends because its deadline ran out', () => {
+  it('is reported as a site that did not answer, not as a cancellation by the user', async () => {
+    const expired = AbortSignal.timeout(5)
+    await new Promise(done => setTimeout(done, 20))
+    expect(abortedFailure(expired)).toMatchObject({ ok: false, error: { code: 'doca/unreachable' } })
+    expect(abortedFailure(AbortSignal.abort())).toMatchObject({ ok: false, error: { code: 'doca/cancelled' } })
   })
 })

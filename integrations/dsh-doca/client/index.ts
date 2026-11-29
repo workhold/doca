@@ -1,7 +1,8 @@
 import type { RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
 import type { UiOutcome } from '../src/queries/service.js'
 import { docaRemoteInfo } from './remote-info.js'
-import { DocaConversationAction, DocaPanelIcon, DocaSitePanel, DocumentTab, HomeTab, websiteUrl, type DocRemote, type PanelDesktopBridge } from './tabs.js'
+import { isSiteAddress, websiteUrl } from './site-address.js'
+import { DocaConversationAction, DocaPanelIcon, DocaSitePanel, DocumentTab, HomeTab, type DocRemote, type PanelDesktopBridge } from './tabs.js'
 import en from '../locale/en.json' with { type: 'json' }
 import zh from '../locale/zh.json' with { type: 'json' }
 
@@ -142,15 +143,49 @@ function registerUi(ctx: UiContext): void {
     return lastSessionId !== undefined ? `session:${lastSessionId}` : undefined
   }
   let panelSite = ''
-  const resolveUrl = async (signal: AbortSignal): Promise<string | undefined> => {
-    // Re-read the connection on every mount so a switched site takes effect at once;
-    // panelUrl only serves the one-shot initialUrl handoff restore.
+  /** The site's compact start page, `null` when the connection has settled without
+   * one (unconfigured, or configured but unreachable), `undefined` while the answer
+   * is still unknown (the status query itself failed, e.g. during a host reload). */
+  const resolveUrl = async (signal: AbortSignal): Promise<string | null | undefined> => {
+    // Re-read on every mount so a switched site takes effect at once. panelUrl is
+    // owned by the surface hand-off and is not touched here.
     const status = await doca.status(signal)
-    if (!status.ok || status.value.state !== 'ready') return undefined
+    if (!status.ok) return undefined
     panelSite = status.value.serverUrl
-    const url = websiteUrl(status.value.serverUrl)
-    if (url !== undefined) panelUrl = url
-    return url
+    if (status.value.state !== 'ready') return null
+    return websiteUrl(status.value.serverUrl) ?? null
+  }
+  // The sidebar tab stays mounted, so a hand-off cannot rely on a fresh mount to
+  // read the page: the mounted view is told which page to show.
+  let sidebarHandoff: ((url: string) => void) | undefined
+  const onSidebarHandoff = (listener: (url: string) => void): (() => void) => {
+    sidebarHandoff = listener
+    return () => { if (sidebarHandoff === listener) sidebarHandoff = undefined }
+  }
+  // A URL the embedded site must not host goes outside the guest: another origin,
+  // or a page of the site that is not one of its routes (the guest has no back
+  // control). A page of the site itself needs the website session, which lives in
+  // the dock's storage partition, so it opens in a Browser tab.
+  const openInBrowser = (url: string): void => {
+    // A link to another site, followed from the main-column view, must not close
+    // that view: there is no conversation sidebar for a Browser tab while the site
+    // fills the middle, and the reader wants the page back. DSH hands an http(s)
+    // address the renderer opens this way to the system browser.
+    if (layoutPanelInfo?.getSnapshot().activePanelId === PANEL_ID && !isSiteAddress(panelSite, url)) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+      return
+    }
+    try {
+      // A Browser tab lives in a conversation's sidebar. From the main-column view
+      // there is none mounted, so the conversation comes back first.
+      if (layoutPanelInfo?.getSnapshot().activePanelId === PANEL_ID) ctx.layout.selectPanel(null)
+      ctx.sidebarRight.openTab('browser', { params: { url } })
+    } catch { /* The host refused the tab; the guest stays where it is. */ }
+  }
+  // A reading tab sends the user here when the website session is gone, and has the
+  // site view sign the partition in before it opens a Browser tab of its own.
+  const showSiteView = (): void => {
+    try { ctx.sidebarRight.openTab(HOME_KIND) } catch { /* No conversation sidebar is mounted; nothing to show. */ }
   }
   // Mirror of the Browser page's own workspace derivation for a known session, so the
   // sidebar site tab lands in the same storage partition as that session's tabs.
@@ -181,13 +216,14 @@ function registerUi(ctx: UiContext): void {
     if (sessionId === undefined) return
     opening = true
     try {
-      const status = await doca.status()
+      const status = await doca.status().catch(() => undefined)
       if (ctx.sidebarRight.mounted.getSnapshot() !== sessionId) return
-      const site = status.ok && status.value.state === 'ready' ? status.value.serverUrl : ''
+      const site = status?.ok && status.value.state === 'ready' ? status.value.serverUrl : ''
       const url = site === '' ? undefined : websiteUrl(site)
       if (url !== undefined) panelUrl ??= url
-      // 会话标题按钮是表面切换器：站点视图在中间 → 交给右侧；在右侧 → 回到
-      // 中间；两处都没有 → 右侧 Docca 主视图（含回到中间按钮与身份界面）。
+      // The conversation action is a surface switch: the site view in the middle
+      // goes to the sidebar, a site hosted in the sidebar comes back to the middle,
+      // and with neither present it opens the sidebar view.
       if (layoutPanelInfo?.getSnapshot().activePanelId === PANEL_ID) {
         if (hostInSidebar(panelUrl ?? url ?? '')) return
         ctx.sidebarRight.openTab(HOME_KIND)
@@ -200,6 +236,8 @@ function registerUi(ctx: UiContext): void {
       }
       ctx.sidebarRight.openTab(HOME_KIND)
       writeSiteLocation('sidebar')
+    } catch {
+      // The host may refuse a tab or panel while it is re-mounting; the next click retries.
     } finally {
       opening = false
     }
@@ -209,6 +247,10 @@ function registerUi(ctx: UiContext): void {
   // The retained conversation's raw Browser tab stays for document opens.
   const hostInSidebar = (url: string): boolean => {
     panelUrl = url
+    // The sidebar view shows the page the middle view was showing, whether it is
+    // mounted already or mounts for this hand-off.
+    homeTabUrl = url
+    sidebarHandoff?.(url)
     writeSiteLocation('sidebar')
     ctx.layout.selectPanel(null)
     if (ctx.sidebarRight.mounted.getSnapshot() === undefined) {
@@ -226,10 +268,11 @@ function registerUi(ctx: UiContext): void {
     }
   }
   const openInPanel = (): void => {
+    // The middle view resumes from the page the sidebar view was showing.
+    if (homeTabUrl !== undefined) panelUrl = homeTabUrl
     writeSiteLocation('panel')
     ctx.layout.selectPanel(PANEL_ID)
   }
-  const inject = () => ({ doca, canOpenSidebarBrowser, openInPanel })
   ctx.effect(() => ctx.sidebarRight.mounted.subscribe(() => {
     const mounted = ctx.sidebarRight.mounted.getSnapshot()
     if (mounted !== undefined) lastSessionId = mounted
@@ -245,12 +288,16 @@ function registerUi(ctx: UiContext): void {
     title: (address: string) => `Doca · ${address.slice(address.lastIndexOf('/') + 1, address.lastIndexOf('/') + 12)}…`,
   }), 'doca document type')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
-    { name: 'sidebar.right.pane.tab', key: DOCUMENT_TYPE_ID, inject, locale: LOCALE },
+    { name: 'sidebar.right.pane.tab', key: DOCUMENT_TYPE_ID, locale: LOCALE,
+      inject: () => ({ doca, canOpenSidebarBrowser, openInPanel, openSiteView: showSiteView }) },
     DocumentTab,
   )), 'doca document body')
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: HOME_TYPE_ID,
     kind: HOME_KIND,
+    // Keep the embedded site alive while another tab or a main panel is in front:
+    // the open page, scroll and editor state survive, and the guest is not rebuilt.
+    keepMounted: desktop !== undefined,
     title: () => t('doca.tab.home.title'),
     guide: [{
       id: HOME_KIND,
@@ -267,6 +314,8 @@ function registerUi(ctx: UiContext): void {
         canOpenSidebarBrowser,
         openInPanel,
         desktop,
+        openInBrowser,
+        onSidebarHandoff,
         resolveWorkspaceFor,
         resolveUrl,
         noteUrl: (url: string) => { homeTabUrl = url },
@@ -281,6 +330,7 @@ function registerUi(ctx: UiContext): void {
       doca,
       backToConversation: () => ctx.layout.selectPanel(null),
       desktop,
+      openInBrowser,
       resolveWorkspace,
       resolveUrl,
       initialUrl: () => panelUrl,
@@ -321,17 +371,24 @@ function installStyles(): () => void {
     .doca-site-body { display: flex; flex: 1 1 auto; min-height: 0; position: relative; }
     .doca-site-viewport { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
     .doca-site-frame {
-      display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%; height: 100%;
+      display: flex; flex: 1 1 auto; min-width: 0; min-height: 0;
       border: 0; background: var(--dsw-alias-bg-base); -webkit-app-region: no-drag;
     }
-    .doca-site-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
-    .doca-site-main { position: relative; display: flex; flex: 1 1 auto; min-height: 0; container-type: inline-size; }
-    /* 身份界面：完整视图（不再是弹窗）。宽容器借用官网首屏观感：
-     * 左侧品牌区 + 右侧身份卡片；窄容器（侧栏）仅显示身份卡片。 */
-    .doca-site-form {
-      container-type: inline-size;
+    /* Opaque: it covers the guest until its first probe settles, so a page that
+     * is not signed in yet, a foreign page being turned back, or a failed load is
+     * never what the user sees under the notice. */
+    .doca-site-status {
+      position: absolute; inset: 0; display: grid; place-items: center; padding: 16px;
       background: var(--dsw-alias-bg-base);
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .doca-site-main { position: relative; display: flex; flex: 1 1 auto; min-height: 0; container-type: inline-size; }
+
+    /* Identity surface: a full view, not a popup. Wide containers add the Docca
+     * landing look (brand column on the left, credentials column on the right);
+     * narrow ones (the right sidebar) show the credentials column only. */
+    .doca-site-form {
+      background: var(--dsw-alias-bg-base);
+      display: flex; flex-direction: column; align-items: center;
       gap: 12px; padding: 20px; overflow: auto;
     }
     .doca-hero { display: none; }
@@ -339,8 +396,10 @@ function installStyles(): () => void {
       display: flex; flex-direction: column; align-items: center; gap: 12px;
       width: 100%; max-width: 540px; margin: auto; min-width: 0;
     }
+    /* margin: auto centres the column while it fits and falls back to zero when it
+     * overflows, so the top of an overflowing column stays reachable. */
     .doca-hero-content > * {
-      width: 100%; flex: 0 1 auto; max-height: 100%; overflow: auto; box-sizing: border-box;
+      width: 100%; flex: 0 0 auto; box-sizing: border-box;
       background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2);
       border-radius: var(--dsw-radius-lg);
     }
@@ -363,21 +422,21 @@ function installStyles(): () => void {
       box-shadow: 0 12px 32px rgba(48, 44, 92, 0.14); color: #3b3950; font-size: 12px;
       line-height: 1.7; white-space: pre-line; animation: doca-hero-float 7s ease-in-out infinite alternate;
     }
-    .doca-hero-card::first-line { font-weight: 600; }
+    .doca-hero-card::first-line { font-weight: 500; }
     .doca-hero-card-a { left: 0; top: 4px; width: 200px; transform: rotate(-3deg); }
     .doca-hero-card-b { right: 0; top: 58px; width: 178px; transform: rotate(2.4deg); animation-delay: -3.5s; }
     .doca-hero-path { font-size: 12px; color: #5d5a75; }
     @keyframes doca-hero-float { from { translate: 0 -5px; } to { translate: 0 6px; } }
     @media (prefers-reduced-motion: reduce) { .doca-hero-card { animation: none; } }
-    /* 侧栏里的身份界面是普通文档流区块。 */
-    .doca-home .doca-site-status.doca-site-form.doca-home-surface { position: static; flex: 1 1 auto; min-height: 0; }
+    /* The sidebar surface is an in-flow block: it fills the tab and scrolls inside itself. */
+    .doca-home .doca-site-form.doca-home-surface { position: static; flex: 1 1 auto; min-height: 0; }
+
     .doca-password-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .doca-password-row > :first-child { flex: 1 1 auto; min-width: 0; }
     .doca-identity-head { display: flex; align-items: center; justify-content: space-between; }
     .doca-identity-head h3 { margin: 0; font-size: 13px; }
-    /* 身份卡片自身的内边距与容器声明：丢了它标题/按钮会顶到圆角外。
-     * 命名容器：MCP 胶囊/选择按钮的显隐由这张卡片自身的宽度决定，
-     * 不会被外层容器的宽度歧义吞掉。 */
+    /* The identity card carries its own padding and a named size container: the
+     * optional pills switch on the card's own width, whatever contains it. */
     .doca-identities {
       display: grid; gap: 10px; padding: 16px;
       container-type: inline-size; container-name: doca-card;
@@ -389,7 +448,7 @@ function installStyles(): () => void {
       background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer;
       transition: transform 200ms ease, background 160ms ease;
     }
-    .doca-identity-add:hover { background: var(--dsw-alias-interactive-bg-hover); }
+    @media (hover: hover) { .doca-identity-add:hover { background: var(--dsw-alias-interactive-bg-hover); } }
     .doca-identity-add.open { transform: rotate(45deg); }
     .doca-identity-rows { display: grid; gap: 4px; max-height: 280px; overflow-y: auto; }
     .doca-identity-row {
@@ -398,58 +457,64 @@ function installStyles(): () => void {
       transition: background 160ms ease;
     }
     .doca-identity-row.switchable { cursor: pointer; }
-    .doca-identity-row.switchable:hover { background: var(--dsw-alias-interactive-bg-hover); }
+    @media (hover: hover) { .doca-identity-row.switchable:hover { background: var(--dsw-alias-interactive-bg-hover); } }
     .doca-identity-row.active { background: var(--dsw-alias-interactive-bg-hover); }
+    .doca-identity-row.pending { opacity: 0.6; }
     .doca-identity-avatar {
-      width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; flex: none;
+      width: 30px; height: 30px; display: grid; place-items: center; flex: none;
+      border-radius: 999px; corner-shape: round;
       background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
-      color: var(--dsw-alias-state-business-primary); font-weight: 600; font-size: 13px;
+      color: var(--dsw-alias-state-business-primary); font-weight: 500; font-size: 13px;
     }
     .doca-identity-main { display: grid; gap: 1px; min-width: 0; flex: 1 1 auto; }
-    .doca-identity-name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .doca-identity-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .doca-identity-host {
       color: var(--dsw-alias-label-secondary); font-size: 11px;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .doca-secret-pill {
       display: inline-flex; align-items: center; gap: 6px; flex: none;
-      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--dsw-alias-border-l2);
-      background: transparent; cursor: pointer; font-size: 11px; line-height: 1.4;
+      padding: 4px 10px; border: 1px solid var(--dsw-alias-border-l2);
+      border-radius: 999px; corner-shape: round;
+      background: transparent; cursor: pointer; font-family: inherit; font-size: 11px; line-height: 1.4;
       color: var(--dsw-alias-label-secondary);
       transition: border-color 160ms ease, color 160ms ease;
     }
-    .doca-secret-pill:hover { border-color: var(--dsw-alias-border-l3); color: var(--dsw-alias-label-primary); }
+    @media (hover: hover) { .doca-secret-pill:hover { border-color: var(--dsw-alias-border-l3); color: var(--dsw-alias-label-primary); } }
     .doca-secret-value {
       color: var(--dsw-alias-label-primary); max-width: 132px;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
-    .doca-secret-pill.copied { border-color: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-state-business-primary); }
-    .doca-secret-pill.copied .doca-secret-value { color: var(--dsw-alias-state-business-primary); }
+    .doca-secret-pill.copied, .doca-secret-pill.copied .doca-secret-value {
+      border-color: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-state-business-primary);
+    }
     .doca-secret-mcp { display: none; }
-    .doca-identity-del { cursor: pointer; color: var(--dsw-alias-label-secondary); text-align: center; }
-    .doca-identity-del:hover { color: var(--dsw-alias-label-primary); }
-    .doca-identity-actions { display: flex; align-items: center; gap: 8px; flex: none; }
-    .doca-identity-select {
-      display: none; padding: 3px 10px; font-size: 11px; cursor: pointer;
+    .doca-identity-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+    .doca-identity-select, .doca-identity-reconnect {
+      padding: 3px 10px; font-family: inherit; font-size: 11px; cursor: pointer;
       border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm);
-      background: transparent; color: var(--dsw-alias-label-primary);
+      background: transparent; color: var(--dsw-alias-label-primary); white-space: nowrap;
       transition: background 160ms ease, border-color 160ms ease;
     }
-    .doca-identity-select:hover { background: var(--dsw-alias-interactive-bg-hover); }
-    .doca-identity-current { color: var(--dsw-alias-state-business-primary); font-weight: 500; text-align: center; flex: none; }
+    @media (hover: hover) {
+      .doca-identity-select:hover, .doca-identity-reconnect:hover { background: var(--dsw-alias-interactive-bg-hover); }
+    }
+    .doca-identity-reconnect { border-color: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-state-business-primary); }
+    .doca-identity-del-confirm { color: var(--dsw-alias-state-error-primary); }
+    .doca-identity-current { color: var(--dsw-alias-state-business-primary); font-weight: 500; flex: none; }
     .doca-identity-empty { padding: 16px 8px; text-align: center; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-    /* 窄卡片（侧栏）隐藏 MCP 胶囊与选择按钮；≥440px 显示完整操作。 */
+    /* A narrow card hides only the MCP key pill; selecting stays reachable by keyboard. */
     @container doca-card (min-width: 400px) {
       .doca-secret-mcp { display: inline-flex; }
-      .doca-identity-select { display: inline-block; }
     }
-        .doca-home, .doca-doc {
+
+    .doca-home, .doca-doc {
       display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px;
       color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5;
     }
     .doca-home { height: 100%; box-sizing: border-box; position: relative; container-type: inline-size; }
-    /* 侧栏 guest 的包装层：保持 flex 高度链（site-body 的 flex:1 依赖它），
-     * 身份界面显示时整体折叠为 0。丢了它侧栏站点就会塌成半截。 */
+    /* The sidebar guest wrapper carries the flex height chain the guest relies on;
+     * it collapses to zero while another section or the identity surface is shown. */
     .doca-home-guest { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
     .doca-home-guest-collapsed { height: 0; flex: 0 0 auto; overflow: hidden; }
     .doca-tab-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
@@ -459,7 +524,7 @@ function installStyles(): () => void {
       display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px;
     }
     .doca-workbench-header h2 { font-size: 14px; }
-    .doca-identity, .doca-connection-status, .doca-header-actions, .doca-doc-header > div {
+    .doca-identity, .doca-header-actions, .doca-doc-header > div {
       display: flex; align-items: center; gap: 6px; min-width: 0;
     }
     .doca-identity { flex-wrap: wrap; }
@@ -478,9 +543,8 @@ function installStyles(): () => void {
     body[data-ds-dark-theme] .doca-format-icon[data-format=spreadsheet] { color: var(--dsw-static-green-400); }
     body[data-ds-dark-theme] .doca-format-icon[data-format=presentation] { color: var(--dsw-alias-state-error-primary); }
     body[data-ds-dark-theme] .doca-format-icon[data-format=canvas] { color: var(--dsw-static-amber-400); }
-    .doca-connection-status, .doca-meta, .doca-hit-snippet, .doca-site, .doca-results-meta { color: var(--dsw-alias-label-secondary); font-size: 12px; }
-    .doca-site-label { grid-column: 1 / -1; overflow-wrap: anywhere; }
-    .doca-home button.doca-icon-button, .doca-doc button.doca-icon-button { width: 28px; padding: 0; }
+    .doca-meta, .doca-site { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+    .doca-home button.doca-icon-button, .doca-doc button.doca-icon-button, .doca-identities button.doca-icon-button { width: 28px; padding: 0; }
     .doca-setup {
       display: grid; gap: 16px; min-width: 0; padding: 16px;
       border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg);
@@ -491,44 +555,31 @@ function installStyles(): () => void {
     .doca-setup-heading p { grid-column: 1 / -1; color: var(--dsw-alias-label-secondary); }
     .doca-signin { display: grid; gap: 5px; min-width: 0; }
     .doca-signin label:not(:first-child) { margin-block-start: 6px; }
-    .doca-signin input, .doca-search input { min-width: 0; }
-    .doca-form-actions, .doca-suggestions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-    .doca-form-actions { margin-block-start: 6px; }
+    .doca-signin input { min-width: 0; }
+    .doca-form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-block-start: 6px; }
     .doca-form-error { color: var(--dsw-alias-state-error-primary); }
-    .doca-search { display: flex; flex-direction: column; gap: 8px; }
-    .doca-search > span { background: var(--dsw-alias-interactive-bg-hover); border-color: transparent; }
-    .doca-search > span:focus-within { border-color: var(--dsw-alias-state-business-primary); }
     .doca-home input::placeholder { color: var(--dsw-alias-label-secondary); }
     @media (pointer: coarse) { .doca-home input { font-size: max(16px, 1em); } }
     .doca-empty { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 14px 12px 16px; overflow-wrap: anywhere; }
     .doca-empty h3 { font-size: 14px; }
     .doca-empty p { color: var(--dsw-alias-label-secondary); }
-    .doca-suggestions { justify-content: center; margin-block-start: 4px; }
-    .doca-results-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-inline: 6px; }
     .doca-results { list-style: none; margin: 0; padding: 0; }
-    .doca-hit {
-      box-sizing: border-box; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px;
-      border: 0; border-radius: var(--dsw-radius-sm); background: transparent;
-      color: inherit; cursor: pointer; font: inherit; text-align: start; padding: 6px;
-    }
-    @media (hover: hover) {
-      .doca-hit:hover, .doca-web-link:hover { background: var(--dsw-alias-interactive-bg-hover); }
-    }
-    .doca-hit:active, .doca-web-link:active { background: var(--dsw-alias-interactive-bg-active); }
-    .doca-hit-text { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
-    .doca-hit-snippet { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .doca-notice {
       display: grid; gap: 6px; justify-items: start; padding: 12px; overflow-wrap: anywhere;
       border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md);
     }
     .doca-notice p { color: var(--dsw-alias-label-secondary); }
+    .doca-notice-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .doca-identity-note {
+      margin: 0; padding: 8px 10px; border-radius: var(--dsw-radius-sm);
+      background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary);
+      font-size: 12px; overflow-wrap: anywhere;
+    }
     .doca-loading { display: grid; place-items: center; min-height: 84px; }
     .doca-loading-list > div { width: 100%; display: grid; gap: 12px; padding: 8px; box-sizing: border-box; }
     .doca-loading-list span { height: 10px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); width: 75%; }
     .doca-loading-list span:nth-child(2) { width: 55%; }
-    .doca-browse, .doca-reader-actions { display: grid; gap: 5px; padding-block-start: 10px; border-top: 1px solid var(--dsw-alias-border-l2); }
-    .doca-browse { font-size: 12px; color: var(--dsw-alias-label-secondary); }
-    .doca-browse > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+    .doca-reader-actions { display: grid; gap: 5px; padding-block-start: 10px; border-top: 1px solid var(--dsw-alias-border-l2); }
     .doca-web-link {
       display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-height: 28px; box-sizing: border-box;
       padding: 3px 8px; border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm);
@@ -543,6 +594,8 @@ function installStyles(): () => void {
     .doca-doc-header > p { grid-column: 1 / -1; }
     .doca-doc-body { overflow-wrap: anywhere; font-size: 14px; }
     .doca-doc-body p, .doca-doc-body h3 { margin-block: 8px; }
+    .doca-doc-body :is(h2, h3, h4, h5, h6) { margin-block: 12px 4px; }
+    .doca-doc-body blockquote { margin-block: 8px; padding-inline-start: 12px; border-inline-start: 2px solid var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); }
     .doca-doc-body pre { max-width: 100%; overflow: auto; white-space: pre-wrap; }
     .doca-doc-body :is(strong, b) { font-weight: 500; }
     .doca-canvas-image { max-width: 100%; height: auto; }

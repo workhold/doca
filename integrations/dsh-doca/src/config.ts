@@ -85,9 +85,25 @@ export function matchesCredentialSite({ serverUrl, tokenRef }: ConnectionPair): 
 
 export type ValidateResult = { ok: true; config: DocaPluginConfig } | { ok: false; reason: string }
 
+/**
+ * Harness credential-reference grammar (`packages/credentials/credentials`:
+ * a POSIX environment-variable name; the store applies no length bound).
+ */
+export const CREDENTIAL_REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 const SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
-const CREDENTIAL_REF_PATTERN = /^[\w.-]{1,64}$/
-const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+const UUID_CORE = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+const UUID_PATTERN = new RegExp(`^${UUID_CORE}$`)
+/** The schema form: empty (personal service) or a UUID. */
+const USER_ID_PATTERN = new RegExp(`^(?:${UUID_CORE})?$`)
+const TOOL_CALL_TIMEOUT_MIN_MS = 1000
+const TOOL_CALL_TIMEOUT_MAX_MS = 2_147_483_647
+/**
+ * A relative directory: not POSIX-absolute, not home-prefixed, and not a
+ * Windows root either (a drive prefix or a leading backslash), which a POSIX
+ * host would otherwise accept as a file name and only refuse much later as a
+ * path outside the workspace. No parent traversal.
+ */
+const RELATIVE_DIRECTORY_PATTERN = /^(?!\/)(?!\\)(?![A-Za-z]:)(?!~)(?:(?!\.\.)[\s\S])*$/
 
 export function validateConfig(input: Partial<DocaPluginConfig>): ValidateResult {
   const merged: DocaPluginConfig = { ...DEFAULT_CONFIG, ...input }
@@ -98,7 +114,7 @@ export function validateConfig(input: Partial<DocaPluginConfig>): ValidateResult
     merged.serverUrl = normalized.url
   }
   if (!CREDENTIAL_REF_PATTERN.test(merged.tokenRef)) {
-    return { ok: false, reason: 'tokenRef: must match [\\w.-]{1,64}' }
+    return { ok: false, reason: `tokenRef: must match ${CREDENTIAL_REF_PATTERN}` }
   }
   if (!SERVER_NAME_PATTERN.test(merged.serverName)) {
     return { ok: false, reason: 'serverName: must match [A-Za-z0-9_-]{1,32}' }
@@ -109,10 +125,10 @@ export function validateConfig(input: Partial<DocaPluginConfig>): ValidateResult
   if (!['structural', 'write', 'none'].includes(merged.confirmation)) {
     return { ok: false, reason: 'confirmation: must be structural | write | none' }
   }
-  if (!Number.isInteger(merged.toolCallTimeoutMs) || merged.toolCallTimeoutMs < 1000 || merged.toolCallTimeoutMs > 2_147_483_647) {
-    return { ok: false, reason: 'toolCallTimeoutMs: integer between 1000 and 2147483647' }
+  if (!Number.isInteger(merged.toolCallTimeoutMs) || merged.toolCallTimeoutMs < TOOL_CALL_TIMEOUT_MIN_MS || merged.toolCallTimeoutMs > TOOL_CALL_TIMEOUT_MAX_MS) {
+    return { ok: false, reason: `toolCallTimeoutMs: integer between ${TOOL_CALL_TIMEOUT_MIN_MS} and ${TOOL_CALL_TIMEOUT_MAX_MS}` }
   }
-  if (merged.downloadDir.includes('..') || merged.downloadDir.startsWith('/')) {
+  if (!RELATIVE_DIRECTORY_PATTERN.test(merged.downloadDir)) {
     return { ok: false, reason: 'downloadDir: must be a relative path inside the workspace' }
   }
   return { ok: true, config: merged }
@@ -121,16 +137,17 @@ export function validateConfig(input: Partial<DocaPluginConfig>): ValidateResult
 /**
  * Schemastery schema Cordis validates before `apply`. Settings changes reload
  * the plugin instance, so fields stay plain values rather than volatile wrappers.
+ * Every constraint mirrors `validateConfig` so a row Cordis accepts also loads.
  */
 export const ConfigSchema = z.object({
   serverUrl: z.string().role('url').default(DEFAULT_CONFIG.serverUrl).description('Doca 站点地址（https，本机回环可用 http）'),
-  tokenRef: z.string().default(DEFAULT_CONFIG.tokenRef).description('访问令牌在 DSH 凭据里的引用名'),
-  serverName: z.string().default(DEFAULT_CONFIG.serverName).description('注册的 MCP 服务名'),
-  userId: z.string().default('').description('公司服务的用户 ID（个人服务留空）'),
+  tokenRef: z.string().pattern(CREDENTIAL_REF_PATTERN).default(DEFAULT_CONFIG.tokenRef).description('访问令牌在 DSH 凭据里的引用名'),
+  serverName: z.string().pattern(SERVER_NAME_PATTERN).default(DEFAULT_CONFIG.serverName).description('注册的 MCP 服务名'),
+  userId: z.string().pattern(USER_ID_PATTERN).default('').description('公司服务的用户 ID（个人服务留空）'),
   confirmation: z.union(['structural', 'write', 'none']).default(DEFAULT_CONFIG.confirmation).description('写操作确认：structural=结构操作前 / write=每次写入前 / none=不确认'),
-  toolCallTimeoutMs: z.number().default(DEFAULT_CONFIG.toolCallTimeoutMs).description('单次助手操作最长等待（毫秒）'),
+  toolCallTimeoutMs: z.number().step(1).min(TOOL_CALL_TIMEOUT_MIN_MS).max(TOOL_CALL_TIMEOUT_MAX_MS).default(DEFAULT_CONFIG.toolCallTimeoutMs).description('单次助手操作最长等待（毫秒）'),
   interfaceEnabled: z.boolean().default(DEFAULT_CONFIG.interfaceEnabled).description('允许在 DSH 界面里查看文档和搜索'),
   showGuideEntry: z.boolean().default(DEFAULT_CONFIG.showGuideEntry).description('在开始页显示 Doca 入口'),
   openInBrowserTab: z.boolean().default(DEFAULT_CONFIG.openInBrowserTab).description('表格、演示、画板在侧栏浏览器里打开'),
-  downloadDir: z.string().default(DEFAULT_CONFIG.downloadDir).description('下载目录（工作区内相对路径）'),
+  downloadDir: z.string().pattern(RELATIVE_DIRECTORY_PATTERN).default(DEFAULT_CONFIG.downloadDir).description('下载目录（工作区内相对路径）'),
 })

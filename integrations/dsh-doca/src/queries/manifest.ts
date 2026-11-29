@@ -15,12 +15,11 @@ interface TypertContribution {
 }
 
 /**
- * Hand-written strict manifest for the `doca` remote namespace — the
- * generator-free path chosen in design/LLD 3.10 (probe: the generator's
- * workspace layout conflicts with living inside the doca repo; five methods
- * are cheaper to author than the machinery). Shapes mirror what
- * packages/typert/generator emits and packages/typert/loader validates in
- * DSH 0.2.2-rc.2; the runtime probe (LLD 9.2) confirms registration.
+ * Hand-written strict manifest for the `doca` remote namespace. The shapes
+ * mirror what DSH's typert generator emits and its loader validates
+ * (0.2.2-rc.2); the generator itself is not used because its workspace layout
+ * does not fit a package inside the Doca repository. client/remote-info.ts is
+ * the client-side twin and must stay in step with every codec here.
  *
  * Everything is plain JSON: envelopes {ok,value}/{ok,error} with permissive
  * result payloads, so Doca data never trips client-side validation.
@@ -133,8 +132,8 @@ export function buildManifest(): TypertContribution {
     package: PACKAGE,
     face: 'host',
     schemas: [
-      { name: 'Query', create: () => z.object({ query: z.string() }) },
-      { name: 'ResourceId', create: () => z.object({ resourceId: z.string() }) },
+      { name: 'Query', create: () => z.object({ query: z.string().min(1).max(500) }) },
+      { name: 'ResourceId', create: () => z.object({ resourceId: z.string().min(1) }) },
       { name: 'SignIn', create: signInInput },
       { name: 'Outcome', create: () => z.object({ ok: z.boolean() }) },
       { name: 'IdentitySave', create: identitySaveInput },

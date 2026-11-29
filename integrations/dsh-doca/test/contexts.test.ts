@@ -137,6 +137,73 @@ describe('ContextPool', () => {
     expect(closeCalls).toEqual(['ctx-1', 'ctx-2'])
   })
 
+  it('closes an expired context before reopening it', async () => {
+    let now = 1_000_000
+    const { wire, closeCalls } = contextWire()
+    const pool = new ContextPool(wire, { now: () => now })
+    await pool.run('s1', async () => ok(1))
+    now += 15 * 60 * 1000
+    await pool.run('s1', async () => ok(1))
+    expect(closeCalls).toEqual(['ctx-1'])
+    expect(wire.calls.filter((call) => call.tool === 'doca_tools')).toHaveLength(2)
+  })
+
+  it('a request cancelled while queued never reaches the wire', async () => {
+    const { wire } = contextWire()
+    const pool = new ContextPool(wire)
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const first = pool.run('s1', async () => { await gate; return ok(1) })
+    const controller = new AbortController()
+    const queued = pool.run('s1', async (contextId) => ok(contextId), controller.signal)
+    controller.abort()
+    release()
+    expect(await first).toEqual({ ok: true, value: 1 })
+    await expect(queued).rejects.toMatchObject({ name: 'AbortError' })
+    expect(wire.calls.filter((call) => call.tool === 'document_read')).toHaveLength(0)
+  })
+
+  it('dispose is terminal: later runs fail without touching the wire', async () => {
+    const { wire, closeCalls } = contextWire()
+    const pool = new ContextPool(wire)
+    await pool.run('s1', async () => ok(1))
+    await pool.dispose()
+    await expect(pool.run('s1', async () => ok(1))).rejects.toMatchObject({ name: 'ContextOpenError', cause2: { kind: 'aborted' } })
+    expect(wire.calls.filter((call) => call.tool === 'doca_tools')).toHaveLength(1)
+    expect(closeCalls).toEqual(['ctx-1'])
+  })
+
+  it('dispose lets running work finish before closing its context', async () => {
+    const { wire, closeCalls } = contextWire()
+    const pool = new ContextPool(wire)
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    let began!: () => void
+    const started = new Promise<void>(resolve => { began = resolve })
+    const running = pool.run('s1', async () => { began(); await gate; return ok('done') })
+    await started
+    const disposed = pool.dispose()
+    release()
+    expect(await running).toEqual({ ok: true, value: 'done' })
+    await disposed
+    expect(closeCalls).toEqual(['ctx-1'])
+  })
+
+  it('logs context lifecycle events without touching the wire', async () => {
+    const lines: string[] = []
+    let now = 1_000_000
+    const { wire } = contextWire()
+    const pool = new ContextPool(wire, { now: () => now, log: line => lines.push(line) })
+    await pool.run('s1', async () => ok(1))
+    now += 15 * 60 * 1000
+    await pool.run('s1', async () => ok(1))
+    expect(lines).toEqual([
+      'doca: opened an execution context for scope s1',
+      'doca: closing the expired execution context (ctx-1)',
+      'doca: reopened an execution context for scope s1',
+    ])
+  })
+
   it('classifies Doca context unavailability precisely', () => {
     expect(isContextUnavailable({ ...CONTEXT_UNAVAILABLE })).toBe(true)
     expect(isContextUnavailable({ kind: 'not-found', message: 'document not found' })).toBe(false)

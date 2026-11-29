@@ -17,6 +17,7 @@ declare module '@deepseek-ai/dsh-client-ui-primitives' {
     size?: 'sm'
     className?: string
     disabled?: boolean
+    'aria-pressed'?: boolean
     'aria-label'?: string
   }
   export const Button: ComponentType<ButtonProps>
@@ -56,6 +57,7 @@ declare module '@deepseek-ai/dsh-client-ui-primitives' {
 
   export const IconChevronLeftOutlineRegular: Icon
   export const IconChevronRightOutlineRegular: Icon
+  export const IconCloseOutlineRegular: Icon
   export const IconDeliverDocRegular: Icon
   export const IconGlobeOutlineRegular: Icon
   export const IconPanelLeftOutlineRegular: Icon

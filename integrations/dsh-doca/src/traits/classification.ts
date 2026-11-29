@@ -1,7 +1,7 @@
 /**
  * Classification of every Doca assistant tool the confirmation gate and the
- * ledger share. Grounded in the real catalog of Doca 0.2.45 (63 tools; see
- * artifacts/dsh-doca-plugin/mcp-catalog.json and design/LLD.md section 3.7).
+ * ledger share. Grounded in the real catalog of Doca 0.2.45 (63 tools) and the
+ * additions of 0.2.46 (nine image tools).
  *
  * A tool missing from both tables classifies as `unknown` — deliberately
  * stricter than Doca: the catalog is dynamic, and a future tool must never
@@ -90,15 +90,15 @@ const STATIC_CLASS: Readonly<Record<string, OperationClass>> = {
   file_upload_complete: 'create',
   // renames/moves/copies of existing resources
   resource_manage: 'move',
-  // Live Doca 0.2.46 additions (absent from the 0.2.45 snapshot; descriptions
-  // recorded in artifacts/dsh-doca-plugin/live-extra-tools-0.2.46.json).
+  // Doca 0.2.46 additions, absent from the 0.2.45 snapshot.
   // Paid generation and image re-composition create new assets -> create
-  // (stricter: default confirmation). image_edit_saved_local_preview is
-  // documented 只读查看 -> read. image_mask_compose is an unpaid local
-  // preparation step like image_mask_prepare -> internal.
+  // (stricter: default confirmation): image_recompose and image_mask_compose
+  // both publish the composed image as a new asset, like image_generate.
+  // image_edit_saved_local_preview is a read-only view -> read; the mask
+  // prepare/refine steps only produce receipts and diagnostics -> internal.
   image_export: 'create',
   image_recompose: 'create',
-  image_mask_compose: 'internal',
+  image_mask_compose: 'create',
   image_generate: 'create',
   image_reference_generate: 'create',
   image_edit: 'create',
@@ -124,10 +124,14 @@ const BY_ACTION: Readonly<Record<string, (action: string | undefined) => Operati
   page_state: (action) => (action === 'set' ? 'modify' : 'read'),
 }
 
-/** The plugin's own transfer tool (registered via ctx.tools), upload side. */
+/**
+ * The plugin's own transfer tools (registered via ctx.tools). Both create
+ * something new: an upload creates a Doca file, a download creates a local
+ * workspace file, so both ask in the structural and write modes.
+ */
 export const PLUGIN_TOOLS: Readonly<Record<string, OperationClass>> = {
   doca_put_files: 'create',
-  doca_get_file: 'read',
+  doca_get_file: 'create',
 }
 
 /** Every Doca tool name this table knows, sorted — for the catalog contract test. */

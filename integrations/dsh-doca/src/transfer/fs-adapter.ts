@@ -1,53 +1,162 @@
-import { DocaToolError, TRANSFER_ERROR_CODES, type LocalFileTarget, type LocalFsPort } from './transfer.js'
+import { isAbsolute } from 'node:path'
+import type { FsTarget, SandboxPolicy } from '../dsh-types.js'
+import { abortedTransferError, DocaToolError, TRANSFER_ERROR_CODES, type LocalFileTarget, type LocalFsPort } from './transfer.js'
 
 /**
- * Duck-typed slice of DSH's FileSystem (packages/fs/fs, 0.2.2-rc.2). Kept
- * local so this plugin does not import `@deepseek-ai/dsh-fs`.
+ * Duck-typed slice of DSH's FileSystem (packages/fs/fs, 0.2.2-rc.2): the
+ * sandboxed local backend is what the base bundle mounts. Its `resolve` is a
+ * resolution default, not a containment boundary (it expands `~`, accepts
+ * absolute paths and realpaths the result), and its sandbox fences mutations
+ * only, so this adapter owns the containment check for both directions.
  */
 export interface DshFileSystem {
-  resolve(path: string, opts?: { cwd?: string; signal?: AbortSignal }): Promise<unknown>
-  stat(target: unknown, signal?: AbortSignal): Promise<{ type: string; size?: number } | undefined>
-  readBytes(target: unknown, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>
-  writeText(target: unknown, content: string): Promise<unknown>
+  resolve(path: string, opts?: { cwd?: string; signal?: AbortSignal }): Promise<FsTarget>
+  contains(parent: FsTarget, child: FsTarget): boolean
+  stat(target: FsTarget, signal?: AbortSignal): Promise<{ type: string; size?: number } | undefined>
+  readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>
+  writeText(
+    target: FsTarget,
+    content: string,
+    expected?: { kind: 'createIfAbsent' },
+    signal?: AbortSignal,
+    sandboxPolicy?: SandboxPolicy,
+  ): Promise<unknown>
+}
+
+export interface SessionFsOptions {
+  /** The session's current absolute directory; relative paths resolve against it and must stay inside it. */
+  cwd: string
+  /** The tool's abort signal, forwarded into every host call. */
+  signal?: AbortSignal
+  /** The session's sandbox policy, stamped onto writes. */
+  sandboxPolicy?: SandboxPolicy
 }
 
 interface ResolvedTarget extends LocalFileTarget {
-  readonly handle: unknown
+  readonly handle: FsTarget
+}
+
+/** A host `FsError`: carries one of the stable FS_* codes. */
+function fsCodeOf(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) return undefined
+  const code = (error as { code?: unknown }).code
+  return typeof code === 'string' && code.startsWith('FS_') ? code : undefined
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function isFsAbort(error: unknown): boolean {
+  return fsCodeOf(error) === 'FS_ABORTED' || (error instanceof Error && error.name === 'AbortError')
 }
 
 /**
- * Bind DSH's file service to the transfer port. Resolve failures (including
- * paths outside the session workspace) surface as DOCA_PATH_OUTSIDE_WORKSPACE.
+ * Whether a host failure is the session signal's abort. The host may raise
+ * `FS_ABORTED`, the signal's own reason (a `TimeoutError` once the tool's
+ * budget expires) or nothing recognizable, so an aborted signal counts too.
  */
-export function dshFsPort(fs: DshFileSystem): LocalFsPort {
+function isAbort(error: unknown, signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true || isFsAbort(error)
+}
+
+/**
+ * Reads (resolve, stat, readBytes) fail as a missing/unreadable local file or
+ * as the session signal's abort, whose reason tells cancellation from the
+ * tool's own deadline.
+ */
+function mapReadError(error: unknown, path: string, signal: AbortSignal | undefined): DocaToolError {
+  if (error instanceof DocaToolError) return error
+  if (isAbort(error, signal)) return abortedTransferError(signal, { cause: error })
+  if (fsCodeOf(error) === 'FS_TOO_LARGE') {
+    return new DocaToolError(TRANSFER_ERROR_CODES.fileTooLarge, messageOf(error), { cause: error })
+  }
+  return new DocaToolError(TRANSFER_ERROR_CODES.localFileMissing, messageOf(error) || `cannot read ${path}`, { cause: error })
+}
+
+/** Writes fail as a local write failure; an existing target is reported as such, never overwritten. */
+function mapWriteError(error: unknown, target: LocalFileTarget, signal: AbortSignal | undefined): DocaToolError {
+  if (error instanceof DocaToolError) return error
+  if (isAbort(error, signal)) return abortedTransferError(signal, { cause: error })
+  const where = target.displayPath ?? target.path
+  if (fsCodeOf(error) === 'FS_NOT_OBSERVED') {
+    return new DocaToolError(TRANSFER_ERROR_CODES.fileExists, `a file already exists at "${where}"; pass a new path`, { cause: error })
+  }
+  return new DocaToolError(TRANSFER_ERROR_CODES.localWriteFailed, messageOf(error), { cause: error })
+}
+
+/** Paths are workspace-relative: absolute, home-prefixed and empty paths never reach the host. */
+function isWorkspaceRelative(path: string): boolean {
+  return path.trim() !== '' && !isAbsolute(path) && !path.startsWith('~')
+}
+
+/**
+ * Bind DSH's file service to the transfer port. `session()` returns a port
+ * for one tool execution: paths resolve against that session's working
+ * directory, anything that resolves outside it is
+ * DOCA_PATH_OUTSIDE_WORKSPACE (before any read), and writes are
+ * create-only under the session's sandbox policy and the tool's signal.
+ */
+export function dshFsPort(fs: DshFileSystem): { session(options: SessionFsOptions): LocalFsPort } {
   return {
-    async resolve(path: string): Promise<LocalFileTarget> {
-      try {
-        const handle = await fs.resolve(path)
-        return { path, handle } as ResolvedTarget
-      } catch (error) {
-        throw new DocaToolError(
-          TRANSFER_ERROR_CODES.pathOutsideWorkspace,
-          error instanceof Error ? error.message : `path is outside the session workspace: ${path}`,
-        )
+    session({ cwd, signal, sandboxPolicy }) {
+      let root: Promise<FsTarget> | undefined
+      const workspaceRoot = async (): Promise<FsTarget> => {
+        try {
+          return await (root ??= fs.resolve(cwd, { signal }))
+        } catch (error) {
+          throw new DocaToolError(TRANSFER_ERROR_CODES.workspaceUnavailable, `the session working directory is unavailable: ${messageOf(error)}`, { cause: error })
+        }
       }
-    },
-    async stat(target: LocalFileTarget) {
-      const handle = (target as ResolvedTarget).handle
-      if (handle === undefined) return undefined
-      const info = await fs.stat(handle)
-      if (info === undefined || info.type !== 'file') return undefined
-      return { size: info.size ?? 0 }
-    },
-    async readBytes(target: LocalFileTarget, maxBytes: number) {
-      const handle = (target as ResolvedTarget).handle
-      if (handle === undefined) throw new DocaToolError(TRANSFER_ERROR_CODES.localFileMissing, `file not found: ${target.path}`)
-      return await fs.readBytes(handle, undefined, maxBytes)
-    },
-    async writeText(target: LocalFileTarget, content: string) {
-      const handle = (target as ResolvedTarget).handle
-      if (handle === undefined) throw new DocaToolError(TRANSFER_ERROR_CODES.localWriteFailed, `unresolved path: ${target.path}`)
-      await fs.writeText(handle, content)
+      const handleOf = (target: LocalFileTarget): FsTarget => {
+        const handle = (target as ResolvedTarget).handle
+        if (handle === undefined) throw new DocaToolError(TRANSFER_ERROR_CODES.localFileMissing, `unresolved path: ${target.path}`)
+        return handle
+      }
+      return {
+        async resolve(path: string): Promise<LocalFileTarget> {
+          if (!isWorkspaceRelative(path)) {
+            throw new DocaToolError(TRANSFER_ERROR_CODES.pathOutsideWorkspace, `path is outside the session workspace: ${path}`)
+          }
+          let handle: FsTarget
+          try {
+            handle = await fs.resolve(path, { cwd, signal })
+          } catch (error) {
+            throw mapReadError(error, path, signal)
+          }
+          // Containment is this adapter's job: the host resolves anything.
+          // The root is resolved the same way (realpath), so a symlinked
+          // workspace directory and a `..` escape are both judged on real paths.
+          const root = await workspaceRoot()
+          if (!fs.contains(root, handle)) {
+            throw new DocaToolError(TRANSFER_ERROR_CODES.pathOutsideWorkspace, `path is outside the session workspace: ${path}`)
+          }
+          return { path, displayPath: handle.displayPath, handle } as ResolvedTarget
+        },
+        async stat(target: LocalFileTarget) {
+          let info: Awaited<ReturnType<DshFileSystem['stat']>>
+          try {
+            info = await fs.stat(handleOf(target), signal)
+          } catch (error) {
+            throw mapReadError(error, target.path, signal)
+          }
+          return info !== undefined && info.type === 'file' ? { size: info.size ?? 0 } : undefined
+        },
+        async readBytes(target: LocalFileTarget, maxBytes: number): Promise<Uint8Array> {
+          try {
+            return await fs.readBytes(handleOf(target), signal, maxBytes)
+          } catch (error) {
+            throw mapReadError(error, target.path, signal)
+          }
+        },
+        async writeText(target: LocalFileTarget, content: string): Promise<void> {
+          try {
+            await fs.writeText(handleOf(target), content, { kind: 'createIfAbsent' }, signal, sandboxPolicy)
+          } catch (error) {
+            throw mapWriteError(error, target, signal)
+          }
+        },
+      }
     },
   }
 }

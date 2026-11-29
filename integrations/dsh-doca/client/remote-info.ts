@@ -3,10 +3,12 @@ import { createTypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol'
 import type { TypertRemoteSpec } from '@deepseek-ai/dsh-typert-protocol'
 
 /**
- * Client-side twin of src/queries/manifest.ts: the same five endpoints as a
- * TypertRemoteSpec, mounted by client/index.ts via ctx.remote.$mount(this).
- * Inlined into lib/client.js by build.mjs — the browser module table cannot
- * resolve a `<pkg>/remote` require (design/probes, critic gap 6).
+ * Client-side twin of src/queries/manifest.ts: the same methods and the same
+ * argument constraints as a TypertRemoteSpec. Mounted by client/index.ts through
+ * ctx.remote.$mount(this) and inlined into lib/client.js by build.mjs, because
+ * the renderer's module table cannot resolve a separate remote module of this
+ * package. Keep it in step with the manifest: the host rejects with a transport
+ * error, not a UiOutcome, whatever this twin lets through.
  */
 
 const PACKAGE = '@smartdoca/dsh-doca'
@@ -21,15 +23,14 @@ const envelope = (name: string) => strict(`${PACKAGE}#c-${name}`, () =>
     z.object({ ok: z.literal(false), error: z.object({ code: z.string(), message: z.string() }) }),
   ]))
 
-const queryCodec = strict(`${PACKAGE}#c-Query`, () => z.object({ query: z.string() }))
-const resourceIdCodec = strict(`${PACKAGE}#c-ResourceId`, () => z.object({ resourceId: z.string() }))
+const queryCodec = strict(`${PACKAGE}#c-Query`, () => z.object({ query: z.string().min(1).max(500) }))
+const resourceIdCodec = strict(`${PACKAGE}#c-ResourceId`, () => z.object({ resourceId: z.string().min(1) }))
 const signInCodec = strict(`${PACKAGE}#c-SignIn`, () => z.strictObject({
   serverUrl: z.string().trim().min(1).max(2048),
   login: z.string().trim().min(1).max(254),
   password: z.string().min(1).max(1024),
 }))
 const sessionCodec = strict(`${PACKAGE}#c-Session`, () => z.strictObject({ sessionId: z.string().min(1).max(256) }))
-const emptyArgsCodec = strict(`${PACKAGE}#c-EmptyArgs`, () => z.strictObject({}))
 const identityIdCodec = strict(`${PACKAGE}#c-IdentityId`, () => z.strictObject({ id: z.string().min(1) }))
 const identitySaveCodec = strict(`${PACKAGE}#c-IdentitySave`, () => z.strictObject({
   name: z.string().max(80).optional(),
@@ -128,5 +129,5 @@ const spec: TypertRemoteSpec = {
   },
 }
 
-/** Mounted by client/index.ts; gives ctx.remote.doca.{status,search,document,canvasImage,ledger}. */
+/** Mounted by client/index.ts; provides the `doca` namespace on ctx.remote. */
 export const docaRemoteInfo = createTypertRemoteInfo(spec, z)

@@ -57,9 +57,7 @@ export async function withPersonalMcpToken<T>(
     if (result.ok) accepted = true
     return result
   } catch {
-    return signal.aborted
-      ? connectionFailure('cancelled', 'The connection attempt was cancelled.')
-      : connectionFailure('unreachable', 'Could not connect to this Doca site.')
+    return signal.aborted ? abortedFailure(signal) : connectionFailure('unreachable', 'Could not connect to this Doca site.')
   } finally {
     if (session !== undefined) {
       const cleanup = AbortSignal.timeout(3_000)
@@ -69,6 +67,14 @@ export async function withPersonalMcpToken<T>(
       await send('/auth/logout', {}, session, cleanup).catch(() => {})
     }
   }
+}
+
+/** A sign-in deadline that ran out is not a cancellation by the user. */
+export function abortedFailure(signal: AbortSignal) {
+  const expired = (signal.reason as { name?: string } | undefined)?.name === 'TimeoutError'
+  return expired
+    ? connectionFailure('unreachable', 'Doca did not answer in time.')
+    : connectionFailure('cancelled', 'The connection attempt was cancelled.')
 }
 
 export function connectionFailure(code: string, message: string) {

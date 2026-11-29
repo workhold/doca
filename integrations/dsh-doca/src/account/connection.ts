@@ -4,7 +4,7 @@ import type { DshContext } from '../dsh-types.js'
 import type { UiOutcome } from '../queries/service.js'
 import type { DocaWire, DocaWireError, WireInitializeResult } from '../wire/types.js'
 import { HttpDocaWire } from '../wire/http-adapter.js'
-import { connectionFailure, withPersonalMcpToken } from './sign-in.js'
+import { connectionFailure, withPersonalMcpToken, abortedFailure } from './sign-in.js'
 
 export interface SignInInput {
   serverUrl: string
@@ -67,7 +67,7 @@ export function createSignIn(
     const entry = ctx.fiber?.entry
     if (!credentials || !editor || !entry) return connectionFailure('read-only', 'This Harness profile cannot save a Doca connection.')
     const signal = AbortSignal.any([caller, lifetime, AbortSignal.timeout(25_000)])
-    if (signal.aborted) return connectionFailure('cancelled', 'The connection attempt was cancelled.')
+    if (signal.aborted) return abortedFailure(signal)
     pending = true
     try {
       return await deps.mint(serverUrl, input.login.trim(), input.password, signal, async (token, retain) => {
@@ -96,7 +96,7 @@ export function createSignIn(
             if (mayBeCommitted) retain()
             else await credentials.unset(tokenRef).catch(() => {})
             if (error instanceof ConnectionChanged) return connectionFailure('conflict', 'The Doca configuration changed. Reopen the page before retrying.')
-            if (signal.aborted && !mayBeCommitted) return connectionFailure('cancelled', 'The connection attempt was cancelled.')
+            if (signal.aborted && !mayBeCommitted) return abortedFailure(signal)
             return connectionFailure('save-failed', 'Could not save the Doca connection in this Harness profile.')
           }
         } finally {

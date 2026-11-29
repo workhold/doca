@@ -1,4 +1,4 @@
-/** Bundled DSH skill `doca` (design/LLD.md section 3.11). */
+/** Bundled DSH skill `doca`: tells the model how to call Doca through the MCP meta-tools. */
 
 export const DOCA_SKILL = {
   name: 'doca',
@@ -20,7 +20,7 @@ Personal services omit \`userId\`. Company services must send the configured use
 
 ## Confirmation
 
-Create, move, and delete operations ask the user first. A rejection is final for that call — do not rephrase and retry the same write. Reads never ask.
+Create, move, and delete operations ask the user first; saving a file into the workspace counts as a create. A rejection is final for that call — do not rephrase and retry the same write. Reads never ask.
 
 ## Context expiry
 
@@ -29,9 +29,9 @@ Contexts idle out after 15 minutes and belong to one server instance. If a call 
 ## File transfer
 
 - Workspace → Doca: \`doca_put_files\` with workspace-relative paths. Do not assemble \`file_upload_begin\` / \`chunk\` / \`complete\` yourself.
-- Doca → workspace: \`doca_get_file\`. This version writes UTF-8 text only. Binary files come back as \`kind: "binary"\` with the Doca file id — tell the user to open that id in Doca.
+- Doca → workspace: \`doca_get_file\`. It asks the user before saving and never replaces an existing file; when \`path\` is omitted the file lands under the configured download directory. This version writes UTF-8 text only. Binary files come back as \`kind: "binary"\` with the Doca file id — tell the user to open that id in Doca.
 
-Files over 20 MiB are rejected before upload. A cancelled or failed upload is aborted; Doca will not keep a half-written file.
+Both tools accept workspace-relative paths only. Files over 20 MiB are rejected before upload or download. A cancelled or failed upload is aborted; Doca will not keep a half-written file.
 
 ## Honesty
 

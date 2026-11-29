@@ -10,7 +10,7 @@ import type { DocaWireError, WireResult } from '../wire/types.js'
 export type UiOutcome<T> = { ok: true; value: T } | { ok: false; error: { code: string; message: string } }
 
 export interface UiConnectionState {
-  state: 'unconfigured' | 'connecting' | 'ready' | 'failed'
+  state: 'unconfigured' | 'ready' | 'failed'
   serverUrl: string
   openInBrowserTab: boolean
   serverVersion?: string
@@ -30,12 +30,22 @@ export interface UiIdentityState {
   activeId?: string
 }
 
+/** Stored website credentials of one identity, with the site they belong to. The
+ * client sends them only to that site. */
+export interface WebsiteLoginInfo {
+  username: string
+  password: string
+  mcpToken: string
+  /** Normalized address of the identity's site. */
+  serverUrl: string
+}
+
 export interface IdentitiesBackend {
   list(signal: AbortSignal): Promise<UiOutcome<UiIdentityState>>
-  save(args: { name?: string; serverUrl: string; username: string; password?: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>>
+  save(args: { name?: string; username: string; password?: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>>
   remove(args: { id: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>>
   select(args: { id: string }, signal: AbortSignal): Promise<UiOutcome<{ connected: true }>>
-  websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<{ username: string; password: string; mcpToken: string }>>
+  websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<WebsiteLoginInfo>>
 }
 
 export interface DocaQueriesBackend {
@@ -125,7 +135,7 @@ export default class DocaQueriesService extends TypertRemoteService {
   }
 
   @Remote
-  async identitiesSave(args: { name?: string; serverUrl: string; username: string; password?: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>> {
+  async identitiesSave(args: { name?: string; username: string; password?: string }, signal: AbortSignal): Promise<UiOutcome<UiIdentityState>> {
     signal.throwIfAborted()
     const backend = this.identities()
     if (backend === undefined) return connectionFailure('denied', 'Only the Harness owner can manage Doca identities.')
@@ -149,7 +159,7 @@ export default class DocaQueriesService extends TypertRemoteService {
   }
 
   @Remote
-  async websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<{ username: string; password: string; mcpToken: string }>> {
+  async websiteLoginInfo(args: { id?: string }, signal: AbortSignal): Promise<UiOutcome<WebsiteLoginInfo>> {
     signal.throwIfAborted()
     const backend = this.identities()
     if (backend === undefined) return connectionFailure('denied', 'Only the Harness owner can manage Doca identities.')

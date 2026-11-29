@@ -1,7 +1,7 @@
 /**
  * The Doca wire: the seam that owns every detail of Doca's MCP protocol.
  * Everything on the plugin side sees structured results or typed errors —
- * never HTTP, never MCP envelopes. See design/LLD.md section 3.3.
+ * never HTTP, never MCP envelopes.
  */
 
 /** One assistant-operation request as the plugin reasons about it. */

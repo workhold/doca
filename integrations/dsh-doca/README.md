@@ -1,46 +1,82 @@
 # @smartdoca/dsh-doca
 
-Doca 的官方 DeepSeek Harness（DSH）插件：让 DSH 里的模型能读写 Doca，写操作先经 DSH 确认，并在右侧栏里阅读文档、搜索、回看操作记录。设计文档在 `artifacts/dsh-doca-plugin/design/`（未入库前以仓库的 artifacts 目录为准；落地 PR 会把设计文档随本目录一起入库）。
+English · [简体中文](./README.zh-CN.md)
 
-**状态**：开发中，尚未接入仓库的根检查（typecheck / vitest / CI 都不扫 `integrations/`）。接入在落地的同一个 PR 里做：`pnpm-workspace.yaml` 加 `integrations/*`、CI 加路径触发与检查步骤、SDD 规格按 standard 级另立（`specs/`）。
+The official Doca plugin for DeepSeek Harness (DSH). Inside a DSH conversation the model can read, search and edit Doca documents and exchange files with a Doca site, and you can open the Doca site itself without leaving DSH.
 
-## 界面入口
+**Status**: under development, pre-release (`0.1.0-dev.*`). This directory is not yet part of the repository's root checks — root `typecheck`, `vitest` and CI do not cover `integrations/` — and is not wired into the root workspace. That wiring is planned with the landing pull request. The change specifications are `specs/020-dsh-doca-sidebar` through `specs/024-dsh-doca-identities`.
 
-三处 Doca 入口共用一套逻辑，只是展开位置不同；未连接时都会先进入连接设置表单：
+## What it does
 
-- **左侧栏 Doca**：在中间大视图打开真实 Doca 网站（紧凑版式），与右侧共享网页登录；头部可 **更换连接** 或 **在右侧打开**（移交到会话侧栏）。
-- **会话标题旁 Doca**：表面切换器——在中间就移交右侧，在右侧就唤回中间，都不在时默认右侧。
-- **右侧开始页「Doca 文档」**：在右侧栏展开 Doca 主界面（真实网站）；标签内可切 **活动记录**（本次会话的操作）和 **更换连接**，也可 **在中间打开**。
+- **MCP bridge.** Registers the connected site's MCP server in DSH, so the model reaches Doca through its meta-tools (`doca_tools`, `doca_describe_tools`, `doca_call`, `doca_skills`, `doca_load_skill`, `doca_context_close`) and a bundled skill.
+- **Confirmation before structural changes.** Operations that create, move or delete go through a DSH confirmation card; content edits too only when the profile's confirmation mode is `write`; read-only calls do not.
+- **File transfer.** `doca_put_files` uploads files from the session workspace to Doca. Paths must be workspace-relative: absolute, home-prefixed and parent-escaping paths are rejected before anything is read. `doca_get_file` saves a Doca text file into the session workspace and never replaces an existing file. Both are confirmed like other writes and appear in the session activity.
+- **Reading pane.** A document the model opens can be read in a native Doca tab (rich text and Markdown; the structure of spreadsheets, slides and canvases), with a link to the full document on the site.
+- **The Doca site in DSH.** The site opens in a narrow layout made for the DSH surfaces, signed in with the same account as the plugin.
+- **Identities.** Save several Doca sites with their username and password, and switch between them.
 
-## 连接自建站点
+## Entry points
 
-首次打开时，按顺序填写 **服务地址、用户名、密码**。默认地址为空；除本机回环地址外，请使用 HTTPS。已有 `serverUrl` 和 `tokenRef` 的配置继续使用原连接，不要求重新登录。公司服务继续通过现有配置指定令牌和用户 ID，不通过此表单替换。
+Three Doca entries share one logic and differ only in where the site appears:
 
-在 Doca 工作台的连接状态栏点 **更换连接**。插件在候选站点创建独立的个人 MCP 服务，验证后才一起保存地址和新的令牌引用。旧令牌不参与候选站点的验证，也不会被覆盖或撤销。密码与临时登录会话不写入 Harness。需要回退时，把配置改回原 `serverUrl` 和 `tokenRef`；已不再使用的个人服务可以在 Doca 的 MCP 设置中手动撤销。
+- **Left sidebar, Doca** opens the site in the main column.
+- **Doca next to the conversation title** switches the site between the main column and the right sidebar. With neither open it opens the right sidebar, unless the site was last shown in the sidebar — then it opens the main column. Closing the sidebar tab does not change which.
+- **Start pane, Doca** opens the site in the right sidebar. The tab header offers the session activity, the identity surface, and a return to the main column.
 
-工作台提供快速搜索和只读阅读预览。点 **打开 Doca 文档** 打开真实 Doca 的紧凑文档列表，可进入文档和知识库。桌面端优先把网页放进 Harness 会话侧栏的浏览器标签页：从左侧入口打开时会先回到保留的会话再在那里打开；只有没有任何可用会话、或 Browser 不可用时才打开系统浏览器。网页使用自己的登录会话，不会接收插件的 MCP 令牌。你在连接表单或网页登录表单里输入的账号密码会保存在 Harness 配置目录（本地明文），用于应用重启后自动重新登录网页；不希望保存密码就不要提交连接表单，改为每次手动登录。完整编辑仍在 Doca 网页里进行。
+Switching between the main column and the sidebar keeps the page that was open. A link inside the site that opens a new window stays in the embedded site when it is one of the site's own pages (a document, the ticket list). Anything else opens outside it: an attachment of the site or another site opens in a dock Browser tab, which shares the website session — except a link to another site followed from the main-column view, which goes to the system browser so that the site view stays open.
 
-已知限制：紧凑版式与「登录后回到紧凑列表」的行为随 Doca 新版本发布；线上站点在升级部署之前仍会显示普通版式，且首次登录后落在普通首页（再点一次 Harness 里的 Doca 入口即可回到紧凑列表）。
+## Connecting a site
 
-## 开发
+The identity surface lists the saved sites, one row each: the username over the site address, a password pill and an MCP key pill. Click a pill to reveal its value, click again to copy the full value to the clipboard, click once more to hide it. The MCP key is shown by its last eight characters only.
+
+- **First use** opens the connection form over an empty list. Enter the service address, the username and the password; the address is empty by default, and everything but a loopback address must use HTTPS.
+- **＋** adds a site the same way. A new site is verified before it becomes the current connection; the previous connection is not touched while verification runs.
+- **选择** (Select) on a row switches to that site. The current row is marked 当前 (Current).
+- **✕** on a row deletes the saved site and its stored credentials. It asks for a second click, and cannot be undone.
+- **连接** (Connect) on the current row signs in to that site again and enters it on its document list. It is offered when a password is stored for the site and its session is gone: after you signed out, and after the site refused the stored login — then Connect tries that password once more.
+- **Why the site is not signed in** is written under the rows: the site refused the stored login (connect again to update the password), or no password is stored for it. A site carried over from an earlier build is in the second case: use ＋ once to save its password.
+- **When the site cannot be connected at all** — it cannot be reached, Doca did not allow MCP access, or the saved token is no longer in the credential store — the surface names the reason instead of the list's Connect, and 重新连接 (Connect again) opens the connection form with the address filled in.
+
+Each connection creates a personal MCP service on the Doca site, named `DeepSeek Harness`. A site you delete here keeps its MCP service; revoke it on the site's MCP settings page if you no longer want it.
+
+## Where credentials live
+
+- **MCP tokens and website passwords** are stored in the Harness credential store (`.credentials.yaml` in the DSH home), as local plaintext, each under a reference name. The list of saved sites is stored there too. Anyone with access to that file can read them. The store belongs to the DSH home, not to a profile: every profile under that home shares the saved sites, the passwords and the MCP tokens. Only the current connection is per profile.
+- **The plugin configuration** (one row per profile) holds the current site address and the reference names only.
+- **The website session** lives in the browser storage partition that the embedded site shares with the dock's Browser tab. The partition is kept in memory: after an app restart the plugin signs the site in again with the stored password. Until the site is signed in, a cover hides the page, however long the site takes to load: the site's own login page is never what you see. (When the site has loaded but its API does not answer, the cover lifts after a few seconds onto the site's own offline page.)
+- **A logout you perform inside the site** is respected for the rest of the run. The identity surface takes over at once, and the site is signed in again only when you connect, switch, or restart the app.
+- **Credentials stay with their site.** The plugin sends a stored password only to the site it was saved for, including while a switch is still in progress. A password the site refuses is not sent again until you connect, select an identity, sign in or restart the app: Doca limits login attempts per IP address, and signing in by hand shares that limit.
+
+## Known limitations
+
+- **Password sign-in only.** A site that signs users in through an external provider cannot be connected, and the site's own login page is never shown inside the plugin.
+- **Company-service profiles** (a configured user ID) keep their fixed connection. They cannot switch identities, and the hosted website is not signed in from the plugin: the surface says so instead.
+- **The narrow layout ships with a Doca release.** A site that runs an older Doca shows its ordinary layout on the same address.
+- **Harness Desktop only** for the embedded site. Without the desktop browser bridge the Doca entries offer the connection and identity surfaces but no site view.
+- **Attachments that download rather than display** (a PDF, an archive) cannot be saved from inside DSH: its embedded browser cancels downloads.
+- **An identity is saved by signing in to its site.** Changing its username or password means connecting again.
+
+## Development
 
 ```bash
 npx pnpm@11.25.0 install
-npx pnpm@11.25.0 test      # vitest 单元测试（全部走内存适配器，不碰网络）
-npx pnpm@11.25.0 build     # tsc 宿主半部 + esbuild 界面半部
-npx pnpm@11.25.0 check     # typecheck + test + build
+npx pnpm@11.25.0 test      # vitest unit tests: in-memory adapters and a loopback HTTP server only;
+                           # and a jsdom harness that mounts the real sidebar site view with a fake webview.
+                           # The live contract tests run only when DOCA_CONTRACT_URL and DOCA_CONTRACT_TOKEN are set
+npx pnpm@11.25.0 build     # tsc for the host half, esbuild for the client half
+npx pnpm@11.25.0 check     # typecheck, tests and build
 ```
 
-本目录自带独立的 node_modules 和锁文件，不触碰 doca 根目录的安装。
+This directory has its own `node_modules` and lockfile and leaves the Doca root installation alone; `react`, `react-dom` and `jsdom` are development dependencies of the plugin for the component harness, which therefore runs on React 19 while DSH provides React 18 at run time (the client uses only hooks both share). [SMOKE.md](./SMOKE.md) lists what to walk through on a real DSH desktop after installing the package.
 
-## 结构
+## Layout
 
-- `src/` 宿主半部（运行在 DSH 服务进程）：`wire/` Doca 线路接缝、`traits/` 助手工具归类表、`gate/` 确认门、`ledger/` 操作记录、`contexts/` 执行上下文、`reading/` 读取与搜索、`transfer/` 文件传输、`queries/` Typert 查询面、`skill/` 技能、`config.ts`、`index.ts` 入口。
-- `client/` 界面半部（运行在 DSH 界面，esbuild 打成单文件 CJS 包进 `window.__ModuleLoader__.load`）：`index.ts` 入口，标签页注册陆续落地。
-- `test/` 单元测试；`build.mjs` 界面包构建（种子外部依赖表来自 DSH `platform.ts`，升级 DSH 时先核对）。
+- `src/` — the host half, running in the DSH service process: `wire/` the Doca MCP transport seam, `traits/` the tool classification, `gate/` the confirmation gate, `ledger/` the per-session activity, `contexts/` MCP execution contexts, `reading/` reading and search, `transfer/` file transfer, `queries/` the Typert query face, `identities/` saved sites, `account/` the sign-in flow, `skill/` the bundled skill, `config.ts`, and `index.ts` as the entry.
+- `client/` — the client half, running in the DSH renderer: `index.ts` registers the entries, surfaces and styles, `tabs.tsx` holds the components, `site-address.ts` holds the pure site-address helpers, `remote-info.ts` mirrors the query manifest.
+- `locale/` — English and Chinese interface text, and the plugin title the Plugin Manager shows. DSH reads these files, and `package.json`, through the package's `exports` (`test/package-meta.test.ts` guards them), so they stay exported and in `files`.
+- `test/` — unit tests, and `site-guest.test.ts`, a component harness: the real sidebar site view mounted in jsdom with a fake `<webview>`, under fake timers, checking when the loading cover lifts and to which page credentials are read or posted. `build.mjs` builds the client bundle; its list of host-provided modules comes from DSH's `platform.ts` and must be checked when DSH is upgraded.
 
-## 版本约束
+## Version constraints
 
-- `engines.dsh` 锁定 `>=0.2.2-rc.2 <0.3.0`。预发布号必须写进范围，否则 `0.2.2-rc.x` 匹配不上 `>=0.2.2`。升级 DSH 后先验证再放宽。
-- 运行时依赖精确固定版本（npm 的 latest 标签不可信）：将来引入 `@deepseek-ai/dsh-typert-protocol` 时按目标 DSH 版本钉死。
-- 不声明也不安装 `@deepseek-ai/cordis`：它在公开 npm 上只有预发布版本，而运行时由 DSH 宿主提供；本目录的 DSH 类型全部手写在 `src/dsh-types.ts`，升级 DSH 时对照核实。
+- `engines.dsh` is pinned to `>=0.2.2-rc.2 <0.3.0`. The pre-release tag has to be part of the range, otherwise `0.2.2-rc.x` does not match `>=0.2.2`. Verify before widening it after a DSH upgrade.
+- Runtime dependencies are pinned exactly. `@deepseek-ai/cordis` is a development dependency only: at run time DSH provides Cordis, so the plugin's DSH types are written by hand in `src/dsh-types.ts` and checked against the DSH source on every upgrade.

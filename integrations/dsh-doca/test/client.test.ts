@@ -7,8 +7,6 @@ vi.mock('../client/tabs.js', () => ({
   DocaSitePanel: () => null,
   DocumentTab: () => null,
   HomeTab: () => null,
-  websiteUrl: (site: string, resourceId?: string) =>
-    site === '' ? undefined : resourceId === undefined ? `${site}/#/documents?from=dsh&layout=compact` : `${site}/#/r/${encodeURIComponent(resourceId)}`,
 }))
 
 type Registration = {
@@ -23,6 +21,8 @@ type Registration = {
     backToConversation?: () => void
     openInPanel?: () => void
     hostInSidebar?: (url: string) => boolean
+    openInBrowser?: (url: string) => void
+    openSiteView?: () => void
     resolveWorkspace?: (signal: AbortSignal) => Promise<string | undefined>
     resolveUrl?: (signal: AbortSignal) => Promise<string | undefined>
     initialUrl?: () => string | undefined
@@ -47,7 +47,7 @@ const stubStorage = (): void => {
 describe('Doca sidebar tabs', () => {
   it('wires the left site panel and conversation action without changing the right-sidebar entry', async () => {
     const connection = { ok: true, value: { state: 'ready', serverUrl: 'https://doca.example.test', openInBrowserTab: true } }
-    const outcome = { ok: false, error: { code: 'doca/unauthorized', message: '账号或密码错误' } }
+    const outcome = { ok: false, error: { code: 'doca/unauthorized', message: 'The username or password was not accepted.' } }
     const doca = {
       status: vi.fn(async () => ({ ok: true, value: connection })),
       signIn: vi.fn(async () => ({ ok: true, value: outcome })),
@@ -127,7 +127,8 @@ describe('Doca sidebar tabs', () => {
     expect(openTab).toHaveBeenCalledTimes(2)
     panelActive = false
     expect(slots.some(slot => slot.name === 'conversation.session.header.corner')).toBe(false)
-    // The site view hands its website to the retained conversation's Browser tab.
+    // The site view hands its page over to the plugin's sidebar view; the sidebar
+    // is told which page to show because its tab stays mounted.
     const panelClient = panel?.inject?.()
     expect(panelClient?.hostInSidebar?.(COMPACT_URL)).toBe(true)
     expect(selectPanel).toHaveBeenLastCalledWith(null)
@@ -157,6 +158,40 @@ describe('Doca sidebar tabs', () => {
     // In-panel navigation feeds the live page back so handoffs carry it.
     panelClient?.noteUrl?.(COMPACT_URL)
     expect(panelClient?.initialUrl?.()).toBe(COMPACT_URL)
+    // From the main-column view, a link to another site opens in the system browser and
+    // the site view stays; a page of the site itself needs the dock's website session,
+    // so the conversation comes back and a Browser tab opens.
+    const SITE = 'https://doca.example.test'
+    const external = vi.fn()
+    vi.stubGlobal('window', { open: external })
+    panelActive = true
+    selectPanel.mockClear()
+    openTab.mockClear()
+    panelClient?.openInBrowser?.('https://elsewhere.example/page')
+    expect(external).toHaveBeenCalledExactlyOnceWith('https://elsewhere.example/page', '_blank', 'noopener,noreferrer')
+    expect(selectPanel).not.toHaveBeenCalled()
+    expect(openTab).not.toHaveBeenCalled()
+    panelClient?.openInBrowser?.(`${SITE}/api/v1/assets/abc/content`)
+    expect(external).toHaveBeenCalledTimes(1)
+    expect(selectPanel).toHaveBeenCalledExactlyOnceWith(null)
+    expect(openTab).toHaveBeenCalledExactlyOnceWith('browser', { params: { url: `${SITE}/api/v1/assets/abc/content` } })
+    // While the site is shown in the sidebar, both go to a Browser tab beside it.
+    panelActive = false
+    selectPanel.mockClear()
+    openTab.mockClear()
+    panelClient?.openInBrowser?.('https://elsewhere.example/page')
+    expect(external).toHaveBeenCalledTimes(1)
+    expect(selectPanel).not.toHaveBeenCalled()
+    expect(openTab).toHaveBeenCalledExactlyOnceWith('browser', { params: { url: 'https://elsewhere.example/page' } })
+    // The sidebar site view receives everything an open request from the site needs.
+    expect(Object.keys(bodies[1]?.inject?.() ?? {}).sort()).toEqual(['canOpenSidebarBrowser', 'currentSite', 'desktop', 'doca', 'initialUrl', 'noteUrl', 'onSidebarHandoff', 'openInBrowser', 'openInPanel', 'resolveUrl', 'resolveWorkspaceFor'])
+    // The main-column site view likewise.
+    expect(Object.keys(panel?.inject?.() ?? {}).sort()).toEqual(['backToConversation', 'currentSite', 'desktop', 'doca', 'hostInSidebar', 'initialUrl', 'noteUrl', 'openInBrowser', 'resolveUrl', 'resolveWorkspace'])
+    // A reading tab sends the user to the site view when the website session is gone.
+    openTab.mockClear()
+    bodies[0]?.inject?.().openSiteView?.()
+    expect(openTab).toHaveBeenCalledExactlyOnceWith('doca-home')
+    expect(bodies[1]?.inject?.().openSiteView).toBeUndefined()
     const args = { serverUrl: 'https://doca.example.test', login: 'test-user', password: 'test-password' }
     expect(panelClient?.doca).toBe(bodies[0]?.inject?.().doca)
     for (const body of bodies) {
@@ -193,5 +228,38 @@ describe('Doca sidebar tabs', () => {
     } as unknown as Parameters<typeof apply>[0])
     const panel = register.mock.calls.map(([definition]) => definition).find(slot => slot.name === 'main')
     expect(panel?.inject?.().hostInSidebar?.(COMPACT_URL)).toBe(false)
+  })
+
+  it('covers the guest with an opaque status layer until its first probe settles', async () => {
+    const styles: string[] = []
+    vi.stubGlobal('document', {
+      createElement: () => ({ dataset: {}, set textContent(value: string) { styles.push(value) }, remove() {} }),
+      head: { append() {} },
+    })
+    stubStorage()
+    const uiScope = {
+      remote: { doca: {} },
+      effect: (setup: () => unknown) => setup(),
+      sidebarRightTabs: { register: () => () => {} },
+      sidebarRight: { openTab: () => {}, mounted: { getSnapshot: () => undefined, subscribe: () => () => {} } },
+      layout: { selectPanel: () => {} },
+      locale: { register: () => () => {}, bind: () => () => 'Doca' },
+      slots: { inject: (_name: string, setup: () => unknown) => setup(), register: () => () => {} },
+      workspaces: { list: { getSnapshot: () => ({ phase: 'ready', items: [] }), subscribe: () => () => {} } },
+    } as unknown as Parameters<typeof apply>[0]
+    await apply({
+      remote: { $mount: async () => async () => {} },
+      inject: (_services: string[], setup: (ctx: typeof uiScope) => void) => setup(uiScope),
+    } as unknown as Parameters<typeof apply>[0])
+    const css = styles.join('')
+    // The loading cover and the failure notice sit over the live page: without a
+    // background the site's login page would show beneath the spinner.
+    const status = /\.doca-site-status \{([^}]*)\}/u.exec(css)?.[1] ?? ''
+    expect(status).toMatch(/position: absolute; inset: 0;/)
+    expect(status).toMatch(/background: var\(--dsw-alias-bg-base\)/)
+    // The identity surface reuses the layer in the main view and keeps its own look.
+    const form = /\.doca-site-form \{([^}]*)\}/u.exec(css)?.[1] ?? ''
+    expect(form).toMatch(/background: var\(--dsw-alias-bg-base\)/)
+    expect(css.indexOf('.doca-site-form {')).toBeGreaterThan(css.indexOf('.doca-site-status {'))
   })
 })

@@ -32,9 +32,9 @@ describe('classification table', () => {
     expect(classifyCall('brand_new_tool', {})).toBe('unknown')
   })
 
-  it('classifies the plugin transfer tools', () => {
+  it('classifies the plugin transfer tools: both create something new', () => {
     expect(classifyCall('doca_put_files', {})).toBe('create')
-    expect(classifyCall('doca_get_file', {})).toBe('read')
+    expect(classifyCall('doca_get_file', {})).toBe('create')
   })
 
   describe('action-driven tools', () => {
@@ -95,9 +95,15 @@ describe('classification table', () => {
       }
     })
 
-    it('the local preview is a read and mask composition is internal', () => {
+    it('the local preview is a read; mask composition publishes a new asset like recomposition', () => {
       expect(classifyCall('image_edit_saved_local_preview', {})).toBe('read')
-      expect(classifyCall('image_mask_compose', {})).toBe('internal')
+      expect(classifyCall('image_mask_compose', {})).toBe('create')
+      expect(classifyCall('image_recompose', {})).toBe('create')
+    })
+
+    it('the mask preparation steps only produce receipts and stay internal', () => {
+      expect(classifyCall('image_mask_prepare', {})).toBe('internal')
+      expect(classifyCall('image_mask_refine', {})).toBe('internal')
     })
   })
 })

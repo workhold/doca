@@ -1,48 +1,67 @@
-import { describe, expect, it } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  CREDENTIAL_REF_PATTERN,
+  IDENTITIES_REF,
   deleteIdentity,
+  guardedCredentials,
   loadIdentities,
+  sameSite,
   saveIdentityFromSignIn,
   selectIdentity,
   upsertIdentity,
+  webPasswordRef,
   type IdentityCredentials,
   type IdentityState,
 } from '../src/identities/identities.js'
 
 function fakeCredentials() {
   const store = new Map<string, string>()
-  return {
+  const failing = new Set<string>()
+  const credentials = {
     store,
+    failing,
     resolve: async (ref: string) => {
       const value = store.get(ref)
       return value === undefined ? undefined : { value, source: 'test' }
     },
-    set: async (ref: string, value: string) => { store.set(ref, value) },
+    set: async (ref: string, value: string) => {
+      if (failing.has(ref)) throw new Error(`store refused ${ref}`)
+      store.set(ref, value)
+    },
     unset: async (ref: string) => { store.delete(ref) },
-  } satisfies IdentityCredentials & { store: Map<string, string> }
+  }
+  return credentials satisfies IdentityCredentials & { store: Map<string, string>, failing: Set<string> }
 }
 
-function fakeEditor(applied: { serverUrl?: string; tokenRef?: string } = {}) {
-  return {
-    applied,
-    edit: async (_entry: { readonly options: { readonly id: string } }, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
-      const next = change({ serverUrl: 'https://old.example', tokenRef: 'DOCA_MCP_TOKEN' })
-      if (typeof next.serverUrl === 'string') applied.serverUrl = next.serverUrl
-      if (typeof next.tokenRef === 'string') applied.tokenRef = next.tokenRef
-    },
+type Applied = { serverUrl?: string; tokenRef?: string }
+type Change = (current: Record<string, unknown>) => Record<string, unknown>
+
+/** A config editor whose current row is `current`; `refuse` makes the commit reject. */
+function fakeEditor(current: Applied = { serverUrl: 'https://old.example', tokenRef: 'DOCA_MCP_TOKEN' }, refuse = false) {
+  const applied: Applied = {}
+  const edit = async (_entry: { readonly options: { readonly id: string } }, change: Change) => {
+    const next = change({ ...current })
+    if (refuse) throw new Error('configuration entry is overridden by a home patch')
+    applied.serverUrl = String(next.serverUrl)
+    applied.tokenRef = String(next.tokenRef)
   }
+  return { applied, edit }
 }
 
 const LEGACY = { serverUrl: 'https://prod.example', tokenRef: 'DOCA_MCP_SITE_prod_abcdef' }
+const LOCAL = { name: 'Local', serverUrl: 'http://127.0.0.1:39130', username: 'dev', tokenRef: 'DOCA_MCP_SITE_local_1' }
+const readState = async (credentials: ReturnType<typeof fakeCredentials>): Promise<IdentityState> =>
+  JSON.parse(credentials.store.get(IDENTITIES_REF) ?? '{}') as IdentityState
 
 describe('Doca identities', () => {
   it('migrates a legacy connection into one active identity and persists it', async () => {
     const credentials = fakeCredentials()
     const first = await loadIdentities(credentials, LEGACY)
     expect(first.identities).toHaveLength(1)
-    expect(first.identities[0]).toMatchObject({ name: '默认站点', serverUrl: LEGACY.serverUrl, tokenRef: LEGACY.tokenRef })
+    expect(first.identities[0]).toMatchObject({ name: 'Default site', serverUrl: LEGACY.serverUrl, tokenRef: LEGACY.tokenRef })
     expect(first.activeId).toBe(first.identities[0]?.id)
-    // 已落盘：第二次读取读到同一状态（重新进入，不再复制）
+    // Persisted: a second read returns the same state and synthesizes nothing.
     const second = await loadIdentities(credentials, LEGACY)
     expect(second.identities[0]?.id).toBe(first.identities[0]?.id)
   })
@@ -57,81 +76,160 @@ describe('Doca identities', () => {
   it('upserts identities with stable ids and stores the website password separately', async () => {
     const credentials = fakeCredentials()
     const state = await loadIdentities(credentials, LEGACY)
-    const next = await upsertIdentity(credentials, state, {
-      name: '本地开发', serverUrl: 'http://127.0.0.1:39130', username: 'dev', tokenRef: 'DOCA_MCP_SITE_local_1', password: 'dev-passphrase',
-    })
+    const next = await upsertIdentity(credentials, state, { ...LOCAL, password: 'dev-passphrase' })
     expect(next.identities).toHaveLength(2)
-    const added = next.identities.find(item => item.serverUrl === 'http://127.0.0.1:39130')
+    const added = next.identities.find(item => item.serverUrl === LOCAL.serverUrl)
     expect(added?.username).toBe('dev')
-    const passwordEntry = credentials.store.get(added?.passwordRef ?? '')
-    expect(passwordEntry).toBe('dev-passphrase')
-    // 编辑保留 id 与 passwordRef
-    const edited = await upsertIdentity(credentials, next, {
-      id: added?.id, name: '本地', serverUrl: 'http://127.0.0.1:39130', username: 'dev', tokenRef: 'DOCA_MCP_SITE_local_1',
-    })
-    expect(edited.identities.find(item => item.id === added?.id)?.name).toBe('本地')
+    expect(credentials.store.get(added?.passwordRef ?? '')).toBe('dev-passphrase')
+    // Editing keeps the id and the password reference, and keeps the stored password
+    // when no new one is given.
+    const edited = await upsertIdentity(credentials, next, { ...LOCAL, id: added?.id, name: 'Renamed' })
+    const kept = edited.identities.find(item => item.id === added?.id)
+    expect(kept?.name).toBe('Renamed')
+    expect(kept?.passwordRef).toBe(added?.passwordRef)
+    expect(credentials.store.get(kept?.passwordRef ?? '')).toBe('dev-passphrase')
   })
 
-  it('deletes an identity, keeping the in-use MCP token', async () => {
+  it('fails the save when the password cannot be stored, leaving the list unchanged', async () => {
     const credentials = fakeCredentials()
     const state = await loadIdentities(credentials, LEGACY)
-    const activeId = state.identities[0]?.id ?? ''
-    // 活动连接正在使用的令牌：删除身份记录但保留令牌
-    const removed = await deleteIdentity(credentials, state, activeId, LEGACY.tokenRef)
+    // The password reference of a new identity is derived from a random id, so make
+    // every write of a password-shaped reference fail.
+    const original = credentials.set.bind(credentials)
+    credentials.set = async (ref: string, value: string) => {
+      if (ref.startsWith('DOCA_WEB_')) throw new Error('store refused the password')
+      await original(ref, value)
+    }
+    await expect(upsertIdentity(credentials, state, { ...LOCAL, password: 'dev-passphrase' })).rejects.toThrow('store refused')
+    expect((await readState(credentials)).identities).toHaveLength(1)
+  })
+
+  it('deletes an identity but keeps the token the active connection runs on', async () => {
+    const credentials = fakeCredentials()
+    const state = await loadIdentities(credentials, LEGACY)
+    credentials.store.set(LEGACY.tokenRef, 'token-in-use')
+    const removed = await deleteIdentity(credentials, state, state.activeId, LEGACY.tokenRef)
     expect(removed.identities).toHaveLength(0)
     expect(removed.activeId).toBeUndefined()
-    // 迁移不伪造令牌本体；删除身份也不触碰既有令牌存储
-    expect(credentials.store.get(LEGACY.tokenRef)).toBeUndefined()
+    // The connection still runs on that token, so it stays in the store.
+    expect(credentials.store.get(LEGACY.tokenRef)).toBe('token-in-use')
   })
 
-  it('select applies the identity atomically and marks it active', async () => {
+  it('deletes the minted token of an identity nothing uses any more, and never a user-managed one', async () => {
     const credentials = fakeCredentials()
     const state = await loadIdentities(credentials, LEGACY)
-    const next = await upsertIdentity(credentials, state, {
-      name: '本地开发', serverUrl: 'http://127.0.0.1:39130', username: 'dev', tokenRef: 'DOCA_MCP_SITE_local_1',
-    })
-    const local = next.identities.find(item => item.serverUrl === 'http://127.0.0.1:39130')!
-    const applied: { serverUrl?: string; tokenRef?: string } = {}
-    const editor = {
-      edit: async (_entry: { readonly options: { readonly id: string } }, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
-        const nextConfig = change({ serverUrl: LEGACY.serverUrl, tokenRef: LEGACY.tokenRef })
-        applied.serverUrl = String(nextConfig.serverUrl)
-        applied.tokenRef = String(nextConfig.tokenRef)
-      },
-    }
-    const ok = await selectIdentity(credentials, editor, { options: { id: 'entry' } }, next, local.id)
-    expect(ok).toBe(true)
-    expect(applied).toEqual({ serverUrl: local.serverUrl, tokenRef: local.tokenRef })
-    const persisted = await loadIdentities(credentials, LEGACY)
-    expect(persisted.activeId).toBe(local.id)
-    // 未知 id 返回 false 且不改配置
-    const miss = await selectIdentity(credentials, editor, { options: { id: 'entry' } }, next, 'missing-id')
-    expect(miss).toBe(false)
+    credentials.store.set(LOCAL.tokenRef, 'local-token')
+    credentials.store.set('DOCA_MCP_TOKEN', 'user-managed')
+    const withLocal = await upsertIdentity(credentials, state, LOCAL)
+    const local = withLocal.identities.find(item => item.serverUrl === LOCAL.serverUrl)!
+    const removed = await deleteIdentity(credentials, withLocal, local.id, LEGACY.tokenRef)
+    expect(removed.identities).toHaveLength(1)
+    expect(credentials.store.has(LOCAL.tokenRef)).toBe(false)
+    // The migrated identity keeps the user's own reference untouched when it is deleted
+    // while not in use.
+    const managed = await upsertIdentity(credentials, removed, { ...LOCAL, id: 'keep', tokenRef: 'DOCA_MCP_TOKEN', serverUrl: 'https://second.example' })
+    const second = managed.identities.find(item => item.id === 'keep')!
+    const last = await deleteIdentity(credentials, managed, second.id, 'some-other-ref')
+    expect(last.identities).toHaveLength(1)
+    expect(credentials.store.get('DOCA_MCP_TOKEN')).toBe('user-managed')
   })
 
-  it('records the committed token when a sign-in completes', async () => {
+  it('keeps a token another identity still refers to', async () => {
     const credentials = fakeCredentials()
     const state = await loadIdentities(credentials, LEGACY)
-    const editor = fakeEditor()
+    credentials.store.set(LEGACY.tokenRef, 'shared')
+    const shared = await upsertIdentity(credentials, state, { ...LOCAL, id: 'shared', tokenRef: LEGACY.tokenRef, serverUrl: 'https://mirror.example' })
+    const removed = await deleteIdentity(credentials, shared, 'shared', undefined)
+    expect(removed.identities).toHaveLength(1)
+    expect(credentials.store.get(LEGACY.tokenRef)).toBe('shared')
+  })
+
+  it('select applies the identity and marks it active; an unknown id changes nothing', async () => {
+    const credentials = fakeCredentials()
+    const state = await loadIdentities(credentials, LEGACY)
+    const next = await upsertIdentity(credentials, state, LOCAL)
+    const local = next.identities.find(item => item.serverUrl === LOCAL.serverUrl)!
+    const editor = fakeEditor({ serverUrl: LEGACY.serverUrl, tokenRef: LEGACY.tokenRef })
+    expect(await selectIdentity(credentials, editor, { options: { id: 'entry' } }, next, local.id)).toBe(true)
+    expect(editor.applied).toEqual({ serverUrl: local.serverUrl, tokenRef: local.tokenRef })
+    expect((await loadIdentities(credentials, LEGACY)).activeId).toBe(local.id)
+    const refusing = fakeEditor({}, true)
+    expect(await selectIdentity(credentials, refusing, { options: { id: 'entry' } }, next, 'missing-id')).toBe(false)
+  })
+
+  it('puts the active marker back when the config commit is refused', async () => {
+    const credentials = fakeCredentials()
+    const state = await loadIdentities(credentials, LEGACY)
+    const next = await upsertIdentity(credentials, state, LOCAL)
+    const before = await readState(credentials)
+    const local = next.identities.find(item => item.serverUrl === LOCAL.serverUrl)!
+    await expect(selectIdentity(credentials, fakeEditor({}, true), { options: { id: 'entry' } }, next, local.id)).rejects.toThrow('home patch')
+    // Row and stored marker both still describe the previous connection.
+    expect((await readState(credentials)).activeId).toBe(before.activeId)
+  })
+
+  it('records the committed token of a sign-in under the normalized site address', async () => {
+    const credentials = fakeCredentials()
+    const state = await loadIdentities(credentials, LEGACY)
+    // The row as committed may carry a trailing slash; it names the same site as the
+    // identity the migration created, so it must update that one instead of adding
+    // a duplicate.
     const next = await saveIdentityFromSignIn(credentials, 'DOCA_MCP_TOKEN', {
-      serverUrl: 'https://prod.example', username: 'dev', password: 'pw',
+      serverUrl: 'https://prod.example/', username: 'dev', password: 'pw',
     })
-    const identity = next.identities.find(item => item.serverUrl === 'https://prod.example')
-    // 记录的是配置行里刚提交的令牌引用
-    expect(identity?.tokenRef).toBe('DOCA_MCP_TOKEN')
-    expect(identity?.username).toBe('dev')
+    expect(next.identities).toHaveLength(1)
+    expect(next.identities[0]).toMatchObject({ id: state.identities[0]?.id, serverUrl: 'https://prod.example', tokenRef: 'DOCA_MCP_TOKEN', username: 'dev' })
   })
 
   it('moves the active marker to the identity the sign-in just committed', async () => {
     const credentials = fakeCredentials()
     const migrated = await loadIdentities(credentials, LEGACY)
-    // 新站点验签通过并提交后：blob 的 activeId 必须跟上配置行，否则
-    // websiteLoginInfo（自动重连）会拿旧站点的凭据。
+    // The config row is the active connection: stored credentials for the silent
+    // sign-in are looked up by it, so the marker has to follow.
     const next = await saveIdentityFromSignIn(credentials, 'DOCA_MCP_TOKEN_B', {
       serverUrl: 'https://other.example', username: 'dev2', password: 'pw2',
     })
     const saved = next.identities.find(item => item.serverUrl === 'https://other.example')
     expect(next.activeId).toBe(saved?.id)
     expect(migrated.activeId).not.toBe(next.activeId)
+  })
+
+  it('drops the token a replaced identity was minted once nothing uses it, never a user-managed one', async () => {
+    const credentials = fakeCredentials()
+    await loadIdentities(credentials, LEGACY)
+    credentials.store.set(LEGACY.tokenRef, 'old-minted-token')
+    const signIn = { serverUrl: LEGACY.serverUrl, username: 'dev', password: 'pw' }
+    // The row already runs on the newly committed token, so the previous minted one
+    // has no user left.
+    const next = await saveIdentityFromSignIn(credentials, 'DOCA_MCP_SITE_prod_new', signIn, 'DOCA_MCP_SITE_prod_new')
+    expect(next.identities).toHaveLength(1)
+    expect(credentials.store.has(LEGACY.tokenRef)).toBe(false)
+    // A reference the user manages themselves is never removed by the plugin.
+    credentials.store.set('DOCA_MCP_TOKEN', 'user-managed')
+    await saveIdentityFromSignIn(credentials, 'DOCA_MCP_TOKEN', signIn, 'DOCA_MCP_TOKEN')
+    await saveIdentityFromSignIn(credentials, 'DOCA_MCP_SITE_prod_newest', signIn, 'DOCA_MCP_SITE_prod_newest')
+    expect(credentials.store.get('DOCA_MCP_TOKEN')).toBe('user-managed')
+  })
+
+  it('writes only references that match the Harness credential-store grammar', async () => {
+    expect(CREDENTIAL_REF_PATTERN.test(IDENTITIES_REF)).toBe(true)
+    expect(CREDENTIAL_REF_PATTERN.test(webPasswordRef(randomUUID()))).toBe(true)
+    const credentials = fakeCredentials()
+    const guarded = guardedCredentials(credentials)
+    await expect(guarded.set('doca-identities', 'x')).rejects.toThrow('Invalid credential reference')
+    await expect(guarded.unset('9abc')).rejects.toThrow('Invalid credential reference')
+    expect(credentials.store.size).toBe(0)
+    await guarded.set('DOCA_OK_1', 'x')
+    expect(credentials.store.get('DOCA_OK_1')).toBe('x')
+    const guardedUnset = vi.spyOn(credentials, 'unset')
+    await guarded.unset('DOCA_OK_1')
+    expect(guardedUnset).toHaveBeenCalledExactlyOnceWith('DOCA_OK_1')
+  })
+
+  it('tells the same site apart from another deployment under one origin', () => {
+    expect(sameSite('https://host/doca', 'https://host/doca/')).toBe(true)
+    expect(sameSite('https://host/doca', 'https://host/doca-b')).toBe(false)
+    expect(sameSite('https://host', 'https://other.host')).toBe(false)
+    expect(sameSite('not a url', 'https://host')).toBe(false)
   })
 })

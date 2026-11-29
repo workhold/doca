@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { evaluate, describe as describeCard, type ConfirmationMode, type ConfirmationRequirement } from '../src/gate/gate.ts'
+import { evaluate, evaluateCall, describe as describeCard, type ConfirmationMode, type ConfirmationRequirement } from '../src/gate/gate.ts'
 import type { OperationClass } from '../src/traits/classification.ts'
 
 const MODES: ConfirmationMode[] = ['structural', 'write', 'none']
 
-/** The decision table from design/LLD.md section 3.6, cell by cell. */
+/** The gate's decision table, cell by cell. */
 const EXPECTED: Record<OperationClass, Record<ConfirmationMode, ConfirmationRequirement | undefined>> = {
   read: { structural: undefined, write: undefined, none: undefined },
   internal: { structural: undefined, write: undefined, none: undefined },
@@ -57,6 +57,50 @@ describe('card copy', () => {
     const d = describeCard('unknown', { tool: 'mystery_tool', input: {} })
     expect(d.displayReason.zh).toContain('mystery_tool')
     expect(d.displayReason.en).toContain('mystery_tool')
+  })
+
+  it('upload: names the local files that will leave the machine', () => {
+    const d = describeCard('create', { tool: 'doca_put_files', input: { paths: ['a.txt', 'b.txt'] } })
+    expect(d.displayReason.en).toBe('Doca wants to upload 2 local files to Doca: a.txt, b.txt')
+    expect(d.displayReason.zh).toBe('Doca 要把 2 个本地文件上传到 Doca：a.txt、b.txt')
+    expect(d.reason).toBe(d.displayReason.en)
+    const one = describeCard('create', { tool: 'doca_put_files', input: { paths: ['only.txt'] } })
+    expect(one.displayReason.en).toBe('Doca wants to upload 1 local file to Doca: only.txt')
+  })
+
+  it('upload: elides the list after three paths and shortens long ones', () => {
+    const paths = ['one.txt', 'two.txt', 'three.txt', 'four.txt', 'five.txt']
+    const d = describeCard('create', { tool: 'doca_put_files', input: { paths } })
+    expect(d.displayReason.en).toBe('Doca wants to upload 5 local files to Doca: one.txt, two.txt, three.txt, … (+2 more)')
+    expect(d.displayReason.zh).toBe('Doca 要把 5 个本地文件上传到 Doca：one.txt、two.txt、three.txt……（还有 2 个）')
+    const long = describeCard('create', { tool: 'doca_put_files', input: { paths: ['x'.repeat(120)] } })
+    expect(long.reason.length).toBeLessThan(200)
+    expect(long.reason).toContain('x'.repeat(79) + '…')
+    const none = describeCard('create', { tool: 'doca_put_files', input: { paths: 'not-an-array' } })
+    expect(none.displayReason.en).toBe('Doca wants to upload local files to Doca')
+  })
+
+  it('download: names the destination inside the workspace', () => {
+    const withPath = describeCard('create', { tool: 'doca_get_file', input: { fileId: 'f1', path: 'notes/plan.md' } })
+    expect(withPath.displayReason.en).toBe('Doca wants to save a file from Doca into the workspace: notes/plan.md')
+    expect(withPath.displayReason.zh).toBe('Doca 要把一个 Doca 文件保存到工作区：notes/plan.md')
+    const byDefault = describeCard('create', { tool: 'doca_get_file', input: { fileId: 'f1' } })
+    expect(byDefault.displayReason.en).toBe('Doca wants to save a file from Doca into the workspace')
+    expect(byDefault.displayReason.zh).toBe('Doca 要把一个 Doca 文件保存到工作区')
+  })
+
+  it('asks before a download in the structural mode because it creates a local file', () => {
+    expect(evaluateCall({ tool: 'doca_get_file', input: {} }, 'structural')).toBe('create')
+    expect(evaluateCall({ tool: 'doca_get_file', input: {} }, 'write')).toBe('create')
+    expect(evaluateCall({ tool: 'doca_get_file', input: {} }, 'none')).toBeUndefined()
+  })
+
+  it('copy: uses the copy verb rather than rename or move', () => {
+    const d = describeCard('move', { tool: 'file_manage', input: { action: 'copy', fileIds: ['a', 'b'] } })
+    expect(d.displayReason.en).toBe('Doca wants to copy 2 files')
+    expect(d.displayReason.zh).toBe('Doca 要复制2 个文件')
+    const rename = describeCard('move', { tool: 'file_manage', input: { action: 'rename', fileIds: ['a'] } })
+    expect(rename.displayReason.en).toBe('Doca wants to rename or move 1 file')
   })
 
   it('modify: appears only under mode write', () => {

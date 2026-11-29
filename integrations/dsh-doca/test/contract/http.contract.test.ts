@@ -7,8 +7,8 @@ import { newRequestId } from '../../src/contexts/contexts.js'
 import type { LocalFsPort } from '../../src/transfer/transfer.js'
 
 /**
- * Contract tests against a real Doca over HTTP (design/SPEC Testing
- * Decisions). Skipped unless both environment variables are set:
+ * Contract tests against a real Doca over HTTP. Skipped unless both environment
+ * variables are set:
  *   DOCA_CONTRACT_URL    e.g. https://doca.example.com
  *   DOCA_CONTRACT_TOKEN  doca_mcp_v1_…  (a personal service, all grants)
  *
@@ -71,7 +71,8 @@ suite('HTTP adapter contract (real Doca)', () => {
     const w = new HttpDocaWire({ serverUrl: url!, token: 'doca_mcp_v1_' + '0'.repeat(64) })
     const tools = await w.listTools()
     expect(tools.ok).toBe(false)
-    if (!tools.ok) expect(['unauthorized', 'network']).toContain(tools.error.kind)
+    // Doca answers a bad token with 401 and `{message}`; the SDK error carries that status.
+    if (!tools.ok) expect(tools.error.kind).toBe('unauthorized')
     w.close()
   })
 
@@ -89,7 +90,7 @@ suite('HTTP adapter contract (real Doca)', () => {
     const w = wire()
     const pool = new ContextPool(w)
     const fs = memoryFs()
-    const deps = { wire: w, pool, fs }
+    const deps = { wire: w, pool, fs, scope: 'contract' }
     const put = await putFiles(deps, { paths: ['contract-probe.txt'] })
     expect(put.failed).toEqual([])
     expect(put.saved).toHaveLength(1)

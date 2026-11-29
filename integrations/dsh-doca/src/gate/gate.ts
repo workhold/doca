@@ -14,7 +14,7 @@ const REQUIREMENT_CLASSES: ReadonlySet<OperationClass> = new Set([
 ])
 
 /**
- * Pure decision table (design/LLD.md section 3.6):
+ * Pure decision table:
  *
  * | class            | structural (default) | write | none |
  * | read, internal   | pass                 | pass  | pass |
@@ -122,12 +122,6 @@ function describeTarget(call: DocaCall): Target {
       }
       return { zh: `${method} ${host}`.trim(), en: `${method} ${host}`.trim() }
     }
-    case 'doca_put_files': {
-      const n = countOf(input, ['paths'])
-      return n === undefined
-        ? { zh: '本地文件', en: 'local files' }
-        : { zh: `${n} 个本地文件`, en: `${n} local files` }
-    }
     default: {
       const title = titleOf(input)
       return title !== undefined
@@ -137,12 +131,74 @@ function describeTarget(call: DocaCall): Target {
   }
 }
 
+/** Paths named on an upload card before the list is elided. */
+const CARD_PATH_LIMIT = 3
+/** Longest single path kept verbatim on a card. */
+const CARD_PATH_CHARS = 80
+
+function pathList(paths: readonly string[]): { en: string; zh: string } {
+  const shown = paths.slice(0, CARD_PATH_LIMIT).map(path => path.length > CARD_PATH_CHARS ? `${path.slice(0, CARD_PATH_CHARS - 1)}…` : path)
+  const rest = paths.length - shown.length
+  const en = shown.join(', ') + (rest > 0 ? `, … (+${rest} more)` : '')
+  const zh = shown.join('、') + (rest > 0 ? `……（还有 ${rest} 个）` : '')
+  return { en, zh }
+}
+
+/**
+ * Card copy for the plugin's own transfer tools. These name what leaves the
+ * machine or lands in the workspace, because the card is the only human
+ * check before local bytes are uploaded or a file is written.
+ */
+function describeTransfer(call: DocaCall): GateDisplay | undefined {
+  const input = call.input
+  switch (call.tool) {
+    case 'doca_put_files': {
+      const paths = Array.isArray(input['paths']) ? input['paths'].filter((p): p is string => typeof p === 'string') : []
+      if (paths.length === 0) {
+        return {
+          reason: 'Doca wants to upload local files to Doca',
+          displayReason: { en: 'Doca wants to upload local files to Doca', zh: 'Doca 要把本地文件上传到 Doca' },
+        }
+      }
+      const list = pathList(paths)
+      const n = paths.length
+      return {
+        reason: `Doca wants to upload ${n} local file${n === 1 ? '' : 's'} to Doca: ${list.en}`,
+        displayReason: {
+          en: `Doca wants to upload ${n} local file${n === 1 ? '' : 's'} to Doca: ${list.en}`,
+          zh: `Doca 要把 ${n} 个本地文件上传到 Doca：${list.zh}`,
+        },
+      }
+    }
+    case 'doca_get_file': {
+      const path = typeof input['path'] === 'string' && input['path'] !== '' ? input['path'] : undefined
+      return {
+        reason: `Doca wants to save a file from Doca into the workspace${path === undefined ? '' : `: ${path}`}`,
+        displayReason: {
+          en: `Doca wants to save a file from Doca into the workspace${path === undefined ? '' : `: ${path}`}`,
+          zh: `Doca 要把一个 Doca 文件保存到工作区${path === undefined ? '' : `：${path}`}`,
+        },
+      }
+    }
+    default:
+      return undefined
+  }
+}
+
 /**
  * Card copy for the DSH approval prompt, localized at the card layer by
  * displayReason's locale map. The English line is the source copy.
  */
 export function describe(requirement: ConfirmationRequirement, call: DocaCall): GateDisplay {
+  const transfer = describeTransfer(call)
+  if (transfer !== undefined) return transfer
   const target = describeTarget(call)
+  if (requirement === 'move' && call.tool === 'file_manage' && call.input['action'] === 'copy') {
+    return {
+      reason: `Doca wants to copy ${target.en}`,
+      displayReason: { en: `Doca wants to copy ${target.en}`, zh: `Doca 要复制${target.zh}` },
+    }
+  }
   switch (requirement) {
     case 'delete':
       return {

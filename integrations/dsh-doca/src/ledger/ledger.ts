@@ -27,7 +27,7 @@ export interface Outcome {
  * Classify a final DSH tool result. Verified against DSH 0.2.2-rc.2's
  * pipeline: `tools/result` fires for every terminal outcome, denials carry
  * `ApprovalError` identity codes, cancellations carry `AbortError` codes
- * (packages/core/tools/src/pipeline.ts). Design/LLD section 3.8.
+ * (packages/core/tools/src/pipeline.ts).
  */
 export function classifyOutcome(result: ToolExecutionResult): Outcome {
   if (!result.isError) return { status: 'succeeded' }
@@ -43,10 +43,11 @@ const DOCUMENT_TOOLS = new Set([
   'document_read', 'document_exists', 'canvas_view', 'document_request_access',
   'document_create', 'resource_manage', ...EDIT_TOOLS,
 ])
+/** Doca file tools plus the plugin's own transfer tools: both move files. */
 const FILE_TOOLS = new Set([
   'file_browse', 'file_read', 'file_search', 'file_content', 'file_manage',
   'file_create', 'file_download', 'file_upload_begin', 'file_upload_chunk',
-  'file_upload_complete', 'file_upload_abort',
+  'file_upload_complete', 'file_upload_abort', 'doca_put_files', 'doca_get_file',
 ])
 const FOLDER_TOOLS = new Set(['file_folder_manage'])
 
@@ -66,18 +67,24 @@ function nameOf(input: Record<string, unknown>): string | undefined {
   return undefined
 }
 
-function resultIdOf(value: unknown, keys: string[]): string | undefined {
-  if (typeof value !== 'object' || value === null) return undefined
-  const record = value as Record<string, unknown>
-  for (const key of keys) {
-    const entry = record[key]
-    if (typeof entry === 'string' && entry !== '') return entry
-    if (typeof entry === 'object' && entry !== null) {
-      const nested = resultIdOf(entry, keys)
-      if (nested !== undefined) return nested
-    }
-  }
-  return undefined
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
+}
+
+function nonEmpty(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+/**
+ * DSH's MCP bridge hands `tools/result` the envelope `{content,
+ * structuredContent}`; Doca's payload sits under `structuredContent.result`.
+ * The plugin's own tools return their value directly.
+ */
+export function envelopePayload(value: unknown): Record<string, unknown> {
+  const envelope = asRecord(value)
+  const structured = asRecord(envelope?.['structuredContent'])
+  const inner = asRecord(structured?.['result'])
+  return inner ?? envelope ?? {}
 }
 
 function targetOf(tool: string): LedgerTarget {
@@ -89,20 +96,35 @@ function targetOf(tool: string): LedgerTarget {
 
 /** Max retained entries per DSH session scope; oldest dropped first. */
 export const LEDGER_CAPACITY = 200
+/** Scopes untouched for this long are dropped together with their entries. */
+export const LEDGER_SCOPE_IDLE_MS = 4 * 60 * 60 * 1000
+
+interface Scope {
+  entries: LedgerEntry[]
+  touchedAt: number
+}
 
 /**
  * Per-session record of assistant operations on Doca, in memory only.
- * One scope per DSH session; scopes are isolated and never share state.
+ * One scope per DSH session; scopes are isolated and never share state, and
+ * a scope nobody touched for hours is forgotten.
  */
 export class SessionLedger {
-  private readonly scopes = new Map<string, LedgerEntry[]>()
+  private readonly scopes = new Map<string, Scope>()
   private seq = 0
+  private readonly now: () => number
+
+  constructor(opts: { now?: () => number } = {}) {
+    this.now = opts.now ?? Date.now
+  }
 
   /** Record intent before the call runs (from the pre-execute listener). */
   recordIntent(scope: string, call: DocaCall, callId: string): void {
     const cls = classifyCall(call.tool, call.input)
     if (cls === 'internal') return
-    const list = this.scopes.get(scope) ?? []
+    const now = this.now()
+    this.pruneIdle(now)
+    const record = this.scope(scope, now)
     const entry: LedgerEntry = {
       id: `dsh-doca-${++this.seq}`,
       callId,
@@ -112,19 +134,21 @@ export class SessionLedger {
       resourceId: idOf(call.input, ['resourceId', 'fileId', 'folderId']),
       title: nameOf(call.input),
       status: 'requested',
-      at: Date.now(),
+      at: now,
     }
-    list.push(entry)
-    if (list.length > LEDGER_CAPACITY) list.splice(0, list.length - LEDGER_CAPACITY)
-    this.scopes.set(scope, list)
+    record.entries.push(entry)
+    if (record.entries.length > LEDGER_CAPACITY) record.entries.splice(0, record.entries.length - LEDGER_CAPACITY)
   }
 
   /** Attach the terminal outcome (from the tools/result listener). */
   recordOutcome(scope: string, callId: string, outcome: Outcome, result?: ToolExecutionResult): void {
-    const list = this.scopes.get(scope)
-    if (list === undefined) return
-    for (let i = list.length - 1; i >= 0; i--) {
-      const entry = list[i]!
+    const now = this.now()
+    this.pruneIdle(now)
+    const record = this.scopes.get(scope)
+    if (record === undefined) return
+    record.touchedAt = now
+    for (let i = record.entries.length - 1; i >= 0; i--) {
+      const entry = record.entries[i]!
       if (entry.callId !== callId || entry.status !== 'requested') continue
       entry.status = outcome.status
       if (outcome.detail !== undefined) entry.detail = outcome.detail
@@ -133,33 +157,51 @@ export class SessionLedger {
     }
   }
 
-  /** Fold document ids and titles out of a successful result into the entry. */
+  entries(scope: string): readonly LedgerEntry[] {
+    return this.scopes.get(scope)?.entries ?? []
+  }
+
+  private scope(key: string, now: number): Scope {
+    let record = this.scopes.get(key)
+    if (record === undefined) {
+      record = { entries: [], touchedAt: now }
+      this.scopes.set(key, record)
+    }
+    record.touchedAt = now
+    return record
+  }
+
+  private pruneIdle(now: number): void {
+    for (const [key, record] of this.scopes) {
+      if (now - record.touchedAt > LEDGER_SCOPE_IDLE_MS) this.scopes.delete(key)
+    }
+  }
+
+  /** Fold document ids and titles out of a successful result into the entry, reading explicit paths only. */
   private absorbResult(entry: LedgerEntry, result?: ToolExecutionResult): void {
     if (result === undefined || result.isError) return
-    const value = result.value
-    if (entry.tool === 'document_read') {
-      entry.resourceId = resultIdOf(value, ['id']) ?? entry.resourceId
-      entry.title = this.resultTitle(value) ?? entry.title
-    } else if (entry.tool === 'document_create') {
-      entry.resourceId = resultIdOf(value, ['id']) ?? entry.resourceId
-    } else if (EDIT_TOOLS.has(entry.tool) || entry.tool === 'resource_manage') {
-      entry.resourceId = resultIdOf(value, ['resourceId']) ?? entry.resourceId
-      entry.title = this.resultTitle(value) ?? entry.title
+    const payload = envelopePayload(result.value)
+    const resource = asRecord(payload['resource'])
+    const id = nonEmpty(payload['id'])
+    const resourceId = nonEmpty(payload['resourceId']) ?? nonEmpty(resource?.['id'])
+    const title = nonEmpty(resource?.['title']) ?? nonEmpty(payload['title'])
+    switch (entry.tool) {
+      case 'document_read':
+        entry.resourceId = resourceId ?? entry.resourceId
+        entry.title = title ?? entry.title
+        break
+      case 'document_create':
+        entry.resourceId = id ?? resourceId ?? entry.resourceId
+        entry.title = title ?? entry.title
+        break
+      case 'doca_get_file':
+        entry.title = nonEmpty(payload['name']) ?? entry.title
+        break
+      default:
+        if (EDIT_TOOLS.has(entry.tool) || entry.tool === 'resource_manage') {
+          entry.resourceId = resourceId ?? entry.resourceId
+          entry.title = title ?? entry.title
+        }
     }
-  }
-
-  private resultTitle(value: unknown): string | undefined {
-    if (typeof value !== 'object' || value === null) return undefined
-    const resource = (value as Record<string, unknown>)['resource']
-    if (typeof resource === 'object' && resource !== null) {
-      const title = (resource as Record<string, unknown>)['title']
-      if (typeof title === 'string' && title !== '') return title
-    }
-    const title = (value as Record<string, unknown>)['title']
-    return typeof title === 'string' && title !== '' ? title : undefined
-  }
-
-  entries(scope: string): readonly LedgerEntry[] {
-    return this.scopes.get(scope) ?? []
   }
 }

@@ -1,20 +1,21 @@
 {
   "name": "@smartdoca/dsh-doca",
-  "version": "0.1.0-dev.50",
+  "version": "0.1.0-dev.60",
   "description": "Official Doca plugin for DeepSeek Harness: operate Doca from DSH with write confirmation, reading, search, and file transfer.",
   "type": "module",
   "license": "MIT",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
-    "./client": "./lib/client.js"
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "cordis.patch.yml",
     "locale/en.json",
-    "locale/zh.json",
-    "icon.svg"
+    "locale/zh.json"
   ],
   "engines": {
     "node": ">=24.9",
@@ -45,7 +46,12 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
     "@types/node": "^24.9.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "esbuild": "^0.25.0",
+    "jsdom": "^26.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"
   }
