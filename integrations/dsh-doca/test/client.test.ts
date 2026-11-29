@@ -179,7 +179,9 @@ describe('Doca sidebar tabs', () => {
     // The site URL comes from the ready connection; a cached handoff wins.
     await expect(panelClient?.resolveUrl?.(signal)).resolves.toBe(COMPACT_URL)
     panelClient?.hostInSidebar?.('https://doca.example.test/#/r/abc')
-    expect(panelClient?.initialUrl?.()).toBe('https://doca.example.test/#/r/abc')
+    // The handoff adds the narrow marker again: the panel's webview starts without
+    // the tab's stored layout choice, so the page keeps the compact presentation.
+    expect(panelClient?.initialUrl?.()).toBe('https://doca.example.test/#/r/abc?from=dsh&layout=compact')
     // In-panel navigation feeds the live page back so handoffs carry it.
     panelClient?.noteUrl?.(COMPACT_URL)
     expect(panelClient?.initialUrl?.()).toBe(COMPACT_URL)

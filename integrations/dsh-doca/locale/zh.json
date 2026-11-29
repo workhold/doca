@@ -108,5 +108,6 @@
   "meta": {
     "title": "Doca",
     "description": "在对话中阅读、搜索和编辑 Doca 文档（创建、移动和删除前先确认），与 Doca 站点传输文件，并在侧栏浏览站点。"
-  }
+  },
+  "doca.site.refresh": "刷新页面"
 }
