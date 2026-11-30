@@ -632,6 +632,14 @@ body:has(.sheet-document.is-reading) .uos-office-popover,
   width: 16px;
   height: 16px;
 }
+/* On a touch screen in view mode the host pans the sheet itself (sheet-touch-pan.ts), so a swipe
+ * over the sheet surface must not scroll the page underneath. The engine also declares
+ * touch-action: none on its canvas; the sheet tab bar keeps its own sideways touch scrolling. */
+@media (pointer: coarse) {
+  .sheet-document.is-reading {
+    touch-action: none;
+  }
+}
 
 /* Native Slides color chips use .empty for transparency, inside the host's empty-state scope. */
 .eppt-workspace .eppt-current-color.empty {

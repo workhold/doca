@@ -44,6 +44,7 @@ import { SheetNativeMentions, useSheetMentionKeyboard } from "@web/features/docu
 import { useSheetDocumentLinks } from "@web/features/documents/sheet-document-links.js";
 import { useSheetDocumentPicker } from "@web/features/documents/sheet-document-picker.js";
 import { useSheetPluginElements } from "./sheet-plugin-elements.js";
+import { useSheetTouchPan } from "@web/features/documents/sheet-touch-pan.js";
 import "@smartdoca/sheet/style.css";
 import "@web/features/documents/surface.css";
 import { Sparkles, MessageSquare } from "lucide-react";
@@ -124,6 +125,8 @@ export default function SheetDocument({
   const [showCommentMarks, setShowCommentMarks] = useState(false);
   const [highlightedComment, highlightComment] = useCommentHighlight(id, detail.comments);
   const attachmentPreview = useAttachmentPreview({ sheetImages: () => ref.current?.getImageGallery() ?? [] });
+  const surface = useRef<HTMLElement>(null);
+  useSheetTouchPan(surface, handle, reading);
   const pasteDocumentLink = useSheetDocumentLinks(handle, editable, setError);
   const documentPicker = useSheetDocumentPicker(id, editable);
   const [slots, setSlots] = useState<{
@@ -259,7 +262,7 @@ export default function SheetDocument({
     [id],
   );
   return (
-    <section className={`surface-editor sheet-document ${reading ? "is-reading" : ""}`}>
+    <section ref={surface} className={`surface-editor sheet-document ${reading ? "is-reading" : ""}`}>
       <OfflineEditingNotice editable={!!user && editable} connected={sync.connected} />
       {documentPicker.picker}
       {attachmentPreview.dialog}
