@@ -331,6 +331,27 @@
   max-width: 100%;
   overflow-x: auto;
 }
+/* On a touch screen a swipe over a table pans the table instead of dragging a cell
+ * selection, and the package's left gutter for the block handles is dropped — without
+ * this a phone cannot read a wide table at all. */
+@media (pointer: coarse) {
+  .app-shell[data-workspace-layout="compact"] :is(.sk-table-block, .sk-table-scroll) {
+    display: block;
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    padding-left: 0 !important;
+    overflow-x: auto !important;
+    touch-action: pan-x pan-y;
+  }
+  .app-shell[data-workspace-layout="compact"] .sk-table-scroll table {
+    width: max-content !important;
+    min-width: 100% !important;
+    max-width: none !important;
+  }
+}
 /* A narrow pane without sideways scrolling gives the page the whole width: the comments
  * area is a sheet over the lower part of the page, pinned while the page scrolls on. */
 .editor-columns.comments-sheet > .content-comments {
