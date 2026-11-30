@@ -1,4 +1,6 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
+import { createSheetDoubleTap, SHEET_DOUBLE_TAP_DISTANCE } from "@web/features/documents/sheet-double-tap.js";
+import { isTouchScreen } from "@web/features/documents/touch-screen.js";
 import type { SpreadsheetEditorHandle, SpreadsheetFacade } from "@smartdoca/sheet";
 
 /** A finger travels this many CSS pixels before a drag stops being a tap. */
@@ -44,7 +46,8 @@ export function createSheetPan(host: SheetPanHost, threshold = SHEET_PAN_THRESHO
       pointer = { id, x, y };
       return false;
     },
-    move(id: number, x: number, y: number) {
+    /** `allowed` false follows the finger without claiming it; the claim is then measured from wherever the finger is once it may. */
+    move(id: number, x: number, y: number, allowed = true) {
       const tracked = pointer;
       if (panning) {
         if (tracked?.id === id) {
@@ -55,6 +58,11 @@ export function createSheetPan(host: SheetPanHost, threshold = SHEET_PAN_THRESHO
         return true;
       }
       if (tracked?.id !== id) return false;
+      if (!allowed) {
+        tracked.x = x;
+        tracked.y = y;
+        return false;
+      }
       const dx = x - tracked.x,
         dy = y - tracked.y;
       if (dx * dx + dy * dy < threshold * threshold) return false;
@@ -128,57 +136,151 @@ export function sheetPanHost(handle: SpreadsheetEditorHandle, abort: () => void)
   };
 }
 
-/** View mode on a touch screen: a one-finger drag across the sheet pans it instead of selecting cells.
- * Taps, comment-marker clicks, other fingers, mouse and pen keep the editor's own behaviour. */
-export function useSheetTouchPan(
+/** Touches on a sheet the host takes part in: a drag pans, two taps on one cell ask for an edit. */
+export type SheetTouchState = {
+  /** Whether the sheet is being browsed (read); while it is not, the editor keeps every touch. */
+  open(): boolean;
+  /** Whether a press at this point, continuing a tap, is a double tap the host wants; absent means yes. */
+  wants?(x: number, y: number): boolean;
+  /** The second tap of a double tap, which the editor never sees. */
+  doubleTap(): void;
+};
+
+/**
+ * Follows the primary finger on the sheet's grid. A tap passes through to the editor. A drag past the
+ * threshold pans the sheet. A press that continues a tap soon after, near it, is held back from the
+ * editor, since the editor would take two taps for its own double click; it is a double tap unless
+ * it turns into a drag. The returned function stops listening.
+ */
+export function listenSheetTouch(
+  element: HTMLElement,
+  handle: SpreadsheetEditorHandle,
+  state: SheetTouchState,
+  now: () => number = () => performance.now(),
+): () => void {
+  const pan = createSheetPan(sheetPanHost(handle, () => pan.cancel()));
+  const taps = createSheetDoubleTap();
+  let clickUntil = 0;
+  let pressed: number | null = null;
+  // The press that continues a tap: kept from the editor until it is known to be a tap or a drag.
+  let held: number | null = null;
+  let heldAt: { x: number; y: number } | null = null;
+  let lifted = 0;
+  const forget = () => {
+    pan.cancel();
+    taps.reset();
+    pressed = null;
+    held = null;
+  };
+  const down = (event: PointerEvent) => {
+    clickUntil = 0;
+    if (
+      !event.isPrimary ||
+      event.pointerType !== "touch" ||
+      !isTouchScreen() ||
+      !(event.target instanceof HTMLCanvasElement) ||
+      !event.target.closest(SHEET_CANVAS)
+    )
+      return;
+    pressed = event.pointerId;
+    held = null;
+    pan.down(event.pointerId, event.clientX, event.clientY);
+    if (!state.open()) {
+      taps.reset();
+      return;
+    }
+    const continues = taps.press(event.clientX, event.clientY, now() - lifted) && (state.wants?.(event.clientX, event.clientY) ?? true);
+    if (!continues) return;
+    // A pair is two taps on one cell: the editor opens the cell the first tap selected, so a press
+    // outside that cell is a tap on another cell and goes to the editor, however close it landed.
+    const cell = handle.getSelectionRect();
+    if (
+      !cell ||
+      event.clientX < cell.left ||
+      event.clientX > cell.right ||
+      event.clientY < cell.top ||
+      event.clientY > cell.bottom
+    )
+      return;
+    held = event.pointerId;
+    heldAt = { x: event.clientX, y: event.clientY };
+    event.stopPropagation();
+  };
+  const move = (event: PointerEvent) => {
+    if (event.pointerType !== "touch") return;
+    if (pressed === event.pointerId) taps.drift(event.clientX, event.clientY);
+    const claimed = pan.move(event.pointerId, event.clientX, event.clientY, state.open());
+    if (claimed) taps.reset();
+    if (claimed || held === event.pointerId) event.stopPropagation();
+  };
+  const up = (event: PointerEvent) => {
+    if (event.pointerType !== "touch" || pressed !== event.pointerId) return;
+    pressed = null;
+    const wasHeld = held === event.pointerId;
+    held = null;
+    const panned = pan.up(event.pointerId);
+    if (panned || wasHeld) clickUntil = now() + CLICK_GRACE;
+    if (panned) {
+      taps.reset();
+      // The editor saw this press begin, so it gets to see it end; only a held press is the host's alone.
+      if (wasHeld) event.stopPropagation();
+      return;
+    }
+    if (wasHeld) {
+      event.stopPropagation();
+      // A held press that travelled was a drag the pan could not take; it opens no edit.
+      const travel = heldAt ? Math.hypot(event.clientX - heldAt.x, event.clientY - heldAt.y) : 0;
+      heldAt = null;
+      taps.reset();
+      if (travel <= SHEET_DOUBLE_TAP_DISTANCE) state.doubleTap();
+      return;
+    }
+    taps.lift();
+    lifted = now();
+  };
+  const cancel = (event: PointerEvent) => {
+    // Only the tracked finger ending cancels the gesture; another finger's cancel leaves it running.
+    if (event.pointerType !== "touch" || pressed !== event.pointerId) return;
+    forget();
+  };
+  const click = (event: MouseEvent) => {
+    if (now() >= clickUntil) return;
+    clickUntil = 0;
+    event.stopPropagation();
+    event.preventDefault();
+  };
+  element.addEventListener("pointerdown", down, true);
+  element.addEventListener("pointermove", move, true);
+  element.addEventListener("click", click, true);
+  // A touch stays with the canvas it landed on; the window still sees the release if that canvas is gone.
+  window.addEventListener("pointerup", up, true);
+  window.addEventListener("pointercancel", cancel, true);
+  return () => {
+    element.removeEventListener("pointerdown", down, true);
+    element.removeEventListener("pointermove", move, true);
+    element.removeEventListener("click", click, true);
+    window.removeEventListener("pointerup", up, true);
+    window.removeEventListener("pointercancel", cancel, true);
+    forget();
+  };
+}
+
+/** Touch handling for a sheet on a touch screen; see `listenSheetTouch`. */
+export function useSheetTouch(
   surface: RefObject<HTMLElement | null>,
   handle: SpreadsheetEditorHandle | null,
-  enabled: boolean,
+  state: SheetTouchState,
 ) {
+  // The listener is installed once per editor; what it asks is read fresh at every touch.
+  const latest = useRef(state);
+  latest.current = state;
   useEffect(() => {
     const element = surface.current;
-    if (!element || !handle || !enabled) return;
-    const pan = createSheetPan(sheetPanHost(handle, () => pan.cancel()));
-    let clickUntil = 0;
-    const down = (event: PointerEvent) => {
-      clickUntil = 0;
-      if (
-        !event.isPrimary ||
-        event.pointerType !== "touch" ||
-        !window.matchMedia("(pointer: coarse)").matches ||
-        !(event.target instanceof HTMLCanvasElement) ||
-        !event.target.closest(SHEET_CANVAS)
-      )
-        return;
-      pan.down(event.pointerId, event.clientX, event.clientY);
-    };
-    const move = (event: PointerEvent) => {
-      if (event.pointerType === "touch" && pan.move(event.pointerId, event.clientX, event.clientY))
-        event.stopPropagation();
-    };
-    const up = (event: PointerEvent) => {
-      if (event.pointerType === "touch" && pan.up(event.pointerId))
-        clickUntil = performance.now() + CLICK_GRACE;
-    };
-    const click = (event: MouseEvent) => {
-      if (performance.now() >= clickUntil) return;
-      clickUntil = 0;
-      event.stopPropagation();
-      event.preventDefault();
-    };
-    element.addEventListener("pointerdown", down, true);
-    element.addEventListener("pointermove", move, true);
-    element.addEventListener("click", click, true);
-    // A touch stays with the canvas it landed on; the window still sees the release if that canvas is gone.
-    window.addEventListener("pointerup", up, true);
-    window.addEventListener("pointercancel", up, true);
-    return () => {
-      element.removeEventListener("pointerdown", down, true);
-      element.removeEventListener("pointermove", move, true);
-      element.removeEventListener("click", click, true);
-      window.removeEventListener("pointerup", up, true);
-      window.removeEventListener("pointercancel", up, true);
-      pan.cancel();
-    };
-  }, [surface, handle, enabled]);
+    if (!element || !handle) return;
+    return listenSheetTouch(element, handle, {
+      open: () => latest.current.open(),
+      wants: (x, y) => latest.current.wants?.(x, y) ?? true,
+      doubleTap: () => latest.current.doubleTap(),
+    });
+  }, [surface, handle]);
 }

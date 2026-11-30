@@ -126,7 +126,8 @@ import {
 import "@web/features/documents/document-experience.css";
 import "@web/features/workspace/workspace-density.css";
 import "@web/features/documents/document-tree.css";
-import { DocumentModeContext, DocumentModeSwitch, useDocumentModeState } from "@web/features/documents/document-mode.js";
+import { DocumentModeContext, DocumentModeSwitch, openingDocumentMode, useDocumentModeState } from "@web/features/documents/document-mode.js";
+import { isTouchScreen } from "@web/features/documents/touch-screen.js";
 import "@web/features/workspace/navigation-collapse.css";
 import { useDesktopNavigation, useNavigationCollapse } from "@web/features/workspace/navigation-collapse.js";
 const Admin = lazy(() => import("@web/features/admin/admin.js").then((module) => ({ default: module.Admin })));
@@ -467,7 +468,13 @@ function WorkspaceApp() {
     !currentDetail.resource.library_id
   );
   const documentHeader = !!resourceId && currentDetail?.resource.kind !== "library";
-  const documentMode = useDocumentModeState(`${resourceId ?? ""}:${bootstrap?.user?.id ?? "anonymous"}`, !!bootstrap?.user && !!currentDetail && roleRank(currentDetail.resource.role) >= 3);
+  // The device does not change under an open page; a document reads it once as it opens.
+  const [touchScreen] = useState(isTouchScreen);
+  const documentMode = useDocumentModeState(
+    `${resourceId ?? ""}:${bootstrap?.user?.id ?? "anonymous"}`,
+    !!bootstrap?.user && !!currentDetail && roleRank(currentDetail.resource.role) >= 3,
+    openingDocumentMode(currentDetail?.resource.format, touchScreen),
+  );
   const libraryTitle =
     libraryInfo && libraryInfo.id === currentLibraryId
       ? libraryInfo.title

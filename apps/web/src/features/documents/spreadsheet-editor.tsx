@@ -44,7 +44,9 @@ import { SheetNativeMentions, useSheetMentionKeyboard } from "@web/features/docu
 import { useSheetDocumentLinks } from "@web/features/documents/sheet-document-links.js";
 import { useSheetDocumentPicker } from "@web/features/documents/sheet-document-picker.js";
 import { useSheetPluginElements } from "./sheet-plugin-elements.js";
-import { useSheetTouchPan } from "@web/features/documents/sheet-touch-pan.js";
+import { useSheetTouch } from "@web/features/documents/sheet-touch-pan.js";
+import { useSheetKeyboardGuard } from "@web/features/documents/sheet-keyboard-guard.js";
+import { useSheetQuickEdit } from "@web/features/documents/sheet-quick-edit.js";
 import "@smartdoca/sheet/style.css";
 import "@web/features/documents/surface.css";
 import { Sparkles, MessageSquare } from "lucide-react";
@@ -113,7 +115,7 @@ export default function SheetDocument({
     ? t("editor.sheetZoomUnsupported")
     : zoomStatus === "unavailable" ? t("editor.sheetZoomUnavailable") : "";
   const rank = Math.min(roleRank(detail.resource.role), sync.rank);
-  const { readOnly: reading, showRemoteSelections } = useDocumentEditorMode(
+  const { readOnly: reading, showRemoteSelections, mode, setMode } = useDocumentEditorMode(
     sync.binding ? rank >= 3 : undefined,
   );
   const editable = !reading && rank >= 3 && !!sync.binding && !sync.blocked;
@@ -126,7 +128,12 @@ export default function SheetDocument({
   const [highlightedComment, highlightComment] = useCommentHighlight(id, detail.comments);
   const attachmentPreview = useAttachmentPreview({ sheetImages: () => ref.current?.getImageGallery() ?? [] });
   const surface = useRef<HTMLElement>(null);
-  useSheetTouchPan(surface, handle, reading);
+  // Reading on a touch screen: the soft keyboard stays down, a drag pans, and a reader who may edit
+  // double-taps one cell to edit it, after which the sheet is read again.
+  const mayEdit = rank >= 3 && !!sync.binding && !sync.blocked;
+  const quickEdit = useSheetQuickEdit(handle, mode, setMode);
+  useSheetKeyboardGuard(surface, reading);
+  useSheetTouch(surface, handle, { open: () => reading, wants: () => mayEdit, doubleTap: quickEdit });
   const pasteDocumentLink = useSheetDocumentLinks(handle, editable, setError);
   const documentPicker = useSheetDocumentPicker(id, editable);
   const [slots, setSlots] = useState<{

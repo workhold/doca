@@ -12,6 +12,15 @@ import { useI18n } from "@web/shared/i18n.js";
 import "@web/features/documents/document-mode.css";
 
 export type DocumentMode = "edit" | "clean" | "read";
+/**
+ * The mode a document opens in before its reader picks one. A spreadsheet on a touch screen opens
+ * for reading, so browsing and scrolling raise no soft keyboard; a reader who may edit double-taps
+ * a cell to do so. Every other document, and every device with a fine pointer, opens for editing.
+ */
+export const openingDocumentMode = (
+  format: string | undefined,
+  touchScreen: boolean,
+): DocumentMode => (format === "spreadsheet" && touchScreen ? "read" : "edit");
 export const resolveDocumentMode = (
   canEdit: boolean,
   requested: DocumentMode,
@@ -25,12 +34,14 @@ type ModeState = {
 };
 export const DocumentModeContext = createContext<ModeState | null>(null);
 
-/** Session-local display preference, independent of ACL and editor persistence. */
+/** Session-local display preference, independent of ACL and editor persistence.
+ * `fallback` is the mode a document opens in until its reader picks one. */
 export function useDocumentModeState(
   key: string,
   permitted: boolean,
+  fallback: DocumentMode = "edit",
 ): ModeState {
-  const [choice, setChoice] = useState({ key, mode: "edit" as DocumentMode });
+  const [choice, setChoice] = useState<{ key: string; mode?: DocumentMode }>({ key });
   const [live, setLive] = useState<{
     key: string;
     allowed: boolean | undefined;
@@ -38,7 +49,7 @@ export function useDocumentModeState(
   const canEdit = permitted && (live.key !== key || live.allowed !== false);
   const mode = resolveDocumentMode(
     canEdit,
-    choice.key === key ? choice.mode : "edit",
+    choice.key === key && choice.mode ? choice.mode : fallback,
   );
   const change = useCallback(
     (mode: DocumentMode) => setChoice({ key, mode }),
@@ -68,6 +79,9 @@ export function useDocumentEditorMode(permitted: boolean | undefined) {
   return {
     readOnly: mode?.readOnly ?? false,
     showRemoteSelections: !mode || mode.mode === "edit",
+    mode: mode?.mode,
+    /** Lets an editor move its own document between reading and editing, as touch reading does. */
+    setMode: mode?.change,
   };
 }
 
