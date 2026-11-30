@@ -50,6 +50,18 @@ it("keeps every touch move from the editor while panning, but follows only its o
   expect(host.end).not.toHaveBeenCalled();
 });
 
+it("follows a finger without claiming it, and measures the claim from wherever the finger is once it may", () => {
+  const { host, pan } = fixture();
+  pan.down(1, 100, 200);
+  expect(pan.move(1, 200, 260, false)).toBe(false);
+  expect(pan.move(1, 205, 260)).toBe(false);
+  expect(host.begin).not.toHaveBeenCalled();
+  expect(host.panBy).not.toHaveBeenCalled();
+  expect(pan.move(1, 210, 260)).toBe(true);
+  expect(host.panBy).toHaveBeenCalledTimes(1);
+  expect(host.panBy).toHaveBeenCalledWith(10, 0);
+});
+
 it("returns the gesture when the tracked finger lifts, once", () => {
   const { host, pan } = fixture();
   pan.down(1, 100, 200);
