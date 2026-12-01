@@ -1,8 +1,10 @@
 # Validation
 
 **Spec**: [Feature specification](spec.md)
-**Result**: pending
+**Result**: passed
 
-- AC-001: Compare stored expiry and authorization before and after advancing the host clock. Launch the signed APK against an isolated Doca host and restart it after signing in.
-- AC-002: Verify explicit logout, revocation and inactive accounts. Check that a transient bad response cannot remove a valid saved login.
-- AC-003: Compare browser, earlier mobile and new Android sign-in. Test an old Android query-cache fixture separately under the [cache spec](../034-mobile-query-cache/validation.md).
+- **AC-001**: The signed Android 0.3.4 APK logged in to Doca 0.3.4 and used the same non-expiring session after a cold start. The host regression advanced the clock to 2040 and verified the session without renewing its marker.
+- **AC-002**: The signed app revoked the existing session on explicit sign-out. The SQLite and PostgreSQL regressions verified administrative disablement and password reset. Native mocks verified denial from an earlier token and a network failure preserve a valid replacement session.
+- **AC-003**: The original Android 0.1.0 APK and signed 0.3.4 in-place upgrade retained both existing timed sessions. A fresh Android sign-in obtained the new policy. The host tests checked the timed mobile and browser paths separately.
+
+[Release verification](../../docs/verification/release-0.3.4.md)
