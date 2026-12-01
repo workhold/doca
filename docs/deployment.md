@@ -30,7 +30,7 @@ Edit `.env` before the first start.
 
 File storage also requires `DOCA_FILE_STORE_ID` and `DOCA_FILE_STORES_JSON`, as provided by `docker.env.example`. Backend paths and credentials are read from the environment; the administration page is read-only. See [file storage](storage.md).
 
-The current host uses generation `doca-2026-10-12-book-payload-storage-v1`. Startup automatically aligns released 0.1.22 databases on `doca-2026-10-09-history-storage-v1` through current-DDL review/reconciliation and records the new generation. All old rows remain, including SQL book outcomes; no body conversion, cleanup or old-body adapter is added. Residual old book records can require manual handling. Existing 0.1.23 object data remains. See [database structure evolution](database-schema-evolution.md) and [current release requirements](releases/0.3.4.md). The exact 0.1.13 baseline `doca-2026-10-08-knowledge-books-v2` still needs the explicit history upgrade below. Preserve databases, private objects, configuration and the original credential master key.
+The current host uses generation `doca-2026-10-12-book-payload-storage-v1`. Startup automatically aligns released 0.1.22 databases on `doca-2026-10-09-history-storage-v1` through current-DDL review/reconciliation and records the new generation. All old rows remain, including SQL book outcomes; no body conversion, cleanup or old-body adapter is added. Residual old book records can require manual handling. Existing 0.1.23 object data remains. See [database structure evolution](database-schema-evolution.md) and [current release requirements](releases/0.3.5.md). The exact 0.1.13 baseline `doca-2026-10-08-knowledge-books-v2` still needs the explicit history upgrade below. Preserve databases, private objects, configuration and the original credential master key.
 
 `DOCA_ORIGIN` is the origin users type in the browser. HTTP and HTTPS are accepted, including in production. Use only the origin without a subpath, query, or fragment; a root trailing slash is normalized.
 
@@ -84,7 +84,28 @@ SQLite, uploaded files, and the AI database are stored in the `doca_data` volume
 
 ## Server release checks
 
-In **Administration → Site and services → Site profile**, Doca shows the installed server version. Automatic checks are on by default. When due, the host sends its version and a random deployment ID to the official plugin store at most once per hour. Turn off the switch to stop new requests. The local setting and ID are shared by replicas using the same database. The official store endpoint is specified for a separate rollout. [Release check protocol](doca-release-check-protocol.md)
+Automatic update checks are on by default. A new deployment can send its first request at startup. Doca uses these requests to check for a newer stable version. The official plugin store uses them to count online deployments and distinct deployments reporting each day.
+
+### Turn off automatic update checks
+
+1. Sign in as a system administrator and open **Admin → Site and services → Site profile**.
+2. In **Software version**, turn off **Check for updates automatically**. **Version checks are off** confirms the setting was saved.
+
+Doca immediately stops scheduling new checks. A check already underway may still reach the store. The site database saves the setting for all replicas using it, including after a restart.
+
+### Data sent
+
+The Doca server sends `POST https://store.smartdoca.cc/api/v1/doca/releases/check`. Replicas sharing a database make at most one attempt in total every 60 minutes, including failed attempts.
+
+The JSON request body contains only the three fields below. The store can also see the connection's source IP address.
+
+| Field | Value sent |
+| --- | --- |
+| `protocolVersion` | The integer `1`, identifying the check protocol version. |
+| `currentVersion` | The running Doca server version, such as `0.3.4`. |
+| `deploymentId` | A random UUID v4 saved in the site database. Replicas sharing that database reuse the same ID across restarts. |
+
+The store deduplicates reports by deployment ID. A deployment drops out of the online count three hours after its last successful report. [Release check protocol](doca-release-check-protocol.md)
 
 When a newer release is available, read its release notes and back up the deployment. Update the `image` of the `doca` service in your existing Compose file to the exact tag shown. Keep the original project name, volumes and credentials. Run the command below from the original deployment directory.
 

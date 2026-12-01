@@ -1,5 +1,5 @@
-import { FolderBrowser } from "../../src/folder-browser";
+import { FileCategories } from "../../src/file-categories";
 
 export default function Files() {
-  return <FolderBrowser parentType="system" parentId="root" />;
+  return <FileCategories />;
 }

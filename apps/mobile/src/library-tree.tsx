@@ -5,11 +5,13 @@ import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { List } from "react-native-paper";
-import { api, formatLabel, type Resource } from "./api";
+import { api, type Resource } from "./api";
 import { useAuth } from "./auth";
 import { EmptyState, LoadingState, colors } from "./chrome";
 import { relativeTime } from "./format";
+import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
+import { formatMessage, ResourceIcon, splitTitleIcon } from "./resource-icon";
 
 type Row = {
   item: Resource;
@@ -21,21 +23,23 @@ type Row = {
 export function LibraryTree({ libraryId }: { libraryId: string }) {
   const router = useRouter();
   const { session } = useAuth();
+  const { locale, t } = useI18n();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const query = useQuery({
     queryKey: ["library-tree", session?.origin, libraryId],
     enabled: !!session && !!libraryId,
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       api<{ items: Resource[] }>(
         `/resources?${new URLSearchParams({ scope: "all", libraryId, tree: "true" })}`,
+        { session, signal },
       ),
   });
   const pull = usePull(() => query.refetch());
   const rows = useMemo(() => flatten(query.data?.items ?? [], expanded), [expanded, query.data?.items]);
 
-  if (query.isLoading) return <LoadingState />;
+  if (query.isLoading) return <LoadingState label={t("common.loading")} />;
   if (query.isError) {
-    return <EmptyState title={query.error instanceof Error ? query.error.message : "加载失败"} />;
+    return <EmptyState title={query.error instanceof Error ? query.error.message : t("common.failed")} />;
   }
 
   return (
@@ -46,46 +50,54 @@ export function LibraryTree({ libraryId }: { libraryId: string }) {
         estimatedItemSize={56}
         contentContainerStyle={{ paddingBottom: 24 }}
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-        ListEmptyComponent={<EmptyState title="这个知识库还没有文档" />}
-        renderItem={({ item }) => (
-          <View style={[styles.row, { paddingLeft: 8 + item.depth * 18 }]}>
-            <List.Item
-              style={styles.item}
-              title={item.item.title || "未命名"}
-              description={`${formatLabel[item.item.format]} · ${relativeTime(item.item.updated_at)}`}
-              titleStyle={styles.title}
-              descriptionStyle={styles.description}
-              onPress={() =>
-                router.push({
-                  pathname: "/document/[id]",
-                  params: { id: item.item.id, title: item.item.title },
-                })
-              }
-            />
-            {item.hasChildren ? (
-              <Pressable
-                style={styles.expand}
-                hitSlop={8}
+        ListEmptyComponent={<EmptyState title={t("library.emptyTitle")} />}
+        renderItem={({ item }) => {
+          const { icon, text } = splitTitleIcon(item.item.title);
+          const title = text || t("shell.untitled");
+          return (
+            <View style={[styles.row, { paddingLeft: 8 + item.depth * 18 }]}>
+              <List.Item
+                style={styles.item}
+                title={title}
+                left={() => <View style={styles.icon}><ResourceIcon resource={item.item} icon={icon} /></View>}
+                description={`${t(formatMessage[item.item.format])} · ${relativeTime(item.item.updated_at, locale)}`}
+                titleStyle={styles.title}
+                descriptionStyle={styles.description}
                 onPress={() =>
-                  setExpanded((current) => {
-                    const next = new Set(current);
-                    if (next.has(item.item.id)) next.delete(item.item.id);
-                    else next.add(item.item.id);
-                    return next;
+                  router.push({
+                    pathname: "/document/[id]",
+                    params: { id: item.item.id, title: item.item.title },
                   })
                 }
-              >
-                {item.expanded ? (
-                  <ChevronDown color={colors.secondary} size={18} />
-                ) : (
-                  <ChevronRight color={colors.secondary} size={18} />
-                )}
-              </Pressable>
-            ) : (
-              <View style={styles.expand} />
-            )}
-          </View>
-        )}
+              />
+              {item.hasChildren ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={title}
+                  accessibilityState={{ expanded: item.expanded }}
+                  style={styles.expand}
+                  hitSlop={8}
+                  onPress={() =>
+                    setExpanded((current) => {
+                      const next = new Set(current);
+                      if (next.has(item.item.id)) next.delete(item.item.id);
+                      else next.add(item.item.id);
+                      return next;
+                    })
+                  }
+                >
+                  {item.expanded ? (
+                    <ChevronDown color={colors.secondary} size={18} />
+                  ) : (
+                    <ChevronRight color={colors.secondary} size={18} />
+                  )}
+                </Pressable>
+              ) : (
+                <View style={styles.expand} />
+              )}
+            </View>
+          );
+        }}
       />
     </View>
   );
@@ -121,6 +133,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   item: { flex: 1, paddingRight: 0 },
+  icon: { marginLeft: 4, alignSelf: "center" },
   title: { color: colors.ink, fontSize: 16 },
   description: { color: colors.muted },
   expand: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },

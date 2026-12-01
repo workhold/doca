@@ -38,7 +38,7 @@ cp docker.env.example .env
 
 Le stockage de fichiers nécessite également `DOCA_FILE_STORE_ID` et `DOCA_FILE_STORES_JSON`, comme indiqué `docker.env.example`. Les chemins et les identifiants du backend sont lus depuis l'environnement ; la page d'administration est uniquement consultable. Voir [stockage de fichiers](storage.fr.md).
 
-L’hôte actuel utilise la génération `doca-2026-10-12-book-payload-storage-v1`Le startup aligne automatiquement les bases de données 0.1.22 libérées. `doca-2026-10-09-history-storage-v1` Grâce à l’examen/reconciliation des DDL actuels, la nouvelle génération est enregistrée. Toutes les lignes anciennes restent, y compris les résultats du livre SQL ; aucune conversion, nettoyage ou adaptateur pour les anciens objets n’est ajouté. Les enregistrements de livres anciens résiduels peuvent nécessiter une manipulation manuelle. Les données des objets de version 0.1.23 existantes restent intactes. Voir [évolution de la structure de la base de données](database-schema-evolution.fr.md) et [exigences de sortie actuelle](releases/0.3.4.fr.md)La valeur de base exacte 0.1.13 `doca-2026-10-08-knowledge-books-v2` Il est encore nécessaire d’appliquer l’amélioration de l’histoire explicite ci-dessous. Il faut conserver les bases de données, les objets privés, la configuration et la clé maîtresse des credences originale.
+L’hôte actuel utilise la génération `doca-2026-10-12-book-payload-storage-v1`Le startup aligne automatiquement les bases de données 0.1.22 libérées. `doca-2026-10-09-history-storage-v1` Grâce à l’examen/reconciliation des DDL actuels, la nouvelle génération est enregistrée. Toutes les lignes anciennes restent, y compris les résultats du livre SQL ; aucune conversion, nettoyage ou adaptateur pour les anciens objets n’est ajouté. Les enregistrements de livres anciens résiduels peuvent nécessiter une manipulation manuelle. Les données des objets de version 0.1.23 existantes restent intactes. Voir [évolution de la structure de la base de données](database-schema-evolution.fr.md) et [exigences de sortie actuelle](releases/0.3.5.fr.md)La valeur de base exacte 0.1.13 `doca-2026-10-08-knowledge-books-v2` Il est encore nécessaire d’appliquer l’amélioration de l’histoire explicite ci-dessous. Il faut conserver les bases de données, les objets privés, la configuration et la clé maîtresse des credences originale.
 
 `DOCA_ORIGIN` C’est l’origine des utilisateurs saisie dans le navigateur. Les protocoles HTTP et HTTPS sont acceptés, y compris en production. Utilisez uniquement l’origine sans sous-réseau, sans requête ou sans fragment ; la barre finale “/” est normalisée.
 
@@ -93,6 +93,31 @@ Un processus sain se rétablit `status: "ok"` et la version image réelle `versi
 La génération de documents nécessite également des vérifications de déploiement : cette opération ajoute LibreOffice et Chromium en environnement virtuel, tandis que la option SAM nécessite un runtime Linux fiable distinct. Voir [Récupérateurs de documents Docker](docker-rendering.fr.md) Pour l’disponibilité des composants, on trouve la politique seccomp de Chromium incluse et le fonctionnement explicite du SAM mount. Un serveur en bon état ne suffit pas à vérifier ces outils.
 
 SQLite, les fichiers téléchargés et la base de données IA sont stockés dans `doca_data` Volume. La base de données doit être vide au premier démarrage. Une base de données non vide doit utiliser une génération de compatibilité supportée ; les modifications ajoutées examinées sont réconciliées automatiquement, tandis que les différences destructives ou sémantiques sont signalées pour examen. Ne supprimez pas une base de données qui contient déjà des utilisateurs.
+
+## Vérification de la version du serveur
+
+La vérification automatique des mises à jour est activée par défaut. Un nouveau déploiement peut envoyer sa première requête dès le démarrage. Doca demande la dernière version stable. La boutique officielle de plugins utilise ces requêtes pour compter les déploiements en ligne et les déploiements distincts qui se sont signalés chaque jour.
+
+### Désactiver la vérification automatique
+
+1. Connectez-vous à Doca en tant qu’administrateur système, puis ouvrez **Administrateur → Site et services → Profil du site**.
+2. Dans **Version du logiciel**, désactivez **Vérifier automatiquement les mises à jour**. Le message **La vérification des mises à jour est désactivée** confirme l’enregistrement.
+
+Doca cesse immédiatement de planifier de nouvelles vérifications. Une vérification déjà lancée peut encore parvenir à la boutique. Le réglage est enregistré dans la base de données du site et s’applique à tous les réplicas qui l’utilisent, y compris après un redémarrage.
+
+### Données envoyées
+
+Le serveur Doca envoie `POST https://store.smartdoca.cc/api/v1/doca/releases/check` à la boutique officielle de plugins. Les réplicas qui partagent une base de données effectuent au plus une tentative au total toutes les 60 minutes, tentatives échouées comprises.
+
+Le corps JSON de la requête contient uniquement les trois champs suivants. La boutique peut aussi voir l’adresse IP source de la connexion.
+
+| Champ | Valeur envoyée |
+| --- | --- |
+| `protocolVersion` | L’entier `1`, qui identifie la version du protocole de vérification. |
+| `currentVersion` | La version du serveur Doca en cours d’exécution, par exemple `0.3.4`. |
+| `deploymentId` | Un UUID v4 aléatoire enregistré dans la base de données du site. Les réplicas qui partagent cette base réutilisent le même identifiant après un redémarrage. |
+
+La boutique déduplique les signalements selon l’identifiant de déploiement. Un déploiement quitte le décompte des déploiements en ligne trois heures après son dernier signalement accepté. [Protocole de vérification de la version](doca-release-check-protocol.md)
 
 <a id="reverse-proxy"></a>
 

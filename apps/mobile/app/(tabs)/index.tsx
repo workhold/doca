@@ -42,7 +42,6 @@ export default function Home() {
           order: "desc",
         }}
         empty={t(filter.scope === "recent" ? "home.emptyRecent" : "home.empty")}
-        featureLatest={filter.scope === "recent"}
         header={
           <ScrollView
             horizontal

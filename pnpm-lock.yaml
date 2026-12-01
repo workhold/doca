@@ -583,7 +583,11 @@ importers:
 
   packages/ai-host: {}
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      unicode-segmenter:
+        specifier: 0.17.3
+        version: 0.17.3
 
   packages/db: {}
 
@@ -9859,6 +9863,9 @@ packages:
   unicode-regex@4.2.0:
     resolution: {integrity: sha512-fEYz7CCnvHDAdrb8OYAP7qlQCWzXBO5cHXQ3XI+HoZaBpiAwyC6b2nixMGl91yrDYEIRm7NDskgTvnLZ7mqrKQ==}
     engines: {node: '>=16'}
+
+  unicode-segmenter@0.17.3:
+    resolution: {integrity: sha512-hKZwqBjJDmqNrq1+LjDxck1qLzJFcLLJM2Xq92ORRHOuau6GSHeELmn+uyk6zNH1CK9mogrUJGP9WJCJUQXMAw==}
 
   unicorn-magic@0.3.0:
     resolution: {integrity: sha512-+QBBXBCvifc56fsbuxZQ6Sic3wqqc3WWaqxs58gvJrcOuN83HGTCwz3oS5phzU9LthRNE9VrJCFCLUgHeeFnfA==}
@@ -22046,6 +22053,8 @@ snapshots:
   unicode-regex@4.2.0:
     dependencies:
       regexp-util: 2.0.3
+
+  unicode-segmenter@0.17.3: {}
 
   unicorn-magic@0.3.0: {}
 

@@ -6,60 +6,39 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useCallback, useState } from "react";
-import { Alert, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { Swipeable } from "react-native-gesture-handler";
-import { Button, Dialog, FAB, IconButton, List, Portal, Snackbar, Text, TextInput } from "react-native-paper";
+import { useRef, useState } from "react";
+import { Modal, Platform, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Button, Dialog, IconButton, List, Portal, Searchbar, Snackbar, Text, TextInput } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
-import { Card, EmptyState, LoadingState, colors } from "./chrome";
-import { fileSize } from "./format";
+import { EmptyState, LoadingState, colors } from "./chrome";
+import { fileRowPath, folderPageOptions, folderTitle, sharedFoldersOptions, writableRoot, type FileItem, type FileRow, type ParentType, type SharedFolder } from "./file-browser-data";
+import { FileBrowserRow } from "./file-browser-row";
+import { FileMoveDialog } from "./file-move-dialog";
+import { fileSize, relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
+import { apiErrorMessage } from "./system-errors";
+import type { Session } from "./session";
 
-type ParentType = "system" | "folder" | "document";
-type Folder = {
-  id: string;
-  name: string;
-  type: ParentType;
-  virtual: boolean;
-  locked: boolean;
-  version: number;
-};
-type FileItem = {
-  id: string;
-  name: string;
-  size: number;
-  mime: string;
-  locked: boolean;
-  version: number;
-};
 type Preview =
   | { kind: "image" | "web" | "external"; uri: string; fileUri: string; name: string; mime: string }
   | { kind: "text"; name: string; text: string; mime: string };
-type Page = { folders: Folder[]; files: FileItem[] };
-type Row = ({ kind: "folder" } & Folder) | ({ kind: "file" } & FileItem);
-type Prompt =
-  | { kind: "create" }
-  | { kind: "rename"; target: Row }
-  | { kind: "delete"; target: Row };
+type BrowserRow = FileRow & { role?: SharedFolder["role"]; owner?: SharedFolder["owner"] };
+type DialogState =
+  | { kind: "add" | "create" }
+  | { kind: "actions" | "rename" | "delete"; target: BrowserRow };
 
 function fileIcon(mime: string) {
-  if (mime.startsWith("image/")) return "file-image";
+  if (mime.startsWith("image/")) return "file-image-outline";
   if (mime === "application/pdf") return "file-pdf-box";
   if (mime.startsWith("text/") || mime === "application/json") return "file-document-outline";
-  if (mime.startsWith("video/")) return "file-video";
-  if (mime.startsWith("audio/")) return "file-music";
+  if (mime.startsWith("video/")) return "file-video-outline";
+  if (mime.startsWith("audio/")) return "file-music-outline";
   return "file-outline";
 }
-
-const systemFolders: Folder[] = [
-  { id: "documents", name: "系统文件夹", type: "system", virtual: true, locked: true, version: 0 },
-  { id: "ai", name: "AI助手", type: "system", virtual: true, locked: true, version: 0 },
-  { id: "shared", name: "共享文件夹", type: "system", virtual: true, locked: true, version: 0 },
-];
 
 function previewKind(mime: string) {
   if (mime.startsWith("image/")) return "image" as const;
@@ -69,154 +48,183 @@ function previewKind(mime: string) {
   return "external" as const;
 }
 
-function FileThumb({ id, origin, token }: { id: string; origin: string; token: string }) {
+function FileThumb({ item, session }: { item: FileItem; session: Session }) {
   const [full, setFull] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (failed) return <List.Icon icon={fileIcon(item.mime)} color={colors.secondary} />;
+  const uri = `${session.origin}/api/v1/files/items/${encodeURIComponent(item.id)}/content${full ? "" : "?variant=thumbnail"}`;
   return (
     <Image
-      source={{
-        uri: `${origin}/api/v1/files/items/${id}/content${full ? "" : "?variant=thumbnail"}`,
-        headers: { Authorization: `Bearer ${token}` },
-      }}
+      source={{ uri, headers: { Authorization: `Bearer ${session.token}` } }}
+      recyclingKey={uri}
+      cachePolicy="none"
       style={styles.thumb}
       contentFit="cover"
       onError={() => {
-        if (!full) setFull(true);
+        if (full) setFailed(true);
+        else setFull(true);
       }}
     />
   );
 }
 
+function FileMenuAction({
+  label, icon, onPress, destructive = false,
+}: {
+  label: string;
+  icon: string;
+  onPress: () => void;
+  destructive?: boolean;
+}) {
+  return (
+    <Button
+      mode="outlined"
+      icon={icon}
+      accessibilityLabel={label}
+      textColor={destructive ? colors.danger : undefined}
+      contentStyle={styles.menuButton}
+      onPress={onPress}
+    >
+      {label}
+    </Button>
+  );
+}
+
 export function FolderBrowser({
-  parentType,
-  parentId,
+  parentType, parentId, rootFolderId,
 }: {
   parentType: ParentType;
   parentId: string;
+  rootFolderId?: string;
 }) {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
   const { session } = useAuth();
-  const [addMenu, setAddMenu] = useState(false);
-  const [prompt, setPrompt] = useState<Prompt | null>(null);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [moveTarget, setMoveTarget] = useState<FileRow | null>(null);
   const [name, setName] = useState("");
+  const [filter, setFilter] = useState("");
   const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const working = useRef(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
-  const writable = parentType !== "document";
-  const query = useQuery({
-    queryKey: ["files", session?.origin, parentType, parentId],
-    enabled: !!session && !!parentId,
-    queryFn: ({ signal }) => api<Page>(`/files?parentType=${parentType}&parentId=${encodeURIComponent(parentId)}`, { session, signal }),
+  const sharedRoot = parentType === "system" && parentId === "shared";
+  const query = useQuery(folderPageOptions(session, parentType, parentId));
+  const shares = useQuery({
+    ...sharedFoldersOptions(session),
+    enabled: !!session && (sharedRoot || parentType === "folder"),
   });
+  const entryId = rootFolderId ?? parentId;
+  const share = shares.data?.items.find((folder) => folder.id === entryId);
+  // Folder listings do not include a role. The entry into the tree identifies
+  // either a personal root folder or a share whose role applies below it.
+  const personal = useQuery({
+    ...folderPageOptions(session, "system", "root"),
+    enabled: !!session && parentType === "folder" && !share,
+  });
+  const ownsEntry = personal.data?.folders.some((folder) => folder.id === entryId);
+  const canWrite = writableRoot(parentType, parentId) ||
+    (parentType === "folder" && (share ? share.role !== "reader" : ownsEntry));
+  const writable = !!query.data && canWrite;
+  const listError = query.error ?? (sharedRoot ? shares.error : null)
+    ?? (parentType === "folder" && !canWrite ? (shares.error ?? personal.error) : null);
+  const loading = query.isPending || (sharedRoot && shares.isPending);
 
-  const refresh = useCallback(async () => {
-    await client.invalidateQueries({ queryKey: ["files", session?.origin, parentType, parentId] });
-  }, [client, parentId, parentType, session?.origin]);
+  async function invalidateFolders() {
+    await client.invalidateQueries({ queryKey: ["files", session?.origin] });
+  }
+
+  async function refresh() {
+    await Promise.all([
+      query.refetch(),
+      ...(sharedRoot || parentType === "folder" ? [shares.refetch()] : []),
+      ...(parentType === "folder" && !share ? [personal.refetch()] : []),
+    ]);
+  }
   const pull = usePull(refresh);
 
-  const fail = (reason: unknown) => {
-    setNotice(reason instanceof Error ? reason.message : "操作失败");
-  };
+  function showDialog(next: DialogState | null) {
+    setError("");
+    setName(next?.kind === "rename" ? next.target.name : "");
+    setDialog(next);
+  }
 
-  async function createFolder() {
-    const next = name.trim();
-    if (!next) return;
+  async function run(action: () => Promise<void>, inDialog = false) {
+    if (working.current) return;
+    working.current = true;
     setBusy(true);
+    setError("");
     try {
+      await action();
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : t("common.failed");
+      if (inDialog) setError(message);
+      else setNotice(message);
+      if (reason instanceof ApiError && reason.status === 409) void invalidateFolders();
+    } finally {
+      working.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function confirmEdit() {
+    if (!dialog || !session) return;
+    const next = name.trim();
+    if (dialog.kind === "create" && next) {
       await api("/files/folders", {
-        body: { name: next, parentId: parentType === "folder" ? parentId : null },
+        body: { name: next, parentId: parentId === "root" ? null : parentId },
+        session,
       });
-      setPrompt(null);
-      await refresh();
-    } catch (reason) {
-      fail(reason);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function rename(target: Row) {
-    const next = name.trim();
-    if (!next || next === target.name) {
-      setPrompt(null);
-      return;
-    }
-    setBusy(true);
-    try {
-      const path = target.kind === "folder" ? `/files/folders/${target.id}` : `/files/items/${target.id}`;
-      await api(path, { method: "PATCH", body: { name: next, version: target.version } });
-      setPrompt(null);
-      await refresh();
-    } catch (reason) {
-      fail(reason);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove(target: Row) {
-    setBusy(true);
-    try {
-      const path = target.kind === "folder" ? `/files/folders/${target.id}` : `/files/items/${target.id}`;
-      await api(path, { method: "DELETE", body: { version: target.version } });
-      setPrompt(null);
-      await refresh();
-    } catch (reason) {
-      fail(reason);
-    } finally {
-      setBusy(false);
-    }
+    } else if (dialog.kind === "rename" && next) {
+      await api(fileRowPath(dialog.target), {
+        method: "PATCH", body: { name: next, version: dialog.target.version }, session,
+      });
+    } else if (dialog.kind === "delete") {
+      await api(fileRowPath(dialog.target), {
+        method: "DELETE", body: { version: dialog.target.version }, session,
+      });
+      setNotice(t("fileManager.trashedOne", { name: dialog.target.name }));
+    } else return;
+    showDialog(null);
+    await invalidateFolders();
   }
 
   async function upload(uri: string, filename: string) {
     if (!session) return;
-    setBusy(true);
-    try {
-      const url =
-        `${session.origin}/api/v1/files/items?parentType=${parentType}` +
-        `&parentId=${encodeURIComponent(parentId)}&filename=${encodeURIComponent(filename)}`;
-      const result = await FileSystem.uploadAsync(url, uri, {
-        httpMethod: "POST",
-        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-        headers: {
-          Authorization: `Bearer ${session.token}`,
-          "Content-Type": "application/octet-stream",
-        },
-      });
-      if (result.status >= 400) {
-        let message = "上传失败";
-        try {
-          message = JSON.parse(result.body).message ?? message;
-        } catch {}
-        throw new Error(message);
-      }
-      await refresh();
-      setNotice("已上传");
-    } catch (reason) {
-      fail(reason);
-    } finally {
-      setBusy(false);
+    const params = new URLSearchParams({ parentType, parentId, filename });
+    const result = await FileSystem.uploadAsync(`${session.origin}/api/v1/files/items?${params}`, uri, {
+      httpMethod: "POST",
+      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/octet-stream" },
+    });
+    if (result.status < 200 || result.status >= 300) {
+      let message = t("fileManager.uploadFailed");
+      try {
+        const body = JSON.parse(result.body) as { message?: string };
+        if (body.message) message = apiErrorMessage(body.message);
+      } catch { /* Keep the upload failure label if no JSON error is available. */ }
+      throw new ApiError(result.status, message);
     }
+    await invalidateFolders();
+    setNotice(t("fileManager.uploadComplete"));
   }
 
-  async function pickDocument() {
-    setAddMenu(false);
-    try {
+  function pickDocument() {
+    showDialog(null);
+    void run(async () => {
       const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
-      if (picked.canceled || !picked.assets[0]) return;
-      const asset = picked.assets[0];
-      await upload(asset.uri, asset.name || "未命名文件");
-    } catch (reason) {
-      fail(reason);
-    }
+      const asset = picked.assets?.[0];
+      if (!picked.canceled && asset) await upload(asset.uri, asset.name || t("shell.unnamed"));
+    });
   }
 
-  async function pickImage(source: "library" | "camera") {
-    setAddMenu(false);
-    try {
+  function pickImage(source: "library" | "camera") {
+    showDialog(null);
+    void run(async () => {
       const camera = source === "camera";
       const permission = camera
         ? await ImagePicker.requestCameraPermissionsAsync()
@@ -228,296 +236,275 @@ export function FolderBrowser({
       const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1 };
       const picked = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       const asset = picked.assets?.[0];
-      if (!picked.canceled && asset) await upload(asset.uri, asset.fileName || `图片-${Date.now()}.jpg`);
-    } catch (reason) {
-      fail(reason);
-    }
+      if (!picked.canceled && asset) {
+        await upload(asset.uri, asset.fileName || `${t("mobile.ai.delivery.image")}-${Date.now()}.jpg`);
+      }
+    });
   }
 
-  async function downloadFile(item: FileItem) {
-    if (!session || !FileSystem.cacheDirectory) {
-      setNotice("当前环境不能下载文件");
-      return;
-    }
-    setBusy(true);
-    try {
-      const safe = item.name.replace(/[^\w.\u4e00-\u9fff-]+/g, "_");
-      const destination = FileSystem.cacheDirectory + item.id + "-" + safe;
-      const downloaded = await FileSystem.downloadAsync(
-        `${session.origin}/api/v1/files/items/${item.id}/content?download=1`,
-        destination,
-        { headers: { Authorization: `Bearer ${session.token}` } },
-      );
-      await Sharing.shareAsync(downloaded.uri, { mimeType: item.mime || "application/octet-stream", dialogTitle: item.name });
-    } catch (reason) {
-      fail(reason);
-    } finally {
-      setBusy(false);
-    }
+  async function cacheFile(item: FileItem, download = false) {
+    if (!session || !FileSystem.cacheDirectory) throw new Error(t("fileManager.readFailed"));
+    const filename = item.name.replace(/[^\w.\u4e00-\u9fff-]+/g, "_");
+    const downloaded = await FileSystem.downloadAsync(
+      `${session.origin}/api/v1${fileRowPath({ kind: "file", ...item })}/content${download ? "?download=1" : ""}`,
+      FileSystem.cacheDirectory + item.id + "-" + filename,
+      { headers: { Authorization: `Bearer ${session.token}` } },
+    );
+    if (downloaded.status < 200 || downloaded.status >= 300) throw new Error(t("fileManager.readFailed"));
+    return downloaded.uri;
   }
 
   async function openFile(item: FileItem) {
-    if (!session || !FileSystem.cacheDirectory) {
-      setNotice("当前环境不能预览文件");
+    const fileUri = await cacheFile(item);
+    const kind = previewKind(item.mime);
+    if (kind === "text") {
+      const text = await FileSystem.readAsStringAsync(fileUri);
+      setPreview({ kind, name: item.name, mime: item.mime, text: text.length > 20000 ? text.slice(0, 20000) + "\n…" : text });
       return;
     }
-    setBusy(true);
-    try {
-      const safe = item.name.replace(/[^\w.\u4e00-\u9fff-]+/g, "_");
-      const destination = FileSystem.cacheDirectory + item.id + "-" + safe;
-      const downloaded = await FileSystem.downloadAsync(
-        `${session.origin}/api/v1/files/items/${item.id}/content`,
-        destination,
-        { headers: { Authorization: `Bearer ${session.token}` } },
-      );
-      const kind = previewKind(item.mime);
-      if (kind === "text") {
-        const text = await FileSystem.readAsStringAsync(downloaded.uri);
-        setPreview({ kind, name: item.name, mime: item.mime, text: text.length > 20000 ? text.slice(0, 20000) + "\n…" : text });
-        return;
-      }
-      const uri =
-        kind === "web" && Platform.OS === "android"
-          ? await FileSystem.getContentUriAsync(downloaded.uri).catch(() => downloaded.uri)
-          : downloaded.uri;
-      setPreviewFailed(false);
-      setPreview({ kind, uri, fileUri: downloaded.uri, name: item.name, mime: item.mime });
-    } catch (reason) {
-      fail(reason);
-    } finally {
-      setBusy(false);
+    const uri = kind === "web" && Platform.OS === "android"
+      ? await FileSystem.getContentUriAsync(fileUri).catch(() => fileUri)
+      : fileUri;
+    setPreviewFailed(false);
+    setPreview({ kind, uri, fileUri, name: item.name, mime: item.mime });
+  }
+
+  function canManage(item: BrowserRow) {
+    if (!writable || item.locked) return false;
+    if (item.kind === "file") return true;
+    return !item.virtual && (!sharedRoot || item.role === "owner" || (item.role === "admin" && item.parent_id !== "shared"));
+  }
+
+  function open(item: BrowserRow) {
+    if (item.kind === "file") {
+      void run(() => openFile(item));
+      return;
     }
+    router.push({
+      pathname: "/folder/[id]",
+      params: {
+        id: item.id, title: item.name, parentType: item.type,
+        ...(item.type === "folder" ? { rootFolderId: parentType === "folder" ? entryId : item.id } : {}),
+      },
+    });
   }
 
-  if (query.isLoading) return <LoadingState />;
-  if (query.isError) {
-    return <EmptyState title={query.error instanceof Error ? query.error.message : "加载失败"} />;
-  }
-  const roots = parentType === "system" && parentId === "root" ? systemFolders : [];
-  const rootIds = new Set(roots.map((item) => item.id));
-  const rows: Row[] = [
-    ...roots.map((item) => ({ kind: "folder" as const, ...item })),
-    ...(query.data?.folders ?? [])
-      .filter((item) => !rootIds.has(item.id))
-      .map((item) => ({ kind: "folder" as const, ...item })),
-    ...(query.data?.files ?? []).map((item) => ({ kind: "file" as const, ...item })),
+  const folders = sharedRoot ? shares.data?.items : query.data?.folders;
+  const rows: BrowserRow[] = [
+    ...(folders ?? []).map((item) => ({ ...item, kind: "folder" as const })),
+    ...(query.data?.files ?? []).map((item) => ({ ...item, kind: "file" as const })),
   ];
-
-  function openPrompt(next: Prompt) {
-    setAddMenu(false);
-    setName(next.kind === "rename" ? next.target.name : "");
-    setPrompt(next);
-  }
+  const keyword = filter.trim().toLocaleLowerCase();
+  const visible = keyword ? rows.filter((item) => {
+    const title = item.kind === "folder" ? folderTitle(item, t) : item.name;
+    return title.toLocaleLowerCase().includes(keyword);
+  }) : rows;
+  const createLabel = t(sharedRoot ? "fileManager.newSharedFolder" : "fileManager.newFolder");
+  const actionTarget = dialog?.kind === "actions" ? dialog.target : null;
+  const editingName = dialog?.kind === "create" || dialog?.kind === "rename";
 
   return (
     <View style={styles.page}>
+      <View style={styles.toolbar}>
+        <Searchbar
+          value={filter}
+          onChangeText={setFilter}
+          accessibilityLabel={t("fileManager.searchFolder")}
+          placeholder={t("fileManager.searchFolder")}
+          autoCapitalize="none"
+          style={styles.search}
+          inputStyle={styles.searchInput}
+        />
+        {writable ? (
+          <IconButton
+            icon="plus"
+            mode="contained"
+            iconColor={colors.accent}
+            containerColor={colors.selected}
+            accessibilityLabel={t("chat.addFiles")}
+            loading={busy}
+            disabled={busy}
+            onPress={() => showDialog({ kind: "add" })}
+            style={styles.add}
+          />
+        ) : null}
+      </View>
       <FlashList
-        data={rows}
+        data={visible}
         keyExtractor={(item) => `${item.kind}:${item.id}`}
-        estimatedItemSize={76}
-        contentContainerStyle={{ paddingBottom: writable ? 96 : 24 }}
-        refreshControl={
-          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
-        }
-        ListEmptyComponent={<EmptyState title="这个文件夹是空的" detail={writable ? "点右下角可以新建文件夹或上传文件" : undefined} />}
+        estimatedItemSize={63}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: Math.max(16, insets.bottom) }}
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+        ListHeaderComponent={listError ? (
+          <View style={styles.problem}>
+            <Text accessibilityLiveRegion="polite" style={styles.problemText}>{listError.message}</Text>
+            <Button onPress={() => void refresh()}>{t("shell.retry")}</Button>
+          </View>
+        ) : null}
+        ListEmptyComponent={loading ? <LoadingState label={t("fileManager.loading")} /> : !listError ? (
+          <EmptyState
+            title={t(keyword ? "fileManager.noMatches" : sharedRoot ? "fileManager.noShared" : "fileManager.empty")}
+            detail={keyword ? t("fileManager.searchHelp") : writable ? t("fileManager.emptyHelp") : undefined}
+          />
+        ) : null}
         renderItem={({ item }) => {
-          const actionable = item.kind === "folder" ? !item.virtual && !item.locked : !item.locked;
-          const body = (
-            <Card>
-              <View style={styles.fileRow}>
-                <List.Item
-                  style={styles.fileItem}
-                  title={item.name}
-                  titleStyle={{ color: colors.ink }}
-                  descriptionStyle={{ color: colors.muted }}
-                  description={item.kind === "folder" ? "文件夹" : fileSize(item.size)}
-                  left={(props) =>
-                    item.kind === "file" && item.mime.startsWith("image/") && session ? (
-                      <View style={[props.style, styles.thumbWrap]}>
-                        <FileThumb id={item.id} origin={session.origin} token={session.token} />
-                      </View>
-                    ) : (
-                      <List.Icon {...props} color={colors.accent} icon={item.kind === "folder" ? "folder" : fileIcon(item.mime)} />
-                    )
-                  }
-                  onPress={() => {
-                    if (item.kind === "folder") {
-                      router.push({
-                        pathname: "/folder/[id]",
-                        params: { id: item.id, title: item.name, parentType: item.type },
-                      });
-                      return;
-                    }
-                    void openFile(item);
-                  }}
-                />
-                {item.kind === "file" ? (
-                  <IconButton
-                    icon="download"
-                    accessibilityLabel={`下载${item.name}`}
-                    onPress={() => {
-                      Alert.alert("下载文件", `确定下载「${item.name}」吗？`, [
-                        { text: "取消", style: "cancel" },
-                        { text: "下载", onPress: () => void downloadFile(item) },
-                      ]);
-                    }}
-                  />
-                ) : null}
-              </View>
-            </Card>
-          );
-          if (!actionable) return body;
+          const folder = item.kind === "folder";
+          const updated = item.updated_at ? relativeTime(item.updated_at, locale) : "";
+          const detail = folder
+            ? [item.owner?.display_name, item.role === "reader" ? t("fileManager.reader") : updated].filter(Boolean).join(" · ")
+            : [fileSize(item.size), updated].filter(Boolean).join(" · ");
           return (
-            <Swipeable
-              renderRightActions={() => (
-                <View style={styles.swipe}>
-                  <Pressable style={[styles.swipeButton, styles.rename]} onPress={() => openPrompt({ kind: "rename", target: item })}>
-                    <Text style={styles.swipeText}>重命名</Text>
-                  </Pressable>
-                  <Pressable style={[styles.swipeButton, styles.remove]} onPress={() => openPrompt({ kind: "delete", target: item })}>
-                    <Text style={[styles.swipeText, { color: "#fff" }]}>删除</Text>
-                  </Pressable>
-                </View>
-              )}
-            >
-              {body}
-            </Swipeable>
+            <FileBrowserRow
+              title={folder ? folderTitle(item, t) : item.name}
+              detail={detail}
+              icon={!folder && item.mime.startsWith("image/") && session
+                ? <FileThumb key={item.id} item={item} session={session} />
+                : <List.Icon icon={folder ? "folder" : fileIcon(item.mime)} color={folder ? colors.accent : colors.secondary} />}
+              onOpen={() => open(item)}
+              onMenu={!folder || canManage(item) ? () => showDialog({ kind: "actions", target: item }) : undefined}
+              disabled={busy}
+            />
           );
         }}
       />
-      {writable ? (
-        <FAB icon="plus" accessibilityLabel={t("chat.addFiles")} style={styles.fab} color={colors.onAccent} loading={busy} disabled={busy} onPress={() => setAddMenu(true)} />
-      ) : null}
       <Portal>
-        <Dialog visible={addMenu} onDismiss={() => setAddMenu(false)} style={styles.addDialog}>
-          <Dialog.Title>{t("chat.addFiles")}</Dialog.Title>
-          <Dialog.Content style={styles.addActions}>
-            <Button mode="outlined" icon="folder-plus" onPress={() => openPrompt({ kind: "create" })}>
-              {t("fileManager.newFolder")}
-            </Button>
-            <Button mode="outlined" icon="upload" onPress={() => void pickDocument()}>
-              {t("fileManager.uploadLocal")}
-            </Button>
-            <Button mode="outlined" icon="camera" onPress={() => void pickImage("camera")}>
-              {t("mobile.files.camera")}
-            </Button>
-            <Button mode="outlined" icon="image" onPress={() => void pickImage("library")}>
-              {t("mobile.files.album")}
-            </Button>
-          </Dialog.Content>
-          <Dialog.Actions><Button onPress={() => setAddMenu(false)}>{t("common.cancel")}</Button></Dialog.Actions>
-        </Dialog>
-        <Dialog visible={!!prompt} onDismiss={() => setPrompt(null)}>
-          <Dialog.Title>
-            {prompt?.kind === "delete" ? "移到回收站" : prompt?.kind === "rename" ? "重命名" : "新建文件夹"}
-          </Dialog.Title>
-          <Dialog.Content>
-            {prompt?.kind === "delete" ? (
-              <Text>确定把「{prompt.target.name}」移到回收站？</Text>
-            ) : (
-              <TextInput mode="outlined" label="名称" value={name} onChangeText={setName} autoFocus />
+        <Dialog visible={!!dialog} onDismiss={() => { if (!working.current) showDialog(null); }} style={styles.dialog}>
+          <Dialog.Title numberOfLines={2}>
+            {actionTarget?.name ?? (
+              dialog?.kind === "rename" ? t("shell.rename")
+                : dialog?.kind === "delete" ? t("fileManager.trash")
+                : dialog?.kind === "create" ? createLabel
+                : t("chat.addFiles")
             )}
+          </Dialog.Title>
+          <Dialog.Content style={styles.actions}>
+            {dialog?.kind === "add" ? (
+              <>
+                <FileMenuAction label={createLabel} icon="folder-plus" onPress={() => showDialog({ kind: "create" })} />
+                <FileMenuAction label={t("fileManager.uploadLocal")} icon="upload" onPress={pickDocument} />
+                <FileMenuAction label={t("mobile.files.camera")} icon="camera" onPress={() => pickImage("camera")} />
+                <FileMenuAction label={t("mobile.files.album")} icon="image" onPress={() => pickImage("library")} />
+              </>
+            ) : null}
+            {actionTarget?.kind === "file" ? (
+              <FileMenuAction label={t("doc.download")} icon="download" onPress={() => {
+                showDialog(null);
+                void run(async () => {
+                  const uri = await cacheFile(actionTarget, true);
+                  await Sharing.shareAsync(uri, { mimeType: actionTarget.mime, dialogTitle: actionTarget.name });
+                });
+              }} />
+            ) : null}
+            {actionTarget && canManage(actionTarget) ? (
+              <>
+                <FileMenuAction label={t("shell.rename")} icon="pencil" onPress={() => showDialog({ kind: "rename", target: actionTarget })} />
+                <FileMenuAction label={t("fileManager.moveToDialog")} icon="folder-move" onPress={() => {
+                  showDialog(null);
+                  setMoveTarget(actionTarget);
+                }} />
+                <FileMenuAction label={t("fileManager.trash")} destructive icon="trash-can-outline" onPress={() =>
+                  showDialog({ kind: "delete", target: actionTarget })
+                } />
+              </>
+            ) : null}
+            {editingName ? (
+              <TextInput mode="outlined" label={t("fileManager.name")} value={name} onChangeText={setName} maxLength={255} autoFocus editable={!busy} />
+            ) : null}
+            {dialog?.kind === "delete" ? (
+              <Text>{t("fileManager.trashQuestionOne", { name: dialog.target.name })}</Text>
+            ) : null}
+            {error ? <Text accessibilityLiveRegion="polite" style={styles.problemText}>{error}</Text> : null}
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={() => setPrompt(null)}>取消</Button>
-            <Button
-              loading={busy}
-              disabled={busy}
-              onPress={() => {
-                if (!prompt) return;
-                if (prompt.kind === "create") void createFolder();
-                else if (prompt.kind === "rename") void rename(prompt.target);
-                else void remove(prompt.target);
-              }}
-            >
-              确定
-            </Button>
+            <Button disabled={busy} onPress={() => showDialog(null)}>{t("common.cancel")}</Button>
+            {editingName || dialog?.kind === "delete" ? (
+              <Button
+                loading={busy}
+                disabled={busy || (editingName && (!name.trim() || (dialog?.kind === "rename" && name.trim() === dialog.target.name)))}
+                onPress={() => void run(confirmEdit, true)}
+              >
+                {t(dialog?.kind === "create" ? "fileManager.create" : "common.confirm")}
+              </Button>
+            ) : null}
           </Dialog.Actions>
         </Dialog>
       </Portal>
+      {moveTarget && session ? (
+        <FileMoveDialog
+          target={moveTarget}
+          session={session}
+          onClose={() => setMoveTarget(null)}
+          onMoved={() => {
+            setMoveTarget(null);
+            setNotice(t("fileManager.movedMany", { count: 1 }));
+            void invalidateFolders();
+          }}
+        />
+      ) : null}
       <Modal visible={!!preview} animationType="slide" onRequestClose={() => setPreview(null)}>
-        <View style={[styles.preview, { paddingTop: insets.top }]}>
+        <View style={[styles.preview, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.previewBar}>
-            <Text style={styles.previewTitle} numberOfLines={1}>
-              {preview?.name}
-            </Text>
-            <Button onPress={() => { setPreview(null); setPreviewFailed(false); }}>关闭</Button>
+            <Text style={styles.previewTitle} numberOfLines={1}>{preview?.name}</Text>
+            <Button onPress={() => setPreview(null)}>{t("dialog.close")}</Button>
           </View>
           {preview?.kind === "image" ? <Image source={{ uri: preview.uri }} style={styles.previewImage} contentFit="contain" /> : null}
-          {preview?.kind === "web" ? (
-            <View style={styles.previewWeb}>
-              {previewFailed ? (
-                <Text style={styles.previewText}>这个文件没法在应用内打开，可以用其他应用打开。</Text>
-              ) : (
-                <WebView
-                  style={styles.previewWeb}
-                  source={{ uri: preview.uri }}
-                  originWhitelist={["*"]}
-                  allowFileAccess
-                  allowFileAccessFromFileURLs
-                  allowUniversalAccessFromFileURLs
-                  allowingReadAccessToURL={FileSystem.cacheDirectory ?? undefined}
-                  allowsInlineMediaPlayback
-                  onError={() => setPreviewFailed(true)}
-                  onHttpError={() => setPreviewFailed(true)}
-                />
-              )}
-              <Button
-                mode="contained"
-                buttonColor={colors.accent}
-                style={styles.openExternal}
-                onPress={() => void Sharing.shareAsync(preview.fileUri, { mimeType: preview.mime, dialogTitle: preview.name })}
-              >
-                用其他应用打开
-              </Button>
-            </View>
+          {preview?.kind === "web" && !previewFailed ? (
+            <WebView
+              style={styles.previewWeb}
+              source={{ uri: preview.uri }}
+              originWhitelist={["*"]}
+              allowFileAccess
+              allowFileAccessFromFileURLs
+              allowUniversalAccessFromFileURLs
+              allowingReadAccessToURL={FileSystem.cacheDirectory ?? undefined}
+              allowsInlineMediaPlayback
+              onError={() => setPreviewFailed(true)}
+              onHttpError={() => setPreviewFailed(true)}
+            />
           ) : null}
           {preview?.kind === "text" ? (
             <ScrollView contentContainerStyle={styles.previewTextWrap}>
-              <Text style={styles.previewText}>{preview.text}</Text>
+              <Text selectable style={styles.previewText}>{preview.text}</Text>
             </ScrollView>
           ) : null}
-          {preview?.kind === "external" ? (
+          {preview?.kind === "external" || preview?.kind === "web" ? (
             <View style={styles.previewTextWrap}>
-              <Text style={styles.previewText}>这个格式在手机里不能直接排版，可以用其他应用打开。</Text>
+              {preview.kind === "external" || previewFailed
+                ? <Text style={styles.previewText}>{t("mobile.files.externalPreview")}</Text> : null}
               <Button
                 mode="contained"
                 buttonColor={colors.accent}
-                onPress={() => void Sharing.shareAsync(preview.fileUri, { mimeType: preview.mime, dialogTitle: preview.name })}
+                onPress={() => void run(() => Sharing.shareAsync(preview.fileUri, { mimeType: preview.mime, dialogTitle: preview.name }))}
               >
-                用其他应用打开
+                {t("mobile.files.openWith")}
               </Button>
             </View>
           ) : null}
         </View>
       </Modal>
-      <Snackbar visible={!!notice} onDismiss={() => setNotice("")} duration={2800}>
-        {notice}
-      </Snackbar>
+      <Snackbar visible={!!notice} onDismiss={() => setNotice("")} duration={3000}>{notice}</Snackbar>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
-  fab: { position: "absolute", right: 16, bottom: 16, backgroundColor: colors.accent },
-  addDialog: { backgroundColor: colors.card },
-  addActions: { gap: 10 },
-  swipe: { flexDirection: "row", alignItems: "stretch", marginTop: 8, marginRight: 12 },
-  swipeButton: { justifyContent: "center", paddingHorizontal: 16 },
-  rename: { backgroundColor: colors.selected },
-  remove: { backgroundColor: colors.danger, borderTopRightRadius: 8, borderBottomRightRadius: 8 },
-  swipeText: { color: colors.ink, fontWeight: "600" },
+  toolbar: { paddingHorizontal: 14, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 8 },
+  search: { flex: 1, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: 12 },
+  searchInput: { minHeight: 46, fontSize: 15 },
+  add: { width: 46, height: 46, margin: 0, borderRadius: 12 },
+  problem: { paddingHorizontal: 14, alignItems: "center", flexDirection: "row", gap: 8 },
+  problemText: { flexShrink: 1, color: colors.danger },
+  dialog: { backgroundColor: colors.card },
+  actions: { gap: 8 },
+  menuButton: { minHeight: 44 },
   preview: { flex: 1, backgroundColor: colors.bg },
   previewBar: { flexDirection: "row", alignItems: "center", paddingLeft: 16 },
   previewTitle: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: "600" },
   previewImage: { flex: 1, width: "100%", backgroundColor: "#111" },
-  previewWeb: { flex: 1, backgroundColor: "#fff" },
-  openExternal: { margin: 12 },
+  previewWeb: { flex: 1, backgroundColor: colors.card },
   previewTextWrap: { padding: 16, gap: 12 },
   previewText: { color: colors.ink, fontSize: 15, lineHeight: 22 },
-  fileRow: { flexDirection: "row", alignItems: "center" },
-  fileItem: { flex: 1 },
-  thumbWrap: { justifyContent: "center" },
-  thumb: { width: 40, height: 40, borderRadius: 6, backgroundColor: colors.lineSoft },
+  thumb: { width: 38, height: 38, borderRadius: 7, backgroundColor: colors.lineSoft },
 });

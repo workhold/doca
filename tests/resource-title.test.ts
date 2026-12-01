@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   splitTitleIcon,
   titleIcon,
@@ -57,4 +57,17 @@ it("keeps an icon in the selector while its new title draft is empty", () => {
     prefix: "",
     text: "🚀计划",
   });
+});
+
+it("uses the same title prefixes on runtimes without Intl.Segmenter", async () => {
+  vi.stubGlobal("Intl", Object.create(Intl, { Segmenter: { value: undefined } }));
+  try {
+    vi.resetModules();
+    const mobile = await import("@core/modules/resources/title-icon.js");
+    for (const title of ["👩🏽‍💻 项目", "🇨🇳 团队", "1️⃣ 优先", "🚀计划", "🚀 ", "📊\n数据"]) {
+      expect(mobile.splitTitleIcon(title)).toEqual(splitTitleIcon(title));
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
