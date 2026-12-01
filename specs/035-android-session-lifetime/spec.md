@@ -1,7 +1,7 @@
 # Android session lifetime
 
 **Level**: full
-**Status**: accepted
+**Status**: verified
 **Created**: 2026-12-01
 **Decision**: The owner explicitly approved non-expiring new Android 0.3.4 password logins on the new server, preserving previously issued sessions and their current expiry policy.
 

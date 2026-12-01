@@ -1,7 +1,7 @@
 # Mobile query cache for the Android release
 
 **Level**: full
-**Status**: accepted
+**Status**: verified
 **Created**: 2026-12-01
 **Decision**: The owner approved retiring the 0.1.0 on-device query file before distributing the Android 0.3.4 APK, including the exact file to remove, the retained data and the rollback procedure.
 
