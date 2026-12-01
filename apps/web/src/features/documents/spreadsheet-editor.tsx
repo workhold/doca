@@ -47,6 +47,7 @@ import { useSheetPluginElements } from "./sheet-plugin-elements.js";
 import { useSheetTouch } from "@web/features/documents/sheet-touch-pan.js";
 import { useSheetKeyboardGuard } from "@web/features/documents/sheet-keyboard-guard.js";
 import { useSheetQuickEdit } from "@web/features/documents/sheet-quick-edit.js";
+import { useSheetClipboardWriteFallback } from "@web/features/documents/sheet-clipboard-write-fallback.js";
 import "@smartdoca/sheet/style.css";
 import "@web/features/documents/surface.css";
 import { Sparkles, MessageSquare } from "lucide-react";
@@ -133,6 +134,7 @@ export default function SheetDocument({
   const mayEdit = rank >= 3 && !!sync.binding && !sync.blocked;
   const quickEdit = useSheetQuickEdit(handle, mode, setMode);
   useSheetKeyboardGuard(surface, reading);
+  useSheetClipboardWriteFallback();
   useSheetTouch(surface, handle, { open: () => reading, wants: () => mayEdit, doubleTap: quickEdit });
   const pasteDocumentLink = useSheetDocumentLinks(handle, editable, setError);
   const documentPicker = useSheetDocumentPicker(id, editable);
