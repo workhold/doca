@@ -3,9 +3,12 @@
     "name": "Doca",
     "slug": "zhangxiaojia",
     "scheme": "doca",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "developmentClient": {
+      "silentLaunch": true
+    },
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -14,11 +17,12 @@
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         },
-        "NSCameraUsageDescription": "允许 Doca 扫描网页登录二维码。"
+        "NSCameraUsageDescription": "允许 Doca 扫描网页登录二维码或拍照上传。"
       }
     },
     "android": {
       "package": "app.doca.mobile",
+      "versionCode": 2,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#f7f4ee"
@@ -36,13 +40,13 @@
         "expo-image-picker",
         {
           "photosPermission": "允许 Doca 读取相册，以便上传图片。",
-          "cameraPermission": "允许 Doca 拍摄图片，以便发送给 AI 助手。"
+          "cameraPermission": "允许 Doca 拍摄图片，以便上传或发送给 AI 助手。"
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "允许 Doca 扫描网页登录二维码。"
+          "cameraPermission": "允许 Doca 扫描网页登录二维码或拍照上传。"
         }
       ]
     ],

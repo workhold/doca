@@ -32,7 +32,15 @@ async function writeIndex(index: Index) {
   await SecureStore.setItemAsync(indexKey, JSON.stringify(index));
 }
 
-export async function loadVault() {
+let vaultOperation = Promise.resolve();
+
+function withVault<T>(operation: () => Promise<T>) {
+  const next = vaultOperation.then(operation);
+  vaultOperation = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+async function readVault() {
   const index = await readIndex();
   const accounts: Session[] = [];
   for (const origin of index.origins) {
@@ -51,51 +59,62 @@ export async function loadVault() {
   };
 }
 
+export function loadVault() {
+  return withVault(readVault);
+}
+
 export async function loadSession() {
   return (await loadVault()).session;
 }
 
-export async function saveSession(session: Session) {
-  const vault = await loadVault();
-  await SecureStore.setItemAsync(
-    accountKey(session.origin),
-    JSON.stringify(session),
-  );
-  const origins = vault.accounts.some(
-    (account) => account.origin === session.origin,
-  )
-    ? vault.accounts.map((account) => account.origin)
-    : [...vault.accounts.map((account) => account.origin), session.origin];
-  await writeIndex({ current: session.origin, origins });
+export function saveSession(session: Session) {
+  return withVault(async () => {
+    const vault = await readVault();
+    await SecureStore.setItemAsync(
+      accountKey(session.origin),
+      JSON.stringify(session),
+    );
+    const origins = vault.accounts.some(
+      (account) => account.origin === session.origin,
+    )
+      ? vault.accounts.map((account) => account.origin)
+      : [...vault.accounts.map((account) => account.origin), session.origin];
+    await writeIndex({ current: session.origin, origins });
+  });
 }
 
-export async function switchOrigin(origin: string) {
-  const vault = await loadVault();
-  const next = vault.accounts.find((account) => account.origin === origin);
-  if (!next) throw new Error("这个服务器还没有保存的登录");
-  await writeIndex({
-    current: origin,
-    origins: vault.accounts.map((account) => account.origin),
+export function switchOrigin(origin: string) {
+  return withVault(async () => {
+    const vault = await readVault();
+    const next = vault.accounts.find((account) => account.origin === origin);
+    if (!next) throw new Error("这个服务器还没有保存的登录");
+    await writeIndex({
+      current: origin,
+      origins: vault.accounts.map((account) => account.origin),
+    });
+    return next;
   });
-  return next;
 }
 
-export async function removeAccount(origin: string) {
-  const vault = await loadVault();
-  await SecureStore.deleteItemAsync(accountKey(origin));
-  await clearPluginCache(origin);
-  const accounts = vault.accounts.filter(
-    (account) => account.origin !== origin,
-  );
-  const current =
-    vault.session?.origin === origin
-      ? (accounts[0]?.origin ?? "")
-      : (vault.session?.origin ?? "");
-  await writeIndex({
-    current,
-    origins: accounts.map((account) => account.origin),
+export function removeAccount(origin: string, token: string) {
+  return withVault(async () => {
+    const vault = await readVault();
+    if (!vault.accounts.some((account) => account.origin === origin && account.token === token)) return false;
+    await SecureStore.deleteItemAsync(accountKey(origin));
+    await clearPluginCache(origin);
+    const accounts = vault.accounts.filter(
+      (account) => account.origin !== origin,
+    );
+    const current =
+      vault.session?.origin === origin
+        ? (accounts[0]?.origin ?? "")
+        : (vault.session?.origin ?? "");
+    await writeIndex({
+      current,
+      origins: accounts.map((account) => account.origin),
+    });
+    return true;
   });
-  return accounts.find((account) => account.origin === current) ?? null;
 }
 
 export function normalizeOrigin(value: string) {

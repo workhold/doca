@@ -12,8 +12,6 @@ import {
   nextAvailableName,
   orderedRange,
   parseFileDragItems,
-  replaceColumnPage,
-  reusedColumnPrefix,
   sameTrail,
   serializeFileDrag,
   toggleSelectedId,
@@ -88,18 +86,10 @@ it("leaves column-view navigation before a trashed open folder", () => {
   expect(trailAfterRemovedFolders(trail, ["root"])).toEqual({ kind: "leave-root" });
 });
 
-it("reuses matching column prefix instead of refetching parent columns", () => {
+it("compares trails by the ordered location types and IDs", () => {
   const documents = { type: "system", id: "documents" };
   const personal = { type: "system", id: "documents-personal" };
   const doc = { type: "document", id: "doc-1" };
-  const columns = [
-    { location: documents, page: 1 },
-    { location: personal, page: 2 },
-    { location: doc, page: 3 },
-  ];
-  expect(reusedColumnPrefix([documents, personal, doc], columns)).toEqual(columns);
-  expect(reusedColumnPrefix([documents, { type: "system", id: "documents-shared" }], columns)).toEqual([columns[0]]);
-  expect(replaceColumnPage(columns, doc, 9)[2]).toEqual({ location: doc, page: 9 });
   expect(sameTrail([documents, personal], [documents, personal])).toBe(true);
   expect(sameTrail([documents, personal], [documents, doc])).toBe(false);
 });

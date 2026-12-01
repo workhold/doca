@@ -8,6 +8,8 @@ ZIP/npm installation, shared archives, multi-instance startup restoration, remot
 
 ## 1. Responsibilities and deployment
 
+The official store's Doca server release checks and deployment heartbeats use a dedicated endpoint. [Doca release check protocol](doca-release-check-protocol.md)
+
 - The npm registry distributes complete precompiled packages. The store has no ZIP-download endpoint; review must inspect actual npm package bytes.
 - The remote store owns metadata, categories, releases, approval/withdrawal, likes/download statistics, and rich-text details.
 - Doca owns administrator authorization, installation transactions, integrity verification, shared archives, running versions, Web/App entries, and layouts.

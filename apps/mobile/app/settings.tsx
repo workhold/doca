@@ -1,5 +1,5 @@
-import { useNavigation, useRouter } from "expo-router";
-import { useLayoutEffect, useState } from "react";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text } from "react-native-paper";
 import { htmlLang, localeLabel, locales } from "@doca/i18n";
@@ -9,23 +9,40 @@ import { useI18n } from "../src/locale";
 import { normalizeOrigin } from "../src/session";
 
 export default function Settings() {
-  const navigation = useNavigation();
   const router = useRouter();
+  const { section } = useLocalSearchParams<{ section?: string }>();
   const { session, accounts, switchServer, signOut } = useAuth();
   const { locale, setLocale, t } = useI18n();
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
+  const [switching, setSwitching] = useState(false);
+  const switchPending = useRef(false);
+  const showLanguage = section !== "servers";
+  const showServers = section !== "language";
+  const title = section === "servers" ? t("mobile.me.backends")
+    : section === "language" ? t("settings.language") : t("mobile.me.settings");
 
-  useLayoutEffect(() => {
-    navigation.setOptions({ title: t("mobile.settings.title") });
-  }, [navigation, t]);
+  async function chooseServer(origin: string) {
+    if (switchPending.current || session?.origin === origin) return;
+    switchPending.current = true;
+    setSwitching(true);
+    setError("");
+    try {
+      await switchServer(origin);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("common.failed"));
+    } finally {
+      switchPending.current = false;
+      setSwitching(false);
+    }
+  }
 
   async function addServer() {
     setError("");
     try {
       const origin = normalizeOrigin(draft);
       if (accounts.some((account) => account.origin === origin)) {
-        await switchServer(origin);
+        await chooseServer(origin);
         return;
       }
       router.push({ pathname: "/login", params: { add: "1", origin } });
@@ -37,80 +54,99 @@ export default function Settings() {
   function logout() {
     Alert.alert(t("mobile.settings.signOutTitle"), t("mobile.settings.signOutBody"), [
       { text: t("mobile.settings.cancel"), style: "cancel" },
-      { text: t("mobile.settings.signOut"), style: "destructive", onPress: () => void signOut() },
+      { text: t("mobile.settings.signOut"), style: "destructive", onPress: () => {
+        void signOut().catch((error) => Alert.alert(t("common.failed"), error instanceof Error ? error.message : undefined));
+      } },
     ]);
   }
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <Text style={styles.section}>{t("settings.language")}</Text>
-      <View style={styles.card}>
-        {locales.map((code) => (
-          <Pressable
-            key={code}
-            style={styles.row}
-            accessibilityRole="radio"
-            accessibilityLanguage={htmlLang(code)}
-            accessibilityState={{ checked: locale === code }}
-            onPress={() => void setLocale(code)}
-          >
-            <Text style={styles.name}>{t(localeLabel[code])}</Text>
-            <Text style={styles.mark}>{locale === code ? t("mobile.settings.current") : ""}</Text>
-          </Pressable>
-        ))}
-        <Text style={styles.note}>{t("settings.language.hint")}</Text>
-      </View>
-      <Text style={styles.section}>{t("mobile.settings.currentServer")}</Text>
-      <View style={styles.card}>
-        <Text style={styles.name}>{session?.name || t("mobile.settings.signedOut")}</Text>
-        <Text style={styles.origin}>{session?.origin}</Text>
-      </View>
-      <Text style={styles.section}>{t("mobile.settings.savedServers")}</Text>
-      <View style={styles.card}>
-        {accounts.map((account) => {
-          const current = account.origin === session?.origin;
-          return (
-            <Pressable
-              key={account.origin}
-              style={styles.row}
-              onPress={() => void switchServer(account.origin)}
-            >
-              <View style={styles.rowCopy}>
-                <Text style={styles.name}>{account.name}</Text>
-                <Text style={styles.origin} numberOfLines={1}>{account.origin}</Text>
-              </View>
-              <Text style={styles.mark}>{current ? t("mobile.settings.current") : t("mobile.settings.switch")}</Text>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={styles.page} contentContainerStyle={styles.content}>
+      <Stack.Screen options={{ title }} />
+      {showLanguage ? (
+        <>
+          <Text style={styles.section}>{t("settings.language")}</Text>
+          <View style={styles.card}>
+            {locales.map((code) => (
+              <Pressable
+                key={code}
+                style={styles.row}
+                accessibilityRole="radio"
+                accessibilityLanguage={htmlLang(code)}
+                accessibilityState={{ checked: locale === code }}
+                onPress={() => void setLocale(code)}
+              >
+                <Text style={styles.name}>{t(localeLabel[code])}</Text>
+                <Text style={styles.mark}>{locale === code ? t("mobile.settings.current") : ""}</Text>
+              </Pressable>
+            ))}
+            <Text style={styles.note}>{t("settings.language.hint")}</Text>
+          </View>
+        </>
+      ) : null}
+      {showServers ? (
+        <>
+          <Text style={styles.section}>{t("mobile.settings.currentServer")}</Text>
+          <View style={styles.card}>
+            <Text style={styles.name}>{session?.name || t("mobile.settings.signedOut")}</Text>
+            <Text style={styles.origin}>{session?.origin}</Text>
+          </View>
+          <Text style={styles.section}>{t("mobile.settings.savedServers")}</Text>
+          <View style={styles.card}>
+            {accounts.map((account) => {
+              const current = account.origin === session?.origin;
+              return (
+                <Pressable
+                  key={account.origin}
+                  style={styles.row}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: current, disabled: switching || current }}
+                  disabled={switching || current}
+                  onPress={() => void chooseServer(account.origin)}
+                >
+                  <View style={styles.rowCopy}>
+                    <Text style={styles.name}>{account.name}</Text>
+                    <Text style={styles.origin} numberOfLines={1}>{account.origin}</Text>
+                  </View>
+                  <Text style={styles.mark}>{current ? t("mobile.settings.current") : t("mobile.settings.switch")}</Text>
+                </Pressable>
+              );
+            })}
+            {!accounts.length ? <Text style={styles.origin}>{t("mobile.settings.noneSaved")}</Text> : null}
+          </View>
+          <Text style={styles.section}>{t("mobile.settings.addServer")}</Text>
+          <View style={styles.card}>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              autoCapitalize="none"
+              autoCorrect={false}
+              accessibilityLabel={t("mobile.settings.addServer")}
+              placeholder="https://example.com"
+              placeholderTextColor={colors.muted}
+              style={styles.input}
+            />
+            {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+            <Pressable accessibilityRole="button" style={styles.button} disabled={switching} onPress={() => void addServer()}>
+              <Text style={styles.buttonText}>{t("mobile.settings.add")}</Text>
             </Pressable>
-          );
-        })}
-        {!accounts.length ? <Text style={styles.origin}>{t("mobile.settings.noneSaved")}</Text> : null}
-      </View>
-      <Text style={styles.section}>{t("mobile.settings.addServer")}</Text>
-      <View style={styles.card}>
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="https://example.com"
-          placeholderTextColor={colors.muted}
-          style={styles.input}
-        />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Pressable style={styles.button} onPress={() => void addServer()}>
-          <Text style={styles.buttonText}>{t("mobile.settings.add")}</Text>
-        </Pressable>
-        <Text style={styles.note}>{t("mobile.settings.addNote")}</Text>
-      </View>
-      <Pressable style={styles.action} onPress={() => router.push("/account")}>
-        <Text style={styles.actionText}>{t("account.profile")}</Text>
-      </Pressable>
-      <Pressable style={styles.action} onPress={() => router.push("/scan")}>
-        <Text style={styles.actionText}>{t("mobile.settings.scan")}</Text>
-      </Pressable>
-      <Pressable style={styles.action} onPress={logout}>
-        <Text style={styles.danger}>{t("mobile.settings.signOutServer")}</Text>
-      </Pressable>
+            <Text style={styles.note}>{t("mobile.settings.addNote")}</Text>
+          </View>
+        </>
+      ) : null}
+      {showLanguage && showServers ? (
+        <>
+          <Pressable style={styles.action} onPress={() => router.push("/account")}>
+            <Text style={styles.actionText}>{t("account.profile")}</Text>
+          </Pressable>
+          <Pressable style={styles.action} onPress={() => router.push("/scan")}>
+            <Text style={styles.actionText}>{t("mobile.settings.scan")}</Text>
+          </Pressable>
+          <Pressable style={styles.action} onPress={logout}>
+            <Text style={styles.danger}>{t("mobile.settings.signOutServer")}</Text>
+          </Pressable>
+        </>
+      ) : null}
     </ScrollView>
   );
 }
@@ -119,7 +155,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, paddingBottom: 40 },
   section: { color: colors.muted, fontSize: 12, marginTop: 16, marginBottom: 8, marginLeft: 4 },
-  card: { backgroundColor: colors.card, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12 },
+  card: { backgroundColor: colors.card, borderRadius: 14, borderCurve: "continuous", paddingHorizontal: 14, paddingVertical: 12 },
   row: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12 },
   rowCopy: { flex: 1 },
   name: { color: colors.ink, fontSize: 16, fontWeight: "600" },

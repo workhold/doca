@@ -100,6 +100,8 @@ DOCA_SESSION_TTL_SECONDS=86400
 DOCA_MOBILE_SESSION_TTL_SECONDS=15552000
 ```
 
+Android 0.1.1에서 Doca 0.3.2에 새로 로그인하면 세션이 자동 만료되지 않습니다. 기존 세션과 다른 모바일 로그인에는 설정된 만료 시간이 적용됩니다.
+
 배포 변경 사항을 적용하려면 다시 시작하세요. 이미 발행된 브라우저 세션은 저장된 만료일을 그대로 유지하며, 새로운 로그인은 새로운 기간을 사용하고, 모바일 재활성화는 설정된 모바일 기간을 사용합니다. 세션 행이나 저장된 형식은 변환되지 않습니다. 세션 및 인증-플로우 쿠키는 사용됩니다. `Secure` HTTPS에서는, HTTP는 그대로 유지됩니다. `HttpOnly` 그리고 기존의 SameSite 정책도. HTTP 사이트는 사용합니다. `ws` 실시간 연결을 위해.
 
 승인된 HTTP 브라우저 어댑터는 UUID v4를 제공합니다. `crypto.getRandomValues` 때에 `crypto.randomUUID` 누락되어 있으며, SHA-256만 제공됩니다. `crypto.subtle.digest` 핀된 것을 통과하여 `@noble/hashes` 때에 `crypto.subtle` 누락되어 있습니다. 네이티브 구현은 존재할 경우 계속 사용됩니다. 디그래스는 네이티브 바이트와 일치하며, 기존 ID, 스프레드시트 체크섬 및 문서 형식은 변환되지 않습니다. 이는 다른 WebCrypto 작업을 지원하지 않습니다.

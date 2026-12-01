@@ -100,6 +100,8 @@ DOCA_SESSION_TTL_SECONDS=86400
 DOCA_MOBILE_SESSION_TTL_SECONDS=15552000
 ```
 
+Los nuevos inicios de sesión de Android 0.1.1 en Doca 0.3.2 no caducan automáticamente. Las sesiones existentes y otros inicios móviles conservan el plazo configurado.
+
 Reiniciar para aplicar los cambios de despliegue. Las sesiones de navegador ya emitidas conservan su fecha de expiración almacenada; los nuevos inicios de sesión utilizan el nuevo período de vida, y las renovaciones móviles aplican el período de vida móvil configurado. No se convierten filas de sesión ni formatos persistentes. Los cookies de sesión y de flujo de autenticación se usan `Secure` En HTTPS, mientras que HTTP sigue `HttpOnly` y la política actual de SameSite. Los sitios HTTP utilizan `ws` Para conexiones en tiempo real.
 
 El adaptador de navegador HTTP aprobado proporciona UUID v4. `crypto.getRandomValues` cuando `crypto.randomUUID` Está ausente, y solo proporciona SHA-256 `crypto.subtle.digest` a través de los anclados `@noble/hashes` cuando `crypto.subtle` está ausente. Las implementaciones nativas permanecen en uso cuando están presentes. El digest coincide con los bytes nativos; los IDs existentes, los sumas de cálculo de hoja de cálculo y los formatos de documento no se convierten. Esto no permite otras operaciones de WebCrypto.

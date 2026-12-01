@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.2",
+        "0.3.2 · Mobile, workspace and release checks",
+        "0.3.2 · 手机端、工作台与版本检查",
+        true
+      ],
+      [
         "releases/0.3.1",
         "0.3.1 · Administration translations and layout",
         "0.3.1 · 管理后台翻译与布局",

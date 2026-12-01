@@ -127,6 +127,22 @@ afterEach(async () => {
 });
 
 describe("cloud baseline", () => {
+  it("only lets a system administrator read and change release checks", async () => {
+    const path = "/admin/release-check";
+    expect((await request("GET", path)).statusCode).toBe(401);
+    expect((await request("GET", path, alice)).statusCode).toBe(403);
+    expect((await request("PUT", path, alice, { enabled: false })).statusCode).toBe(403);
+    expect((await request("PUT", path, adminCookie, {})).statusCode).toBe(400);
+
+    const initial = (await request("GET", path, adminCookie)).json();
+    expect(initial).toMatchObject({ enabled: true, status: "waiting" });
+    expect(initial.deploymentId).toBeUndefined();
+    const disabled = await request("PUT", path, adminCookie, { enabled: false });
+    expect(disabled.statusCode).toBe(200);
+    expect(disabled.json()).toMatchObject({ enabled: false, status: "disabled" });
+    expect((await request("GET", path, adminCookie)).json()).toEqual(disabled.json());
+  });
+
   it("filters document sources with type and scope while respecting access", async () => {
     const library = await create(alice, { kind: "library", title: "Source library" });
     const personal = await create(alice, { format: "markdown" });

@@ -260,7 +260,9 @@ export default function Account() {
     }
     await api("/auth/password", { body: { newPassword: nextPassword } });
     Alert.alert("密码已修改", "所有设备上的登录已退出，请用新密码重新登录。", [
-      { text: "确定", onPress: () => void signOut() },
+      { text: "确定", onPress: () => {
+        void signOut().catch((error) => Alert.alert("退出登录失败", error instanceof Error ? error.message : undefined));
+      } },
     ]);
   }
 

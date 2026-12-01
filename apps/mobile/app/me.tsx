@@ -1,0 +1,118 @@
+import { localeLabel } from "@doca/i18n";
+import { Redirect, Stack, useRouter } from "expo-router";
+import { Bell, ChevronRight, Ellipsis, Languages, LogOut, ScanLine, Server, Settings, UserRound } from "lucide-react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Button, Text } from "react-native-paper";
+import { useAuth } from "../src/auth";
+import { colors, LoadingState } from "../src/chrome";
+import { useI18n } from "../src/locale";
+
+function MenuRow({
+  label,
+  detail,
+  Icon,
+  onPress,
+}: {
+  label: string;
+  detail?: string;
+  Icon: typeof UserRound;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <View style={styles.rowIcon}><Icon color={colors.accent} size={18} /></View>
+      <View style={styles.rowCopy}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+      </View>
+      <ChevronRight color={colors.secondary} size={16} />
+    </Pressable>
+  );
+}
+
+export default function MyAccount() {
+  const router = useRouter();
+  const { ready, session, signOut } = useAuth();
+  const { t, locale } = useI18n();
+
+  if (!ready) return <LoadingState label={t("common.loading")} />;
+  if (!session) return <Redirect href="/login" />;
+
+  function confirmSignOut() {
+    Alert.alert(t("mobile.settings.signOutTitle"), t("mobile.settings.signOutBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("account.signOut"), style: "destructive", onPress: () => {
+        void signOut().catch((error) => Alert.alert(t("common.failed"), error instanceof Error ? error.message : undefined));
+      } },
+    ]);
+  }
+
+  return (
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={styles.page} contentContainerStyle={styles.content}>
+      <Stack.Screen options={{ title: t("mobile.me.title") }} />
+      <View style={styles.panel}>
+        <View style={styles.identity}>
+          <View accessible={false} style={styles.avatar}>
+            {session.name.trim() ? <Text style={styles.avatarText}>{session.name.trim().slice(0, 1)}</Text> : <UserRound size={23} color={colors.accent} />}
+          </View>
+          <View style={styles.rowCopy}>
+            <Text style={styles.name}>{session.name}</Text>
+            <Text selectable style={styles.detail}>{session.origin}</Text>
+          </View>
+        </View>
+        <View style={styles.line} />
+        <MenuRow
+          label={t("mobile.me.backends")}
+          Icon={Server}
+          onPress={() => router.push({ pathname: "/settings", params: { section: "servers" } })}
+        />
+      </View>
+      <View style={styles.panel}>
+        <MenuRow label={t("shell.notifications")} Icon={Bell} onPress={() => router.push("/notifications")} />
+        <View style={styles.line} />
+        <MenuRow
+          label={t("settings.language")}
+          detail={t(localeLabel[locale])}
+          Icon={Languages}
+          onPress={() => router.push({ pathname: "/settings", params: { section: "language" } })}
+        />
+      </View>
+      <View style={styles.panel}>
+        <MenuRow label={t("account.profile")} Icon={UserRound} onPress={() => router.push("/account")} />
+        <View style={styles.line} />
+        <MenuRow label={t("mobile.me.settings")} Icon={Settings} onPress={() => router.push("/settings")} />
+        <View style={styles.line} />
+        <MenuRow label={t("mobile.settings.scan")} Icon={ScanLine} onPress={() => router.push("/scan")} />
+        <View style={styles.line} />
+        <MenuRow label={t("navigation.more")} Icon={Ellipsis} onPress={() => router.push("/extensions")} />
+      </View>
+      <Button icon={() => <LogOut size={16} color={colors.danger} />} textColor={colors.danger} onPress={confirmSignOut}>
+        {t("account.signOut")}
+      </Button>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 18, paddingBottom: 28, gap: 13 },
+  panel: {
+    backgroundColor: colors.card, borderRadius: 16, borderCurve: "continuous",
+    paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+  },
+  identity: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 },
+  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.selected, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontSize: 20, fontWeight: "700", color: colors.accent },
+  name: { fontSize: 18, fontWeight: "700", color: colors.ink },
+  line: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+  row: { minHeight: 54, flexDirection: "row", alignItems: "center", paddingVertical: 7, gap: 10 },
+  rowIcon: { width: 34, height: 34, borderRadius: 9, borderCurve: "continuous", backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
+  rowCopy: { flex: 1, minWidth: 0, gap: 3 },
+  rowLabel: { fontSize: 15, fontWeight: "600", color: colors.ink },
+  detail: { color: colors.secondary, fontSize: 12 },
+  pressed: { opacity: 0.65 },
+});

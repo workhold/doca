@@ -12,6 +12,8 @@ import { sessionDurations } from "./session-policy.js";
 
 const sessionPattern = /^[a-f0-9]{64}$/;
 const qrCodePattern = /^[a-f0-9]{64}$/;
+// A reserved ISO value fits the existing indexed expiry column and timed-session readers.
+export const persistentAndroidExpiry = "9999-12-31T23:59:59.999Z";
 
 export function sessionExpiresAt(req: { headers: FastifyRequest["headers"] }) {
   const mobile = req.headers["x-doca-client"] === "mobile";

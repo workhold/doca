@@ -17,12 +17,15 @@ import { emitIntegrationEvent } from "@core/modules/automation/events.js";
 import {
   bearerSession,
   mobileSession,
+  persistentAndroidExpiry,
   registerMobileClient,
   renewMobileSession,
   sessionExpiresAt,
   startMobilePush,
 } from "./mobile-client.js";
 import { registerRuntimeSettings } from "../routes/runtime-settings.js";
+import { registerReleaseCheck } from "../routes/release-check.js";
+import type { ReleaseCheckOptions } from "../services/release-check.js";
 import { registerSiteBranding } from "../routes/site-branding.js";
 import { readSiteLogo } from "../services/site-logo.js";
 import type { registerAI } from "../routes/ai.js";
@@ -121,6 +124,7 @@ export interface CreateAppOptions {
   webhookDispatch?: boolean;
   webhookResolve?: WebhookResolve;
   webhookPost?: WebhookPost;
+  releaseCheck?: ReleaseCheckOptions;
 }
 
 export async function createApp(db: DB, options: CreateAppOptions) {
@@ -419,6 +423,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
     return a;
   };
   const runtime = await registerRuntimeSettings(api, db, admin, options);
+  registerReleaseCheck(api, db, admin, options.releaseCheck);
   const historyWorker = createHistoryWorker(db, runtime.storage);
   let historyProcessing: Promise<unknown> | undefined;
   let historyTimer: ReturnType<typeof setInterval> | undefined;
@@ -706,6 +711,9 @@ export async function createApp(db: DB, options: CreateAppOptions) {
       await passwordAllowed(db);
       if (user.status === "pending") return { status: "pending" };
       if (user.status !== "active") fail(401, "账号或密码错误");
+      const persistentAndroid =
+        req.headers["x-doca-client"] === "mobile" &&
+        req.headers["x-doca-client-platform"] === "android";
       const token = randomBytes(32).toString("hex");
       await transact(db, async (tx) => {
         await passwordAllowed(tx);
@@ -730,12 +738,12 @@ export async function createApp(db: DB, options: CreateAppOptions) {
           .values({
             id: tokenHash(token),
             user_id: user.id,
-            expires_at: sessionExpiresAt(req),
+            expires_at: persistentAndroid ? persistentAndroidExpiry : sessionExpiresAt(req),
           })
           .execute();
         await recordLogin(tx, user.id);
       });
-      reply.header("Set-Cookie", cookie(token));
+      if (!persistentAndroid) reply.header("Set-Cookie", cookie(token));
       return mobileSession(req, token, { user: publicUser(user) });
     },
   );

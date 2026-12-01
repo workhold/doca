@@ -14,6 +14,16 @@ export const colors = {
   accentPressed: "#245bdb",
   selected: "#e1eaff",
   danger: "#f54a45",
+  onAccent: "#ffffff",
+  feature: "#203e8d",
+  featureDetail: "#dbe7ff",
+  featurePaper: "#eaf1ff",
+  featureLine: "#b3c8ee",
+  assistant: "#7859b8",
+  assistantInk: "#5f429a",
+  assistantSoft: "#f4f0ff",
+  assistantLine: "#ddd3f3",
+  userBubble: "#eaf3ff",
 };
 
 export function Card({ children }: { children: ReactNode }) {

@@ -98,6 +98,8 @@ DOCA_SESSION_TTL_SECONDS=86400
 DOCA_MOBILE_SESSION_TTL_SECONDS=15552000
 ```
 
+Android 0.1.1 在 Doca 0.3.2 上重新登入後，新工作階段不會自動到期。既有工作階段及其他手機登入依原期限運作。
+
 修改後重啟服務。已簽發的瀏覽器會話保留資料庫中原有到期時間，新登入使用新期限，手機續期使用配置的手機期限；不轉換會話記錄或持久格式。登入和認證流程 Cookie 在 HTTPS 下加 `Secure`，HTTP 下保留 `HttpOnly` 和原有 SameSite 規則。HTTP 站點實時連線使用 `ws`。
 
 經明確同意的 HTTP 瀏覽器適配在 `crypto.randomUUID` 缺失時透過 `crypto.getRandomValues` 提供 UUID v4；在 `crypto.subtle` 缺失時透過固定版本的 `@noble/hashes` 僅提供 SHA-256 `digest`。存在原生實現時繼續使用原生介面；摘要與原生位元組一致，不轉換已有 ID、表格校驗值或文件格式，也不提供其他 WebCrypto 加密操作。

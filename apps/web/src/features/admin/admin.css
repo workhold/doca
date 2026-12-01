@@ -487,6 +487,38 @@
   font-size: 12px;
   line-height: 1.7;
 }
+.admin-release-version {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.admin-release-toggle,
+.admin-release-upgrade {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 14px;
+  margin-top: 14px;
+}
+.admin-release-toggle {
+  cursor: pointer;
+}
+.admin-release-upgrade {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.admin-release-upgrade p {
+  margin: 0 0 8px;
+}
+.admin-release-upgrade .admin-code-example {
+  white-space: pre-wrap;
+}
+.admin-release-upgrade .admin-inline-actions {
+  align-items: center;
+  margin-bottom: 0;
+}
 .section-divider {
   height: 1px;
   background: var(--line-soft);

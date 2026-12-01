@@ -65,13 +65,12 @@ import {
   isExternalFileDrag,
   isInternalFileDrag,
   idsInMarquee,
+  locationKey,
   materializeExternalDrop,
   nextAvailableName,
   normalizeRect,
   orderedRange,
   readFileDrag,
-  replaceColumnPage,
-  reusedColumnPrefix,
   sameTrail,
   toggleSelectedId,
   trailAfterRemovedFolders,
@@ -137,6 +136,16 @@ function compareFiles(a: FileItem, b: FileItem, mode: SortMode, locale: string) 
 }
 
 const root: Location = { type: "system", id: "root", name: "我的文件夹" };
+
+function readFolderPage({ type, id }: Location) {
+  const params = new URLSearchParams({ parentType: type, parentId: id });
+  return api<FilePage>(`/files?${params}`);
+}
+
+function isFolderNotFound(error: unknown) {
+  return typeof error === "object" && error !== null && "status" in error && error.status === 404;
+}
+
 function readFocusId() {
   if (typeof window === "undefined") return null;
   return new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("focus",);
@@ -513,7 +522,8 @@ export function FilesExplorer({
   );
   const [trail, setTrail] = useState<Location[]>(initialTrail);
   const [future, setFuture] = useState<Location[]>([]);
-  const [loadedPage, setLoadedPage] = useState<{ key: string; page: FilePage } | null>(null);
+  const [folderPages, setFolderPages] = useState(() => new Map<string, FilePage>());
+  const [failedLocationKey, setFailedLocationKey] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [anchorId, setAnchorId] = useState<string | null>(null);
@@ -592,7 +602,6 @@ export function FilesExplorer({
       window.removeEventListener("doca-page-state", onPageState);
     };
   }, []);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [downloading, setDownloading] = useState(false);
@@ -625,22 +634,25 @@ export function FilesExplorer({
   const [recognitionConfirm, setRecognitionConfirm] = useState<{
     target: Selectable | null;
   } | null>(null);
-  const [columnPages, setColumnPages] = useState<
-    Array<{ location: Location; page: FilePage }>
-  >([]);
   const [focusId, setFocusId] = useState<string | null>(() => readFocusId());
   const appliedFocus = useRef<string | null>(null);
   const [columnsRev, setColumnsRev] = useState(0);
-  const columnPagesRef = useRef(columnPages);
-  const currentColumnRef = useRef<HTMLDivElement>(null);
+  const currentColumnTitleRef = useRef<HTMLDivElement>(null);
   const refreshColumnsRef = useRef(false);
-  columnPagesRef.current = columnPages;
   const navigationKey = trailKey(trail);
-  const currentLocationKey = `${location.type}:${location.id}`;
+  const currentLocationKey = locationKey(location);
   const currentLocationRef = useRef(currentLocationKey);
   currentLocationRef.current = currentLocationKey;
   const loadSequence = useRef(0);
-  const data = loadedPage?.key === currentLocationKey ? loadedPage.page : null;
+  const data = folderPages.get(currentLocationKey);
+  const loading = !data && failedLocationKey !== currentLocationKey;
+  const columnPages = useMemo(
+    () => trail.flatMap((item) => {
+      const page = folderPages.get(locationKey(item));
+      return page ? [page] : [];
+    }),
+    [folderPages, trail],
+  );
   const setAIFileContext = ai?.setFileContext;
   useEffect(() => {
     if (!setAIFileContext) return;
@@ -708,14 +720,14 @@ export function FilesExplorer({
     if (fromCurrent.length === selectedIds.size) return fromCurrent;
     const seen = new Set(fromCurrent.map((value) => value.value.id));
     const extra: Selectable[] = [];
-    for (const column of columnPages) {
-      for (const folder of column.page.folders) {
+    for (const page of columnPages) {
+      for (const folder of page.folders) {
         if (selectedIds.has(folder.id) && !seen.has(folder.id)) {
           seen.add(folder.id);
           extra.push({ kind: "folder", value: folder });
         }
       }
-      for (const file of column.page.files) {
+      for (const file of page.files) {
         if (selectedIds.has(file.id) && !seen.has(file.id)) {
           seen.add(file.id);
           extra.push({ kind: "file", value: file });
@@ -760,23 +772,16 @@ export function FilesExplorer({
   const atSystemRoot = trail.length <= 1 && systemReadonly;
 
   async function load(next = location, options?: { refreshColumns?: boolean }) {
+    const requestedKey = locationKey(next);
+    if (currentLocationRef.current !== requestedKey) return;
     const sequence = ++loadSequence.current;
-    const requestedKey = `${next.type}:${next.id}`;
     const current = () => sequence === loadSequence.current && currentLocationRef.current === requestedKey;
-    const keepColumns = view === "columns" && columnPagesRef.current.length > 0;
-    // Keep the current folder visible while refreshing upload and parsing status.
-    if (loadedPage?.key !== requestedKey && !keepColumns) setLoading(true);
+    setFailedLocationKey(null);
     setError("");
     try {
-      const params = new URLSearchParams({
-        parentType: next.type,
-        parentId: next.id,
-      });
-      const page = await api<FilePage>(`/files?${params}`);
+      const page = await readFolderPage(next);
       if (!current()) return;
-      setLoadedPage({ key: requestedKey, page });
-      if (view === "columns")
-        setColumnPages((old) => replaceColumnPage(old, next, page));
+      setFolderPages((old) => new Map(old).set(requestedKey, page));
       if (options?.refreshColumns) {
         refreshColumnsRef.current = true;
         setColumnsRev((value) => value + 1);
@@ -785,12 +790,7 @@ export function FilesExplorer({
       if (!current()) return;
       const message =
         e instanceof Error ? e.message : t("fileManager.loadFailed");
-      if (
-        typeof e === "object" &&
-        e !== null &&
-        "status" in e &&
-        e.status === 404
-      ) {
+      if (isFolderNotFound(e)) {
         const nextTrail = trailAfterRemovedFolders(trail, [next.id]);
         if (nextTrail.kind === "parent") {
           setFuture([]);
@@ -807,14 +807,21 @@ export function FilesExplorer({
           return;
         }
       }
+      setFailedLocationKey(requestedKey);
       setError(fileLocationError(message, t));
-    } finally {
-      if (current()) setLoading(false);
     }
   }
   useEffect(() => {
     void load();
-  }, [location.type, location.id]);
+    return () => { loadSequence.current++; };
+  }, [currentLocationKey]);
+  useEffect(() => {
+    const pathKeys = new Set(trail.map(locationKey));
+    setFolderPages((old) => {
+      const pages = [...old].filter(([key]) => pathKeys.has(key));
+      return pages.length === old.size ? old : new Map(pages);
+    });
+  }, [navigationKey]);
   useEffect(() => {
     if (trail[0]?.type !== "system" || trail[0].id !== "ai") return;
     const changed = (event: Event) => {
@@ -828,7 +835,6 @@ export function FilesExplorer({
           setSelectedIds(new Set());
           setLargePreview(null);
           navigateTrail(recovered.trail);
-          void load(recovered.trail[recovered.trail.length - 1]!, { refreshColumns: true });
           return;
         }
       }
@@ -865,7 +871,7 @@ export function FilesExplorer({
     const file =
       data?.files.find((item) => item.id === focusId) ??
       columnPages
-        .flatMap((column) => column.page.files)
+        .flatMap((page) => page.files)
         .find((item) => item.id === focusId);
     if (!file) return;
     appliedFocus.current = focusId;
@@ -877,33 +883,20 @@ export function FilesExplorer({
   useEffect(() => {
     if (view !== "columns") return;
     let cancelled = false;
-    const nextTrail = trail;
     const force = refreshColumnsRef.current;
     refreshColumnsRef.current = false;
     void (async () => {
-      const current = columnPagesRef.current;
-      const reused =
-        force && current.length ? [] : reusedColumnPrefix(nextTrail, current);
-      const pages =
-        force && current.length
-          ? current.slice(0, nextTrail.length)
-          : [...reused];
-      if (!force && reused.length !== current.length) setColumnPages(reused);
-      const start = force && current.length ? 0 : reused.length;
-      for (let index = start; index < nextTrail.length; index++) {
-        const item = nextTrail[index]!;
+      for (let index = 0; index < trail.length - 1; index++) {
+        const item = trail[index]!;
+        const key = locationKey(item);
+        if (!force && folderPages.has(key)) continue;
         try {
-          const params = new URLSearchParams({
-            parentType: item.type,
-            parentId: item.id,
-          });
-          const page = await api<FilePage>(`/files?${params}`);
-          if (cancelled) return;
-          pages[index] = { location: item, page };
-          setColumnPages(pages.slice(0, index + 1));
-        } catch {
-          if (!cancelled && index > 0) {
-            const recovered = trailAfterRemovedFolders(nextTrail, [item.id]);
+          const page = await readFolderPage(item);
+          if (cancelled || currentLocationRef.current === key) return;
+          setFolderPages((old) => new Map(old).set(key, page));
+        } catch (error) {
+          if (!cancelled && index > 0 && isFolderNotFound(error)) {
+            const recovered = trailAfterRemovedFolders(trail, [item.id]);
             if (recovered.kind === "parent") {
               setFuture([]);
               navigateTrail(recovered.trail);
@@ -918,7 +911,7 @@ export function FilesExplorer({
     };
   }, [columnsRev, navigationKey, view]);
   useEffect(() => {
-    if (view === "columns") currentColumnRef.current?.scrollIntoView({ block: "nearest", inline: "end" });
+    if (view === "columns") currentColumnTitleRef.current?.scrollIntoView({ block: "nearest", inline: "end" });
   }, [navigationKey, view, columnPages.length]);
   useEffect(() => {
     const close = () => {
@@ -1372,11 +1365,11 @@ export function FilesExplorer({
       renaming.kind === "folder"
         ? (data?.folders.find((folder) => folder.id === renaming.id) ??
           columnPages
-            .flatMap((column) => column.page.folders)
+            .flatMap((page) => page.folders)
             .find((folder) => folder.id === renaming.id))
         : (data?.files.find((file) => file.id === renaming.id) ??
           columnPages
-            .flatMap((column) => column.page.files)
+            .flatMap((page) => page.files)
             .find((file) => file.id === renaming.id));
     const name = renaming.draft.trim();
     if (!current || !name) {
@@ -1403,12 +1396,6 @@ export function FilesExplorer({
         setTrail(nextTrail);
         setLocation(renamed(location));
         setFuture((old) => old.map(renamed));
-        setColumnPages((old) =>
-          old.map((column) => ({
-            ...column,
-            location: renamed(column.location),
-          })),
-        );
         if (
           trail.some((item) => item.type === "folder" && item.id === current.id)
         )
@@ -1818,10 +1805,10 @@ export function FilesExplorer({
   }
   function columnSelectable(id?: string) {
     if (!id) return null;
-    for (const column of columnPages) {
-      const folder = column.page.folders.find((item) => item.id === id);
+    for (const page of columnPages) {
+      const folder = page.folders.find((item) => item.id === id);
       if (folder) return { kind: "folder" as const, value: folder };
-      const file = column.page.files.find((item) => item.id === id);
+      const file = page.files.find((item) => item.id === id);
       if (file) return { kind: "file" as const, value: file };
     }
     return allValues.find((value) => value.value.id === id) ?? null;
@@ -2143,11 +2130,12 @@ export function FilesExplorer({
       ...files.map((value) => ({ kind: "file" as const, value })),
     ];
   };
-  const renderedColumns = columnPages.length
-    ? columnPages
-    : data
-      ? [{ location, page: data }]
-      : [];
+  const loadingStatus = loading && (
+    <div className="files-loading" role="status">
+      <Loader2 size={16} aria-hidden="true" />
+      {t("fileManager.loading")}
+    </div>
+  );
   return (
     <section
       className="files-page"
@@ -2327,7 +2315,7 @@ export function FilesExplorer({
           <span className="files-divider" />
           <button
             onClick={selectAllVisible}
-            disabled={!allValues.length || loading}
+            disabled={!allValues.length}
             aria-pressed={allValues.length > 0 && allValues.every((value) => selectedIds.has(value.value.id))}
           >
             <Check size={16} />
@@ -2428,9 +2416,11 @@ export function FilesExplorer({
               </div>
             )}
           </div>
-          <span className="files-item-count">
-            {t("fileManager.itemCount", { count: items.length })}
-          </span>
+          {data && (
+            <span className="files-item-count">
+              {t("fileManager.itemCount", { count: items.length })}
+            </span>
+          )}
           <label className="files-search">
             <Search size={15} />
             <input
@@ -2540,10 +2530,54 @@ export function FilesExplorer({
               }}
             />
           )}
-          {loading && !(view === "columns" && renderedColumns.length) ? (
-            <p className="empty">{t("fileManager.loading")}</p>
-          ) : !items.length &&
-            !(view === "columns" && renderedColumns.length) ? (
+          {view === "columns" ? (
+            <div className="files-columns-browser">
+              {trail.map((item, index) => {
+                const key = locationKey(item);
+                const page = folderPages.get(key);
+                const isCurrent = index === trail.length - 1;
+                if (!page && !isCurrent) return null;
+                const values = page ? columnValues(page, isCurrent) : [];
+                const title = fileLocationLabel(item, t);
+                return (
+                  <div
+                    className={`files-column ${dropTargetId === item.id ? "drop-target" : ""}`}
+                    key={key}
+                    onDragOver={(event) => {
+                      event.stopPropagation();
+                      handleCanvasDragOver(event, item.id);
+                    }}
+                    onDrop={(event) => handleCanvasDrop(event, item)}
+                  >
+                    <div className="files-column-title" ref={isCurrent ? currentColumnTitleRef : undefined} title={title}>
+                      {title}
+                    </div>
+                    {page ? (
+                      <div className="files-column-list">
+                        {values.map((value) =>
+                          row(value, `${item.id}:${value.value.id}`, {
+                            openFolder: (folder) => openInColumn(folder, index),
+                            openFolderOnClick: true,
+                            pathSelected: trail[index + 1]?.id === value.value.id,
+                            ordered: values,
+                            columnIndex: index,
+                            lastColumn: isCurrent,
+                          }),
+                        )}
+                        {!values.length && (
+                          <span className="files-column-empty">
+                            {t("fileManager.emptyFolder")}
+                          </span>
+                        )}
+                      </div>
+                    ) : loadingStatus}
+                  </div>
+                );
+              })}
+            </div>
+          ) : !data ? (
+            loadingStatus
+          ) : !items.length ? (
             <div className="files-empty">
               <Folder size={38} />
               <strong>
@@ -2555,87 +2589,22 @@ export function FilesExplorer({
                   : t("fileManager.emptyHelp")}
               </span>
             </div>
-          ) : (
+          ) : view === "list" ? (
             <>
-              {view === "list" ? (
-                <>
-                  <div className="files-list-header">
-                    <span>{t("shell.name")}</span>
-                    <span>{t("fileManager.modifiedDate")}</span>
-                    <span>{t("fileManager.size")}</span>
-                    <span>{t("fileManager.kind")}</span>
-                  </div>
-                  <div className="files-list">
-                    {visibleFolders.map((folder) =>
-                      row({ kind: "folder", value: folder }, folder.id),
-                    )}
-                    {visibleFiles.map((file) =>
-                      row({ kind: "file", value: file }, file.id),
-                    )}
-                  </div>
-                </>
-              ) : view === "grid" ? (
-                <div className="files-grid">
-                  {visibleFolders.map((folder) =>
-                    row({ kind: "folder", value: folder }, folder.id),
-                  )}
-                  {visibleFiles.map((file) =>
-                    row({ kind: "file", value: file }, file.id),
-                  )}
-                </div>
-              ) : (
-                <div className="files-columns-browser">
-                  {renderedColumns.map((column, index) => {
-                    const values = columnValues(
-                      column.page,
-                      index === renderedColumns.length - 1,
-                    );
-                    return (
-                      <div
-                        className={`files-column ${dropTargetId === column.location.id ? "drop-target" : ""}`}
-                        ref={column.location.type === location.type && column.location.id === location.id ? currentColumnRef : undefined}
-                        key={`${column.location.type}:${column.location.id}`}
-                        onDragOver={(event) => {
-                          event.stopPropagation();
-                          handleCanvasDragOver(event, column.location.id);
-                        }}
-                        onDrop={(event) =>
-                          handleCanvasDrop(event, column.location)
-                        }
-                      >
-                        <div className="files-column-title" title={fileLocationLabel(column.location, t)}>
-                          {fileLocationLabel(column.location, t)}
-                        </div>
-                        <div className="files-column-list">
-                          {values.map((value) =>
-                            row(
-                              value,
-                              `${column.location.id}:${value.value.id}`,
-                              {
-                                openFolder: (folder) =>
-                                  openInColumn(folder, index),
-                                openFolderOnClick: true,
-                                pathSelected:
-                                  trail[index + 1]?.id === value.value.id,
-                                ordered: values,
-                                columnIndex: index,
-                                lastColumn:
-                                  index === renderedColumns.length - 1,
-                              },
-                            ),
-                          )}
-                          {!values.length && (
-                            <span className="files-column-empty">
-                              {t("fileManager.emptyFolder")}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <div className="files-list-header">
+                <span>{t("shell.name")}</span>
+                <span>{t("fileManager.modifiedDate")}</span>
+                <span>{t("fileManager.size")}</span>
+                <span>{t("fileManager.kind")}</span>
+              </div>
+              <div className="files-list">
+                {allValues.map((value) => row(value, value.value.id))}
+              </div>
             </>
+          ) : (
+            <div className="files-grid">
+              {allValues.map((value) => row(value, value.value.id))}
+            </div>
           )}
         </div>
         {view === "columns" && (

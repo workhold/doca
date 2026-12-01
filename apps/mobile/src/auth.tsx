@@ -1,9 +1,11 @@
 import type { ResolvedNavigation } from "@smartdoca/web-plugin-registry";
 import { type Href } from "expo-router";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "expo-router";
-import { api, login as requestLogin, setUnauthorizedHandler } from "./api";
-import { clearQueryCache } from "./query-cache";
+import { Platform } from "react-native";
+import { api, ApiError, login as requestLogin, setUnauthorizedHandler } from "./api";
+import { queryClient } from "./query-cache";
+import { setAiSession } from "./ai-session";
 import {
   loadVault,
   normalizeOrigin,
@@ -31,8 +33,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [accounts, setAccounts] = useState<Session[]>([]);
 
+  const activeSession = useRef<Session | null>(null);
+
   const applyVault = useCallback(async () => {
     const vault = await loadVault();
+    const previous = activeSession.current;
+    if (previous?.origin !== vault.session?.origin || previous?.token !== vault.session?.token) {
+      queryClient.clear();
+      setAiSession(null);
+    }
+    activeSession.current = vault.session;
     setSession(vault.session);
     setAccounts(vault.accounts);
     return vault;
@@ -52,7 +62,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUnauthorizedHandler(() => {
       void (async () => {
         const vault = await applyVault();
-        await clearQueryCache();
         router.replace(vault.session ? "/" : "/login");
       })();
     });
@@ -66,8 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     destination?: "back",
   ) => {
     const normalized = normalizeOrigin(origin);
-    const result = await requestLogin(normalized, loginName, password);
-    await clearQueryCache();
+    const result = await requestLogin(normalized, loginName, password, Platform.OS === "android");
     await saveSession({ origin: normalized, token: result.token, name: result.name });
     await applyVault();
     if (destination === "back" && router.canGoBack()) router.back();
@@ -79,21 +87,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const switchServer = useCallback(async (origin: string) => {
     if (session?.origin === origin) return;
     await switchOrigin(origin);
-    await clearQueryCache();
     await applyVault();
     router.replace("/");
   }, [applyVault, router, session?.origin]);
 
   const signOut = useCallback(async () => {
-    const current = session;
+    if (!session) return;
     try {
-      await api("/auth/logout", { method: "POST" });
-    } catch {
-      // A rejected session is already dropped. Local removal still continues.
+      await api("/auth/logout", { method: "POST", session });
+    } catch (error) {
+      if (Platform.OS === "android" && !(error instanceof ApiError && error.status === 401)) {
+        throw error;
+      }
     }
-    if (current) await removeAccount(current.origin);
+    await removeAccount(session.origin, session.token);
     const vault = await applyVault();
-    await clearQueryCache();
     if (!vault.session) router.replace("/login");
   }, [applyVault, router, session]);
 

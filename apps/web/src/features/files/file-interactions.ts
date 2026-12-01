@@ -188,19 +188,6 @@ export function sameTrail(a: ColumnLocation[], b: ColumnLocation[]) {
   return a.length === b.length && a.every((item, index) => locationKey(item) === locationKey(b[index]!));
 }
 
-export function reusedColumnPrefix<T extends { location: ColumnLocation }>(
-  trail: ColumnLocation[],
-  columns: T[],
-): T[] {
-  const reused: T[] = [];
-  for (let index = 0; index < trail.length; index++) {
-    const existing = columns[index];
-    if (!existing || locationKey(existing.location) !== locationKey(trail[index]!)) break;
-    reused.push(existing);
-  }
-  return reused;
-}
-
 export type DroppedUpload = {
   path: string;
   file?: File;
@@ -302,16 +289,4 @@ export async function materializeExternalDrop(
     if (out.length) return out;
   }
   return captured.files.filter((item) => item.path !== ".DS_Store" && !item.path.endsWith("/.DS_Store"));
-}
-
-export function replaceColumnPage<T extends { location: ColumnLocation; page: unknown }>(
-  columns: T[],
-  location: ColumnLocation,
-  page: T["page"],
-): T[] {
-  const index = columns.findIndex((column) => locationKey(column.location) === locationKey(location));
-  if (index < 0) return columns;
-  const next = columns.slice();
-  next[index] = { ...next[index]!, page };
-  return next;
 }
