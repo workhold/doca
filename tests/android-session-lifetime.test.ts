@@ -19,7 +19,7 @@ it("keeps new Android sessions through a long absence and honors logout and admi
   try {
     const password = "android-session-fixture-password";
     const admin = await createUser(db, { login: "owner", displayName: "Owner", password }, { bootstrap: true });
-    const member = await createUser(db, { login: "member", displayName: "Member", password }, { actor: admin });
+    const member = await createUser(db, { login: "member", displayName: "Member", password }, { actor: { ...admin, admin: 1 } });
     app = await createApp(db, { origin });
 
     async function login(account: string, extra: Record<string, string>) {

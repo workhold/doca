@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// @ts-expect-error jsdom is a runtime-only fixture dependency in this workspace.
 import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
