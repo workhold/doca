@@ -3,7 +3,7 @@
     "name": "Doca",
     "slug": "zhangxiaojia",
     "scheme": "doca",
-    "version": "0.1.1",
+    "version": "0.3.4",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "developmentClient": {
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "app.doca.mobile",
-      "versionCode": 2,
+      "versionCode": 3,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#f7f4ee"

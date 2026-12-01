@@ -100,7 +100,7 @@ DOCA_SESSION_TTL_SECONDS=86400
 DOCA_MOBILE_SESSION_TTL_SECONDS=15552000
 ```
 
-Une nouvelle connexion Android 0.1.1 à Doca 0.3.2 n’expire pas automatiquement. Les sessions existantes et les autres connexions mobiles restent soumises à la durée configurée.
+Une nouvelle connexion Android 0.3.4 à Doca 0.3.4 n’expire pas automatiquement. Les sessions existantes et les autres connexions mobiles restent soumises à la durée configurée.
 
 Redémarrer pour appliquer les modifications de déploiement. Les sessions navigateur déjà créées conservent leur durée de validité stockée ; les nouveaux accès utilisent la nouvelle durée de vie, et les renouvellements mobiles utilisent la durée de vie mobile configurée. Aucune ligne de session ou format persistant n’est converti. Les cookies de session et de flux d’authentification sont utilisés. `Secure` Sur HTTPS, tandis que HTTP continue `HttpOnly` et la politique SameSite existante. Les sites HTTP utilisent `ws` pour les connexions en temps réel.
 

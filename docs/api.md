@@ -8,7 +8,7 @@ This is an index of principal host 0.2.23 routes. The running `/api/openapi.json
 
 Table paths have the `/api/v1` prefix. Browsers use HttpOnly session cookies; writes require the configured Host and same-origin Origin. Native clients use host-authenticated Bearer sessions; plugin WebViews use scoped plugin sessions. Public resources expose only their authorized read paths.
 
-Android 0.1.1 sends `x-doca-client: mobile` and `x-doca-client-platform: android` to `POST /auth/login`. Doca 0.3.2 returns the native `sessionToken` without setting a browser cookie. The token has no automatic expiry. Existing timed sessions and server-side revocation continue under the original rules.
+Android 0.3.4 sends `x-doca-client: mobile` and `x-doca-client-platform: android` to `POST /auth/login`. Doca 0.3.4 returns the native `sessionToken` without setting a browser cookie. The token has no automatic expiry. Existing timed sessions and server-side revocation continue under the original rules.
 
 Metadata `version`, configuration `revision`, and content `seq`/`epochId` have different roles. Read current values before writing. A 409 indicates a conflict or unsupported protocol/state, never permission to overwrite. Pagination varies by route; follow `nextCursor` or `nextOffset`. Missing content access generally returns 404; system administration grants no private-content access.
 
