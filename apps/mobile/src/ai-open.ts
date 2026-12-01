@@ -37,6 +37,7 @@ export function openAiHref(router: Nav, href: string) {
         id: decodeURIComponent(shared[1]),
         title: query.get("name") || "共享文件夹",
         parentType: "folder",
+        rootFolderId: decodeURIComponent(shared[1]),
       },
     });
     return true;
@@ -47,6 +48,7 @@ export function openAiHref(router: Nav, href: string) {
       try {
         const trail = JSON.parse(encoded) as TrailItem[];
         const last = [...trail].reverse().find((item) => item.id && item.id !== "root");
+        const rootFolderId = trail.find((item) => item.type === "folder")?.id;
         if (last?.id) {
           router.push({
             pathname: "/folder/[id]",
@@ -54,6 +56,7 @@ export function openAiHref(router: Nav, href: string) {
               id: last.id,
               title: last.name || "文件夹",
               parentType: last.type === "system" || last.type === "document" ? last.type : "folder",
+              ...(rootFolderId ? { rootFolderId } : {}),
             },
           });
           return true;

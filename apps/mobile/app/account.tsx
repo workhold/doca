@@ -10,21 +10,13 @@ import {
   View,
 } from "react-native";
 import { Text } from "react-native-paper";
+import { avatars } from "../../../packages/core/src/modules/identity/avatar-choices";
+import { useAccountProfile } from "../src/account-avatar";
 import { ApiError, api } from "../src/api";
 import { useAuth } from "../src/auth";
 import { colors } from "../src/chrome";
 import { loadSession, saveSession } from "../src/session";
 
-type Me = {
-  profileName: string;
-  editable?: { displayName?: boolean };
-  preferences: {
-    version: number;
-    avatar: string;
-    avatar_asset_id?: string | null;
-  };
-  user: { public_id?: string };
-};
 type AccountInfo = {
   editable: Record<string, boolean>;
   contacts: { kind: string; value: string }[];
@@ -43,29 +35,6 @@ type Security = {
 };
 type ContactKind = "phone" | "email";
 
-const avatars = new Set([
-  "initials",
-  "fox",
-  "panda",
-  "cat",
-  "dog",
-  "rabbit",
-  "lion",
-  "tiger",
-  "bear",
-  "koala",
-  "monkey",
-  "penguin",
-  "owl",
-  "dragon",
-  "whale",
-  "butterfly",
-  "leaf",
-  "cactus",
-  "sun",
-  "moon",
-  "rocket",
-]);
 const labels: Record<string, string> = {
   phone: "手机号",
   email: "邮箱",
@@ -129,11 +98,7 @@ export default function Account() {
     navigation.setOptions({ title: "个人信息" });
   }, [navigation]);
 
-  const me = useQuery({
-    queryKey: ["me", session?.origin],
-    enabled: !!session,
-    queryFn: () => api<Me>("/me"),
-  });
+  const me = useAccountProfile();
   const account = useQuery({
     queryKey: ["me-account", session?.origin],
     enabled: !!session,
@@ -178,7 +143,7 @@ export default function Account() {
   async function saveName() {
     if (!me.data) return;
     const displayName = name.trim();
-    const avatar = avatars.has(me.data.preferences.avatar)
+    const avatar = Object.hasOwn(avatars, me.data.preferences.avatar)
       ? me.data.preferences.avatar
       : "initials";
     await api("/me/profile", {

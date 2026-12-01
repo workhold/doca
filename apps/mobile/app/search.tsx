@@ -4,8 +4,10 @@ import { Search } from "lucide-react-native";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text } from "react-native-paper";
-import { api, formatLabel, type Resource } from "../src/api";
+import { api, type Resource } from "../src/api";
 import { colors } from "../src/chrome";
+import { useI18n } from "../src/locale";
+import { formatMessage, ResourceIcon, splitTitleIcon } from "../src/resource-icon";
 
 type Mode = "keyword" | "ai";
 type SearchDocument = Resource & { summary?: string };
@@ -15,6 +17,7 @@ type FileLocation = {
   parentType: string;
   parentId: string;
   navigation?: { type?: string; id?: string; name?: string }[];
+  sharedRoot?: { id: string; name: string } | null;
 };
 type FileHit = {
   id: string;
@@ -33,17 +36,20 @@ function openFile(router: ReturnType<typeof useRouter>, file: FileHit) {
     return;
   }
   const last = [...(location.navigation ?? [])].reverse().find((item) => item.id && item.id !== "root");
+  const rootFolderId = location.sharedRoot?.id ?? location.navigation?.find((item) => item.type === "folder")?.id;
+  const context = rootFolderId ? { rootFolderId } : {};
   if (last?.id) {
     const parentType = last.type === "system" || last.type === "document" ? last.type : "folder";
-    router.push({ pathname: "/folder/[id]", params: { id: last.id, title: last.name || "文件夹", parentType } });
+    router.push({ pathname: "/folder/[id]", params: { id: last.id, title: last.name || "文件夹", parentType, ...context } });
     return;
   }
-  router.push({ pathname: "/folder/[id]", params: { id: location.parentId, title: "文件夹", parentType: location.parentType === "system" ? "system" : "folder" } });
+  router.push({ pathname: "/folder/[id]", params: { id: location.parentId, parentType: location.parentType === "system" ? "system" : "folder", ...context } });
 }
 
 export default function SearchScreen() {
   const navigation = useNavigation();
   const router = useRouter();
+  const { t } = useI18n();
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<Mode>("keyword");
   const [keyword, setKeyword] = useState("");
@@ -130,23 +136,30 @@ export default function SearchScreen() {
         {data?.documents.length ? (
           <Text style={styles.section}>{!active && mode === "keyword" ? "最近浏览" : "文档"}</Text>
         ) : null}
-        {data?.documents.map((item) => (
-          <Pressable
-            key={item.id}
-            style={styles.card}
-            onPress={() =>
-              item.kind === "library"
-                ? router.push({ pathname: "/library/[id]", params: { id: item.id, title: item.title } })
-                : router.push({ pathname: "/document/[id]", params: { id: item.id, title: item.title, ...(mode === "keyword" && active ? { find: active } : {}) } })
-            }
-          >
-            <Text style={styles.cardTitle}>{item.title || "未命名"}</Text>
-            <Text style={styles.cardMeta} numberOfLines={2}>
-              {item.kind === "library" ? "知识库" : formatLabel[item.format]}
-              {item.summary ? ` · ${item.summary}` : ""}
-            </Text>
-          </Pressable>
-        ))}
+        {data?.documents.map((item) => {
+          const { icon, text } = splitTitleIcon(item.title);
+          return (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              style={[styles.card, styles.document]}
+              onPress={() =>
+                item.kind === "library"
+                  ? router.push({ pathname: "/library/[id]", params: { id: item.id, title: item.title } })
+                  : router.push({ pathname: "/document/[id]", params: { id: item.id, title: item.title, ...(mode === "keyword" && active ? { find: active } : {}) } })
+              }
+            >
+              <ResourceIcon resource={item} icon={icon} />
+              <View style={styles.documentCopy}>
+                <Text style={styles.cardTitle}>{text || t("shell.untitled")}</Text>
+                <Text style={styles.cardMeta} numberOfLines={2}>
+                  {item.kind === "library" ? t("nav.libraries") : t(formatMessage[item.format])}
+                  {item.summary ? ` · ${item.summary}` : ""}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
         {data?.files.length ? <Text style={styles.section}>文件</Text> : null}
         {data?.files.map((item) => (
           <Pressable key={item.id} style={styles.card} onPress={() => openFile(router, item)}>
@@ -165,6 +178,8 @@ export default function SearchScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
+  document: { flexDirection: "row", alignItems: "center", gap: 10 },
+  documentCopy: { flex: 1, minWidth: 0 },
   box: {
     flexDirection: "row",
     alignItems: "center",

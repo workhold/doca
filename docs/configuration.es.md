@@ -83,6 +83,8 @@ Las variables de entorno adicionales deben ser enviadas explícitamente en el en
 
 ## Configuración del administrador y aplicación de cambios
 
+Los administradores del sistema pueden desactivar **Buscar actualizaciones automáticamente** en **Administrador → Sitio y servicios → Perfil del sitio → Versión del software**. [Pasos de desactivación y datos enviados](deployment.es.md#comprobación-de-la-versión-del-servidor)
+
 El sistema Logo se gestiona bajo **Sitio y servicios → Información del sitio → Logotipo del sistema**Los administradores pueden previsualizar y guardar una imagen PNG/JPEG/WebP de hasta 5 MB, o restaurar el icono predeterminado. Aparece en los iconos de navegación, de inicio de sesión y en los iconos no relacionados con documentos; las pestañas de documentos mantienen sus propios iconos. La imagen PNG normalizada se almacena en `settings.site_logo`, utilizando la misma revisión que los otros ajustes del sitio. El estado histórico NULL conserva el icono predeterminado. Véase [Requisitos de actualización 0.2.24](releases/0.2.24.md) antes de actualizar una instalación existente.
 
 Registro, proveedores de identidad, puertas de verificación, búsqueda, modelos de IA y suscripciones de webhook utilizan sus páginas de administración. Las credenciales del backend de archivos permanecen en el entorno; la página de almacenamiento es de solo lectura. Las credenciales de servicio de la plataforma y las credenciales encriptadas del plugin son servicios separados; consulte [Credenciales de servicio](service-credentials.es.md).

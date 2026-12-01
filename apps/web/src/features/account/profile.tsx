@@ -22,28 +22,9 @@ import {
 } from "@web/features/files/files.js";
 import { htmlLang, isLocale, localeLabel, locales } from "@doca/i18n";
 import { useI18n } from "@web/shared/i18n.js";
-export const avatars: Record<string, string> = {
-  fox: "🦊",
-  panda: "🐼",
-  cat: "🐱",
-  dog: "🐶",
-  rabbit: "🐰",
-  lion: "🦁",
-  tiger: "🐯",
-  bear: "🐻",
-  koala: "🐨",
-  monkey: "🐵",
-  penguin: "🐧",
-  owl: "🦉",
-  dragon: "🐲",
-  whale: "🐳",
-  butterfly: "🦋",
-  leaf: "🌿",
-  cactus: "🌵",
-  sun: "☀️",
-  moon: "🌙",
-  rocket: "🚀",
-};
+import { avatars } from "@core/modules/identity/avatar-choices.js";
+
+export { avatars };
 export function Avatar({
   name,
   avatar,
