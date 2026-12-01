@@ -8,7 +8,7 @@
 
 下表路径以 `/api/v1` 为前缀。浏览器使用 HttpOnly 会话 Cookie；写请求要求配置的 Host 和同源 Origin。原生客户端使用宿主认证 Bearer 会话，插件 WebView 使用受限的插件会话。公开资源只开放其实际允许的读入口。
 
-Android 0.1.1 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-doca-client-platform: android`。Doca 0.3.2 返回不会自动到期的原生 `sessionToken`，不设置浏览器 Cookie。旧会话继续按原有效期使用，服务端仍可撤销令牌。
+Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-doca-client-platform: android`。Doca 0.3.4 返回不会自动到期的原生 `sessionToken`，不设置浏览器 Cookie。旧会话继续按原有效期使用，服务端仍可撤销令牌。
 
 元数据 `version`、配置 `revision`、正文 `seq`/`epochId` 各有职责；读取最新值后提交。409 表示冲突或协议/状态不支持，不自动强制覆盖。分页参数因接口而异，按 `nextCursor` 或 `nextOffset` 继续。无内容阅读权通常返回 404，系统管理权不会授予私有正文访问。
 

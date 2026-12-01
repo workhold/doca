@@ -3,15 +3,15 @@
 **Level**: full
 **Status**: accepted
 **Created**: 2026-12-01
-**Decision**: The owner explicitly approved non-expiring new Android 0.1.1 password logins on the new server, preserving previously issued sessions and their current expiry policy.
+**Decision**: The owner explicitly approved non-expiring new Android 0.3.4 password logins on the new server, preserving previously issued sessions and their current expiry policy.
 
 ## Scope
 
-Password sign-in from Android 0.1.1 to Doca 0.3.2 and handling of the native session through server requests, app restarts, explicit sign-out and server-side revocation.
+Password sign-in from Android 0.3.4 to Doca 0.3.4 and handling of the native session through server requests, app restarts, explicit sign-out and server-side revocation.
 
 ## Acceptance
 
-- **AC-001**: Android 0.1.1 signals its platform on password sign-in. Doca 0.3.2 issues a bearer-only session with no inactivity expiry or renewal requirement. The app still uses SecureStore and can restart and reconnect with the same valid login.
+- **AC-001**: Android 0.3.4 signals its platform on password sign-in. Doca 0.3.4 issues a bearer-only session with no inactivity expiry or renewal requirement. The app still uses SecureStore and can restart and reconnect with the same valid login.
 - **AC-002**: Explicit sign-out revokes the token on the host before the app forgets it. Password changes, administrative revocation and inactive user status take effect through the existing server checks. A network failure or a delayed response from an earlier login does not clear a valid login.
 - **AC-003**: Previous sessions retain their expiry policy. Upgrading of the app and host preserves those logins. A fresh sign-in obtains the new behavior. Web and other mobile clients retain configured time limits. Older servers ignore the extra request header and use their existing timed mobile policy.
 

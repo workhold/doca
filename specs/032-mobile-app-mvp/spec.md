@@ -38,7 +38,7 @@
 首轮体验任务使用已实现的接口和页面状态。影响存量安装的数据、会话和连接策略的工作另按 full 记录，先就受影响的数据、验证与回退取得具体同意。
 
 - 0.1.0 的实例索引和会话记录按服务器地址存放在 SecureStore。现有应用配置允许明文 HTTP，自托管实例的连接策略需要结合实际部署确认。首轮验收样本使用两个 HTTPS 测试实例。见[会话存储](../../apps/mobile/src/session.ts)和[应用配置](../../apps/mobile/app.json)。
-- 0.1.0 的 `doca-query-cache.json` 会写入成功查询的状态，导航查询键含会话令牌。Android 0.1.1 按[已确认的缓存处置](../034-mobile-query-cache/spec.md)单独验证旧查询缓存和账号隔离。见[查询缓存](../../apps/mobile/src/query-cache.ts)和[移动端导航查询](../../apps/mobile/src/plugins/navigation.tsx)。
+- 0.1.0 的 `doca-query-cache.json` 会写入成功查询的状态，导航查询键含会话令牌。Android 0.3.4 按[已确认的缓存处置](../034-mobile-query-cache/spec.md)单独验证旧查询缓存和账号隔离。见[查询缓存](../../apps/mobile/src/query-cache.ts)和[移动端导航查询](../../apps/mobile/src/plugins/navigation.tsx)。
 - 插件缓存现有持久目录和账号隔离规则，插件 IndexedDB 由插件自身管理。现有[离线工作台验收](../../docs/access-offline-events.md)覆盖 Web 和桌面。如规划手机端离线阅读或编辑，需单独验证 WebView 生命周期、权限撤销和待同步编辑的保存。
 
 ## Design

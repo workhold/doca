@@ -98,7 +98,7 @@ DOCA_SESSION_TTL_SECONDS=86400
 DOCA_MOBILE_SESSION_TTL_SECONDS=15552000
 ```
 
-Android 0.1.1 在 Doca 0.3.2 上重新登入後，新工作階段不會自動到期。既有工作階段及其他手機登入依原期限運作。
+Android 0.3.4 在 Doca 0.3.4 上重新登入後，新工作階段不會自動到期。既有工作階段及其他手機登入依原期限運作。
 
 修改後重啟服務。已簽發的瀏覽器會話保留資料庫中原有到期時間，新登入使用新期限，手機續期使用配置的手機期限；不轉換會話記錄或持久格式。登入和認證流程 Cookie 在 HTTPS 下加 `Secure`，HTTP 下保留 `HttpOnly` 和原有 SameSite 規則。HTTP 站點實時連線使用 `ws`。
 
