@@ -1,6 +1,6 @@
 # Compact workspace browsing in Harness and on mobile
 
-> The selection of the compact layout and the narrow document header were later changed by [029-compact-layout-narrow-viewport](../029-compact-layout-narrow-viewport/spec.md): a phone-sized viewport is compact by default, so the scope line and the final clause of AC-001 ("a new unmarked tab stays regular") no longer hold for such a viewport — the explicit opt-out marker of AC-001 still works — and the narrow layout of AC-002 is described by 029. The coverage of the workspace routes and the native rail are unchanged.
+> The selection of the compact layout and the narrow document header were later changed by [029-compact-layout-narrow-viewport](../029-compact-layout-narrow-viewport/spec.md): a phone-sized viewport is compact by default, so the scope line and the final clause of AC-001 ("a new unmarked tab stays regular") no longer hold for such a viewport — the explicit opt-out marker of AC-001 still works — and the narrow layout of AC-002 is described by 029. The coverage of the workspace routes is unchanged. The later [mobile app release](../032-mobile-app-mvp/spec.md) uses native bottom tabs on narrow screens and the browse rail on wider screens.
 
 **Level**: standard
 **Status**: implemented

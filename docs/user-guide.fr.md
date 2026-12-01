@@ -28,7 +28,7 @@ La découverte publique, les collections personnelles, les favoris et les visite
 
 ## Fichiers, commentaires et notifications
 
-Dans les fenêtres étroites, la vue en colonne du gestionnaire de fichiers commence par le contenu des dossiers. Sélectionnez un fichier pour le visualiser, puis utilisez le bouton « Fermer » pour revenir au dossier.
+Le gestionnaire de fichiers affiche un indicateur pendant le chargement du contenu d’un dossier. Dans la vue en colonnes, cet indicateur apparaît dans la colonne du dossier ouvert. Les colonnes parentes déjà chargées restent accessibles. Dans les fenêtres étroites, la vue en colonnes affiche d’abord le contenu du dossier actif. Sélectionnez un fichier pour le visualiser, puis utilisez le bouton « Fermer » pour revenir au dossier.
 
 Utilisez des fichiers personnels ou des dossiers partagés pour les fichiers ordinaires. Les téléchargements nécessitent une autorisation ; un ID d’objet n’est pas un lien de téléchargement public. Les documents peuvent faire référence à des fichiers sans rendre le dossier de stockage physique public. Voir [stockage de fichiers](storage.fr.md).
 

@@ -15,6 +15,7 @@ type Options = {
   session?: Session | null;
   raw?: BodyInit;
   contentType?: string;
+  signal?: AbortSignal;
 };
 
 let onUnauthorized: (() => void) | null = null;
@@ -28,6 +29,8 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const headers: Record<string, string> = {
     accept: "application/json",
     authorization: `Bearer ${session.token}`,
+    // The authenticated logout route can report a revoked session even when no bearer is accepted.
+    ...(path === "/auth/logout" ? { origin: session.origin } : {}),
   };
   let body: BodyInit | undefined;
   if (options.raw !== undefined) {
@@ -41,24 +44,25 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     method: options.method ?? (body ? "POST" : "GET"),
     headers,
     body,
+    signal: options.signal,
   });
   const text = await response.text();
   const data = text ? JSON.parse(text) : {};
-  if (response.status === 401) {
-    await removeAccount(session.origin);
+  if (response.status === 401 && await removeAccount(session.origin, session.token)) {
     onUnauthorized?.();
   }
   if (!response.ok) throw new ApiError(response.status, apiErrorMessage(data.message ?? "请求失败"));
   return data as T;
 }
 
-export async function login(origin: string, loginName: string, password: string) {
+export async function login(origin: string, loginName: string, password: string, android = false) {
   const response = await fetch(origin + "/api/v1/auth/login", {
     method: "POST",
     headers: {
       accept: "application/json",
       "content-type": "application/json",
       "x-doca-client": "mobile",
+      ...(android ? { "x-doca-client-platform": "android" } : {}),
     },
     body: JSON.stringify({ login: loginName, password }),
   });

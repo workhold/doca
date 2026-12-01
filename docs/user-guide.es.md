@@ -28,7 +28,7 @@ El descubrimiento público, las colecciones personales, los favoritos y las visi
 
 ## Archivos, comentarios y notificaciones
 
-En las ventanas estrechas, la vista en columnas del gestor de archivos comienza con el contenido de la carpeta. Seleccione un archivo para previsualizarlo y use el botón de cierre para volver a la carpeta.
+El gestor de archivos muestra un indicador mientras carga el contenido de una carpeta. En la vista en columnas, el indicador aparece en la columna de la carpeta abierta y las columnas superiores ya cargadas siguen disponibles. En las ventanas estrechas, la vista en columnas muestra primero el contenido de la carpeta actual. Seleccione un archivo para previsualizarlo y use el botón de cierre para volver a la carpeta.
 
 Utilice archivos personales o carpetas compartidas para archivos ordinarios. Las descargas requieren autorización; un ID de objeto no constituye un enlace de descarga público. Los documentos pueden referenciar archivos sin hacer que el directorio de almacenamiento físico sea público. Véase [almacenamiento de archivos](storage.es.md).
 

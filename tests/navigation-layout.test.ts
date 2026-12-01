@@ -16,6 +16,19 @@ import {
   pluginNavigationSchema,
   navigationConfigSchema,
 } from "@server/plugins/navigation-schema.js";
+
+it("places Site and services immediately after Overview in the default admin navigation", () => {
+  const actor = { id: "a", admin: true };
+  const site = "doca.admin.platform";
+  const overview = "doca.admin.overview";
+  const order = (placements: NavigationConfig["layout"]["placements"]) =>
+    resolveNavigation(builtinNavigation, { schemaVersion: 1, layout: { placements } }, actor)
+      .layout.placements.filter((p) => p.slot === "web.admin").map((p) => p.entryId);
+
+  expect(order([]).slice(0, 2)).toEqual([overview, site]);
+  expect(order([{ entryId: site, slot: "web.admin", order: 1000 }]).at(-1)).toBe(site);
+});
+
 it("uses one global layout, preserves admin boundaries and does not mutate published configuration during overflow", () => {
   const entries: NavigationEntry[] = Array.from({ length: 8 }, (_, i) => ({
     id: `example.p${i}`,

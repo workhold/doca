@@ -54,7 +54,7 @@ export default function ScanLogin() {
       locked.current = false;
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) {
-        await removeAccount(account.origin);
+        await removeAccount(account.origin, account.token);
         await refresh();
         setPending(null);
         locked.current = false;

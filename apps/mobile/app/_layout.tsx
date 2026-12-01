@@ -3,14 +3,14 @@ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, usePathname, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { View, Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { View, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from "react-native";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { MD3LightTheme, PaperProvider } from "react-native-paper";
+import { Button, MD3LightTheme, PaperProvider } from "react-native-paper";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer } from "react-native-drawer-layout";
-import { ChevronRight, Sparkles } from "lucide-react-native";
+import { ChevronRight, MessageSquare } from "lucide-react-native";
 import { AuthProvider, useAuth } from "../src/auth";
 import { MobileNavigationArea } from "../src/plugins/navigation";
 import {
@@ -20,9 +20,9 @@ import {
 import { AppDrawerContext } from "../src/app-drawer";
 import { api } from "../src/api";
 import { setAiSession } from "../src/ai-session";
-import { colors } from "../src/chrome";
+import { colors, EmptyState, LoadingState } from "../src/chrome";
 import { LocaleProvider, useI18n } from "../src/locale";
-import { persistQueryCache, queryClient, restoreQueryCache } from "../src/query-cache";
+import { discardLegacyQueryCache, queryClient } from "../src/query-cache";
 
 const theme = {
   ...MD3LightTheme,
@@ -66,8 +66,9 @@ function AccountMenu({ close }: { close: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
-  const { locale } = useI18n();
-  const initial = (session?.name || "我").slice(0, 1);
+  const { t } = useI18n();
+  if (!session) return null;
+  const initial = session.name.slice(0, 1);
 
   function open(path: "/account" | "/settings") {
     close();
@@ -81,9 +82,9 @@ function AccountMenu({ close }: { close: () => void }) {
           <Text style={menuStyles.avatarText}>{initial}</Text>
         </View>
         <View style={menuStyles.userCopy}>
-          <Text style={menuStyles.name}>{session?.name || "未登录"}</Text>
+          <Text style={menuStyles.name}>{session.name}</Text>
           <Text style={menuStyles.origin} numberOfLines={1}>
-            个人信息
+            {t("account.profile")}
           </Text>
         </View>
         <ChevronRight color={colors.muted} size={18} />
@@ -99,11 +100,14 @@ function SessionMenu({ close }: { close: () => void }) {
   const client = useQueryClient();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
   const [menuError, setMenuError] = useState("");
+  const creating = useRef(false);
   const sessions = useQuery({
     queryKey: ["ai-sessions", session?.origin],
     enabled: !!session,
-    queryFn: () => api<AiSession[]>("/ai/sessions?archived=false"),
+    queryFn: () => api<AiSession[]>("/ai/sessions?archived=false", { session }),
   });
 
   function openSession(id: string) {
@@ -113,47 +117,59 @@ function SessionMenu({ close }: { close: () => void }) {
   }
 
   async function createSession() {
+    if (!session || creating.current) return;
+    creating.current = true;
+    setBusy(true);
     setMenuError("");
     try {
       const options = await api<{
         defaultModel: string;
         models: { id: string }[];
         preferences?: { default_model?: string | null };
-      }>("/ai/options");
+      }>("/ai/options", { session });
       const modelId = options.preferences?.default_model || options.defaultModel || options.models[0]?.id;
-      if (!modelId) {
-        setMenuError("还没有可用的模型");
-        return;
-      }
-      const created = await api<{ id: string }>("/ai/sessions", { body: { title: "新对话", modelId } });
-      await client.invalidateQueries({ queryKey: ["ai-sessions", session?.origin] });
+      if (!modelId || !options.models.length) throw new Error(t("chat.noModel"));
+      const created = await api<{ id: string }>("/ai/sessions", {
+        session,
+        body: { title: t("chat.newChat"), modelId },
+      });
+      await client.invalidateQueries({ queryKey: ["ai-sessions", session.origin] });
       openSession(created.id);
     } catch (reason) {
-      setMenuError(reason instanceof Error ? reason.message : "无法新建对话");
+      setMenuError(reason instanceof Error ? reason.message : t("common.failed"));
+    } finally {
+      creating.current = false;
+      setBusy(false);
     }
   }
 
   return (
-    <View style={[menuStyles.menu, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 12 }]}>
-      <MobileNavigationArea slot="mobile.drawer" close={close} />
-      <View style={menuStyles.sessionHead}>
-        <Text style={menuStyles.section}>对话</Text>
-        <Pressable onPress={() => void createSession()}>
-          <Text style={menuStyles.link}>新对话</Text>
-        </Pressable>
+    <ScrollView
+      style={menuStyles.drawerPage}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: insets.top + 14, paddingBottom: insets.bottom + 12 }}
+    >
+      <View style={menuStyles.sessionHeading}>
+        <Text accessibilityRole="header" style={menuStyles.sessionTitle}>{t("chat.history")}</Text>
+        <Button mode="contained-tonal" loading={busy} disabled={busy} onPress={() => void createSession()}>{t("chat.newChat")}</Button>
       </View>
-      {menuError ? <Text style={menuStyles.error}>{menuError}</Text> : null}
-      <ScrollView>
-        {(sessions.data ?? []).map((item) => (
-          <Pressable key={item.id} style={menuStyles.item} onPress={() => openSession(item.id)}>
-            <Sparkles color={colors.secondary} size={16} />
-            <Text style={menuStyles.itemText} numberOfLines={1}>
-              {item.title || "新对话"}
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-    </View>
+      {menuError ? <Text accessibilityLiveRegion="polite" style={menuStyles.error}>{menuError}</Text> : null}
+      {sessions.isPending ? <LoadingState label={t("common.loading")} /> : null}
+      {sessions.isError ? (
+        <>
+          <Text style={menuStyles.error}>{sessions.error.message}</Text>
+          <Button onPress={() => void sessions.refetch()}>{t("shell.retry")}</Button>
+        </>
+      ) : null}
+      {!sessions.isPending && !sessions.isError && !sessions.data?.length ? <EmptyState title={t("mobile.ai.no.sessions")} /> : null}
+      {sessions.data?.map((item) => (
+        <Pressable key={item.id} accessibilityRole="button" style={menuStyles.session} onPress={() => openSession(item.id)}>
+          <MessageSquare color={colors.assistantInk} size={17} />
+          <Text style={menuStyles.sessionLabel} numberOfLines={2}>{item.title || t("chat.newChat")}</Text>
+          <ChevronRight color={colors.secondary} size={15} />
+        </Pressable>
+      ))}
+      <MobileNavigationArea slot="mobile.drawer" close={close} />
+    </ScrollView>
   );
 }
 
@@ -164,30 +180,40 @@ function SessionMenu({ close }: { close: () => void }) {
 function RootShell() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const segments = useSegments();
+  const { session } = useAuth();
+  const hasBrowseRail = useWindowDimensions().width >= 600;
   const inTabs = segments[0] === "(tabs)";
   const ai = segments.includes("ai");
-  const controls = useMemo(() => ({ open: () => setDrawerOpen(true) }), []);
+  const canOpenDrawer = !!session && inTabs && (ai || hasBrowseRail);
+  const controls = useMemo(() => ({ open: () => setDrawerOpen(true), hasBrowseRail }), [hasBrowseRail]);
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [session?.origin, inTabs, ai, hasBrowseRail]);
   const closeDrawer = () => setDrawerOpen(false);
   const { t } = useI18n();
   return (
     <AppDrawerContext.Provider value={controls}>
       <Drawer
-        open={drawerOpen}
+        open={canOpenDrawer && drawerOpen}
         onOpen={() => setDrawerOpen(true)}
         onClose={closeDrawer}
         swipeEdgeWidth={28}
-        swipeEnabled={inTabs}
+        swipeEnabled={canOpenDrawer}
         drawerStyle={menuStyles.drawer}
         renderDrawerContent={() =>
-          ai ? <SessionMenu close={closeDrawer} /> : <AccountMenu close={closeDrawer} />
+          canOpenDrawer && drawerOpen
+            ? ai ? <SessionMenu close={closeDrawer} /> : <AccountMenu close={closeDrawer} />
+            : null
         }
       >
+        <StatusBar style="dark" />
         <View style={styles.appRow}>
-          <MobileBrowseRail />
+          {hasBrowseRail ? <MobileBrowseRail /> : null}
           <View style={styles.stack}>
             <Stack
               screenOptions={{
                 headerTintColor: colors.ink,
+                headerBackButtonDisplayMode: "minimal",
                 headerStyle: { backgroundColor: "#fff" },
                 headerShadowVisible: false,
                 contentStyle: { backgroundColor: colors.bg },
@@ -201,6 +227,8 @@ function RootShell() {
               <Stack.Screen name="folder/[id]" options={{ title: t("mobile.screen.folder") }} />
               <Stack.Screen name="ai/[id]" options={{ title: t("mobile.screen.conversation") }} />
               <Stack.Screen name="account" options={{ title: t("mobile.screen.account") }} />
+              <Stack.Screen name="me" options={{ title: t("mobile.me.title") }} />
+              <Stack.Screen name="notifications" options={{ title: t("shell.notifications") }} />
             </Stack>
           </View>
         </View>
@@ -240,32 +268,18 @@ const menuStyles = StyleSheet.create({
   userCopy: { flex: 1 },
   name: { color: colors.ink, fontSize: 16, fontWeight: "600" },
   origin: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  section: { color: colors.muted, fontSize: 12, marginBottom: 8 },
-  sessionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 18 },
-  link: { color: colors.accent, fontSize: 13, marginBottom: 8 },
-  error: { color: colors.danger, fontSize: 12, marginBottom: 8 },
-  item: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-  },
-  itemText: { color: colors.ink, fontSize: 16 },
+  drawerPage: { flex: 1, backgroundColor: colors.card },
+  sessionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 },
+  sessionTitle: { color: colors.ink, fontSize: 17, fontWeight: "700" },
+  session: { minHeight: 49, paddingVertical: 6, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 9 },
+  sessionLabel: { color: colors.ink, fontSize: 14, flex: 1 },
+  error: { color: colors.danger, padding: 10 },
 });
 
 export default function RootLayout() {
-  const [ready, setReady] = useState(false);
   useEffect(() => {
-    let stop: () => void = () => undefined;
-    void restoreQueryCache().finally(() => {
-      stop = persistQueryCache();
-      setReady(true);
-    });
-    return () => stop();
+    void discardLegacyQueryCache();
   }, []);
-  if (!ready) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <BottomSheetModalProvider>

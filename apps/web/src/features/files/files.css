@@ -1036,6 +1036,23 @@
 }
 .files-empty strong { color: #505b6c; }
 .files-empty span { color: #9aa2ae; font-size: 12px; }
+.files-loading {
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  box-sizing: border-box;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+.files-column .files-loading { min-height: 88px; }
+.files-loading svg { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .files-loading svg { animation: file-parse-spin .8s linear infinite; }
+}
 .file-preview-panel {
   width: min(380px, 34%);
   border: 1px solid #e5e8ed;

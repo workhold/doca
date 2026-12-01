@@ -86,6 +86,8 @@ DOCA_SESSION_TTL_SECONDS=86400
 DOCA_MOBILE_SESSION_TTL_SECONDS=15552000
 ```
 
+New Android 0.1.1 password sign-ins to Doca 0.3.2 use a native session with no automatic expiry. The configured mobile time limit still applies to previously issued sessions and other mobile sign-ins. Sign out while connected, so the server can revoke the credential.
+
 Restart to apply deployment changes. Already issued browser sessions retain their stored expiry; new logins use the new lifetime, and mobile renewals use the configured mobile lifetime. No session rows or persisted formats are converted. Session and authentication-flow cookies use `Secure` on HTTPS, while HTTP keeps `HttpOnly` and the existing SameSite policy. HTTP sites use `ws` for realtime connections.
 
 The approved HTTP browser adapter supplies UUID v4 through `crypto.getRandomValues` when `crypto.randomUUID` is missing, and supplies only SHA-256 `crypto.subtle.digest` through pinned `@noble/hashes` when `crypto.subtle` is missing. Native implementations stay in use when present. The digest matches native bytes; existing IDs, spreadsheet checksums and document formats are not converted. This does not provide other WebCrypto operations.

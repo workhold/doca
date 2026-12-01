@@ -1,7 +1,7 @@
 import { navigationTitle } from "@doca/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, Fragment } from "react";
-import { AppState, Pressable, View } from "react-native";
+import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
 import { usePathname, useRouter, type Href } from "expo-router";
 import {
@@ -42,7 +42,7 @@ export function useMobileNavigation() {
   const query = useQuery({
     queryKey: ["navigation", session?.origin, session?.token],
     enabled: !!session,
-    queryFn: () => api<ResolvedNavigation>("/navigation"),
+    queryFn: ({ signal }) => api<ResolvedNavigation>("/navigation", { session, signal }),
     refetchInterval: 30000,
   });
   useEffect(() => {
@@ -93,98 +93,118 @@ export function MobileNavigationArea({
   slot,
   close,
   horizontal = false,
+  exclude,
   iconOnly = false,
 }: {
   slot: NavigationSlot;
   close?: () => void;
   horizontal?: boolean;
+  exclude?: readonly string[];
   iconOnly?: boolean;
 }) {
   const { data } = useMobileNavigation(),
     { locale, t } = useI18n(),
-    router = useRouter(),
-    pathname = usePathname();
+    router = useRouter();
+  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const placements = data.layout.placements.filter((p) => p.slot === slot);
+  const placements = data.layout.placements.filter((p) => p.slot === slot && !exclude?.includes(p.entryId));
+  const tabs = slot === "mobile.bottom" && horizontal;
+  const toolbar = slot === "mobile.topRight";
   return (
     <View
       style={{
         flexDirection: horizontal ? "row" : "column",
-        flexWrap: "wrap",
+        flexWrap: tabs || toolbar ? "nowrap" : "wrap",
         gap: 4,
       }}
     >
-      {data.layout.placements
-        .filter((p) => p.slot === slot)
-        .map((p, index) => {
-          const entry = data.entries.find((e) => e.id === p.entryId);
-          if (!entry) return null;
-          const Icon = mobileNavigationIcons[p.icon ?? entry.icon] ?? Package,
-            title = navigationTitle(locale, entry, p.title),
-            target = mobileEntryPath(entry),
-            active = pathname === target || (target !== "/" && pathname.startsWith(`${target}/`));
-          const group = p.group ?? "";
-          const first =
-            group && !placements.slice(0, index).some((x) => x.group === group);
-          const folded = collapsed[group] ?? p.collapsed ?? false;
-          return (
-            <Fragment key={entry.id}>
-              {!horizontal && !iconOnly && first && (
-                <Pressable
-                  onPress={() =>
-                    setCollapsed({ ...collapsed, [group]: !folded })
-                  }
-                >
-                  <Text style={{ padding: 12, fontWeight: "bold" }}>
-                    {group} {folded ? "+" : "−"}
+      {placements.map((p, index) => {
+        const entry = data.entries.find((e) => e.id === p.entryId);
+        if (!entry) return null;
+        const Icon = mobileNavigationIcons[p.icon ?? entry.icon] ?? Package,
+          title = navigationTitle(locale, entry, p.title);
+        const path = mobileEntryPath(entry);
+        const active = pathname === path || (path !== "/" && pathname.startsWith(`${path}/`));
+        const accent = entry.id === "doca.ai" ? colors.assistantInk : colors.accent;
+        const tint = (tabs || iconOnly) && !active ? colors.secondary : accent;
+        const group = p.group ?? "";
+        const first =
+          group && !placements.slice(0, index).some((x) => x.group === group);
+        const folded = collapsed[group] ?? p.collapsed ?? false;
+        return (
+          <Fragment key={entry.id}>
+            {!horizontal && first && (
+              <Pressable
+                onPress={() =>
+                  setCollapsed({ ...collapsed, [group]: !folded })
+                }
+              >
+                <Text style={{ padding: 12, fontWeight: "bold" }}>
+                  {group} {folded ? "+" : "−"}
+                </Text>
+              </Pressable>
+            )}
+            {(horizontal || !group || !folded) && (
+              <Pressable
+                key={entry.id}
+                accessibilityLabel={title}
+                accessibilityRole={tabs ? "tab" : "button"}
+                accessibilityState={tabs ? { selected: active } : undefined}
+                onPress={() => {
+                  close?.();
+                  router.navigate(path);
+                }}
+                style={({ pressed }) => [
+                  tabs ? styles.tab : toolbar ? styles.toolbarButton : styles.entry,
+                  !tabs && !toolbar && horizontal && styles.shortcut,
+                  iconOnly && styles.railEntry,
+                  iconOnly && active && styles.railActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                {(iconOnly || p.display !== "text") && (
+                  <View style={tabs ? [styles.tabIcon, active && {
+                    backgroundColor: entry.id === "doca.ai" ? colors.assistantSoft : colors.selected,
+                  }] : undefined}>
+                    <Icon color={tint} size={20} />
+                  </View>
+                )}
+                {!iconOnly && p.display !== "icon" && (
+                  <Text
+                    numberOfLines={tabs ? 1 : undefined}
+                    style={tabs ? [styles.tabText, { color: tint }, active && styles.tabActive] : undefined}
+                  >
+                    {title}
                   </Text>
-                </Pressable>
-              )}
-              {(horizontal || !group || !folded || iconOnly) && (
-                <Pressable
-                  key={entry.id}
-                  accessibilityLabel={title}
-                  onPress={() => {
-                    close?.();
-                    router.navigate(mobileEntryPath(entry));
-                  }}
-                  style={({ pressed }) => ({
-                    padding: iconOnly ? 9 : 12,
-                    flexDirection: horizontal ? "column" : "row",
-                    gap: iconOnly ? 0 : 8,
-                    alignItems: "center",
-                    justifyContent: iconOnly || horizontal ? "center" : "flex-start",
-                    flex: horizontal ? 1 : undefined,
-                    borderRadius: 9,
-                    backgroundColor: active ? colors.selected : pressed ? colors.bg : "transparent",
-                  })}
-                >
-                  {(iconOnly || p.display !== "text") && (
-                    <Icon color={active ? colors.accent : colors.muted} size={iconOnly ? 21 : 20} />
-                  )}
-                  {p.display !== "icon" && !iconOnly && <Text>{title}</Text>}
-                </Pressable>
-              )}
-            </Fragment>
-          );
-        })}
-      {slot === "mobile.bottom" && (
+                )}
+              </Pressable>
+            )}
+          </Fragment>
+        );
+      })}
+      {slot === "mobile.bottom" && iconOnly ? (
         <Pressable
-          onPress={() => router.navigate("/extensions" as Href)}
+          accessibilityRole="button"
           accessibilityLabel={t("navigation.more")}
-          style={({ pressed }) => ({
-            padding: iconOnly ? 9 : 12,
-            alignItems: "center",
-            justifyContent: "center",
-            flex: horizontal ? 1 : undefined,
-            borderRadius: 9,
-            backgroundColor: pathname === "/extensions" && iconOnly ? colors.selected : pressed ? colors.bg : "transparent",
-          })}
+          onPress={() => router.navigate("/extensions")}
+          style={({ pressed }) => [styles.entry, styles.railEntry, pathname === "/extensions" && styles.railActive, pressed && styles.pressed]}
         >
-          <MoreHorizontal color={colors.accent} size={iconOnly ? 21 : 20} />
-          {!iconOnly && <Text>{t("navigation.more")}</Text>}
+          <MoreHorizontal size={20} color={colors.accent} />
         </Pressable>
-      )}
+      ) : null}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  tab: { flex: 1, minHeight: 52, minWidth: 0, alignItems: "center", justifyContent: "center", gap: 2 },
+  tabIcon: { width: 46, height: 27, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  tabText: { fontSize: 11, textAlign: "center" },
+  tabActive: { fontWeight: "700" },
+  toolbarButton: { minWidth: 44, minHeight: 44, paddingHorizontal: 4, alignItems: "center", justifyContent: "center" },
+  entry: { minHeight: 48, padding: 11, flexDirection: "row", alignItems: "center", gap: 8 },
+  railEntry: { minHeight: 44, padding: 8, justifyContent: "center", borderRadius: 9, marginHorizontal: 4 },
+  railActive: { backgroundColor: colors.selected },
+  shortcut: { flex: 1, flexDirection: "column" },
+  pressed: { opacity: 0.7 },
+});

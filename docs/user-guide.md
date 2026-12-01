@@ -20,7 +20,7 @@ Public discovery, personal collections, favorites, and recent visits serve diffe
 
 ## Files, comments, and notifications
 
-In narrow windows, the file manager's column view starts with the folder contents. Select a file to preview it and use the close button to return to the folder.
+The file manager shows a loading indicator while it retrieves the folder contents. In column view, the indicator appears in the folder's own column and the loaded parent columns remain available. In narrow windows, column view starts with the folder contents. Select a file to preview it and use the close button to return to the folder.
 
 Use personal files or shared folders for ordinary files. Downloads pass authorization; an object ID is not a public download link. Documents can reference files without making the physical storage directory public. See [file storage](storage.md).
 

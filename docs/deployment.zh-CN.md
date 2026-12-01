@@ -28,7 +28,7 @@ cp docker.env.example .env
 
 文件存储还需要 `DOCA_FILE_STORE_ID` 和 `DOCA_FILE_STORES_JSON`，示例见 `docker.env.example`。后端路径和密钥通过环境变量提供，管理页只读展示。见[文件存储](storage.zh-CN.md)。
 
-当前宿主使用数据库代际 `doca-2026-10-12-book-payload-storage-v1`。对已发布 0.1.22 的 `doca-2026-10-09-history-storage-v1`，启动时以最新 DDL 检查并对齐结构、记录新代际；旧 SQL 知识册成果等全部业务行原样保留，不增加正文转换、单独清理或旧正文适配。残留旧知识册记录可能需人工处理，已有 0.1.23 对象存储数据保留。见[数据库结构演进](database-schema-evolution.zh-CN.md)及[当前发行要求](releases/0.3.1.zh-CN.md)。0.1.13 的准确基线 `doca-2026-10-08-knowledge-books-v2` 仍需按下方步骤显式升级历史存储。保留原数据库、私有对象、配置和凭证主密钥。
+当前宿主使用数据库代际 `doca-2026-10-12-book-payload-storage-v1`。对已发布 0.1.22 的 `doca-2026-10-09-history-storage-v1`，启动时以最新 DDL 检查并对齐结构、记录新代际；旧 SQL 知识册成果等全部业务行原样保留，不增加正文转换、单独清理或旧正文适配。残留旧知识册记录可能需人工处理，已有 0.1.23 对象存储数据保留。见[数据库结构演进](database-schema-evolution.zh-CN.md)及[当前发行要求](releases/0.3.2.zh-CN.md)。0.1.13 的准确基线 `doca-2026-10-08-knowledge-books-v2` 仍需按下方步骤显式升级历史存储。保留原数据库、私有对象、配置和凭证主密钥。
 
 `DOCA_ORIGIN` 是用户在浏览器里打开的地址。包括生产环境在内，均支持 HTTP 和 HTTPS。不要加子路径、查询参数或片段；根路径末尾斜杠会被规范化。
 
@@ -79,6 +79,16 @@ curl -fsS -H 'Host: docs.example.com' http://127.0.0.1:39120/health
 文档渲染还需实际部署检查：当前检出新增 LibreOffice 和启用沙箱的 Chromium，可选 SAM 另需可信 Linux 运行环境。组件边界、内置 Chromium seccomp 策略和显式 SAM 挂载见 [Docker 文档渲染器](docker-rendering.zh-CN.md)，服务健康不代表这些工具已经可用。
 
 SQLite、上传文件和 AI 数据库保存在 `doca_data` 卷。首次启动时数据库必须是空的。非空数据库必须属于支持的兼容代际；已审定的新增结构会自动补齐，破坏性或语义差异会报告待确认。不要删除已经有用户的数据库。
+
+## 服务端版本检查
+
+在**管理后台 → 站点与服务 → 站点信息**查看已安装的服务端版本。自动检查默认开启，宿主每小时最多向官方插件商店发送一次当前版本和随机部署标识。关闭开关后停止发起新的请求。使用同一数据库的所有副本共享开关和标识。正式商店接口按协议另行上线。[版本检查协议](doca-release-check-protocol.md)
+
+发现新版本时，先阅读发布说明并备份。将现有 Compose 文件里 `doca` 服务的 `image` 改为页面给出的镜像标签，保留项目名、存储卷和凭据。在原部署目录运行以下命令。
+
+```sh
+docker compose pull doca && docker compose up -d --no-deps doca
+```
 
 ## 反向代理
 

@@ -29,6 +29,7 @@ try {
     logging: true,
     webhookDatabase: webhookDb,
     webhookDispatch: true,
+    releaseCheck: {},
     redisUrl: cfg.redisUrl,
     redisPrefix: cfg.redisPrefix,
     instanceId: cfg.instanceId,

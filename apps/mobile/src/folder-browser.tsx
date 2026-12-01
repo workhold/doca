@@ -1,4 +1,3 @@
-import { BottomSheetBackdrop, BottomSheetModal, BottomSheetView, type BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
 import { FlashList } from "@shopify/flash-list";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
@@ -7,7 +6,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Alert, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Swipeable } from "react-native-gesture-handler";
 import { Button, Dialog, FAB, IconButton, List, Portal, Snackbar, Text, TextInput } from "react-native-paper";
@@ -17,6 +16,7 @@ import { api } from "./api";
 import { useAuth } from "./auth";
 import { Card, EmptyState, LoadingState, colors } from "./chrome";
 import { fileSize } from "./format";
+import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
 
 type ParentType = "system" | "folder" | "document";
@@ -94,10 +94,11 @@ export function FolderBrowser({
   parentId: string;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
   const { session } = useAuth();
-  const sheet = useRef<BottomSheetModal>(null);
+  const [addMenu, setAddMenu] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [name, setName] = useState("");
   const [notice, setNotice] = useState("");
@@ -108,7 +109,7 @@ export function FolderBrowser({
   const query = useQuery({
     queryKey: ["files", session?.origin, parentType, parentId],
     enabled: !!session && !!parentId,
-    queryFn: () => api<Page>(`/files?parentType=${parentType}&parentId=${encodeURIComponent(parentId)}`),
+    queryFn: ({ signal }) => api<Page>(`/files?parentType=${parentType}&parentId=${encodeURIComponent(parentId)}`, { session, signal }),
   });
 
   const refresh = useCallback(async () => {
@@ -173,7 +174,6 @@ export function FolderBrowser({
   async function upload(uri: string, filename: string) {
     if (!session) return;
     setBusy(true);
-    sheet.current?.dismiss();
     try {
       const url =
         `${session.origin}/api/v1/files/items?parentType=${parentType}` +
@@ -203,23 +203,35 @@ export function FolderBrowser({
   }
 
   async function pickDocument() {
-    const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
-    if (picked.canceled || !picked.assets[0]) return;
-    const asset = picked.assets[0];
-    await upload(asset.uri, asset.name || "未命名文件");
+    setAddMenu(false);
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
+      if (picked.canceled || !picked.assets[0]) return;
+      const asset = picked.assets[0];
+      await upload(asset.uri, asset.name || "未命名文件");
+    } catch (reason) {
+      fail(reason);
+    }
   }
 
-  async function pickImage() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setNotice("需要相册权限才能选择图片");
-      return;
+  async function pickImage(source: "library" | "camera") {
+    setAddMenu(false);
+    try {
+      const camera = source === "camera";
+      const permission = camera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setNotice(t(camera ? "mobile.files.camera.permission" : "mobile.files.album.permission"));
+        return;
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1 };
+      const picked = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const asset = picked.assets?.[0];
+      if (!picked.canceled && asset) await upload(asset.uri, asset.fileName || `图片-${Date.now()}.jpg`);
+    } catch (reason) {
+      fail(reason);
     }
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
-    if (picked.canceled || !picked.assets[0]) return;
-    const asset = picked.assets[0];
-    const filename = asset.fileName || `图片-${Date.now()}.jpg`;
-    await upload(asset.uri, filename);
   }
 
   async function downloadFile(item: FileItem) {
@@ -277,11 +289,6 @@ export function FolderBrowser({
     }
   }
 
-  const backdrop = useCallback(
-    (props: BottomSheetBackdropProps) => <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} />,
-    [],
-  );
-
   if (query.isLoading) return <LoadingState />;
   if (query.isError) {
     return <EmptyState title={query.error instanceof Error ? query.error.message : "加载失败"} />;
@@ -297,7 +304,7 @@ export function FolderBrowser({
   ];
 
   function openPrompt(next: Prompt) {
-    sheet.current?.dismiss();
+    setAddMenu(false);
     setName(next.kind === "rename" ? next.target.name : "");
     setPrompt(next);
   }
@@ -379,25 +386,27 @@ export function FolderBrowser({
         }}
       />
       {writable ? (
-        <FAB icon="plus" style={styles.fab} color="#fff" loading={busy} onPress={() => sheet.current?.present()} />
+        <FAB icon="plus" accessibilityLabel={t("chat.addFiles")} style={styles.fab} color={colors.onAccent} loading={busy} disabled={busy} onPress={() => setAddMenu(true)} />
       ) : null}
-      <BottomSheetModal ref={sheet} snapPoints={["32%"]} enableDynamicSizing={false} backdropComponent={backdrop}>
-        <BottomSheetView style={styles.sheet}>
-          <Text variant="titleMedium" style={{ color: colors.ink }}>
-            文件夹
-          </Text>
-          <Button mode="contained" icon="folder-plus" onPress={() => openPrompt({ kind: "create" })}>
-            新建文件夹
-          </Button>
-          <Button mode="contained-tonal" icon="upload" onPress={() => void pickDocument()}>
-            上传文件
-          </Button>
-          <Button mode="contained-tonal" icon="image" onPress={() => void pickImage()}>
-            从相册选择
-          </Button>
-        </BottomSheetView>
-      </BottomSheetModal>
       <Portal>
+        <Dialog visible={addMenu} onDismiss={() => setAddMenu(false)} style={styles.addDialog}>
+          <Dialog.Title>{t("chat.addFiles")}</Dialog.Title>
+          <Dialog.Content style={styles.addActions}>
+            <Button mode="outlined" icon="folder-plus" onPress={() => openPrompt({ kind: "create" })}>
+              {t("fileManager.newFolder")}
+            </Button>
+            <Button mode="outlined" icon="upload" onPress={() => void pickDocument()}>
+              {t("fileManager.uploadLocal")}
+            </Button>
+            <Button mode="outlined" icon="camera" onPress={() => void pickImage("camera")}>
+              {t("mobile.files.camera")}
+            </Button>
+            <Button mode="outlined" icon="image" onPress={() => void pickImage("library")}>
+              {t("mobile.files.album")}
+            </Button>
+          </Dialog.Content>
+          <Dialog.Actions><Button onPress={() => setAddMenu(false)}>{t("common.cancel")}</Button></Dialog.Actions>
+        </Dialog>
         <Dialog visible={!!prompt} onDismiss={() => setPrompt(null)}>
           <Dialog.Title>
             {prompt?.kind === "delete" ? "移到回收站" : prompt?.kind === "rename" ? "重命名" : "新建文件夹"}
@@ -492,7 +501,8 @@ export function FolderBrowser({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   fab: { position: "absolute", right: 16, bottom: 16, backgroundColor: colors.accent },
-  sheet: { padding: 20, gap: 12 },
+  addDialog: { backgroundColor: colors.card },
+  addActions: { gap: 10 },
   swipe: { flexDirection: "row", alignItems: "stretch", marginTop: 8, marginRight: 12 },
   swipeButton: { justifyContent: "center", paddingHorizontal: 16 },
   rename: { backgroundColor: colors.selected },

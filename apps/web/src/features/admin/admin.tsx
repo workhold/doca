@@ -50,6 +50,7 @@ import { UserCardSettings } from "@web/features/settings/user-card-settings.js";
 import { DistributionSettings } from "@web/features/settings/distribution-settings.js";
 import { FileRecognitionSettings } from "@web/features/admin/file-recognition-settings.js";
 import { SiteLogoSettings } from "./site-logo-settings.js";
+import { ReleaseCheckSettings } from "./release-check-settings.js";
 import { useI18n } from "@web/shared/i18n.js";
 import type { MessageKey } from "@doca/i18n";
 import { webPluginRegistry } from "@web/plugins/registry.js";
@@ -859,6 +860,7 @@ export function Admin({
                   ))}
                 </nav>
               </div>
+              {platformTab === "general" && <ReleaseCheckSettings />}
               {platformTab === "general" && settings && (
                 <>
                 <SiteLogoSettings revision={settings.revision} logoUrl={settings.siteLogoUrl} changed={load} />

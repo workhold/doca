@@ -3,6 +3,7 @@ import { z } from "zod";
 import { downloadNpm } from "./npm.js";
 export class StoreCursorExpired extends Error {}
 export const MAX_PLUGIN_BYTES = 32 * 1024 * 1024;
+export const OFFICIAL_PLUGIN_STORE_ORIGIN = "https://store.smartdoca.cc";
 const id = z
   .string()
   .regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/)
@@ -98,7 +99,7 @@ export const storeQuerySchema = z
   .strict();
 export function pluginStoreUrl() {
   const url = new URL(
-    process.env.DOCA_PLUGIN_STORE_URL?.trim() || "https://store.smartdoca.cc",
+    process.env.DOCA_PLUGIN_STORE_URL?.trim() || OFFICIAL_PLUGIN_STORE_ORIGIN,
   );
   if (
     !["http:", "https:"].includes(url.protocol) ||

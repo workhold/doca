@@ -130,6 +130,7 @@ builtinNavigation.push(
 );
 for (const [key, zh, en] of [
   ["overview", "数据概览", "Overview"],
+  ["platform", "站点与服务", "Site settings"],
   ["login", "登录与注册", "Login"],
   ["users", "用户管理", "Users"],
   ["registration", "注册审核", "Registration"],
@@ -137,7 +138,6 @@ for (const [key, zh, en] of [
   ["ai", "AI 能力", "AI"],
   ["mcp", "公司 MCP 服务", "Company MCP services"],
   ["file-recognition", "文件识别", "File recognition"],
-  ["platform", "站点与服务", "Site settings"],
   ["uploads", "上传限制", "Upload limits"],
   ["plugins", "插件商店", "Plugins"],
   ["navigation", "导航管理", "Navigation"],

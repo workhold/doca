@@ -30,7 +30,7 @@ Edit `.env` before the first start.
 
 File storage also requires `DOCA_FILE_STORE_ID` and `DOCA_FILE_STORES_JSON`, as provided by `docker.env.example`. Backend paths and credentials are read from the environment; the administration page is read-only. See [file storage](storage.md).
 
-The current host uses generation `doca-2026-10-12-book-payload-storage-v1`. Startup automatically aligns released 0.1.22 databases on `doca-2026-10-09-history-storage-v1` through current-DDL review/reconciliation and records the new generation. All old rows remain, including SQL book outcomes; no body conversion, cleanup or old-body adapter is added. Residual old book records can require manual handling. Existing 0.1.23 object data remains. See [database structure evolution](database-schema-evolution.md) and [current release requirements](releases/0.3.1.md). The exact 0.1.13 baseline `doca-2026-10-08-knowledge-books-v2` still needs the explicit history upgrade below. Preserve databases, private objects, configuration and the original credential master key.
+The current host uses generation `doca-2026-10-12-book-payload-storage-v1`. Startup automatically aligns released 0.1.22 databases on `doca-2026-10-09-history-storage-v1` through current-DDL review/reconciliation and records the new generation. All old rows remain, including SQL book outcomes; no body conversion, cleanup or old-body adapter is added. Residual old book records can require manual handling. Existing 0.1.23 object data remains. See [database structure evolution](database-schema-evolution.md) and [current release requirements](releases/0.3.2.md). The exact 0.1.13 baseline `doca-2026-10-08-knowledge-books-v2` still needs the explicit history upgrade below. Preserve databases, private objects, configuration and the original credential master key.
 
 `DOCA_ORIGIN` is the origin users type in the browser. HTTP and HTTPS are accepted, including in production. Use only the origin without a subpath, query, or fragment; a root trailing slash is normalized.
 
@@ -81,6 +81,16 @@ A healthy process returns `status: "ok"` and the actual image version in `versio
 Document rendering also needs its deployment checks: this checkout adds LibreOffice and sandboxed Chromium, while optional SAM requires a separate trusted Linux runtime. See [Docker document renderers](docker-rendering.md) for component availability, the included Chromium seccomp policy and the explicit SAM mount. A healthy server alone does not verify those tools.
 
 SQLite, uploaded files, and the AI database are stored in the `doca_data` volume. The database must be empty on first start. A non-empty database must use a supported compatibility generation; reviewed additive changes are reconciled automatically, while destructive or semantic differences are reported for review. Do not delete a database that already contains users.
+
+## Server release checks
+
+In **Administration → Site and services → Site profile**, Doca shows the installed server version. Automatic checks are on by default. When due, the host sends its version and a random deployment ID to the official plugin store at most once per hour. Turn off the switch to stop new requests. The local setting and ID are shared by replicas using the same database. The official store endpoint is specified for a separate rollout. [Release check protocol](doca-release-check-protocol.md)
+
+When a newer release is available, read its release notes and back up the deployment. Update the `image` of the `doca` service in your existing Compose file to the exact tag shown. Keep the original project name, volumes and credentials. Run the command below from the original deployment directory.
+
+```sh
+docker compose pull doca && docker compose up -d --no-deps doca
+```
 
 ## Reverse proxy
 

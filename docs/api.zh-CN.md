@@ -8,6 +8,8 @@
 
 下表路径以 `/api/v1` 为前缀。浏览器使用 HttpOnly 会话 Cookie；写请求要求配置的 Host 和同源 Origin。原生客户端使用宿主认证 Bearer 会话，插件 WebView 使用受限的插件会话。公开资源只开放其实际允许的读入口。
 
+Android 0.1.1 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-doca-client-platform: android`。Doca 0.3.2 返回不会自动到期的原生 `sessionToken`，不设置浏览器 Cookie。旧会话继续按原有效期使用，服务端仍可撤销令牌。
+
 元数据 `version`、配置 `revision`、正文 `seq`/`epochId` 各有职责；读取最新值后提交。409 表示冲突或协议/状态不支持，不自动强制覆盖。分页参数因接口而异，按 `nextCursor` 或 `nextOffset` 继续。无内容阅读权通常返回 404，系统管理权不会授予私有正文访问。
 
 ## 账号与管理
@@ -24,6 +26,8 @@
 | `GET /admin/registration-reviews` | 管理员审批列表 |
 | `POST /admin/registration-reviews/:id` | `{decision:approved\|rejected,message?}`，独立审批 |
 | `GET /admin/stats` | 聚合统计，不授予内容权限 |
+| `GET /admin/release-check` | 读取本地版本检查状态，仅限系统管理员 |
+| `PUT /admin/release-check` | 用 `{enabled: boolean}` 修改部署级开关并返回状态，仅限系统管理员 |
 | `GET /admin/users/:id/resource-handover` | 停用账号的资源清单，仅管理员可用 |
 | `POST /admin/users/:id/resource-handover/preview`、`POST /admin/users/:id/resource-handover/execute` | 预览／确认所选所有权和授权变更，见[资源交接](admin-resource-handover.zh-CN.md) |
 

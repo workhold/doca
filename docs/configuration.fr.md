@@ -100,6 +100,8 @@ DOCA_SESSION_TTL_SECONDS=86400
 DOCA_MOBILE_SESSION_TTL_SECONDS=15552000
 ```
 
+Une nouvelle connexion Android 0.1.1 à Doca 0.3.2 n’expire pas automatiquement. Les sessions existantes et les autres connexions mobiles restent soumises à la durée configurée.
+
 Redémarrer pour appliquer les modifications de déploiement. Les sessions navigateur déjà créées conservent leur durée de validité stockée ; les nouveaux accès utilisent la nouvelle durée de vie, et les renouvellements mobiles utilisent la durée de vie mobile configurée. Aucune ligne de session ou format persistant n’est converti. Les cookies de session et de flux d’authentification sont utilisés. `Secure` Sur HTTPS, tandis que HTTP continue `HttpOnly` et la politique SameSite existante. Les sites HTTP utilisent `ws` pour les connexions en temps réel.
 
 L’adaptateur de navigateur HTTP approuvé fournit un UUID v4. `crypto.getRandomValues` quand `crypto.randomUUID` Manque, et fournit uniquement SHA-256 `crypto.subtle.digest` à travers les ancrages `@noble/hashes` quand `crypto.subtle` manque. Les implémentations natives restent en usage lorsqu’elles sont présentes. Le digest correspond aux bytes natifs ; les IDs existants, les sommes de contrôle de feuille de calcul et les formats de document ne sont pas convertis. Cela ne permet pas d’utiliser d’autres opérations WebCrypto.
