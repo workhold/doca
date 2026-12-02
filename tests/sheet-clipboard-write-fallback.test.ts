@@ -148,12 +148,13 @@ it("counts the copy as written when the event carried the data, whatever the com
   expect([...page.clipboard]).toEqual([["text/plain", "abc"]]);
 });
 
-it("writes a denied statistic copy (writeText) the old way", async () => {
+it("writes a denied copy of a link (writeText) the old way", async () => {
+  // The share dialog of the same page copies its link this way while the sheet is open.
   start({ answer: "deny" });
   openSheet();
-  await expect(navigator.clipboard.writeText("统计值 42")).resolves.toBeUndefined();
+  await expect(navigator.clipboard.writeText("https://example.invalid/s/abc")).resolves.toBeUndefined();
   expect(page.commands).toEqual(["copy"]);
-  expect([...page.clipboard]).toEqual([["text/plain", "统计值 42"]]);
+  expect([...page.clipboard]).toEqual([["text/plain", "https://example.invalid/s/abc"]]);
 });
 
 it("hands a non-denial of writeText straight back to the page", async () => {

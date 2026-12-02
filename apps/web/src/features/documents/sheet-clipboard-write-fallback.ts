@@ -17,6 +17,10 @@ import { useEffect } from "react";
  * 范围：普通浏览器里异步接口会成功，这里什么都不做；只有被拒绝时才回退，且回退只写 `text/plain` 和
  * `text/html`。读取剪贴板、粘贴和其它错误都不碰。表格视图关闭后还原。
  *
+ * 为什么也包 `writeText`：它和 `write` 一样要过权限检查。表格页面打开期间，页面上会调用它的地方是
+ * “分享”对话框里的“复制链接”按钮；不一起处理的话，同一个页面里表格能复制、按钮却失败，说不通。
+ * 这个包装是页面级的，所以它只在表格视图存在时生效，别的页面不受影响。
+ *
  * The old command is deprecated but every current browser still ships it. A browser that drops it makes copy fail
  * again in a denying host, where the denial itself has to be fixed (DSH: discussion 10603).
  */
@@ -118,7 +122,7 @@ function legacyCopy(formats: TextFormats): boolean {
 
 /**
  * Puts the fallback in front of one write method of the page's clipboard; the returned function takes it back out.
- * `write` carries the grid's copy and cut, `writeText` the copy button of the sheet's statistic bar.
+ * `write` carries the grid's copy and cut, `writeText` the share dialog's copy-link button of the same page.
  */
 function wrapClipboardMethod(
   clipboard: Clipboard,
