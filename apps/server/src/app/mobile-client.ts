@@ -250,7 +250,8 @@ export function registerMobileClient(
     },
   );
 
-  api.post("/api/v1/auth/qr", async (req) => {
+  api.post("/api/v1/auth/qr", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
     await requireQrLogin(db);
     await limit(`qr:${req.ip}`, 10);
     const pageOrigin = req.headers.origin;
@@ -273,6 +274,7 @@ export function registerMobileClient(
         secret_hash: tokenHash(secret),
         user_id: null,
         expires_at: expiresAt,
+        scanned_at: null,
       })
       .execute();
     const payload = `doca-login:${pageOrigin}:${code}`;
@@ -288,6 +290,7 @@ export function registerMobileClient(
   api.get<{ Params: { code: string } }>(
     "/api/v1/auth/qr/:code",
     async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
       await requireQrLogin(db);
       await limit(`qr-poll:${req.ip}`, 90);
       return claimQrLogin(
@@ -300,23 +303,36 @@ export function registerMobileClient(
     },
   );
 
-  api.post<{ Params: { code: string } }>(
-    "/api/v1/auth/qr/:code/confirm",
-    async (req) => {
-      await requireQrLogin(db);
-      const actor = authenticated(req);
-      await limit(`qr-confirm:${actor.id}`, 20);
-      const row = await loadQrLogin(db, req.params.code);
-      if (row.user_id && row.user_id !== actor.id)
-        fail(409, "这个二维码已由其他账号确认");
-      await db
-        .updateTable("qr_logins")
-        .set({ user_id: actor.id })
-        .where("id", "=", row.id)
-        .execute();
-      return { ok: true };
-    },
-  );
+  for (const action of ["scan", "confirm"] as const) {
+    api.post<{ Params: { code: string } }>(
+      `/api/v1/auth/qr/:code/${action}`,
+      async (req, reply) => {
+        reply.header("Cache-Control", "no-store");
+        await requireQrLogin(db);
+        const actor = authenticated(req);
+        await limit(`qr-${action}:${actor.id}`, 20);
+        const row = await loadQrLogin(db, req.params.code);
+        const now = new Date().toISOString();
+        const result = await db
+          .updateTable("qr_logins")
+          .set(({ fn, val }) => action === "scan"
+            ? { scanned_at: fn.coalesce("scanned_at", val(now)) }
+            : { user_id: actor.id })
+          .where("id", "=", row.id)
+          .where("expires_at", ">", now)
+          .where((eb) => eb.or([
+            eb("user_id", "is", null),
+            eb("user_id", "=", actor.id),
+          ]))
+          .executeTakeFirst();
+        if (!result.numUpdatedRows) {
+          await loadQrLogin(db, req.params.code);
+          fail(409, "这个二维码已由其他账号确认");
+        }
+        return { ok: true };
+      },
+    );
+  }
 }
 
 async function requireQrLogin(db: DB) {
@@ -353,26 +369,31 @@ async function claimQrLogin(
   const row = await loadQrLogin(db, code);
   if (!qrCodePattern.test(secret) || row.secret_hash !== tokenHash(secret))
     fail(401, "登录凭证无效");
-  if (!row.user_id)
-    return { status: "pending" as const, expiresAt: row.expires_at };
-  const removed = await db
-    .deleteFrom("qr_logins")
-    .where("id", "=", row.id)
-    .where("user_id", "=", row.user_id)
-    .executeTakeFirst();
-  if (!removed.numDeletedRows) fail(410, "二维码已失效，请刷新网页");
-  const token = randomBytes(32).toString("hex");
-  await db
-    .insertInto("sessions")
-    .values({
+  const userId = row.user_id;
+  if (!userId)
+    return {
+      status: row.scanned_at ? "scanned" as const : "pending" as const,
+      expiresAt: row.expires_at,
+    };
+  const token = await db.transaction().execute(async (tx) => {
+    const removed = await tx
+      .deleteFrom("qr_logins")
+      .where("id", "=", row.id)
+      .where("user_id", "=", userId)
+      .where("expires_at", ">", new Date().toISOString())
+      .executeTakeFirst();
+    if (!removed.numDeletedRows) fail(410, "二维码已失效，请刷新网页");
+    const token = randomBytes(32).toString("hex");
+    await tx.insertInto("sessions").values({
       id: tokenHash(token),
-      user_id: row.user_id,
+      user_id: userId,
       expires_at: new Date(
         Date.now() + sessionDurations().browserSeconds * 1000,
       ).toISOString(),
-    })
-    .execute();
-  await recordLogin(db, row.user_id);
+    }).execute();
+    await recordLogin(tx, userId);
+    return token;
+  });
   reply.header("Set-Cookie", cookie(token));
   return { status: "active" as const };
 }

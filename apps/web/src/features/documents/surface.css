@@ -24,6 +24,29 @@
   min-width: 0;
   min-height: 0;
 }
+.mobile-presentation-controls {
+  display: none;
+}
+.mobile-editor-shell .presentation-document {
+  flex-direction: column;
+}
+.mobile-editor-shell .presentation-document .eppt-present-action {
+  display: none;
+}
+.mobile-editor-shell .mobile-presentation-controls {
+  display: flex;
+  flex: none;
+  padding: 0 8px;
+  background: var(--surface, #fff);
+}
+.mobile-presentation-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--accent);
+}
 .ppt-comment-action {
   color: #b87800;
   background: #fff8df;

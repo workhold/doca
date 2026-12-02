@@ -269,22 +269,50 @@ it("keeps a mobile session for months and logs the browser in from a confirmed c
   });
   expect(anonymous.statusCode).toBe(401);
 
-  const confirm = await app.inject({
+  const unauthorizedScan = await app.inject({
     method: "POST",
-    url: `/api/v1/auth/qr/${code}/confirm`,
-    headers: { ...host, authorization: `Bearer ${token}` },
+    url: `/api/v1/auth/qr/${code}/scan`,
+    headers: { ...host, origin },
   });
-  expect(confirm.statusCode, confirm.body).toBe(200);
+  expect(unauthorizedScan.statusCode).toBe(401);
 
-  const done = await app.inject({
-    method: "GET",
-    url: `/api/v1/auth/qr/${code}`,
-    headers: { ...host, "x-doca-qr-secret": secret },
+  const action = (path: "scan" | "confirm", bearer = token, challenge = code) => app.inject({
+    method: "POST", url: `/api/v1/auth/qr/${challenge}/${path}`,
+    headers: { ...host, authorization: `Bearer ${bearer}` },
   });
+  const poll = (key = secret, challenge = code) => app.inject({
+    method: "GET", url: `/api/v1/auth/qr/${challenge}`,
+    headers: { ...host, "x-doca-qr-secret": key },
+  });
+  expect((await action("scan")).statusCode).toBe(200);
+  expect((await action("scan")).statusCode).toBe(200);
+  const scanned = await poll();
+  expect(scanned.statusCode).toBe(200);
+  expect(scanned.json()).toEqual({ status: "scanned", expiresAt: created.json().expiresAt });
+  expect(scanned.headers["set-cookie"]).toBeUndefined();
+  expect(scanned.headers["cache-control"]).toBe("no-store");
+  expect((await poll("a".repeat(64))).statusCode).toBe(401);
+
+  const owner = await db.selectFrom("users").selectAll().where("login", "=", "mobile").executeTakeFirstOrThrow();
+  const other = await createUser(db, { login: "other-mobile", displayName: "Other mobile user", password }, { actor: { ...owner, admin: 1 } });
+  const otherSession = await app.inject({
+    method: "POST", url: "/api/v1/auth/login", headers: { ...host, "x-doca-client": "mobile" },
+    payload: { login: other.public_id, password },
+  });
+  expect(otherSession.statusCode, otherSession.body).toBe(200);
+  const competing = await Promise.all([action("confirm"), action("confirm", otherSession.json().sessionToken)]);
+  expect(competing.map((response) => response.statusCode).sort()).toEqual([200, 409]);
+  const winningId = competing[0]!.statusCode === 200 ? owner.id : other.id;
+
+  const claims = await Promise.all([poll(), poll()]);
+  expect(claims.map((response) => response.statusCode).sort()).toEqual([200, 410]);
+  const done = claims.find((response) => response.statusCode === 200)!;
   expect(done.statusCode, done.body).toBe(200);
   expect(done.json().status).toBe("active");
   const cookie = String(done.headers["set-cookie"]).split(";")[0]!;
   expect(cookie).toContain("doca_session=");
+  const user = await app.inject({ method: "GET", url: "/api/v1/me", headers: { ...host, cookie } });
+  expect(user.json().user.id).toBe(winningId);
   const web = await app.inject({
     method: "POST",
     url: "/api/v1/me/heartbeat",
@@ -292,10 +320,21 @@ it("keeps a mobile session for months and logs the browser in from a confirmed c
   });
   expect(web.statusCode, web.body).toBe(200);
 
-  const replay = await app.inject({
-    method: "GET",
-    url: `/api/v1/auth/qr/${code}`,
-    headers: { ...host, "x-doca-qr-secret": secret },
-  });
-  expect(replay.statusCode).toBe(410);
+  expect((await poll()).statusCode).toBe(410);
+  expect((await action("scan")).statusCode).toBe(410);
+
+  const anotherCode = async () => {
+    const response = await app.inject({ method: "POST", url: "/api/v1/auth/qr", headers: { ...host, origin } });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json() as { code: string; secret: string };
+  };
+  const legacy = await anotherCode();
+  expect((await action("confirm", token, legacy.code)).statusCode).toBe(200);
+  expect((await poll(legacy.secret, legacy.code)).json().status).toBe("active");
+
+  const expired = await anotherCode();
+  await db.updateTable("qr_logins").set({ expires_at: "2000-01-01T00:00:00.000Z" }).where("id", "=", tokenHash(expired.code)).execute();
+  expect((await action("scan", token, expired.code)).statusCode).toBe(410);
+  expect((await action("confirm", token, expired.code)).statusCode).toBe(410);
+  expect((await poll(expired.secret, expired.code)).statusCode).toBe(410);
 });

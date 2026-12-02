@@ -12,14 +12,22 @@ export function QrLogin({ logged }: { logged: () => Promise<void> }) {
   const [payload, setPayload] = useState("");
   const [error, setError] = useState<MessageKey | { message: string }>();
   const [copied, setCopied] = useState(false);
+  const [scanned, setScanned] = useState(false);
 
   useEffect(() => {
     let stop = false;
     let timer = 0;
+    const controller = new AbortController();
     async function issue() {
+      setSvg("");
+      setPayload("");
+      setScanned(false);
+      setCopied(false);
+      setError(undefined);
       const response = await fetch("/api/v1/auth/qr", {
         method: "POST",
         headers: { accept: "application/json" },
+        signal: controller.signal,
       });
       const data = await response.json();
       if (stop) return;
@@ -46,6 +54,8 @@ export function QrLogin({ logged }: { logged: () => Promise<void> }) {
         if (stop) return;
         try {
           const status = await fetch(`/api/v1/auth/qr/${data.code}`, {
+            cache: "no-store",
+            signal: controller.signal,
             headers: {
               accept: "application/json",
               "x-doca-qr-secret": data.secret,
@@ -53,7 +63,7 @@ export function QrLogin({ logged }: { logged: () => Promise<void> }) {
           });
           const body = await status.json().catch(() => ({}));
           if (stop) return;
-          if (body.status === "active") {
+          if (status.ok && body.status === "active") {
             await loggedRef.current();
             return;
           }
@@ -69,6 +79,8 @@ export function QrLogin({ logged }: { logged: () => Promise<void> }) {
             );
             return;
           }
+          setScanned(body.status === "scanned");
+          setError(undefined);
         } catch {
           if (!stop) setError("login.qr.statusFailed");
         }
@@ -82,6 +94,7 @@ export function QrLogin({ logged }: { logged: () => Promise<void> }) {
     void issue().catch(issueFailed);
     return () => {
       stop = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, []);
@@ -97,7 +110,11 @@ export function QrLogin({ logged }: { logged: () => Promise<void> }) {
       ) : (
         <p>{t("login.qr.loading")}</p>
       )}
-      <p>{t("login.qr.instruction")}</p>
+      <div role="status">
+        {scanned ? (
+          <p><strong>{t("login.qr.scanned")}</strong><br />{t("login.qr.awaitConfirmation")}</p>
+        ) : <p>{t("login.qr.instruction")}</p>}
+      </div>
       {payload ? (
         <button
           type="button"

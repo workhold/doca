@@ -1,27 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { useLayoutEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { IconButton, Text } from "react-native-paper";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
+import { colors } from "../../src/chrome";
 import { DocumentPanel } from "../../src/document-panel";
+import { useI18n } from "../../src/locale";
 import { mobileEditorScript } from "../../src/mobile-editor-css";
 
 export default function Document() {
   const { id, title, find } = useLocalSearchParams<{ id: string; title?: string; find?: string }>();
   const navigation = useNavigation();
   const { session } = useAuth();
-  const [heading, setHeading] = useState(title || "文档");
+  const { t } = useI18n();
+  const [heading, setHeading] = useState(title);
   const [panel, setPanel] = useState(false);
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: heading,
+      title: heading || t("mobile.screen.document"),
       headerShadowVisible: true,
-      headerRight: () => <IconButton icon="dots-horizontal" onPress={() => setPanel(true)} />,
+      headerRight: () => <IconButton icon="dots-horizontal" accessibilityLabel={t("doc.more")} onPress={() => setPanel(true)} />,
     });
-  }, [heading, navigation]);
+  }, [heading, navigation, t]);
   const ticket = useQuery({
     queryKey: ["webview-ticket", session?.origin, id],
     enabled: !!session && !!id,
@@ -44,10 +48,12 @@ export default function Document() {
     ...(find?.trim() ? { find: find.trim() } : {}),
   })}`;
   return (
-    <View style={styles.page}>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.page}>
       <WebView
-        style={styles.page}
+        style={styles.webview}
         source={{ uri: url }}
+        automaticallyAdjustContentInsets={false}
+        contentInsetAdjustmentBehavior="never"
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         setSupportMultipleWindows={false}
@@ -63,11 +69,12 @@ export default function Document() {
         }}
       />
       <DocumentPanel id={id} visible={panel} close={() => setPanel(false)} />
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#e5e6eb" },
+  page: { flex: 1, backgroundColor: colors.card },
+  webview: { flex: 1 },
   status: { margin: 24 },
 });

@@ -18,6 +18,8 @@ The Documents page scrolls through recent visits below its sticky filters. The L
 
 In the [mobile workspace source](../specs/036-mobile-workspace/spec.md), Home uses the active server's name and logo, and the account menu uses the same avatar preferences as Web. Recent documents appear in one list. A title emoji followed by a space and text replaces the format icon in mobile resource lists, and library cards display the cover set on Web.
 
+Recent documents show the library name when the server exposes it, or the same library or personal label as Web. Next to the profile picture, **Open link** accepts a document URL from the current server and **Scan** reads document or sign-in QR codes. Share invitations require confirmation before the App accepts access. [Mobile document experience](../specs/038-mobile-document-experience/spec.md)
+
 Files opens separate personal, shared, and system folders. Tap a file to preview it or open its actions menu to download, rename, move, or send it to trash as permitted. The add button creates a folder or uploads a file in the current location. A move changes the containing folder. AI files and document attachments in system folders are available for browsing and download.
 
 ## Sharing and permissions

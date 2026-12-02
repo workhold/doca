@@ -484,6 +484,7 @@ export const schemaEvolution = {
     "file_folder_share_links.expires_at",
     "file_folder_share_links.revision",
     "schema_baseline.structure_json",
+    "qr_logins.scanned_at",
   ],
 };
 
@@ -542,7 +543,7 @@ async function createMobileSchema(db: Kysely<any>) {
   for (const statement of [
     `CREATE TABLE IF NOT EXISTS "webview_tickets" ("id" varchar(64) primary key, "user_id" varchar(36) not null references "users" ("id") on delete cascade, "expires_at" varchar(32) not null)`,
     `CREATE INDEX IF NOT EXISTS "webview_tickets_expiry" on "webview_tickets" ("expires_at")`,
-    `CREATE TABLE IF NOT EXISTS "qr_logins" ("id" varchar(64) primary key, "secret_hash" varchar(64) not null, "user_id" varchar(36) references "users" ("id") on delete cascade, "expires_at" varchar(32) not null)`,
+    `CREATE TABLE IF NOT EXISTS "qr_logins" ("id" varchar(64) primary key, "secret_hash" varchar(64) not null, "user_id" varchar(36) references "users" ("id") on delete cascade, "expires_at" varchar(32) not null, "scanned_at" varchar(32))`,
     `CREATE INDEX IF NOT EXISTS "qr_logins_expiry" on "qr_logins" ("expires_at")`,
     `CREATE TABLE IF NOT EXISTS "push_devices" ("id" varchar(36) primary key, "user_id" varchar(36) not null references "users" ("id") on delete cascade, "token" varchar(200) not null unique, "platform" varchar(16) not null, "created_at" varchar(32) not null, "updated_at" varchar(32) not null)`,
     `CREATE INDEX IF NOT EXISTS "push_devices_user" on "push_devices" ("user_id")`,

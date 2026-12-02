@@ -1,6 +1,5 @@
 export const mobileEditorCss = `
 html, body { width: 100% !important; max-width: 100% !important; overflow-x: hidden !important; }
-.app-shell.mobile-editor-shell > .workspace { padding-top: 12px !important; }
 .editor-columns, .editor-columns.with-comments, .compact-document .editor-columns {
   display: block !important; width: 100% !important; max-width: 100% !important; min-width: 0 !important; padding: 8px 0 0 !important;
 }

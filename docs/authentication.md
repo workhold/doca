@@ -6,6 +6,12 @@ The remote-only desktop client adds a separate browser-approved host credential 
 
 This applies to the current Doca, which has no spaces and no organization tree. It covers local accounts, external identity providers, registration approval, and switching sign-in methods.
 
+## Sign in to Web with Doca App
+
+When the server enables QR sign-in, open **Scan** beside the profile picture on the App home screen. The App displays the saved account and server from the code. Scanning sends `POST /api/v1/auth/qr/:code/scan`. The browser's private polling key allows it to read `pending` and `scanned` while it stays signed out. Tapping **Sign in** sends `POST /api/v1/auth/qr/:code/confirm`. The original browser then claims a session once and opens the workspace. A code expires two minutes after issue.
+
+App 0.3.5 can confirm directly with a 0.3.6 server. App 0.3.6 uses the existing confirmation flow when the scan endpoint returns 404. [QR storage and upgrade](database-schema-evolution.md#qr-sign-in-scan-marker-036)
+
 ## Boundary
 
 One Doca user can link several sign-in identities. Documents, permissions, avatars, and preferences always belong to a stable `users.id`. Accounts are not merged by email, display name, or phone. The person signs in to the original account and links the new identity on purpose.

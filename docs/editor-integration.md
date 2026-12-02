@@ -18,6 +18,10 @@ Entries are in the [document feature](../apps/web/src/features/documents). Packa
 
 The host and all five editors support the same eight [interface languages](i18n.md). Sheet also applies the matching Univer locale to its native dialogs and menus.
 
+## Embedded documents on mobile
+
+The native navigation header holds the back button. The document fills the remaining WebView. Canvas uses the full workspace height. The embedded presentation toolbar starts the installed Slides package's controlled playback mode inside the viewport. The player handles previous, next and exit. The regular Web workspace uses browser fullscreen. [Mobile document verification](../specs/038-mobile-document-experience/validation.md)
+
 ## References, resources, and find
 
 Internal references retain stable UUIDs and relative `#/r/{id}` locations. Mentions retain user UUIDs and obey current directory policy. Forward/reverse references recheck reading permission; references grant no access.

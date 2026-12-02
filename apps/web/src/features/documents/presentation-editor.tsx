@@ -5,7 +5,7 @@ import { useCommentHighlight } from "@web/features/comments/use-comment-highligh
 import { AIReferenceButton } from "@web/features/ai/ai-context.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Y from "yjs";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Play } from "lucide-react";
 import { useDocumentEditorMode } from "@web/features/documents/document-mode.js";
 import { useAttachmentPreview } from "./attachment-preview.js";
 import {
@@ -158,6 +158,11 @@ export default function PresentationDocument({
           void document.exitFullscreen().catch(() => undefined);
         return;
       }
+      if (root.current?.closest(".mobile-editor-shell")) {
+        setError("");
+        setPresenting(true);
+        return;
+      }
       if (!workspace?.requestFullscreen) {
         setError(t("doc.fullscreenUnsupported"));
         setPresenting(false);
@@ -188,6 +193,7 @@ export default function PresentationDocument({
   }, [id, changePresentation]);
   useEffect(() => {
     const sync = () => {
+      if (root.current?.closest(".mobile-editor-shell")) return;
       const workspace = root.current?.closest<HTMLElement>(".workspace");
       if (document.fullscreenElement !== workspace) setPresenting(false);
     };
@@ -344,6 +350,14 @@ export default function PresentationDocument({
           },
         ]}
       />
+      {ready && model && !presenting && !failed && (
+        <div className="mobile-presentation-controls">
+          <button type="button" onClick={() => changePresentation(true)}>
+            <Play size={16} aria-hidden="true" />
+            {t("doc.present")}
+          </button>
+        </div>
+      )}
       {model ? (
         <EditorRecoveryBoundary
           onFailure={() => setFailed(true)}

@@ -139,9 +139,6 @@ export default function Settings() {
           <Pressable style={styles.action} onPress={() => router.push("/account")}>
             <Text style={styles.actionText}>{t("account.profile")}</Text>
           </Pressable>
-          <Pressable style={styles.action} onPress={() => router.push("/scan")}>
-            <Text style={styles.actionText}>{t("mobile.settings.scan")}</Text>
-          </Pressable>
           <Pressable style={styles.action} onPress={logout}>
             <Text style={styles.danger}>{t("mobile.settings.signOutServer")}</Text>
           </Pressable>
