@@ -71,6 +71,8 @@ Additional environment variables must be forwarded explicitly in the Compose ser
 
 ## Administrator settings and applying changes
 
+System administrators can turn off **Check for updates automatically** in **Admin → Site and services → Site profile → Software version**. [Opt-out steps and data sent](deployment.md#server-release-checks)
+
 The system Logo is managed under **Site & services → Site information → System logo**. Administrators can preview and save a PNG/JPEG/WebP image up to 5 MB, or restore the default icon. It appears in navigation, sign-in and non-document favicons; document tabs keep their own icons. The normalized PNG is stored in `settings.site_logo`, using the same revision as other site settings. Historical NULL retains the default icon. See the [0.2.24 upgrade requirements](releases/0.2.24.md) before updating an existing installation.
 
 Registration, identity providers, verification gateways, search, AI models, and webhook subscriptions use their administration pages. File backend credentials stay in the environment; the storage page is read-only. Platform service credentials and plugin encrypted credentials are separate services; see [service credentials](service-credentials.md).

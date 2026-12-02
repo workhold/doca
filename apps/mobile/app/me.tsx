@@ -3,6 +3,7 @@ import { Redirect, Stack, useRouter } from "expo-router";
 import { Bell, ChevronRight, Ellipsis, Languages, LogOut, ScanLine, Server, Settings, UserRound } from "lucide-react-native";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
+import { AccountAvatar, useAccountProfile } from "../src/account-avatar";
 import { useAuth } from "../src/auth";
 import { colors, LoadingState } from "../src/chrome";
 import { useI18n } from "../src/locale";
@@ -38,6 +39,7 @@ export default function MyAccount() {
   const router = useRouter();
   const { ready, session, signOut } = useAuth();
   const { t, locale } = useI18n();
+  const { data: profile } = useAccountProfile();
 
   if (!ready) return <LoadingState label={t("common.loading")} />;
   if (!session) return <Redirect href="/login" />;
@@ -56,11 +58,9 @@ export default function MyAccount() {
       <Stack.Screen options={{ title: t("mobile.me.title") }} />
       <View style={styles.panel}>
         <View style={styles.identity}>
-          <View accessible={false} style={styles.avatar}>
-            {session.name.trim() ? <Text style={styles.avatarText}>{session.name.trim().slice(0, 1)}</Text> : <UserRound size={23} color={colors.accent} />}
-          </View>
+          <AccountAvatar profile={profile} session={session} size={48} />
           <View style={styles.rowCopy}>
-            <Text style={styles.name}>{session.name}</Text>
+            <Text style={styles.name}>{profile?.profileName || session.name}</Text>
             <Text selectable style={styles.detail}>{session.origin}</Text>
           </View>
         </View>
@@ -105,8 +105,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   identity: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 },
-  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.selected, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontSize: 20, fontWeight: "700", color: colors.accent },
   name: { fontSize: 18, fontWeight: "700", color: colors.ink },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
   row: { minHeight: 54, flexDirection: "row", alignItems: "center", paddingVertical: 7, gap: 10 },

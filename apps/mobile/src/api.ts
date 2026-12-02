@@ -107,12 +107,5 @@ export type Resource = {
   visited_at?: string | null;
   library_id: string | null;
   parent_id: string | null;
-};
-
-export const formatLabel: Record<Resource["format"], string> = {
-  rich_text: "富文本",
-  markdown: "Markdown",
-  spreadsheet: "表格",
-  presentation: "演示",
-  canvas: "画布",
+  cover_asset_id?: string | null;
 };

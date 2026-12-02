@@ -14,6 +14,12 @@ The offline workspace source adds **Account menu → Offline documents** to the 
 
 The Documents page scrolls through recent visits below its sticky filters. The Libraries page and the offline document directory can also scroll to the final item when their lists exceed the viewport.
 
+## Mobile workspace
+
+In the [mobile workspace source](../specs/036-mobile-workspace/spec.md), Home uses the active server's name and logo, and the account menu uses the same avatar preferences as Web. Recent documents appear in one list. A title emoji followed by a space and text replaces the format icon in mobile resource lists, and library cards display the cover set on Web.
+
+Files opens separate personal, shared, and system folders. Tap a file to preview it or open its actions menu to download, rename, move, or send it to trash as permitted. The add button creates a folder or uploads a file in the current location. A move changes the containing folder. AI files and document attachments in system folders are available for browsing and download.
+
 ## Sharing and permissions
 
 The sharing panel manages visibility, invitations, member authorization sources, and links. Changes check a version or revision; refresh after a 409 conflict. Management and ownership operations follow their own authorization rules; see [permissions](permission-inheritance.md).

@@ -11,6 +11,7 @@ import { Button, MD3LightTheme, PaperProvider } from "react-native-paper";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer } from "react-native-drawer-layout";
 import { ChevronRight, MessageSquare } from "lucide-react-native";
+import { AccountAvatar, useAccountProfile } from "../src/account-avatar";
 import { AuthProvider, useAuth } from "../src/auth";
 import { MobileNavigationArea } from "../src/plugins/navigation";
 import {
@@ -67,8 +68,8 @@ function AccountMenu({ close }: { close: () => void }) {
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const { t } = useI18n();
+  const { data: profile } = useAccountProfile();
   if (!session) return null;
-  const initial = session.name.slice(0, 1);
 
   function open(path: "/account" | "/settings") {
     close();
@@ -78,11 +79,9 @@ function AccountMenu({ close }: { close: () => void }) {
   return (
     <View style={[menuStyles.menu, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 12 }]}>
       <Pressable style={menuStyles.user} onPress={() => open("/account")}>
-        <View style={menuStyles.avatar}>
-          <Text style={menuStyles.avatarText}>{initial}</Text>
-        </View>
+        <AccountAvatar profile={profile} session={session} size={44} />
         <View style={menuStyles.userCopy}>
-          <Text style={menuStyles.name}>{session.name}</Text>
+          <Text style={menuStyles.name}>{profile?.profileName || session.name}</Text>
           <Text style={menuStyles.origin} numberOfLines={1}>
             {t("account.profile")}
           </Text>
@@ -256,15 +255,6 @@ const menuStyles = StyleSheet.create({
   drawer: { width: 288, backgroundColor: "#fff" },
   menu: { flex: 1, backgroundColor: "#fff", paddingHorizontal: 16 },
   user: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 28 },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.selected,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: { color: colors.accent, fontSize: 18, fontWeight: "700" },
   userCopy: { flex: 1 },
   name: { color: colors.ink, fontSize: 16, fontWeight: "600" },
   origin: { color: colors.muted, fontSize: 12, marginTop: 2 },

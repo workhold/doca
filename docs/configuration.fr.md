@@ -83,6 +83,8 @@ D'autres variables d'environnement doivent être transmises explicitement dans l
 
 ## Paramètres de l'administrateur et application des modifications
 
+Les administrateurs système peuvent désactiver **Vérifier automatiquement les mises à jour** dans **Administrateur → Site et services → Profil du site → Version du logiciel**. [Étapes de désactivation et données envoyées](deployment.fr.md#vérification-de-la-version-du-serveur)
+
 Le système Logo est géré par **Site & services → Informations sur le site → Logo du système**Les administrateurs peuvent visualiser et sauvegarder une image PNG/JPEG/WebP de jusqu’à 5 MB, ou restaurer l’icône par défaut. Elle apparaît dans les icônes de navigation, de connexion et des onglets non liés aux documents ; les onglets de documents conservent leurs propres icônes. L’image PNG normalisée est stockée. `settings.site_logo`, en utilisant la même révision que les autres paramètres du site. Le statut historique NULL conserve l’icône par défaut. Voir [Exigences d’amélioration de la version 0.2.24](releases/0.2.24.md) avant de mettre à jour une installation existante.
 
 Inscription, fournisseurs d’identité, passerelles de vérification, recherche, modèles d’IA et abonnements webhook utilisent leurs pages d’administration. Les identifiants du backend de fichiers restent dans l’environnement ; la page de stockage est uniquement consultable. Les identifiants de service de plateforme et les identifiants chiffrés du plugin sont des services distincts ; voir [credences de service](service-credentials.fr.md).

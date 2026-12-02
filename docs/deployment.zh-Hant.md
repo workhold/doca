@@ -36,7 +36,7 @@ cp docker.env.example .env
 
 檔案儲存還需要 `DOCA_FILE_STORE_ID` 和 `DOCA_FILE_STORES_JSON`，示例見 `docker.env.example`。後端路徑和金鑰透過環境變數提供，管理頁只讀展示。見[檔案儲存](storage.zh-Hant.md)。
 
-當前宿主使用資料庫代際 `doca-2026-10-12-book-payload-storage-v1`。對已釋出 0.1.22 的 `doca-2026-10-09-history-storage-v1`，啟動時以最新 DDL 檢查並對齊結構、記錄新代際；舊 SQL 知識冊成果等全部業務行原樣保留，不增加正文轉換、單獨清理或舊正文適配。殘留舊知識冊記錄可能需人工處理，已有 0.1.23 物件儲存資料保留。見[資料庫結構演進](database-schema-evolution.zh-Hant.md)及[當前發行要求](releases/0.3.4.zh-Hant.md)。0.1.13 的準確基線 `doca-2026-10-08-knowledge-books-v2` 仍需按下方步驟顯式升級歷史儲存。保留原資料庫、私有物件、配置和憑證主金鑰。
+當前宿主使用資料庫代際 `doca-2026-10-12-book-payload-storage-v1`。對已釋出 0.1.22 的 `doca-2026-10-09-history-storage-v1`，啟動時以最新 DDL 檢查並對齊結構、記錄新代際；舊 SQL 知識冊成果等全部業務行原樣保留，不增加正文轉換、單獨清理或舊正文適配。殘留舊知識冊記錄可能需人工處理，已有 0.1.23 物件儲存資料保留。見[資料庫結構演進](database-schema-evolution.zh-Hant.md)及[當前發行要求](releases/0.3.5.zh-Hant.md)。0.1.13 的準確基線 `doca-2026-10-08-knowledge-books-v2` 仍需按下方步驟顯式升級歷史儲存。保留原資料庫、私有物件、配置和憑證主金鑰。
 
 `DOCA_ORIGIN` 是使用者在瀏覽器裡開啟的地址。包括生產環境在內，均支援 HTTP 和 HTTPS。不要加子路徑、查詢引數或片段；根路徑末尾斜槓會被規範化。
 
@@ -91,6 +91,31 @@ curl -fsS -H 'Host: docs.example.com' http://127.0.0.1:39120/health
 文件渲染還需實際部署檢查：當前檢出新增 LibreOffice 和啟用沙箱的 Chromium，可選 SAM 另需可信 Linux 執行環境。元件邊界、內建 Chromium seccomp 策略和顯式 SAM 掛載見 [Docker 文件渲染器](docker-rendering.zh-Hant.md)，服務健康不代表這些工具已經可用。
 
 SQLite、上傳檔案和 AI 資料庫儲存在 `doca_data` 卷。首次啟動時資料庫必須是空的。非空資料庫必須屬於支援的相容代際；已審定的新增結構會自動補齊，破壞性或語義差異會報告待確認。不要刪除已經有使用者的資料庫。
+
+## 伺服器版本檢查
+
+Doca 預設開啟自動檢查更新，新部署可能在首次啟動時送出檢查請求。Doca 透過這項請求查詢最新穩定版，官方外掛商店也用它統計線上部署數及每日不重複的回報部署數。
+
+### 關閉自動檢查更新
+
+1. 以系統管理員身分登入 Doca，開啟 **管理中心 → 站點與服務 → 站點資訊**。
+2. 在 **軟體版本** 卡片關閉 **自動檢查更新**。顯示 **已關閉版本檢查** 即表示設定已儲存。
+
+關閉後，Doca 立即停止安排新的檢查。關閉前已開始的檢查仍可能送達商店。設定儲存在站點資料庫中，適用於共用該資料庫的所有副本，重新啟動後仍然有效。
+
+### 回報欄位
+
+Doca 伺服器向官方外掛商店傳送 `POST https://store.smartdoca.cc/api/v1/doca/releases/check`。共用同一資料庫的所有副本每 60 分鐘合計最多嘗試一次，失敗的嘗試也計入間隔。
+
+JSON 請求主體僅包含以下三個欄位。商店也能看到連線的來源 IP 位址。
+
+| 欄位 | 傳送的值 |
+| --- | --- |
+| `protocolVersion` | 固定整數 `1`，表示版本檢查協定。 |
+| `currentVersion` | 目前執行中的 Doca 伺服器版本，例如 `0.3.4`。 |
+| `deploymentId` | 隨機產生並儲存在站點資料庫中的 UUID v4。共用該資料庫的副本在重新啟動後仍使用同一識別碼。 |
+
+商店按部署識別碼移除重複回報。最後一次成功回報滿 3 小時後，該部署退出線上統計。[版本檢查協定](doca-release-check-protocol.md)
 
 <a id="反向代理"></a>
 

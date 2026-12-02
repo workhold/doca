@@ -1,62 +1,56 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
-import { ArrowUpRight, BookOpen, ChevronRight, FileCode, FileText, LayoutDashboard, Presentation, Table2 } from "lucide-react-native";
+import { ChevronRight } from "lucide-react-native";
 import { useCallback, type ReactNode } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, formatLabel, type Resource } from "./api";
+import { api, type Resource } from "./api";
+import { assetImageSource } from "./asset-image";
 import { useAuth } from "./auth";
 import { colors, EmptyState, LoadingState } from "./chrome";
 import { relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
-
-const formats = {
-  rich_text: { Icon: FileText, bg: colors.selected, ink: colors.accent },
-  markdown: { Icon: FileCode, bg: colors.assistantSoft, ink: colors.assistantInk },
-  spreadsheet: { Icon: Table2, bg: "#e6f4ed", ink: "#257456" },
-  presentation: { Icon: Presentation, bg: "#fbf1df", ink: "#875417" },
-  canvas: { Icon: LayoutDashboard, bg: colors.assistantSoft, ink: colors.assistantInk },
-} satisfies Record<Resource["format"], { Icon: typeof FileText; bg: string; ink: string }>;
+import { formatMessage, ResourceIcon, splitTitleIcon } from "./resource-icon";
 
 type ResourcePage = { items: Resource[]; nextCursor?: string | null };
+const coverColors = ["#536988", "#527b77", "#807095", "#826751"] as const;
 
 export function ResourceList({
   params,
   empty,
   header,
-  featureLatest = false,
 }: {
   params: Record<string, string>;
   empty: string;
   header?: ReactNode;
-  featureLatest?: boolean;
 }) {
   const router = useRouter();
   const { session } = useAuth();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const insets = useSafeAreaInsets();
   const queryText = new URLSearchParams(params).toString();
   const query = useInfiniteQuery({
     queryKey: ["resources", session?.origin, queryText],
     enabled: !!session,
     initialPageParam: "",
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       api<ResourcePage>(
         `/resources?${queryText}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`,
-        { session },
+        { session, signal },
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
   const { refetch } = query;
+  const recent = params.scope === "recent";
   useFocusEffect(useCallback(() => {
-    if (featureLatest && session) void refetch();
-  }, [featureLatest, session, refetch]));
+    if (recent && session) void refetch({ cancelRefetch: false });
+  }, [recent, session, refetch]));
   const pull = usePull(refetch);
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
-  const featured = featureLatest ? items[0] : undefined;
   const error = query.error instanceof Error ? query.error.message : t("common.failed");
 
   function open(item: Resource) {
@@ -66,16 +60,13 @@ export function ResourceList({
     });
   }
 
-  function updated(item: Resource) {
-    return relativeTime(params.sort === "visited_at" ? item.visited_at || item.updated_at : item.updated_at);
-  }
-
   return (
     <View style={styles.page}>
       <FlashList
-        data={featured ? items.slice(1) : items}
+        data={items}
         keyExtractor={(item) => item.id}
-        estimatedItemSize={65}
+        getItemType={(item) => item.kind}
+        estimatedItemSize={params.kind === "library" ? 198 : 65}
         contentContainerStyle={{ paddingBottom: Math.max(22, insets.bottom + 12) }}
         onEndReachedThreshold={0.5}
         onEndReached={() => {
@@ -84,29 +75,6 @@ export function ResourceList({
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
         ListHeaderComponent={
           <>
-            {featured ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${t("mobile.home.resume")} ${featured.title || t("shell.untitled")}`}
-                onPress={() => open(featured)}
-                style={({ pressed }) => [styles.feature, pressed && styles.pressed]}
-              >
-                <View style={styles.featureCopy}>
-                  <View style={styles.featureAction}>
-                    <Text style={styles.featureMeta}>{t("mobile.home.resume")}</Text>
-                    <ArrowUpRight color={colors.featureDetail} size={15} />
-                  </View>
-                  <Text numberOfLines={3} style={styles.featureTitle}>{featured.title || t("shell.untitled")}</Text>
-                  <Text style={styles.featureMeta}>{updated(featured)}</Text>
-                </View>
-                <View importantForAccessibility="no-hide-descendants" style={styles.paper}>
-                  <FileText color={colors.accent} size={22} />
-                  <View style={[styles.paperLine, styles.paperTitle]} />
-                  <View style={styles.paperLine} />
-                  <View style={[styles.paperLine, styles.paperShort]} />
-                </View>
-              </Pressable>
-            ) : null}
             {header}
             {query.isError ? (
               <View style={styles.problem} accessibilityLiveRegion="polite">
@@ -118,25 +86,53 @@ export function ResourceList({
         }
         ListEmptyComponent={
           query.isPending ? <LoadingState label={t("common.loading")} />
-            : !featured && !query.isError ? <EmptyState title={empty} /> : null
+            : !query.isError ? <EmptyState title={empty} /> : null
         }
-        renderItem={({ item }) => {
-          const library = item.kind === "library";
-          const { Icon, bg, ink } = library
-            ? { Icon: BookOpen, bg: colors.selected, ink: colors.accent }
-            : formats[item.format];
+        renderItem={({ item, index }) => {
+          const { icon, text } = splitTitleIcon(item.title);
+          const title = text || t("shell.untitled");
+          const updated = relativeTime(recent ? item.visited_at || item.updated_at : item.updated_at, locale);
+          if (item.kind === "library") {
+            const source = session && item.cover_asset_id ? assetImageSource(session, item.cover_asset_id) : undefined;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => open(item)}
+                style={({ pressed }) => [styles.libraryCard, pressed && styles.pressed]}
+              >
+                <View style={[styles.libraryCover, { backgroundColor: coverColors[index % coverColors.length] }]}>
+                  {source ? (
+                    <>
+                      <Image
+                        source={source}
+                        recyclingKey={source.uri}
+                        cachePolicy="none"
+                        style={StyleSheet.absoluteFill}
+                        contentFit="cover"
+                      />
+                      <View style={styles.coverScrim} />
+                    </>
+                  ) : null}
+                  <ResourceIcon resource={item} icon={icon} />
+                  <Text style={styles.libraryTitle} numberOfLines={2}>{title}</Text>
+                </View>
+                <View style={styles.libraryFooter}>
+                  <Text style={styles.meta}>{updated ? t("common.updatedAt", { date: updated }) : t("nav.libraries")}</Text>
+                  <ChevronRight size={17} color={colors.secondary} />
+                </View>
+              </Pressable>
+            );
+          }
           return (
             <Pressable
               accessibilityRole="button"
               onPress={() => open(item)}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
-              <View style={[styles.icon, { backgroundColor: bg }]}>
-                <Icon size={19} color={ink} />
-              </View>
+              <ResourceIcon resource={item} icon={icon} />
               <View style={styles.copy}>
-                <Text style={styles.title} numberOfLines={2}>{item.title || t("shell.untitled")}</Text>
-                <Text style={styles.meta}>{library ? t("nav.libraries") : formatLabel[item.format]} · {updated(item)}</Text>
+                <Text style={styles.title} numberOfLines={2}>{title}</Text>
+                <Text style={styles.meta}>{t(formatMessage[item.format])}{updated ? ` · ${updated}` : ""}</Text>
               </View>
               <ChevronRight size={16} color={colors.secondary} />
             </Pressable>
@@ -150,31 +146,21 @@ export function ResourceList({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   pressed: { opacity: 0.72 },
-  feature: {
-    minHeight: 132, overflow: "hidden", marginHorizontal: 18, marginTop: 12, marginBottom: 6,
-    borderRadius: 17, borderCurve: "continuous", backgroundColor: colors.feature,
-    flexDirection: "row", alignItems: "center", padding: 16, gap: 12,
-  },
-  featureCopy: { flex: 1, gap: 6 },
-  featureAction: { flexDirection: "row", alignItems: "center", gap: 5 },
-  featureTitle: { color: colors.onAccent, fontSize: 21, fontWeight: "700" },
-  featureMeta: { color: colors.featureDetail, fontSize: 12 },
-  paper: {
-    width: 72, minHeight: 88, gap: 7, padding: 10,
-    borderRadius: 12, borderCurve: "continuous", backgroundColor: colors.featurePaper,
-    transform: [{ rotate: "12deg" }, { translateY: 17 }],
-  },
-  paperLine: { height: 4, borderRadius: 3, backgroundColor: colors.featureLine },
-  paperTitle: { width: "60%", backgroundColor: colors.accent },
-  paperShort: { width: "75%" },
   row: {
     minHeight: 65, marginHorizontal: 18, paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line,
     flexDirection: "row", alignItems: "center", gap: 10,
   },
-  icon: { width: 40, height: 40, borderRadius: 11, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
   copy: { flex: 1, gap: 2 },
   title: { color: colors.ink, fontSize: 15, fontWeight: "600" },
   meta: { color: colors.secondary, fontSize: 12 },
   problem: { paddingHorizontal: 18, paddingVertical: 6, flexDirection: "row", alignItems: "center", gap: 8 },
+  libraryCard: {
+    marginHorizontal: 18, marginTop: 14, borderRadius: 16, borderCurve: "continuous",
+    backgroundColor: colors.card, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+  },
+  libraryCover: { minHeight: 144, padding: 16, justifyContent: "space-between", alignItems: "flex-start", gap: 14 },
+  coverScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(16, 26, 44, 0.55)" },
+  libraryTitle: { color: colors.onAccent, fontWeight: "700", fontSize: 21 },
+  libraryFooter: { minHeight: 41, paddingHorizontal: 16, paddingVertical: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
 });
