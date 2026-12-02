@@ -1,6 +1,7 @@
 import { useCurrentUserId } from "@web/shared/components/user-mention.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { blankTemplateContent } from "@core/modules/templates/content.js";
+import { useSheetClipboardWriteFallback } from "@web/features/documents/sheet-clipboard-write-fallback.js";
 import { useEffect, useRef, useState } from "react";
 import { createYDocument, readDocument } from "@smartdoca/slides/core";
 import {
@@ -199,6 +200,8 @@ function SheetSurface({
   readOnly: boolean;
   onContent?: (read: () => Promise<unknown>) => void;
 }) {
+  // Copies from a template sheet get the same fallback as the document page.
+  useSheetClipboardWriteFallback();
   const { locale } = useI18n();
   const currentUserId = useCurrentUserId();
   const [session, setSession] = useState<ExlsxCollaborationSession | null>(
