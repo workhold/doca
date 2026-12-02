@@ -92,10 +92,13 @@ function legacyCopy(formats: TextFormats): boolean {
     field.value = formats.text ?? "";
     field.readOnly = true;
     field.tabIndex = -1;
-    field.style.cssText = "position:fixed;left:-9999px;top:0";
+    // 16px keeps iOS from zooming into a focused field; the field itself stays off the page.
+    field.style.cssText =
+      "position:fixed;left:-9999px;top:0;font-size:16px;opacity:0";
     document.body.append(field);
     try {
-      field.focus();
+      // Focusing the field must not scroll the sheet to make it visible.
+      field.focus({ preventScroll: true });
       field.select();
       field.setSelectionRange(0, field.value.length);
       copy();
@@ -185,7 +188,13 @@ export function installSheetClipboardWriteFallback(): () => void {
   };
 }
 
-/** Keeps the clipboard fallback of the spreadsheet in place for as long as the view is mounted. */
-export function useSheetClipboardWriteFallback(): void {
-  useEffect(() => installSheetClipboardWriteFallback(), []);
+/**
+ * Keeps the clipboard fallback of the spreadsheet in place for as long as the view is mounted.
+ *
+ * 每个挂载表格编辑器的组件都要调用它——完整文档页、只读预览（回收站、引用预览）和模板里的表格。
+ * 漏掉一处，那一处的复制在拒绝权限的宿主里就仍然失败；新增挂载点时请一并加上。
+ * `enabled` 为 false 时什么都不做，留给同一组件有时显示表格、有时显示其它格式的情况。
+ */
+export function useSheetClipboardWriteFallback(enabled: boolean = true): void {
+  useEffect(() => (enabled ? installSheetClipboardWriteFallback() : undefined), [enabled]);
 }

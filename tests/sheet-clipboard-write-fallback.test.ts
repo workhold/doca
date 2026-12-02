@@ -18,6 +18,8 @@ type Page = {
   /** Whether the copy command answers true once it has run. */
   reports: boolean;
   active: boolean;
+  /** Whether the page offers the copy command at all. */
+  hasCopyCommand: boolean;
   asked: number;
   commands: string[];
   clipboard: Map<string, string>;
@@ -35,8 +37,8 @@ function define(target: object, name: string, value: unknown) {
   });
 }
 
-function start(options: { answer?: Page["answer"]; delivery?: Page["delivery"]; reports?: boolean; active?: boolean; own?: boolean } = {}) {
-  page = { answer: options.answer ?? "allow", delivery: options.delivery ?? "always", reports: options.reports ?? true, active: options.active ?? true, asked: 0, commands: [], clipboard: new Map() };
+function start(options: { answer?: Page["answer"]; delivery?: Page["delivery"]; reports?: boolean; active?: boolean; own?: boolean; activationKnown?: boolean; copyCommand?: boolean } = {}) {
+  page = { answer: options.answer ?? "allow", delivery: options.delivery ?? "always", reports: options.reports ?? true, active: options.active ?? true, hasCopyCommand: options.copyCommand ?? true, asked: 0, commands: [], clipboard: new Map() };
   class ClipboardEventShim extends Event {
     clipboardData = {
       setData: (type: string, data: string) => {
@@ -49,11 +51,17 @@ function start(options: { answer?: Page["answer"]; delivery?: Page["delivery"]; 
     constructor(private readonly payload: Record<string, string>) {
       this.types = Object.keys(payload);
     }
+    // As in a browser the answer is Blob-shaped: reading it goes through text().
     getType(type: string) {
-      return Promise.resolve(this.payload[type]);
+      return Promise.resolve({ text: async () => this.payload[type] });
     }
   }
-  const write = () => {
+  // As a native method does: called on anything but the page's clipboard it refuses.
+  const receiver = function (this: unknown) {
+    if (this !== navigator.clipboard) throw new TypeError("Illegal invocation");
+  };
+  const write = function (this: unknown) {
+    receiver.call(this);
     page.asked += 1;
     if (page.answer === "allow") return Promise.resolve();
     if (page.answer === "deny") return Promise.reject(new DOMException("Write permission denied.", "NotAllowedError"));
@@ -64,16 +72,20 @@ function start(options: { answer?: Page["answer"]; delivery?: Page["delivery"]; 
   define(globalThis, "ClipboardEvent", ClipboardEventShim);
   define(globalThis, "ClipboardItem", ClipboardItemShim);
   define(navigator, "clipboard", clipboard);
-  define(navigator, "userActivation", { get isActive() { return page.active; } });
-  define(document, "execCommand", (command: string) => {
+  if (options.activationKnown ?? true) define(navigator, "userActivation", { get isActive() { return page.active; } });
+  if (page.hasCopyCommand) define(document, "execCommand", (command: string, ...rest: unknown[]) => {
     page.commands.push(command);
     const toField = document.activeElement?.tagName === "TEXTAREA";
     if (command !== "copy" || !(page.delivery === "always" || (page.delivery === "field" && toField))) return false;
     const event = new ClipboardEvent("copy", { bubbles: true, cancelable: true });
     (document.activeElement ?? document).dispatchEvent(event);
+    // A listener that takes the event over keeps the page's own selection off the clipboard; without that the
+    // browser copies what is selected, here the word "selected".
+    if (!event.defaultPrevented) page.clipboard.set("text/plain", "selected");
     return page.reports;
+    void rest;
   });
-  return { write: navigator.clipboard.write };
+  return { write: navigator.clipboard.write, writeText: navigator.clipboard.writeText };
 }
 
 /** An open sheet view; it closes when the test ends, so the next test starts from a page without the fallback. */
@@ -207,14 +219,16 @@ it("returns the page's own failure when the old way cannot run either", async ()
   expect(document.querySelector("textarea")).toBeNull();
 });
 
-it("puts the page's clipboard back once the last sheet view closes", async () => {
-  const { write } = start();
-  const close = installSheetClipboardWriteFallback();
+it("puts the page's own clipboard methods back once the last sheet view closes", () => {
+  const { write, writeText } = start();
+  const close = openSheet();
   expect(navigator.clipboard.write).not.toBe(write);
-  expect(Object.getOwnPropertyDescriptor(navigator.clipboard, "write")?.value).toBe(navigator.clipboard.write);
+  expect(navigator.clipboard.writeText).not.toBe(writeText);
   close();
   expect(navigator.clipboard.write).toBe(write);
+  expect(navigator.clipboard.writeText).toBe(writeText);
   expect(Object.getOwnPropertyDescriptor(navigator.clipboard, "write")).toBeUndefined();
+  expect(Object.getOwnPropertyDescriptor(navigator.clipboard, "writeText")).toBeUndefined();
 });
 
 it("keeps whatever property another tool put on the page's clipboard", () => {
@@ -235,6 +249,26 @@ it("stays while any sheet view is open, whichever closes first", async () => {
   await expect(copied({ "text/plain": "abc" })).rejects.toThrow("Write permission denied.");
 });
 
+it("follows the format of a component that shows a sheet only sometimes", async () => {
+  // The read-only preview is one component for several formats: the fallback belongs to its sheet branch only.
+  start({ answer: "deny" });
+  function Preview({ format }: { format: string }) {
+    useSheetClipboardWriteFallback(format === "spreadsheet");
+    return null;
+  }
+  let root!: Root;
+  await act(async () => {
+    root = createRoot(document.createElement("div"));
+    root.render(createElement(Preview, { format: "rich_text" }));
+  });
+  await expect(copied({ "text/plain": "abc" })).rejects.toThrow("Write permission denied.");
+  await act(async () => root.render(createElement(Preview, { format: "spreadsheet" })));
+  await copied({ "text/plain": "abc" });
+  await act(async () => root.render(createElement(Preview, { format: "markdown" })));
+  await expect(copied({ "text/plain": "abc" })).rejects.toThrow("Write permission denied.");
+  await act(async () => root.unmount());
+});
+
 it("is there for exactly as long as the sheet view is mounted", async () => {
   start({ answer: "deny" });
   function Sheet() {
@@ -249,6 +283,55 @@ it("is there for exactly as long as the sheet view is mounted", async () => {
   await expect(copied({ "text/plain": "abc" })).resolves.toBeUndefined();
   await act(async () => root.unmount());
   await expect(copied({ "text/plain": "abc" })).rejects.toThrow("Write permission denied.");
+});
+
+it("keeps the page's clipboard to itself while a sheet is open and denied", async () => {
+  // Share-link and similar copy buttons on a sheet page call writeText too; here the fallback is theirs as well.
+  start({ answer: "deny" });
+  const { writeText } = { writeText: navigator.clipboard.writeText };
+  openSheet();
+  await expect(navigator.clipboard.writeText("link")).resolves.toBeUndefined();
+  expect([...page.clipboard]).toEqual([["text/plain", "link"]]);
+  await navigator.clipboard.writeText("second");
+  expect(navigator.clipboard.writeText).not.toBe(writeText);
+});
+
+it("hands the denial back when the browser has no copy command", async () => {
+  start({ answer: "deny", copyCommand: false });
+  openSheet();
+  await expect(copied({ "text/plain": "abc" })).rejects.toThrow("Write permission denied.");
+  expect(page.clipboard.size).toBe(0);
+});
+
+it("tries the old way when the browser does not report the user's action", async () => {
+  start({ answer: "deny", activationKnown: false });
+  openSheet();
+  await copied({ "text/plain": "abc" });
+  expect([...page.clipboard]).toEqual([["text/plain", "abc"]]);
+});
+
+it("reads the text through the Blob the browser answers with", async () => {
+  start({ answer: "deny" });
+  openSheet();
+  await copied({ "text/plain": "from a blob", "text/html": "<i>from a blob</i>" });
+  expect([...page.clipboard]).toEqual([
+    ["text/plain", "from a blob"],
+    ["text/html", "<i>from a blob</i>"],
+  ]);
+});
+
+it("keeps the page's selection off the clipboard when it takes the copy over", async () => {
+  start({ answer: "deny" });
+  const paragraph = document.createElement("p");
+  paragraph.textContent = "selected";
+  document.body.append(paragraph);
+  const range = document.createRange();
+  range.selectNodeContents(paragraph);
+  const selection = document.getSelection()!;
+  selection.addRange(range);
+  openSheet();
+  await copied({ "text/plain": "abc" });
+  expect(page.clipboard.get("text/plain")).toBe("abc");
 });
 
 it("changes nothing in a browser without the Clipboard API", () => {

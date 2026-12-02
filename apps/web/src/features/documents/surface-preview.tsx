@@ -1,4 +1,5 @@
 import { useCanvasRichExtensions } from "./canvas-rich-extensions.js";
+import { useSheetClipboardWriteFallback } from "@web/features/documents/sheet-clipboard-write-fallback.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrentUserId } from "@web/shared/components/user-mention.js";
 import { useI18n } from "@web/shared/i18n.js";
@@ -44,6 +45,8 @@ export default function SurfacePreview({
   const { t, locale } = useI18n();
   const currentUserId = useCurrentUserId();
   const richTextExtensions = useCanvasRichExtensions();
+  // The sheet is shown read only here, yet a reader may still copy from it.
+  useSheetClipboardWriteFallback(surface.format === "spreadsheet");
   const sheetHandle = useRef<SpreadsheetEditorHandle | null>(null);
   const sheetReady = useCallback((handle: SpreadsheetEditorHandle) => {
     sheetHandle.current = handle;
