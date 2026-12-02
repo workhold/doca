@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Tabs, useRouter, useSegments } from "expo-router";
-import { BookOpen, MessageSquare, Sparkles } from "lucide-react-native";
+import { BookOpen, Link2, MessageSquare, ScanLine, Sparkles } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { AppState, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { IconButton } from "react-native-paper";
@@ -82,6 +82,16 @@ export default function TabsLayout() {
             <MessageSquare size={20} color={colors.secondary} />
           </Pressable>
         ) : null}
+        {home ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.link.title")} style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]} onPress={() => router.push("/open-link")}>
+              <Link2 size={21} color={colors.secondary} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.scan.title")} style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]} onPress={() => router.push("/scan")}>
+              <ScanLine size={21} color={colors.secondary} />
+            </Pressable>
+          </>
+        ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.me.title")} onPress={() => router.push("/me")} style={styles.headerButton}>
           <AccountAvatar profile={profile} session={session} size={35} />
         </Pressable>
@@ -132,7 +142,8 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   tabBar: { backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 3, paddingHorizontal: 8 },
   headerActions: { flexDirection: "row", alignItems: "center", marginRight: 8 },
-  headerButton: { minWidth: 46, minHeight: 46, justifyContent: "center", alignItems: "center" },
+  headerButton: { minWidth: 48, minHeight: 48, justifyContent: "center", alignItems: "center" },
+  pressed: { opacity: 0.66 },
   brand: { flexDirection: "row", alignItems: "center", gap: 9 },
   brandMark: { width: 37, height: 37, borderRadius: 10, borderCurve: "continuous", backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   brandLogo: { width: 37, height: 37, borderRadius: 8, borderCurve: "continuous" },

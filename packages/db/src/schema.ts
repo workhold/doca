@@ -956,6 +956,7 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     secret_hash: string;
     user_id: string | null;
     expires_at: string;
+    scanned_at: string | null;
   };
   push_devices: {
     id: string;

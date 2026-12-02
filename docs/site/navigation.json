@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.6",
+        "0.3.6 · Mobile sign-in and documents",
+        "0.3.6 · 手机扫码与文档体验",
+        true
+      ],
+      [
         "releases/0.3.5",
         "0.3.5 · Mobile workspace updates",
         "0.3.5 · 手机工作台优化",

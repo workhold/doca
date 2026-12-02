@@ -140,3 +140,7 @@ jobs:
           DOCA_QA_ISOLATED: "1"
           DOCA_TEST_POSTGRES: postgres://postgres:isolated-test@127.0.0.1:5432/doca_test
         run: pnpm exec tsx scripts/verify-mcp-execution-decoupling.mts postgres
+      - name: Verify QR sign-in and its additive schema change
+        env:
+          DOCA_TEST_POSTGRES: postgres://postgres:isolated-test@127.0.0.1:5432/doca_test
+        run: pnpm exec vitest run tests/mobile-session.test.ts tests/qr-login-schema.test.ts --maxWorkers=2

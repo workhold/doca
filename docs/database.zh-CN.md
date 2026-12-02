@@ -169,7 +169,7 @@ MCP 使用四张独立表记录用户开关、服务凭据哈希与授权、执�
 | `knowledge_subscriptions` | `name`, `group_id`, `id`, `creator_id`, `library_id`, `source_kind`, `source_id`, `url`, `source_version`, `status`, `created_at` |
 | `knowledge_gaps` | `id`, `user_id`, `query`, `status`, `detail`, `created_at` |
 | `webview_tickets` | `id`, `user_id`, `expires_at` |
-| `qr_logins` | `id`, `secret_hash`, `user_id`, `expires_at` |
+| `qr_logins` | `id`, `secret_hash`, `user_id`, `expires_at`, `scanned_at` |
 | `push_devices` | `id`, `user_id`, `token`, `platform`, `created_at`, `updated_at` |
 | `knowledge_book_batch_checkpoints` | `id`, `book_id`, `run_id`, `node_id`, `stage`, `phase`, `scope_hash`, `plan_hash`, `batch_key`, `input_hash`, `result_ref`, `root_kind`, `root_sha256`, `raw_sha256`, `raw_size`, `access_manifest`, `summary`, `created_at`, `updated_at` |
 | `knowledge_book_payload_objects` | `book_id`, `kind`, `sha256`, `store_id`, `object_key`, `stored_sha256`, `size`, `raw_size`, `state`, `created_at`, `updated_at` |

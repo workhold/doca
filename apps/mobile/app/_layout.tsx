@@ -5,12 +5,12 @@ import { Stack, usePathname, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { View, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from "react-native";
+import { Platform, StatusBar as NativeStatusBar, View, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from "react-native";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Button, MD3LightTheme, PaperProvider } from "react-native-paper";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer } from "react-native-drawer-layout";
-import { ChevronRight, MessageSquare } from "lucide-react-native";
+import { ArrowLeft, ChevronRight, MessageSquare } from "lucide-react-native";
 import { AccountAvatar, useAccountProfile } from "../src/account-avatar";
 import { AuthProvider, useAuth } from "../src/auth";
 import { MobileNavigationArea } from "../src/plugins/navigation";
@@ -179,6 +179,7 @@ function SessionMenu({ close }: { close: () => void }) {
 function RootShell() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const segments = useSegments();
+  const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const hasBrowseRail = useWindowDimensions().width >= 600;
   const inTabs = segments[0] === "(tabs)";
@@ -211,6 +212,32 @@ function RootShell() {
           <View style={styles.stack}>
             <Stack
               screenOptions={{
+                // The Android native-stack toolbar can draw below the status bar's paint layer
+                // without receiving its insets. Measure the app's own header against the bars.
+                header: Platform.OS === "android" ? ({ navigation, options, back, route }) => (
+                  <View style={[
+                    styles.stackHeader,
+                    options.headerShadowVisible && styles.stackHeaderBorder,
+                    { paddingTop: Math.max(insets.top, NativeStatusBar.currentHeight ?? 0), paddingLeft: insets.left, paddingRight: insets.right },
+                  ]}>
+                    <View style={styles.stackHeaderRow}>
+                      {back ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t("fileManager.back")}
+                          onPress={() => navigation.goBack()}
+                          style={({ pressed }) => [styles.stackBack, pressed && styles.stackBackPressed]}
+                        >
+                          <ArrowLeft size={23} color={colors.ink} />
+                        </Pressable>
+                      ) : null}
+                      <Text accessibilityRole="header" numberOfLines={1} style={styles.stackTitle}>
+                        {options.title ?? route.name}
+                      </Text>
+                      {options.headerRight?.({ tintColor: colors.ink, canGoBack: !!back })}
+                    </View>
+                  </View>
+                ) : undefined,
                 headerTintColor: colors.ink,
                 headerBackButtonDisplayMode: "minimal",
                 headerStyle: { backgroundColor: "#fff" },
@@ -239,6 +266,12 @@ function RootShell() {
 const styles = StyleSheet.create({
   appRow: { flex: 1, flexDirection: "row", backgroundColor: colors.bg },
   stack: { flex: 1, minWidth: 0 },
+  stackHeader: { backgroundColor: colors.card },
+  stackHeaderBorder: { borderBottomColor: colors.line, borderBottomWidth: StyleSheet.hairlineWidth },
+  stackHeaderRow: { minHeight: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8 },
+  stackBack: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
+  stackBackPressed: { opacity: 0.65 },
+  stackTitle: { color: colors.ink, flex: 1, marginHorizontal: 8, fontSize: 20, fontWeight: "600" },
   rail: {
     width: 58,
     flex: 0,

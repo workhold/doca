@@ -39,17 +39,12 @@ html[data-editor-shell="mobile"] .surface-editor {
   overflow: hidden;
   max-width: 100%;
 }
-html[data-editor-shell="mobile"] .surface-view [class*="toolbar"],
-html[data-editor-shell="mobile"] .surface-view [class*="ribbon"],
-html[data-editor-shell="mobile"] .surface-view [class*="Toolbar"],
+html[data-editor-shell="mobile"] .surface-view :is(.uos-office-toolbar, .eppt-toolbar .eppt-flat-tools),
 html[data-editor-shell="mobile"] #editor-toolbar-slot,
 html[data-editor-shell="mobile"] .markdown-toolbar {
   max-height: 48px;
   max-width: 100%;
   overflow: auto;
-}
-html[data-editor-shell="mobile"] .app-shell.mobile-editor-shell > .workspace {
-  padding-top: 12px;
 }
 html[data-editor-shell="mobile"] .editor-fixed-toolbar,
 html[data-editor-shell="mobile"] .markdown-toolbar {

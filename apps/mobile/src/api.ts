@@ -76,17 +76,20 @@ export async function login(origin: string, loginName: string, password: string,
   };
 }
 
-export async function confirmQrLogin(account: Session, code: string) {
-  const response = await fetch(`${account.origin}/api/v1/auth/qr/${code}/confirm`, {
+export async function submitQrLogin(account: Session, code: string, action: "scan" | "confirm") {
+  const response = await fetch(`${account.origin}/api/v1/auth/qr/${code}/${action}`, {
     method: "POST",
     headers: {
       accept: "application/json",
       authorization: `Bearer ${account.token}`,
     },
   });
-  const text = await response.text();
-  const data = text ? JSON.parse(text) : {};
-  if (!response.ok) throw new ApiError(response.status, apiErrorMessage(data.message ?? "确认登录失败"));
+  // A server from before the scan endpoint can still accept explicit confirmation.
+  if (action === "scan" && response.status === 404) return;
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, typeof data.message === "string" ? apiErrorMessage(data.message) : "");
+  }
 }
 
 export function uuid() {
@@ -106,6 +109,8 @@ export type Resource = {
   updated_at: string;
   visited_at?: string | null;
   library_id: string | null;
+  inLibrary?: boolean;
+  libraryName?: string | null;
   parent_id: string | null;
   cover_asset_id?: string | null;
 };

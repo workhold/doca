@@ -2,6 +2,12 @@
 
 [English](database-schema-evolution.md) · **简体中文** · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## 扫码登录状态字段（0.3.6）
+
+已批准在当前兼容代际新增可空的 `qr_logins.scanned_at` ISO 时间字段。通过 `createCurrentStructure` 和 `schemaEvolution` 安装。旧二维码保持原密钥摘要、过期时间和已确认账号，新增字段为空。手机确认后，服务端在同一事务内领取二维码并写入网页会话。
+
+升级前备份数据库，同步更新 Web 和所有服务实例。启动协调沿用既有结构锁，失败时回滚。升级成功后如需恢复到旧版，先保全升级后的写入，再评审恢复方案。[兼容决策与验证](../specs/038-mobile-document-experience/spec.md)
+
 已批准的用户组增量沿用本规范及当前兼容代际：七张组/成员/邀请/授权空表，及独立组搜索策略表，首次安装明确初始化为仅所在组（`system/member/revision=1`），用户覆盖为空。历史个人/链接授权、邀请、公开设置及用户目录策略不变，不转换、不复制组成员为个人授权。已安装配置行丢失不静默重建。所有服务实例与 Web 同步更新，降级保全及恢复另行评审。见[组权限规则](user-groups.zh-CN.md)、[发行说明](releases/0.2.28.zh-CN.md)及 [SQLite/PostgreSQL 17/18 验证](verification/user-groups-2026-10-30.md)。
 
 这是 Doca 后续核心数据库改动统一遵守的开发、评审与发布规范，适用于表、字段、索引、约束、初始化及持久化数据格式，并非只针对本次共享文件夹升级。[AGENTS.md](../AGENTS.md) 要求在实施前明确并确认具体兼容方案，包括历史字段值的业务含义、数据保留、验证与恢复。这套结构对比升级机制已经确认；新的业务兼容决策仍需单独确认。

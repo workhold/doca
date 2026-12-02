@@ -40,6 +40,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Type check
         run: pnpm typecheck
+      - name: Check mobile sign-in and document links
+        run: |
+          pnpm --filter @doca/mobile typecheck
+          pnpm exec vitest run tests/mobile-session.test.ts tests/qr-login-schema.test.ts tests/mobile-document-link.test.ts --maxWorkers=2
       - name: Build application
         run: pnpm build
       - name: Smoke-test SQLite startup, desktop authentication, Web assets and language catalogs
