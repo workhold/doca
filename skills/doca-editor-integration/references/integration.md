@@ -22,6 +22,10 @@ The host and all five editors support the same eight [interface languages](https
 
 The native navigation header holds the back button. The document fills the remaining WebView. On narrow screens, a document plugin sidebar appears below the editor and scrolls independently if it exceeds 35% of the workspace height. Canvas, Sheet and Slides use the remaining height. The embedded presentation toolbar starts the installed Slides package's controlled playback mode inside the viewport. The player handles previous, next and exit. The regular Web workspace uses browser fullscreen. [Mobile document verification](https://github.com/workhold/doca/blob/main/specs/038-mobile-document-experience/validation.md) · [Narrow canvas and sidebar verification](https://github.com/workhold/doca/blob/main/specs/039-mobile-canvas-photo-qr/spec.md)
 
+The embedded canvas fits the drawing after the SDK and a measured drawing area are ready. Search and comment links retain their target. Fit canvas restores the full drawing after manual navigation. The host calls Canvas `revealElements` to move the local viewport. [Mobile canvas and access verification](https://github.com/workhold/doca/blob/main/specs/040-mobile-canvas-access-assistant/spec.md)
+
+Native document lists show the server-projected `access_state`. The shield in the document header opens the current user's role and effective visibility. Shared folder entries in Files use the role and publication state supplied by the shared-folders endpoint. The folder details show the server-authorized member list for top-level shares.
+
 ## References, resources, and find
 
 Internal references retain stable UUIDs and relative `#/r/{id}` locations. Mentions retain user UUIDs and obey current directory policy. Forward/reverse references recheck reading permission; references grant no access.

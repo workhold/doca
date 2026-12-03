@@ -105,6 +105,7 @@ const documentPlugins = [mentionPlugin, documentLinkPlugin, pluginElementPlugin]
 type Anchor = RichAnchor;
 export function DocumentEditor({
   detail,
+  embedded = false,
   user,
   changed,
   targetComment,
@@ -112,6 +113,7 @@ export function DocumentEditor({
   discussion,
 }: {
   detail: Detail;
+  embedded?: boolean;
   user: User | null;
   changed: () => void;
   targetComment?: string | null;
@@ -168,6 +170,7 @@ export function DocumentEditor({
         <CanvasDocument
           key={`${r.id}:${user?.id ?? "anonymous"}`}
           detail={detail}
+          embedded={embedded}
           user={user}
           changed={changed}
           targetComment={targetComment}

@@ -346,6 +346,7 @@
   "mcp.error.failed": "L’opération MCP a échoué. Les documents et fichiers saisis sont conservés.",
   "editor.error.canvasInlineInvalid": "Référence inline de canvas invalide.",
   "resourceAccess.column": "Accès",
+  "resourceAccess.scope": "Qui peut accéder",
   "resourceAccess.private": "Privé",
   "resourceAccess.collaborative": "Collaboratif",
   "resourceAccess.public": "Public",

@@ -8,6 +8,7 @@ import { api, type Resource } from "../src/api";
 import { colors } from "../src/chrome";
 import { useI18n } from "../src/locale";
 import { formatMessage, ResourceIcon, splitTitleIcon } from "../src/resource-icon";
+import { ResourceAccessTag } from "../src/resource-access-tag";
 
 type Mode = "keyword" | "ai";
 type SearchDocument = Resource & { summary?: string };
@@ -152,6 +153,7 @@ export default function SearchScreen() {
               <ResourceIcon resource={item} icon={icon} />
               <View style={styles.documentCopy}>
                 <Text style={styles.cardTitle}>{text || t("shell.untitled")}</Text>
+                {item.kind === "document" ? <ResourceAccessTag state={item.access_state} /> : null}
                 <Text style={styles.cardMeta} numberOfLines={2}>
                   {item.kind === "library" ? t("nav.libraries") : t(formatMessage[item.format])}
                   {item.summary ? ` · ${item.summary}` : ""}

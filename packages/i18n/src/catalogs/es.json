@@ -346,6 +346,7 @@
   "mcp.error.failed": "La operación MCP falló. Los documentos y archivos guardados se conservan.",
   "editor.error.canvasInlineInvalid": "Referencia inline de lienzo inválida.",
   "resourceAccess.column": "Acceso",
+  "resourceAccess.scope": "Quién puede acceder",
   "resourceAccess.private": "Privado",
   "resourceAccess.collaborative": "Colaborativo",
   "resourceAccess.public": "Público",

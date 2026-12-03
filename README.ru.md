@@ -37,7 +37,7 @@ Doca — рабочее пространство с открытым исход�
 Подготовьте Docker Engine, Docker Compose и адрес сайта по HTTP(S). Скачайте файл Compose, задайте `DOCA_ORIGIN` и сгенерируйте отдельный мастер-ключ учётных данных. Затем запустите сервис. Учётная запись администратора инициализируется при первом запуске.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.7/doca-compose-v0.3.7.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.8/doca-compose-v0.3.8.yaml -o compose.yaml
 ```
 
 ```sh

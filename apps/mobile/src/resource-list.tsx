@@ -14,6 +14,7 @@ import { colors, EmptyState, LoadingState } from "./chrome";
 import { relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
+import { ResourceAccessTag } from "./resource-access-tag";
 import { formatMessage, ResourceIcon, splitTitleIcon } from "./resource-icon";
 
 type ResourcePage = { items: Resource[]; nextCursor?: string | null };
@@ -142,7 +143,10 @@ export function ResourceList({
                     </Text>
                   </View>
                 ) : null}
-                <Text style={styles.meta}>{t(formatMessage[item.format])}{updated ? ` · ${updated}` : ""}</Text>
+                <View style={styles.metadata}>
+                  <ResourceAccessTag state={item.access_state} />
+                  <Text style={styles.meta}>{t(formatMessage[item.format])}{updated ? ` · ${updated}` : ""}</Text>
+                </View>
               </View>
               <ChevronRight size={16} color={colors.secondary} />
             </Pressable>
@@ -164,6 +168,7 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 2 },
   title: { color: colors.ink, fontSize: 15, fontWeight: "600" },
   meta: { color: colors.secondary, fontSize: 12 },
+  metadata: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 5 },
   location: { flexDirection: "row", alignItems: "center", gap: 4 },
   locationText: { flexShrink: 1 },
   problem: { paddingHorizontal: 18, paddingVertical: 6, flexDirection: "row", alignItems: "center", gap: 8 },

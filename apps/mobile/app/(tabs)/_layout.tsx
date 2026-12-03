@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Tabs, useRouter, useSegments } from "expo-router";
-import { BookOpen, Link2, MessageSquare, ScanLine, Sparkles } from "lucide-react-native";
+import { BookOpen, Link2, PanelLeft, ScanLine, SquarePen } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { AppState, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { IconButton } from "react-native-paper";
@@ -73,13 +73,20 @@ export default function TabsLayout() {
     };
   }, []);
 
-  function headerRight(home = false, showHistory = false) {
+  function headerRight(home = false, assistant = false) {
     return (
       <View style={styles.headerActions}>
         <MobileNavigationArea slot="mobile.topRight" horizontal exclude={home ? homeToolbarExclusions : undefined} />
-        {showHistory ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t("chat.sessionList")} style={styles.headerButton} onPress={drawer.open}>
-            <MessageSquare size={20} color={colors.secondary} />
+        {assistant ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("chat.newChat")}
+            accessibilityState={{ busy: drawer.creatingChat, disabled: drawer.creatingChat }}
+            disabled={drawer.creatingChat}
+            style={({ pressed }) => [styles.headerButton, (pressed || drawer.creatingChat) && styles.pressed]}
+            onPress={drawer.newChat}
+          >
+            <View style={styles.assistantMark}><SquarePen size={18} color={colors.assistantInk} /></View>
           </Pressable>
         ) : null}
         {home ? (
@@ -127,11 +134,13 @@ export default function TabsLayout() {
       <Tabs.Screen name="files" options={{ title: filesTab ? mobilePluginMessage(locale, filesTab.labelKey) : t("search.files") }} />
       <Tabs.Screen name="ai" options={{
         title: t("nav.assistant"),
+        headerLeft: () => (
+          <Pressable accessibilityRole="button" accessibilityLabel={t("chat.history")} style={({ pressed }) => [styles.historyButton, pressed && styles.pressed]} onPress={drawer.open}>
+            <PanelLeft size={21} color={colors.assistantInk} />
+          </Pressable>
+        ),
         headerTitle: () => (
-          <View style={styles.brand}>
-            <View style={styles.assistantMark}><Sparkles size={18} color={colors.assistantInk} /></View>
-            <Text style={styles.assistantTitle} numberOfLines={1}>{t("nav.assistant")}</Text>
-          </View>
+          <Text style={styles.assistantTitle} numberOfLines={1}>{t("nav.assistant")}</Text>
         ),
         headerRight: () => headerRight(false, true),
       }} />
@@ -143,6 +152,7 @@ const styles = StyleSheet.create({
   tabBar: { backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 3, paddingHorizontal: 8 },
   headerActions: { flexDirection: "row", alignItems: "center", marginRight: 8 },
   headerButton: { minWidth: 48, minHeight: 48, justifyContent: "center", alignItems: "center" },
+  historyButton: { marginLeft: 4, width: 44, height: 48, justifyContent: "center", alignItems: "center" },
   pressed: { opacity: 0.66 },
   brand: { flexDirection: "row", alignItems: "center", gap: 9 },
   brandMark: { width: 37, height: 37, borderRadius: 10, borderCurve: "continuous", backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },

@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { List } from "react-native-paper";
+import { List, Text } from "react-native-paper";
 import { api, type Resource } from "./api";
 import { useAuth } from "./auth";
 import { EmptyState, LoadingState, colors } from "./chrome";
@@ -12,6 +12,7 @@ import { relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
 import { formatMessage, ResourceIcon, splitTitleIcon } from "./resource-icon";
+import { ResourceAccessTag } from "./resource-access-tag";
 
 type Row = {
   item: Resource;
@@ -60,9 +61,13 @@ export function LibraryTree({ libraryId }: { libraryId: string }) {
                 style={styles.item}
                 title={title}
                 left={() => <View style={styles.icon}><ResourceIcon resource={item.item} icon={icon} /></View>}
-                description={`${t(formatMessage[item.item.format])} · ${relativeTime(item.item.updated_at, locale)}`}
+                description={() => (
+                  <View style={styles.metadata}>
+                    <ResourceAccessTag state={item.item.access_state} />
+                    <Text style={styles.description}>{t(formatMessage[item.item.format])} · {relativeTime(item.item.updated_at, locale)}</Text>
+                  </View>
+                )}
                 titleStyle={styles.title}
-                descriptionStyle={styles.description}
                 onPress={() =>
                   router.push({
                     pathname: "/document/[id]",
@@ -124,6 +129,7 @@ function flatten(items: Resource[], expanded: Set<string>) {
 }
 
 const styles = StyleSheet.create({
+  metadata: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, marginTop: 2 },
   page: { flex: 1, backgroundColor: "#fff" },
   row: {
     flexDirection: "row",

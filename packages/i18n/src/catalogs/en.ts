@@ -86,6 +86,7 @@ export const en = {
   "mcp.error.failed": "MCP operation failed. Saved documents and files are retained.",
   "editor.error.canvasInlineInvalid": "Invalid canvas inline reference.",
   "resourceAccess.column": "Access",
+  "resourceAccess.scope": "Who can access",
   "resourceAccess.private": "Private",
   "resourceAccess.collaborative": "Collaborative",
   "resourceAccess.public": "Public",

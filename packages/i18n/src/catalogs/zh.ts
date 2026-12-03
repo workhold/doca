@@ -87,6 +87,7 @@ export const zh = {
   "mcp.error.failed": "MCP 操作未完成，已保存的文档和文件会保留。",
   "editor.error.canvasInlineInvalid": "画板行内引用无效。",
   "resourceAccess.column": "权限",
+  "resourceAccess.scope": "可见范围",
   "resourceAccess.private": "私有",
   "resourceAccess.collaborative": "协作",
   "resourceAccess.public": "公开",

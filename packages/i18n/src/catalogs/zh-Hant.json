@@ -346,6 +346,7 @@
   "mcp.error.failed": "MCP 操作未完成，已儲存的文件和檔案會保留。",
   "editor.error.canvasInlineInvalid": "畫板行內引用無效。",
   "resourceAccess.column": "許可權",
+  "resourceAccess.scope": "可見範圍",
   "resourceAccess.private": "私有",
   "resourceAccess.collaborative": "協作",
   "resourceAccess.public": "公開",

@@ -7,7 +7,7 @@ import { useAI } from "@web/features/ai/ai-context.js";
 import { useDocumentEditorMode } from "@web/features/documents/document-mode.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { MessageSquare, Sparkles } from "lucide-react";
+import { MessageSquare, Scan, Sparkles } from "lucide-react";
 import {
   DocumentDownload,
   downloadResult,
@@ -47,6 +47,7 @@ import {
 } from "@web/features/comments/region-comments.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { ModelFind } from "@web/features/search/model-find.js";
+import { documentSearchQuery } from "@web/features/search/document-search-navigation.js";
 import { EditorRecoveryBoundary } from "@web/features/documents/editor-recovery-boundary.js";
 import "@smartdoca/canvas/style.css";
 import "@web/features/documents/surface.css";
@@ -103,12 +104,14 @@ const factory: SurfaceFactory<CanvasModel> = async (b) => {
 };
 export default function CanvasDocument({
   detail,
+  embedded,
   user,
   changed,
   targetComment,
   loadMoreComments,
 }: {
   detail: Detail;
+  embedded: boolean;
   user: User | null;
   changed(): void;
   targetComment?: string | null;
@@ -200,6 +203,33 @@ export default function CanvasDocument({
     ref.current = h;
     setHandle(h);
   }, []);
+  const fitCanvas = useCallback(() => {
+    if (!model || !handle) return;
+    const ids = (model.getValue().scene.children ?? []).flatMap((element) =>
+      element.id ? [element.id] : [],
+    );
+    if (ids.length) handle.revealElements(ids, { padding: 68, maxZoom: 1 });
+  }, [handle, model]);
+  const initialViewport = useRef(false);
+  useEffect(() => {
+    const drawing = commentHost.current?.querySelector(".doca-canvas .canvas-host");
+    if (!embedded || !handle || !drawing || initialViewport.current) return;
+    let frame = 0;
+    const observe = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!drawing.clientWidth || !drawing.clientHeight) return;
+        observe.disconnect();
+        initialViewport.current = true;
+        if (!targetComment && !documentSearchQuery(window.location.hash, id)) fitCanvas();
+      });
+    });
+    observe.observe(drawing);
+    return () => {
+      observe.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [embedded, fitCanvas, handle, id, targetComment]);
   useEffect(() => {
     if (!handle) return;
     const focus = (event: FocusEvent) => {
@@ -329,7 +359,7 @@ export default function CanvasDocument({
   return (
     <section
       ref={commentHost}
-      className="surface-editor canvas-document"
+      className={`surface-editor canvas-document${embedded ? " mobile-canvas-document" : ""}`}
       onKeyDownCapture={(event) => {
         // Native contenteditable history is replaced during CRDT projection.
         // Route text-input shortcuts to the package's own session undo stack.
@@ -438,12 +468,16 @@ export default function CanvasDocument({
               saveStatus={
                 sync.blocked ? "error" : sync.dirty ? "saving" : "clean"
               }
-              style={{ height: "100%", minHeight: 0 }}
             />
           )}
         />
       ) : (
         <p className="empty">{t("common.loading")}</p>
+      )}
+      {embedded && handle && (
+        <div className="mobile-canvas-controls">
+          <button type="button" onClick={fitCanvas}><Scan size={17} />{t("books.fit")}</button>
+        </div>
       )}
       {handle && (
         <ModelFind

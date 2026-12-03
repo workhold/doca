@@ -346,6 +346,7 @@
   "mcp.error.failed": "MCP 작업이 실패했습니다. 저장된 문서와 파일은 보존됩니다.",
   "editor.error.canvasInlineInvalid": "유효하지 않은 캔버스 인라인 참조입니다.",
   "resourceAccess.column": "접근",
+  "resourceAccess.scope": "접근할 수 있는 사용자",
   "resourceAccess.private": "사적",
   "resourceAccess.collaborative": "협력적",
   "resourceAccess.public": "공공",
