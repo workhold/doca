@@ -1,9 +1,10 @@
+import { isLocale, type MessageKey } from "@doca/i18n";
 import { loadSession, removeAccount, type Session } from "./session";
 import { apiErrorMessage } from "./system-errors";
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, readonly messageKey?: MessageKey) {
     super(message);
     this.status = status;
   }
@@ -55,6 +56,17 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   return data as T;
 }
 
+export async function readSiteLocale(origin: string, signal?: AbortSignal) {
+  const response = await fetch(origin + "/api/v1/bootstrap", {
+    headers: { accept: "application/json" },
+    credentials: "omit",
+    signal,
+  });
+  const data: { defaultLocale?: unknown } | null = response.ok ? await response.json() : null;
+  if (!isLocale(data?.defaultLocale)) throw new Error("Site default language is unavailable");
+  return data.defaultLocale;
+}
+
 export async function login(origin: string, loginName: string, password: string, android = false) {
   const response = await fetch(origin + "/api/v1/auth/login", {
     method: "POST",
@@ -67,9 +79,11 @@ export async function login(origin: string, loginName: string, password: string,
     body: JSON.stringify({ login: loginName, password }),
   });
   const data = await response.json();
-  if (!response.ok) throw new ApiError(response.status, apiErrorMessage(data.message ?? "登录失败"));
-  if (data.status === "pending") throw new ApiError(403, "注册申请等待管理员审核");
-  if (!data.sessionToken) throw new ApiError(500, "服务端没有返回移动会话");
+  if (!response.ok) {
+    throw new ApiError(response.status, typeof data.message === "string" ? data.message : "");
+  }
+  if (data.status === "pending") throw new ApiError(403, "", "login.pendingReview");
+  if (!data.sessionToken) throw new ApiError(500, "", "common.failed");
   return {
     token: String(data.sessionToken),
     name: String(data.user?.display_name ?? loginName),

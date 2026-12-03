@@ -8,12 +8,13 @@ import {
   type MessageValues,
 } from "@doca/i18n";
 import * as SecureStore from "expo-secure-store";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, readSiteLocale } from "./api";
 import { useAuth } from "./auth";
 import { setAPIErrorLocale } from "./system-errors";
 
 const storageKey = "doca.locale";
+const preferencePath = `/me/page-state?key=${encodeURIComponent("ui.locale")}`;
 
 type I18nValue = {
   locale: Locale;
@@ -25,7 +26,12 @@ const I18nContext = createContext<I18nValue | null>(null);
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  const [locale, setLocaleState] = useState<Locale>(defaultLocale);
+  const [cachedLocale, setCachedLocale] = useState<Locale>(defaultLocale);
+  const [resolved, setResolved] = useState<{ origin: string; token: string; locale: Locale } | null>(null);
+  const localeRequest = useRef<AbortController | null>(null);
+  const locale = resolved && session?.origin === resolved.origin && session.token === resolved.token
+    ? resolved.locale
+    : cachedLocale;
   useLayoutEffect(() => {
     setAPIErrorLocale(locale);
   }, [locale]);
@@ -35,7 +41,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       .then((value) => {
         if (!active) return;
         const next = matchLocale(value);
-        if (next) setLocaleState(next);
+        if (next) setCachedLocale(next);
       })
       .catch(() => undefined);
     return () => {
@@ -44,31 +50,40 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (!session) return;
-    let active = true;
+    const { origin, token } = session;
+    const controller = new AbortController();
+    const { signal } = controller;
+    localeRequest.current = controller;
     void api<{ item: { value?: unknown } | null }>(
-      `/me/page-state?key=${encodeURIComponent("ui.locale")}`,
+      preferencePath, { session, signal },
     )
       .then(async (result) => {
-        const next = matchLocale(result.item?.value);
-        if (!active || !next) return;
-        setLocaleState(next);
-        await SecureStore.setItemAsync(storageKey, next);
+        if (signal.aborted) return;
+        const preference = matchLocale(result.item?.value);
+        const next = preference ?? await readSiteLocale(origin, signal);
+        if (signal.aborted) return;
+        setResolved({ origin, token, locale: next });
+        if (preference) {
+          setCachedLocale(preference);
+          await SecureStore.setItemAsync(storageKey, preference);
+        }
       })
       .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [session?.origin, session?.token]);
   const setLocale = useCallback(async (next: Locale) => {
     if (!isLocale(next)) return;
-    setLocaleState(next);
+    localeRequest.current?.abort();
+    if (session) setResolved({ origin: session.origin, token: session.token, locale: next });
+    setCachedLocale(next);
     await SecureStore.setItemAsync(storageKey, next);
     if (!session) return;
     try {
       const current = await api<{ item: { version?: number } | null }>(
-        `/me/page-state?key=${encodeURIComponent("ui.locale")}`,
+        preferencePath, { session },
       );
       await api("/me/page-state", {
+        session,
         method: "PUT",
         body: { key: "ui.locale", value: next, version: current.item?.version ?? 0 },
       });

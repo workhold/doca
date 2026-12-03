@@ -29,6 +29,8 @@ A signed-in choice is page state `ui.locale`. The browser also stores `doca.loca
 
 Each page load starts the Web login screen in the administrator's current site default language. Its language selector applies immediately for the current visit. After sign-in, the workspace resolves its language from `ui.locale` and the site default.
 
+The mobile connection screen opens in English and offers its own language selector. After a successful connection, it uses the site default returned by `/bootstrap`. The workspace uses the signed-in account's `ui.locale`, or the current site's default when the account has no language preference.
+
 ## Host catalog
 
 Catalogs are in `packages/i18n`. The English catalog `en` is the source of keys. Every other language must cover exactly the same keys.
