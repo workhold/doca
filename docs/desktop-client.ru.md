@@ -8,7 +8,7 @@
 
 ## Установка и подключение
 
-Скачайте установщик для macOS (DMG) или Windows (NSIS либо MSI) со [страницы Doca Desktop 0.3.6](https://github.com/workhold/doca/releases/tag/desktop-v0.3.6). Сборки распространяются без подписи и нотариального заверения. При первом запуске на macOS щёлкните по приложению правой кнопкой и выберите **Открыть**. В Windows может появиться предупреждение SmartScreen.
+Скачайте установщик для macOS (DMG) или Windows (NSIS либо MSI) со [страницы Doca Desktop 0.3.7](https://github.com/workhold/doca/releases/tag/desktop-v0.3.7). Сборки распространяются без подписи и нотариального заверения. При первом запуске на macOS щёлкните по приложению правой кнопкой и выберите **Открыть**. В Windows может появиться предупреждение SmartScreen.
 
 ![Диалог добавления удалённого сервера](images/ru/desktop-manager-add.jpg)
 

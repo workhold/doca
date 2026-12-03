@@ -317,6 +317,11 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.7",
+        "0.3.7 · Mobile canvas and photo scanning",
+        "0.3.7 · 手机画布与相册扫码"
+      ],
+      [
         "releases/0.3.6",
         "0.3.6 · Mobile sign-in and documents",
         "0.3.6 · 手机扫码与文档体验",

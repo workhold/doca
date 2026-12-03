@@ -20,7 +20,7 @@
 
 ## 手机内嵌文档
 
-返回键位于原生导航栏，文档使用其余 WebView 区域。画布占用整个可用工作区高度。演示文稿的工具栏在 WebView 视口内启动已安装 Slides 的受控播放模式，播放器提供上一页、下一页和退出操作。普通网页工作区使用浏览器全屏。[手机文档验证](../specs/038-mobile-document-experience/validation.md)
+返回键位于原生导航栏，文档使用其余 WebView 区域。窄屏上的文档插件侧栏位于编辑器下方，内容超过工作区高度的 35% 时可在侧栏内滚动，画布、表格和演示文稿使用其余高度。演示文稿的工具栏在 WebView 视口内启动已安装 Slides 的受控播放模式，播放器提供上一页、下一页和退出操作。普通网页工作区使用浏览器全屏。[手机文档验证](../specs/038-mobile-document-experience/validation.md) · [窄屏画布和侧栏验证](../specs/039-mobile-canvas-photo-qr/spec.md)
 
 ## 引用、资源与查找
 

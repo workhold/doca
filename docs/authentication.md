@@ -10,6 +10,8 @@ This applies to the current Doca, which has no spaces and no organization tree. 
 
 When the server enables QR sign-in, open **Scan** beside the profile picture on the App home screen. The App displays the saved account and server from the code. Scanning sends `POST /api/v1/auth/qr/:code/scan`. The browser's private polling key allows it to read `pending` and `scanned` while it stays signed out. Tapping **Sign in** sends `POST /api/v1/auth/qr/:code/confirm`. The original browser then claims a session once and opens the workspace. A code expires two minutes after issue.
 
+Select **Choose from photos** to scan an image on the phone, including when camera access is denied. The App decodes the selected photo on the device and applies the same sign-in confirmation or document-link checks. An image with multiple different QR codes asks the user to choose an image with a single code.
+
 App 0.3.5 can confirm directly with a 0.3.6 server. App 0.3.6 uses the existing confirmation flow when the scan endpoint returns 404. [QR storage and upgrade](database-schema-evolution.md#qr-sign-in-scan-marker-036)
 
 ## Boundary

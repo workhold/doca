@@ -71,4 +71,11 @@
   .plugin-content-layout:has(> .plugin-slot-document-sidebar) > .main-scroll {
     flex: 0 0 auto;
   }
+  /* Canvas, Sheet and Slides need a definite viewport alongside the stacked sidebar. */
+  .surface-view .plugin-content-layout:has(> .plugin-slot-document-sidebar) > .main-scroll {
+    flex: 1;
+  }
+  .surface-view .plugin-content-layout > .plugin-slot-document-sidebar {
+    max-height: 35%;
+  }
 }
