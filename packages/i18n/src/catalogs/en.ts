@@ -2839,6 +2839,11 @@ export const en = {
   "settings.language.hint":
     "Changes interface text only. Documents, comments, and mail stay as written.",
   ...localeMessages,
+  "mobile.login.server": "Server address",
+  "mobile.login.serverHint": "Enter the server address you use on the web.",
+  "mobile.login.connect": "Connect",
+  "mobile.login.connected": "Connected",
+  "mobile.login.connectionFailed": "Could not connect. Check the server address and try again.",
   "mobile.home.title": "Home",
   "mobile.home.search": "Search documents and files",
   "mobile.me.title": "My account",
