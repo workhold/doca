@@ -1,38 +1,53 @@
-# Doca
+<p align="center">
+  <a href="https://i.smartdoca.cc"><img src="docs/images/doca-logo.svg" alt="Doca" width="64" height="64"></a>
+</p>
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · 日本語 · [Français](README.fr.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Русский](README.ru.md)
+<h1 align="center">Doca</h1>
 
-Doca は、個人や小規模チーム向けのオープンソースのドキュメント・ナレッジ管理ワークスペースです。リッチテキスト、Markdown、スプレッドシート、スライド、無限キャンバスを共同編集できます。コメントや変更履歴を活用し、ナレッジライブラリで情報を整理できます。自分の AI モデルを接続すると、アクセス権のある資料を使って作業できます。
+<p align="center">
+  Doca は、個人や小規模チーム向けのオープンソースのドキュメント・ナレッジ管理ワークスペースです。リッチテキスト、Markdown、スプレッドシート、スライド、無限キャンバスを共同編集できます。コメントや変更履歴を活用し、ナレッジライブラリで情報を整理できます。自分の AI モデルを接続すると、アクセス権のある資料を使って作業できます。
+</p>
 
-[ドキュメント](https://workhold.github.io/doca/#/ja/) · [デモ](https://d.smartdoca.cc) · [リリース](https://github.com/workhold/doca/releases) · [プラグインストア](https://store.smartdoca.cc)
+<p align="center">
+  <a href="#docker-で始める"><b>Docker で始める</b></a> ·
+  <a href="#モバイル版とデスクトップ版">アプリをダウンロード</a> ·
+  <a href="https://d.smartdoca.cc">デモ</a> ·
+  <a href="https://workhold.github.io/doca/#/ja/">ドキュメント</a>
+</p>
 
-## ワークスペース
+<p align="center">
+  <a href="https://github.com/workhold/doca/releases/latest"><img src="https://img.shields.io/github/v/release/workhold/doca?style=flat-square&amp;color=3370ff" alt="最新リリース"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3370ff?style=flat-square" alt="MIT ライセンス"></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · 日本語 · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.ru.md">Русский</a></p>
 
 ![Doca · ワークスペース](docs/images/ja/workspace.jpg)
 
-## リッチテキストエディター
+## Docker で始める
 
-![Doca · リッチテキストエディター](docs/images/ja/rich-text.jpg)
+Docker Engine、Docker Compose、サイトを公開する HTTP(S) の URL を用意します。Compose ファイルをダウンロードし、`DOCA_ORIGIN` と専用に生成した資格情報用のマスターキーを設定してから起動します。
 
-## Markdown エディター
+```sh
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.8/doca-compose-v0.3.8.yaml -o compose.yaml
+```
 
-![Doca · Markdown エディター](docs/images/ja/markdown.jpg)
+```sh
+docker compose up -d
+docker compose ps
+```
 
-## スプレッドシート
+起動後、端末から以下のコマンドで管理者を初期化します。
 
-![Doca · スプレッドシート](docs/images/ja/spreadsheet.jpg)
+```sh
+docker compose exec doca bash docker/admin.sh bootstrap
+```
 
-## スライド
-
-![Doca · スライド](docs/images/ja/slides.jpg)
-
-## 無限キャンバス
-
-![Doca · 無限キャンバス](docs/images/ja/canvas.jpg)
-
-日本語の画面とサンプルデータを使い、隔離された Doca 0.3.0 の環境で撮影しました。
+[デプロイガイド](https://workhold.github.io/doca/#/ja/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
 
 ## モバイル版とデスクトップ版
+
+[Android APK、macOS DMG、Windows インストーラーをダウンロード](https://github.com/workhold/doca/releases/latest) · [デスクトップ版ガイド](docs/desktop-client.ja.md)
 
 <p align="center">
   <img src="docs/images/zh-cn/mobile-workspace.jpg" width="230" alt="最近のドキュメントの保存先とアクセス権が表示された Doca モバイル版の作業スペース">
@@ -45,19 +60,44 @@ Doca は、個人や小規模チーム向けのオープンソースのドキュ
 
 <p align="center"><sub>Doca 0.3.0 デスクトップ版の作業スペース</sub></p>
 
-## Docker で始める
+## エディターのプレビュー
 
-Docker Engine、Docker Compose、サイトを公開する HTTP(S) の URL を用意します。Compose ファイルをダウンロードし、`DOCA_ORIGIN` と専用に生成した資格情報用のマスターキーを設定してから起動します。初回起動時に管理者が初期化されます。
+<details>
+<summary>リッチテキストエディター</summary>
 
-```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.8/doca-compose-v0.3.8.yaml -o compose.yaml
-```
+![Doca · リッチテキストエディター](docs/images/ja/rich-text.jpg)
 
-```sh
-docker compose up -d
-```
+</details>
 
-[デプロイガイド](https://workhold.github.io/doca/#/ja/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
+<details>
+<summary>Markdown エディター</summary>
+
+![Doca · Markdown エディター](docs/images/ja/markdown.jpg)
+
+</details>
+
+<details>
+<summary>スプレッドシート</summary>
+
+![Doca · スプレッドシート](docs/images/ja/spreadsheet.jpg)
+
+</details>
+
+<details>
+<summary>スライド</summary>
+
+![Doca · スライド](docs/images/ja/slides.jpg)
+
+</details>
+
+<details>
+<summary>無限キャンバス</summary>
+
+![Doca · 無限キャンバス](docs/images/ja/canvas.jpg)
+
+</details>
+
+日本語の画面とサンプルデータを使い、隔離された Doca 0.3.0 の環境で撮影しました。
 
 ## ソースコードから開発する
 
@@ -71,3 +111,5 @@ pnpm dev
 ```
 
 本体のライセンスは MIT です。プラグインは各作者が管理しています。 [MIT](LICENSE)
+
+[プラグインストア](https://store.smartdoca.cc)

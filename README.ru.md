@@ -1,38 +1,53 @@
-# Doca
+<p align="center">
+  <a href="https://i.smartdoca.cc"><img src="docs/images/doca-logo.svg" alt="Doca" width="64" height="64"></a>
+</p>
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Español](README.es.md) · Русский
+<h1 align="center">Doca</h1>
 
-Doca — рабочее пространство с открытым исходным кодом для документов и базы знаний. Оно подходит для личной работы и небольших команд. Совместно редактируйте форматированный текст, Markdown, таблицы, слайды и бесконечные холсты. Организуйте материалы в библиотеках знаний и подключайте собственные модели ИИ для работы с доступными вам документами и файлами.
+<p align="center">
+  Doca — рабочее пространство с открытым исходным кодом для документов и базы знаний. Оно подходит для личной работы и небольших команд. Совместно редактируйте форматированный текст, Markdown, таблицы, слайды и бесконечные холсты. Организуйте материалы в библиотеках знаний и подключайте собственные модели ИИ для работы с доступными вам документами и файлами.
+</p>
 
-[Документация](https://workhold.github.io/doca/#/ru/) · [Демонстрация](https://d.smartdoca.cc) · [Выпуски](https://github.com/workhold/doca/releases) · [Каталог плагинов](https://store.smartdoca.cc)
+<p align="center">
+  <a href="#быстрый-запуск-с-docker"><b>Установка через Docker</b></a> ·
+  <a href="#мобильное-и-настольное-приложения">Скачать приложения</a> ·
+  <a href="https://d.smartdoca.cc">Демо</a> ·
+  <a href="https://workhold.github.io/doca/#/ru/">Документация</a>
+</p>
 
-## Рабочее пространство
+<p align="center">
+  <a href="https://github.com/workhold/doca/releases/latest"><img src="https://img.shields.io/github/v/release/workhold/doca?style=flat-square&amp;color=3370ff" alt="Последний выпуск"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3370ff?style=flat-square" alt="Лицензия MIT"></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · Русский</p>
 
 ![Doca · Рабочее пространство](docs/images/ru/workspace.jpg)
 
-## Редактор форматированного текста
+## Быстрый запуск с Docker
 
-![Doca · Редактор форматированного текста](docs/images/ru/rich-text.jpg)
+Подготовьте Docker Engine, Docker Compose и адрес сайта по HTTP(S). Скачайте файл Compose, задайте `DOCA_ORIGIN` и сгенерируйте отдельный мастер-ключ учётных данных. Затем запустите сервис.
 
-## Редактор Markdown
+```sh
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.8/doca-compose-v0.3.8.yaml -o compose.yaml
+```
 
-![Doca · Редактор Markdown](docs/images/ru/markdown.jpg)
+```sh
+docker compose up -d
+docker compose ps
+```
 
-## Электронная таблица
+После запуска сервиса создайте учётную запись администратора командой ниже.
 
-![Doca · Электронная таблица](docs/images/ru/spreadsheet.jpg)
+```sh
+docker compose exec doca bash docker/admin.sh bootstrap
+```
 
-## Слайды
-
-![Doca · Слайды](docs/images/ru/slides.jpg)
-
-## Бесконечный холст
-
-![Doca · Бесконечный холст](docs/images/ru/canvas.jpg)
-
-Снимки сделаны в изолированной среде Doca 0.3.0 с русским интерфейсом и демонстрационными документами.
+[Руководство по развёртыванию](https://workhold.github.io/doca/#/ru/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
 
 ## Мобильное и настольное приложения
+
+[Скачать APK для Android, DMG для macOS или установщик для Windows](https://github.com/workhold/doca/releases/latest) · [Руководство по настольному приложению](docs/desktop-client.ru.md)
 
 <p align="center">
   <img src="docs/images/zh-cn/mobile-workspace.jpg" width="230" alt="Рабочая область Doca на телефоне с недавними документами, их расположением и правами доступа">
@@ -45,19 +60,44 @@ Doca — рабочее пространство с открытым исход�
 
 <p align="center"><sub>Рабочая область настольной версии Doca 0.3.0</sub></p>
 
-## Быстрый запуск с Docker
+## Снимки экранов редакторов
 
-Подготовьте Docker Engine, Docker Compose и адрес сайта по HTTP(S). Скачайте файл Compose, задайте `DOCA_ORIGIN` и сгенерируйте отдельный мастер-ключ учётных данных. Затем запустите сервис. Учётная запись администратора инициализируется при первом запуске.
+<details>
+<summary>Редактор форматированного текста</summary>
 
-```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.8/doca-compose-v0.3.8.yaml -o compose.yaml
-```
+![Doca · Редактор форматированного текста](docs/images/ru/rich-text.jpg)
 
-```sh
-docker compose up -d
-```
+</details>
 
-[Руководство по развёртыванию](https://workhold.github.io/doca/#/ru/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
+<details>
+<summary>Редактор Markdown</summary>
+
+![Doca · Редактор Markdown](docs/images/ru/markdown.jpg)
+
+</details>
+
+<details>
+<summary>Электронная таблица</summary>
+
+![Doca · Электронная таблица](docs/images/ru/spreadsheet.jpg)
+
+</details>
+
+<details>
+<summary>Слайды</summary>
+
+![Doca · Слайды](docs/images/ru/slides.jpg)
+
+</details>
+
+<details>
+<summary>Бесконечный холст</summary>
+
+![Doca · Бесконечный холст](docs/images/ru/canvas.jpg)
+
+</details>
+
+Снимки сделаны в изолированной среде Doca 0.3.0 с русским интерфейсом и демонстрационными документами.
 
 ## Разработка из исходного кода
 
@@ -71,3 +111,5 @@ pnpm dev
 ```
 
 Приложение распространяется по лицензии MIT. Плагины поддерживают их авторы. [MIT](LICENSE)
+
+[Каталог плагинов](https://store.smartdoca.cc)
