@@ -29,7 +29,7 @@
 Docker Engine, Docker Compose 및 사이트의 HTTP(S) 주소를 준비합니다. Compose 파일을 내려받고 `DOCA_ORIGIN`과 새로 생성한 자격 증명용 마스터 키를 설정한 뒤 실행합니다.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.8/doca-compose-v0.3.8.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.9/doca-compose-v0.3.9.yaml -o compose.yaml
 ```
 
 ```sh
