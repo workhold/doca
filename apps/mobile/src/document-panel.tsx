@@ -1,11 +1,15 @@
+import type { MessageKey } from "@doca/i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Text, TextInput } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AccessSummary } from "./access-summary";
 import { api } from "./api";
+import { useAuth } from "./auth";
 import { colors } from "./chrome";
 import { relativeTime } from "./format";
+import { useI18n } from "./locale";
 
 type Tab = "info" | "history" | "access";
 type InfoTab = "stats" | "visits" | "audit";
@@ -43,8 +47,9 @@ type Overview = {
   rank: number;
   role: string;
   authzRevision: number;
-  accessMode: string;
-  visibility: string;
+  effectiveVisibility: "invited" | "requestable" | "authenticated" | "public";
+  effectiveRequestsEnabled: boolean;
+  inheritedFields: string[];
   canManage: boolean;
   isOwner: boolean;
   members: Member[];
@@ -52,20 +57,20 @@ type Overview = {
 type Person = { id: string; display_name: string; public_id?: string };
 
 const roles = ["reader", "commenter", "editor", "manager"] as const;
-const roleLabel: Record<string, string> = {
-  none: "无权限",
-  reader: "可阅读",
-  commenter: "可评论",
-  editor: "可编辑",
-  manager: "可管理",
-  owner: "所有者",
+const roleLabel: Record<string, MessageKey> = {
+  none: "role.none",
+  reader: "role.reader",
+  commenter: "role.commenter",
+  editor: "role.editor",
+  manager: "role.manager",
+  owner: "role.owner",
 };
-const visibilityLabel: Record<string, string> = {
-  invited: "仅协作者",
-  requestable: "可申请访问",
-  authenticated: "登录用户可见",
-  public: "公开",
-};
+const visibilityLabel = {
+  invited: "permissionsUi.privateHelp",
+  requestable: "permissionsUi.privateHelp",
+  authenticated: "policy.authenticated",
+  public: "policy.public",
+} as const;
 const widthLabel: Record<string, string> = { a4: "A4", a3: "A3", fluid: "全宽" };
 
 function eventLabel(action: string) {
@@ -95,10 +100,12 @@ function eventLabel(action: string) {
   return labels[action] ?? action;
 }
 
-export function DocumentPanel({ id, visible, close }: { id: string; visible: boolean; close: () => void }) {
+export function DocumentPanel({ id, initialTab, close }: { id: string; initialTab: Tab; close: () => void }) {
   const insets = useSafeAreaInsets();
   const client = useQueryClient();
-  const [tab, setTab] = useState<Tab>("info");
+  const { session } = useAuth();
+  const { t } = useI18n();
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [infoTab, setInfoTab] = useState<InfoTab>("stats");
   const [preview, setPreview] = useState<VersionPreview | null>(null);
   const [notice, setNotice] = useState("");
@@ -107,25 +114,32 @@ export function DocumentPanel({ id, visible, close }: { id: string; visible: boo
   const [people, setPeople] = useState<Person[]>([]);
   const [inviteRole, setInviteRole] = useState<(typeof roles)[number]>("reader");
   const access = useQuery({
-    queryKey: ["permission-overview", id],
-    enabled: visible && !!id,
-    queryFn: () => api<Overview>(`/resources/${id}/permission-overview`),
+    queryKey: ["permission-overview", session?.origin, id],
+    enabled: !!session && !!id,
+    staleTime: 0,
+    queryFn: ({ signal }) => api<Overview>(`/resources/${id}/permission-overview`, { session, signal }),
   });
   const rank = access.data?.rank ?? 0;
   const info = useQuery({
     queryKey: ["document-info", id, infoTab],
-    enabled: visible && tab === "info" && (infoTab === "stats" || rank >= 4),
+    enabled: tab === "info" && (infoTab === "stats" || rank >= 4),
     queryFn: () => api<Stats | RecordPage>(`/resources/${id}/info?tab=${infoTab}`),
   });
   const history = useQuery({
     queryKey: ["document-versions", id],
-    enabled: visible && tab === "history",
+    enabled: tab === "history",
     queryFn: () => api<RecordPage>(`/resources/${id}/versions`),
   });
 
   async function reloadAccess() {
-    await client.invalidateQueries({ queryKey: ["permission-overview", id] });
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ["permission-overview", session?.origin, id] }),
+      client.invalidateQueries({ queryKey: ["resources", session?.origin] }),
+      client.invalidateQueries({ queryKey: ["library-tree", session?.origin] }),
+    ]);
   }
+
+  const roleName = (role: string) => roleLabel[role] ? t(roleLabel[role]) : role;
 
   async function saveSnapshot() {
     setBusy(true);
@@ -208,18 +222,18 @@ export function DocumentPanel({ id, visible, close }: { id: string; visible: boo
   const previewText = preview?.markdown || preview?.text || "";
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={close}>
+    <Modal animationType="slide" onRequestClose={close}>
       <View style={[styles.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.header}>
-          <Text style={styles.title}>文档</Text>
-          <Button onPress={close}>关闭</Button>
+          <Text style={styles.title}>{tab === "access" ? t("sharingUi.title") : t("mobile.screen.document")}</Text>
+          <Button onPress={close}>{t("dialog.close")}</Button>
         </View>
         <View style={styles.tabs}>
           {(
             [
               ["info", "信息"],
-              ["history", "历史记录"],
-              ["access", "权限"],
+              ["history", t("doc.history")],
+              ["access", t("resourceAccess.column")],
             ] as const
           ).map(([key, label]) => (
             <Pressable key={key} onPress={() => setTab(key)} style={[styles.chip, tab === key && styles.chipActive]}>
@@ -320,21 +334,28 @@ export function DocumentPanel({ id, visible, close }: { id: string; visible: boo
           ) : null}
           {tab === "access" ? (
             <>
-              {access.isLoading ? <Text style={styles.muted}>正在加载…</Text> : null}
+              {access.isLoading ? <Text style={styles.muted}>{t("common.loading")}</Text> : null}
               {access.isError ? (
-                <Text style={styles.notice}>{access.error instanceof Error ? access.error.message : "加载失败"}</Text>
+                <View>
+                  <Text style={styles.notice}>{access.error.message}</Text>
+                  <Button onPress={() => void access.refetch()}>{t("shell.retry")}</Button>
+                </View>
               ) : null}
               {access.data ? (
                 <>
-                  <Text style={styles.line}>我的权限 {roleLabel[access.data.role] ?? access.data.role}</Text>
-                  <Text style={styles.line}>
-                    可见范围 {visibilityLabel[access.data.visibility] ?? access.data.visibility}
-                    {access.data.accessMode === "inherit" ? " · 继承上级" : ""}
-                  </Text>
+                  <AccessSummary
+                    role={roleName(access.data.role)}
+                    scope={t(visibilityLabel[access.data.effectiveVisibility])}
+                    note={[
+                      access.data.inheritedFields.includes("visibility") ? t("permissionsUi.inherited") : "",
+                      access.data.effectiveVisibility === "requestable" && access.data.effectiveRequestsEnabled ? t("policy.requestable") : "",
+                    ].filter(Boolean).join(" · ")}
+                  />
+                  {access.data.members.length ? <Text style={styles.heading}>{t("permissionsUi.collaborators")}</Text> : null}
                   {access.data.members.map((member) => (
                     <View key={member.id} style={styles.row}>
                       <Text style={styles.rowTitle}>{member.display_name}</Text>
-                      <Text style={styles.muted}>{roleLabel[member.role] ?? member.role}</Text>
+                      <Text style={styles.muted}>{roleName(member.role)}{member.includeDescendants ? ` · ${t("role.scope.descendants")}` : ""}</Text>
                       {member.canAdjust ? (
                         <View style={styles.tabs}>
                           {roles
@@ -346,7 +367,7 @@ export function DocumentPanel({ id, visible, close }: { id: string; visible: boo
                                 onPress={() => void setRole(member.id, role, member.includeDescendants)}
                                 style={[styles.chip, member.directRole === role && styles.chipActive]}
                               >
-                                <Text style={styles.chipText}>{roleLabel[role]}</Text>
+                                <Text style={styles.chipText}>{roleName(role)}</Text>
                               </Pressable>
                             ))}
                           <Pressable disabled={busy} onPress={() => void setRole(member.id, null, member.includeDescendants)}>
@@ -365,7 +386,7 @@ export function DocumentPanel({ id, visible, close }: { id: string; visible: boo
                           .filter((role) => role !== "manager" || access.data.isOwner)
                           .map((role) => (
                             <Pressable key={role} onPress={() => setInviteRole(role)} style={[styles.chip, inviteRole === role && styles.chipActive]}>
-                              <Text style={styles.chipText}>{roleLabel[role]}</Text>
+                            <Text style={styles.chipText}>{roleName(role)}</Text>
                             </Pressable>
                           ))}
                       </View>

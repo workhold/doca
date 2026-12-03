@@ -1812,6 +1812,7 @@ function WorkspaceApp() {
                   <Suspense fallback={<p className="empty">{t("shell.loadingEditor")}</p>}>
                     <DocumentEditor
                       detail={currentDetail}
+                      embedded={mobileShell}
                       targetComment={targetComment}
                       loadMoreComments={loadMoreComments}
                       user={user}

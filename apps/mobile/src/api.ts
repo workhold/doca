@@ -106,6 +106,7 @@ export type Resource = {
   title: string;
   version: number;
   role: string;
+  access_state?: "private" | "collaborative" | "public";
   updated_at: string;
   visited_at?: string | null;
   library_id: string | null;

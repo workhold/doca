@@ -18,7 +18,15 @@ export type Folder = {
 export type SharedFolder = Folder & {
   role: "owner" | "admin" | "reader";
   owner: { display_name: string } | null;
+  public: boolean;
 };
+export const sharedFolderRole = { owner: "role.owner", admin: "admin.badge", reader: "fileManager.reader" } as const;
+
+export function sharedFolderScope(folder: Pick<SharedFolder, "parent_id" | "public">): MessageKey | undefined {
+  if (folder.public) return "policy.authenticated";
+  if (folder.public === false && folder.parent_id === "shared") return "permissionsUi.privateHelp";
+}
+
 export type FileItem = {
   id: string;
   name: string;

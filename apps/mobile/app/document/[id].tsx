@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { useLayoutEffect, useState } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { IconButton, Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
@@ -18,12 +18,17 @@ export default function Document() {
   const { session } = useAuth();
   const { t } = useI18n();
   const [heading, setHeading] = useState(title);
-  const [panel, setPanel] = useState(false);
+  const [panel, setPanel] = useState<"info" | "access" | null>(null);
   useLayoutEffect(() => {
     navigation.setOptions({
       title: heading || t("mobile.screen.document"),
       headerShadowVisible: true,
-      headerRight: () => <IconButton icon="dots-horizontal" accessibilityLabel={t("doc.more")} onPress={() => setPanel(true)} />,
+      headerRight: () => (
+        <View style={styles.actions}>
+          <IconButton icon="shield-outline" size={21} style={styles.action} accessibilityLabel={t("shell.access")} onPress={() => setPanel("access")} />
+          <IconButton icon="dots-horizontal" size={21} style={styles.action} accessibilityLabel={t("doc.more")} onPress={() => setPanel("info")} />
+        </View>
+      ),
     });
   }, [heading, navigation, t]);
   const ticket = useQuery({
@@ -68,7 +73,7 @@ export default function Document() {
           }
         }}
       />
-      <DocumentPanel id={id} visible={panel} close={() => setPanel(false)} />
+      {panel && <DocumentPanel id={id} initialTab={panel} close={() => setPanel(null)} />}
     </SafeAreaView>
   );
 }
@@ -77,4 +82,6 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.card },
   webview: { flex: 1 },
   status: { margin: 24 },
+  actions: { flexDirection: "row", alignItems: "center" },
+  action: { width: 44, height: 44, margin: 0 },
 });

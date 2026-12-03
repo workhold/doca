@@ -317,6 +317,11 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.8",
+        "0.3.8 · Mobile canvas, access and assistant",
+        "0.3.8 · 手机画布、权限与助手"
+      ],
+      [
         "releases/0.3.7",
         "0.3.7 · Mobile canvas and photo scanning",
         "0.3.7 · 手机画布与相册扫码"

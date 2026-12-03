@@ -7,11 +7,15 @@ import { createContext, useContext } from "react";
 export type AppDrawerControls = {
   open: () => void;
   hasBrowseRail: boolean;
+  newChat: () => void;
+  creatingChat: boolean;
 };
 
 export const AppDrawerContext = createContext<AppDrawerControls>({
   open: () => undefined,
   hasBrowseRail: false,
+  newChat: () => undefined,
+  creatingChat: false,
 });
 
 export function useAppDrawer(): AppDrawerControls {

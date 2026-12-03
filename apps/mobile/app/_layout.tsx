@@ -3,11 +3,11 @@ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, usePathname, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Platform, StatusBar as NativeStatusBar, View, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from "react-native";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { Button, MD3LightTheme, PaperProvider } from "react-native-paper";
+import { Button, MD3LightTheme, PaperProvider, Portal, Searchbar, Snackbar } from "react-native-paper";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer } from "react-native-drawer-layout";
 import { ArrowLeft, ChevronRight, MessageSquare } from "lucide-react-native";
@@ -18,9 +18,9 @@ import {
   mobilePluginMessage,
   mobilePluginRegistry,
 } from "../src/plugins/registry";
-import { AppDrawerContext } from "../src/app-drawer";
+import { AppDrawerContext, useAppDrawer } from "../src/app-drawer";
 import { api } from "../src/api";
-import { setAiSession } from "../src/ai-session";
+import { getAiSession, setAiSession } from "../src/ai-session";
 import { colors, EmptyState, LoadingState } from "../src/chrome";
 import { LocaleProvider, useI18n } from "../src/locale";
 import { discardLegacyQueryCache, queryClient } from "../src/query-cache";
@@ -96,18 +96,21 @@ function AccountMenu({ close }: { close: () => void }) {
 
 function SessionMenu({ close }: { close: () => void }) {
   const router = useRouter();
-  const client = useQueryClient();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const { t } = useI18n();
-  const [busy, setBusy] = useState(false);
-  const [menuError, setMenuError] = useState("");
-  const creating = useRef(false);
+  const { newChat, creatingChat } = useAppDrawer();
+  const [filter, setFilter] = useState("");
   const sessions = useQuery({
     queryKey: ["ai-sessions", session?.origin],
     enabled: !!session,
-    queryFn: () => api<AiSession[]>("/ai/sessions?archived=false", { session }),
+    queryFn: ({ signal }) => api<AiSession[]>("/ai/sessions?archived=false", { session, signal }),
   });
+  const selected = getAiSession();
+  const keyword = filter.trim().toLocaleLowerCase();
+  const visibleSessions = sessions.data?.filter((item) =>
+    (item.title || t("chat.newChat")).toLocaleLowerCase().includes(keyword),
+  );
 
   function openSession(id: string) {
     setAiSession(id);
@@ -115,43 +118,19 @@ function SessionMenu({ close }: { close: () => void }) {
     router.navigate("/ai");
   }
 
-  async function createSession() {
-    if (!session || creating.current) return;
-    creating.current = true;
-    setBusy(true);
-    setMenuError("");
-    try {
-      const options = await api<{
-        defaultModel: string;
-        models: { id: string }[];
-        preferences?: { default_model?: string | null };
-      }>("/ai/options", { session });
-      const modelId = options.preferences?.default_model || options.defaultModel || options.models[0]?.id;
-      if (!modelId || !options.models.length) throw new Error(t("chat.noModel"));
-      const created = await api<{ id: string }>("/ai/sessions", {
-        session,
-        body: { title: t("chat.newChat"), modelId },
-      });
-      await client.invalidateQueries({ queryKey: ["ai-sessions", session.origin] });
-      openSession(created.id);
-    } catch (reason) {
-      setMenuError(reason instanceof Error ? reason.message : t("common.failed"));
-    } finally {
-      creating.current = false;
-      setBusy(false);
-    }
-  }
-
   return (
     <ScrollView
       style={menuStyles.drawerPage}
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: insets.top + 14, paddingBottom: insets.bottom + 12 }}
     >
       <View style={menuStyles.sessionHeading}>
         <Text accessibilityRole="header" style={menuStyles.sessionTitle}>{t("chat.history")}</Text>
-        <Button mode="contained-tonal" loading={busy} disabled={busy} onPress={() => void createSession()}>{t("chat.newChat")}</Button>
+        <Button mode="contained-tonal" loading={creatingChat} disabled={creatingChat} onPress={newChat}>{t("chat.newChat")}</Button>
       </View>
-      {menuError ? <Text accessibilityLiveRegion="polite" style={menuStyles.error}>{menuError}</Text> : null}
+      {sessions.data?.length ? (
+        <Searchbar value={filter} onChangeText={setFilter} placeholder={t("common.search")} accessibilityLabel={t("chat.sessionList")} style={menuStyles.search} />
+      ) : null}
       {sessions.isPending ? <LoadingState label={t("common.loading")} /> : null}
       {sessions.isError ? (
         <>
@@ -160,8 +139,9 @@ function SessionMenu({ close }: { close: () => void }) {
         </>
       ) : null}
       {!sessions.isPending && !sessions.isError && !sessions.data?.length ? <EmptyState title={t("mobile.ai.no.sessions")} /> : null}
-      {sessions.data?.map((item) => (
-        <Pressable key={item.id} accessibilityRole="button" style={menuStyles.session} onPress={() => openSession(item.id)}>
+      {keyword && !visibleSessions?.length ? <EmptyState title={t("fileManager.noMatches")} /> : null}
+      {visibleSessions?.map((item) => (
+        <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: selected === item.id }} style={[menuStyles.session, selected === item.id && menuStyles.selectedSession]} onPress={() => openSession(item.id)}>
           <MessageSquare color={colors.assistantInk} size={17} />
           <Text style={menuStyles.sessionLabel} numberOfLines={2}>{item.title || t("chat.newChat")}</Text>
           <ChevronRight color={colors.secondary} size={15} />
@@ -178,6 +158,11 @@ function SessionMenu({ close }: { close: () => void }) {
  */
 function RootShell() {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [creatingChat, setCreatingChat] = useState(false);
+  const [chatError, setChatError] = useState("");
+  const chatRequest = useRef<AbortController | null>(null);
+  const router = useRouter();
+  const client = useQueryClient();
   const segments = useSegments();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
@@ -185,12 +170,53 @@ function RootShell() {
   const inTabs = segments[0] === "(tabs)";
   const ai = segments.includes("ai");
   const canOpenDrawer = !!session && inTabs && (ai || hasBrowseRail);
-  const controls = useMemo(() => ({ open: () => setDrawerOpen(true), hasBrowseRail }), [hasBrowseRail]);
+  const { t } = useI18n();
+  const newChat = useCallback(async () => {
+    if (!session || chatRequest.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    chatRequest.current = controller;
+    setCreatingChat(true);
+    setChatError("");
+    try {
+      const options = await api<{
+        defaultModel: string;
+        models: { id: string }[];
+        preferences?: { default_model?: string | null };
+      }>("/ai/options", { session, signal });
+      const modelId = options.preferences?.default_model || options.defaultModel || options.models[0]?.id;
+      if (!modelId || !options.models.length) throw new Error(t("chat.noModel"));
+      const created = await api<{ id: string }>("/ai/sessions", {
+        session, signal,
+        body: { title: t("chat.newChat"), modelId },
+      });
+      if (signal.aborted) return;
+      setAiSession(created.id);
+      setDrawerOpen(false);
+      router.navigate("/ai");
+      void client.invalidateQueries({ queryKey: ["ai-sessions", session.origin] });
+    } catch (reason) {
+      if (!signal.aborted) setChatError(reason instanceof Error ? reason.message : t("common.failed"));
+    } finally {
+      if (chatRequest.current === controller) {
+        chatRequest.current = null;
+        setCreatingChat(false);
+      }
+    }
+  }, [client, router, session, t]);
+  const controls = useMemo(() => ({ open: () => setDrawerOpen(true), hasBrowseRail, newChat, creatingChat }), [hasBrowseRail, newChat, creatingChat]);
+  useEffect(() => {
+    setChatError("");
+    setCreatingChat(false);
+    return () => {
+      chatRequest.current?.abort();
+      chatRequest.current = null;
+    };
+  }, [session?.origin, session?.token]);
   useEffect(() => {
     setDrawerOpen(false);
   }, [session?.origin, inTabs, ai, hasBrowseRail]);
   const closeDrawer = () => setDrawerOpen(false);
-  const { t } = useI18n();
   return (
     <AppDrawerContext.Provider value={controls}>
       <Drawer
@@ -259,6 +285,9 @@ function RootShell() {
           </View>
         </View>
       </Drawer>
+      <Portal>
+        <Snackbar visible={!!chatError} onDismiss={() => setChatError("")}>{chatError}</Snackbar>
+      </Portal>
     </AppDrawerContext.Provider>
   );
 }
@@ -294,7 +323,9 @@ const menuStyles = StyleSheet.create({
   drawerPage: { flex: 1, backgroundColor: colors.card },
   sessionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 },
   sessionTitle: { color: colors.ink, fontSize: 17, fontWeight: "700" },
-  session: { minHeight: 49, paddingVertical: 6, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 9 },
+  search: { backgroundColor: colors.bg, marginBottom: 8 },
+  session: { minHeight: 49, paddingVertical: 6, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 9, borderRadius: 8 },
+  selectedSession: { backgroundColor: colors.assistantSoft },
   sessionLabel: { color: colors.ink, fontSize: 14, flex: 1 },
   error: { color: colors.danger, padding: 10 },
 });

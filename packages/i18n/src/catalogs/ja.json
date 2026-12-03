@@ -346,6 +346,7 @@
   "mcp.error.failed": "MCP操作に失敗しました。保存された文書とファイルは保持されます。",
   "editor.error.canvasInlineInvalid": "有効でないキャンバス内参照。",
   "resourceAccess.column": "アクセス",
+  "resourceAccess.scope": "アクセスできるユーザー",
   "resourceAccess.private": "私的",
   "resourceAccess.collaborative": "協力",
   "resourceAccess.public": "公共",

@@ -6,9 +6,9 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { ArrowUp, AtSign, Check, ChevronDown, FileText, Globe, Plus, Square } from "lucide-react-native";
+import { ArrowDown, ArrowUp, AtSign, Check, ChevronDown, FileText, Globe, Plus, Sparkles, Square, X } from "lucide-react-native";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Composer, GiftedChat, InputToolbar, type IMessage } from "react-native-gifted-chat";
 import { Button, Dialog, IconButton, Portal } from "react-native-paper";
 import EventSource from "react-native-sse";
@@ -145,7 +145,11 @@ function linkedJob(id: string | number) {
   return "";
 }
 
-const prompts = ["帮我列一个提纲", "把这段话写得更清楚", "总结今天要做的事"];
+const prompts = [
+  ["chat.outline", "chat.outlinePrompt"],
+  ["chat.draft", "chat.draftPrompt"],
+  ["chat.research", "chat.researchPrompt"],
+] as const;
 export function Conversation({ sessionId, heading, inTabs = false }: {
   sessionId?: string;
   heading?: string;
@@ -159,6 +163,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const [contentWidth, setContentWidth] = useState(width);
   const { session } = useAuth();
   const [launch, setLaunch] = useState<ReturnType<typeof consumeAssistantDraft>>(null);
   const [composerText, setComposerText] = useState("");
@@ -738,9 +743,12 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
   const canSend = !!currentModel && !sending && !changingModel
     && !!(composerText.trim() || pending.some((item) => item.status === "done"))
     && !pending.some((item) => item.status !== "done");
+  const actionDisabled = hasActiveJob ? stopping : !canSend;
+  const status = typing ? t("chat.thinking")
+    : jobs.some((job) => job.status === "awaiting_dependency") ? t("ai.progress.phase.waitingBackground") : "";
 
   return (
-    <View style={styles.page}>
+    <View style={[styles.page, !inTabs && { paddingBottom: insets.bottom }]} onLayout={({ nativeEvent }) => setContentWidth(nativeEvent.layout.width)}>
       <GiftedChat<ChatMessage>
         text={composerText}
         messages={messages}
@@ -749,12 +757,20 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
         placeholder={t("mobile.ai.placeholder")}
         alwaysShowSend
         isTyping={false}
-        bottomOffset={inTabs ? -insets.bottom : insets.bottom}
+        bottomOffset={inTabs ? -insets.bottom : 0}
         renderAvatar={null}
         renderTime={() => null}
         minComposerHeight={44}
         maxComposerHeight={120}
-        messagesContainerStyle={{ backgroundColor: colors.card }}
+        scrollToBottom
+        scrollToBottomStyle={styles.latestButton}
+        scrollToBottomComponent={() => (
+          <View style={styles.latestContent}>
+            <ArrowDown size={16} color={colors.assistantInk} />
+            <Text style={styles.latestLabel}>{t("chat.latest")}</Text>
+          </View>
+        )}
+        keyboardShouldPersistTaps="handled"
         onLongPress={() => undefined}
         textInputProps={{ placeholderTextColor: colors.muted }}
         listViewProps={{ keyboardShouldPersistTaps: "handled", removeClippedSubviews: false }}
@@ -768,20 +784,19 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
             : [];
           if (props.position === "left") {
             return (
-              <View style={[styles.assistant, { width: width - 32 }]} collapsable={false}>
+              <View style={[styles.assistant, { width: Math.min(contentWidth - 24, 720) }]} collapsable={false}>
                 <AiTrace
                   router={router}
                   events={events}
                   reasoning={jobId ? reasoning[jobId] : undefined}
                   answer={text}
                 />
-                {text ? <Text style={styles.assistantName}>{t("nav.assistant")}</Text> : null}
                 <AnswerBody text={text} events={events} operations={operations} router={router} />
               </View>
             );
           }
           return (
-            <View style={[styles.userBubble, { maxWidth: width * 0.82 }]}>
+            <View style={[styles.userBubble, { maxWidth: Math.min(contentWidth * 0.82, 600) }]}>
               <MessageFiles
                 files={message?.attachments}
                 session={session}
@@ -805,13 +820,19 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
         renderMessageText={() => null}
         renderChatEmpty={() => (
           <View style={styles.empty}>
-            <Text style={styles.hello}>{t("chat.welcome")}</Text>
+            <View style={styles.emptyIcon}><Sparkles size={25} color={colors.assistantInk} /></View>
+            <Text accessibilityRole="header" style={styles.hello}>{t("chat.welcome")}</Text>
             <Text style={styles.emptyText}>{t("chat.welcomeHelp")}</Text>
+            {!composerText.trim() ? <View style={styles.prompts}>
+              {prompts.map(([label, prompt]) => (
+                <Pressable key={label} accessibilityRole="button" style={({ pressed }) => [styles.prompt, pressed && styles.pressed]} onPress={() => setComposerText(t(prompt))}>
+                  <Text style={styles.promptText}>{t(label)}</Text>
+                </Pressable>
+              ))}
+            </View> : null}
           </View>
         )}
-        renderFooter={() =>
-          typing ? <Text style={styles.thinking}>{t("chat.thinking")}</Text> : jobs.some(job => job.status === "awaiting_dependency") ? <Text style={styles.thinking}>{t("ai.progress.phase.waitingBackground")}</Text> : null
-        }
+        renderFooter={() => status ? <Text accessibilityLiveRegion="polite" style={styles.thinking}>{status}</Text> : null}
         renderChatFooter={() => (
           <View>
             <ApprovalCards
@@ -825,9 +846,18 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
               )}
               onDecide={(jobId, approvalId, approved) => void decide(jobId, approvalId, approved)}
             />
-            {pending.length ? (
+            {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{systemErrorMessage(error, t)}</Text> : null}
+            {!error && options.isError ? (
+              <Button onPress={() => void options.refetch()}>{t("shell.retry")}</Button>
+            ) : null}
+          </View>
+        )}
+        renderInputToolbar={(props) => (
+          <View style={styles.composerCard}>
+            {pending.length || references.length ? (
               <ScrollView
                 horizontal
+                keyboardShouldPersistTaps="handled"
                 style={styles.pendingBar}
                 contentContainerStyle={styles.pendingRow}
                 showsHorizontalScrollIndicator={false}
@@ -843,51 +873,29 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
                         {file.status === "uploading" ? t("common.uploading") : file.status === "error" ? t("fileManager.uploadFailed") : fileSize(file.size)}
                       </Text>
                     </View>
-                    <Pressable hitSlop={8} onPress={() => setPending((current) => current.filter((item) => item.localId !== file.localId))}>
-                      <Text style={styles.pendingRemove}>×</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`${t("common.delete")} ${file.name}`} style={styles.pendingRemove} onPress={() => setPending((current) => current.filter((item) => item.localId !== file.localId))}>
+                      <X size={16} color={colors.secondary} />
                     </Pressable>
                   </View>
                 ))}
-              </ScrollView>
-            ) : null}
-            {references.length ? (
-              <ScrollView horizontal style={styles.pendingBar} contentContainerStyle={styles.pendingRow}>
                 {references.map(reference => (
                   <View key={reference.resourceId} style={styles.pendingChip}>
+                    <AtSign size={15} color={colors.assistantInk} />
                     <Text numberOfLines={1} style={styles.pendingName}>@{reference.label}</Text>
-                    <Pressable hitSlop={8} onPress={() => setReferences(current => current.filter(item => item.resourceId !== reference.resourceId))}>
-                      <Text style={styles.pendingRemove}>×</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`${t("common.delete")} ${reference.label}`} style={styles.pendingRemove} onPress={() => setReferences(current => current.filter(item => item.resourceId !== reference.resourceId))}>
+                      <X size={16} color={colors.secondary} />
                     </Pressable>
                   </View>
                 ))}
               </ScrollView>
             ) : null}
-            {messages.length === 0 ? (
-              <View style={styles.prompts}>
-                {prompts.map((prompt) => (
-                  <Pressable
-                    key={prompt}
-                    style={styles.prompt}
-                    onPress={() => void sendText(prompt)}
-                  >
-                    <Text style={styles.promptText}>{prompt}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-            {error ? <Text style={styles.error}>{systemErrorMessage(error, t)}</Text> : null}
-            {!error && options.isError ? (
-              <Button onPress={() => void options.refetch()}>{t("shell.retry")}</Button>
-            ) : null}
+            <InputToolbar
+              {...props}
+              containerStyle={styles.toolbar}
+              primaryStyle={styles.toolbarRow}
+              accessoryStyle={styles.toolbarAccessory}
+            />
           </View>
-        )}
-        renderInputToolbar={(props) => (
-          <InputToolbar
-            {...props}
-            containerStyle={styles.toolbar}
-            primaryStyle={styles.toolbarRow}
-            accessoryStyle={styles.toolbarAccessory}
-          />
         )}
         renderComposer={(props) => (
           <Composer
@@ -905,44 +913,46 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
               accessibilityRole="button"
               accessibilityLabel={t("chat.upload")}
               style={styles.tool}
-              onPress={() => setPickingAttachment(true)}
+              onPress={() => { Keyboard.dismiss(); setPickingAttachment(true); }}
             >
               <Plus color={colors.assistantInk} size={21} />
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.ai.pick.document")} style={styles.tool} onPress={() => setPickingReference(true)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.ai.pick.document")} style={styles.tool} onPress={() => { Keyboard.dismiss(); setPickingReference(true); }}>
               <AtSign color={colors.secondary} size={20} />
             </Pressable>
-            <Pressable
+            {webSearchAvailable ? <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("chat.webSearch")}
-              accessibilityState={{ selected: webSearch, disabled: !webSearchAvailable }}
-              disabled={!webSearchAvailable}
-              style={[styles.tool, webSearch && styles.toolSelected, !webSearchAvailable && styles.toolDisabled]}
+              accessibilityState={{ selected: webSearch }}
+              style={[styles.tool, webSearch && styles.toolSelected]}
               onPress={() => setWebChoice(!webSearch)}
             >
               <Globe color={webSearch ? colors.assistantInk : colors.secondary} size={19} />
-            </Pressable>
+            </Pressable> : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("chat.selectModel")}
               disabled={options.isLoading || changingModel}
               style={styles.modelButton}
-              onPress={() => setPickingModel(true)}
+              onPress={() => { Keyboard.dismiss(); setPickingModel(true); }}
             >
-              <Text style={styles.modelName} numberOfLines={1}>{currentModel?.name || t("chat.noModel")}</Text>
-              <ChevronDown color={colors.secondary} size={15} />
+              <View style={styles.modelPill}>
+                <Text style={styles.modelName} numberOfLines={1}>{currentModel?.name || t("chat.noModel")}</Text>
+                <ChevronDown color={colors.secondary} size={14} />
+              </View>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t(hasActiveJob ? "chat.stopAll" : "common.send")}
               style={styles.sendWrap}
-              disabled={hasActiveJob ? stopping : !canSend}
+              accessibilityState={{ disabled: actionDisabled, busy: sending || stopping }}
+              disabled={actionDisabled}
               onPress={() => {
                 if (hasActiveJob) void stopJobs();
                 else void sendText(composerText);
               }}
             >
-              <View style={[styles.send, !hasActiveJob && !canSend && styles.sendIdle]}>
+              <View style={[styles.send, actionDisabled && styles.sendIdle]}>
                 {hasActiveJob ? <Square color={colors.onAccent} fill={colors.onAccent} size={12} />
                   : <ArrowUp color={colors.onAccent} size={18} strokeWidth={2.4} />}
               </View>
@@ -1048,10 +1058,9 @@ function MessageFiles({
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.card },
+  page: { flex: 1, backgroundColor: colors.card, overflow: "hidden" },
   status: { margin: 24, color: colors.muted },
-  assistant: { paddingHorizontal: 4, paddingVertical: 10 },
-  assistantName: { color: colors.ink, fontSize: 13, fontWeight: "700", marginBottom: 6 },
+  assistant: { paddingHorizontal: 7, paddingVertical: 10 },
   userBubble: {
     alignSelf: "flex-end",
     marginRight: 12,
@@ -1073,8 +1082,8 @@ const styles = StyleSheet.create({
   fileChip: { maxWidth: 220, backgroundColor: "#fff", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
   fileName: { color: colors.ink, fontSize: 14 },
   fileMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  pendingBar: { height: 52, flexGrow: 0, marginBottom: 8 },
-  pendingRow: { alignItems: "center", paddingHorizontal: 16, gap: 8 },
+  pendingBar: { height: 49, flexGrow: 0, marginTop: 6 },
+  pendingRow: { alignItems: "center", paddingHorizontal: 8, gap: 8 },
   pendingChip: {
     height: 44,
     maxWidth: 220,
@@ -1084,29 +1093,40 @@ const styles = StyleSheet.create({
     backgroundColor: colors.assistantSoft,
     borderRadius: 10,
     paddingLeft: 8,
-    paddingRight: 10,
   },
   pendingThumb: { width: 28, height: 28, borderRadius: 6 },
   pendingCopy: { flexShrink: 1 },
   pendingName: { color: colors.ink, fontSize: 13, maxWidth: 120 },
   pendingMeta: { color: colors.muted, fontSize: 11, marginTop: 1 },
-  pendingRemove: { color: colors.secondary, fontSize: 18, lineHeight: 20 },
-  empty: { transform: [{ scaleY: -1 }], paddingHorizontal: 28, paddingTop: 72 },
-  hello: { fontSize: 32, fontWeight: "600", color: colors.ink },
+  pendingRemove: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  // Match the inverted FlatList transform for the empty view supplied by GiftedChat.
+  empty: {
+    transform: Platform.OS === "android" ? [{ scale: -1 }] : [{ scaleY: -1 }],
+    paddingHorizontal: 24,
+    paddingVertical: 36,
+  },
+  emptyIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: colors.assistantSoft, alignItems: "center", justifyContent: "center", marginBottom: 16 },
+  hello: { fontSize: 27, fontWeight: "700", color: colors.ink },
   emptyText: { marginTop: 8, fontSize: 16, lineHeight: 24, color: colors.secondary },
   thinking: { marginLeft: 16, marginBottom: 8, color: colors.muted, fontSize: 13 },
-  prompts: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
+  prompts: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
   prompt: {
-    backgroundColor: "#fff",
+    minHeight: 44,
+    justifyContent: "center",
+    backgroundColor: colors.bg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
-    borderRadius: 16,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   promptText: { color: colors.ink, fontSize: 14 },
+  pressed: { opacity: 0.65 },
+  latestButton: { opacity: 1, width: "auto", height: 44, bottom: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.assistantLine },
+  latestContent: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, minHeight: 42 },
+  latestLabel: { color: colors.assistantInk, fontSize: 13, fontWeight: "600" },
   error: { color: colors.danger, paddingHorizontal: 16, paddingBottom: 8 },
-  toolbar: {
+  composerCard: {
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.assistantLine,
@@ -1116,6 +1136,7 @@ const styles = StyleSheet.create({
     marginBottom: 7,
     paddingHorizontal: 5,
   },
+  toolbar: { backgroundColor: "transparent", borderTopWidth: 0 },
   toolbarRow: { alignItems: "center", paddingTop: 4 },
   toolbarAccessory: { height: 48 },
   composer: {
@@ -1131,8 +1152,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", alignItems: "center", minHeight: 46 },
   tool: { width: 44, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   toolSelected: { backgroundColor: colors.assistantSoft },
-  toolDisabled: { opacity: 0.42 },
-  modelButton: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4 },
+  modelButton: { flex: 1, minWidth: 0, minHeight: 44, alignItems: "flex-end", justifyContent: "center" },
+  modelPill: { flexDirection: "row", alignItems: "center", maxWidth: "100%", minHeight: 32, paddingHorizontal: 9, borderRadius: 9, gap: 4, backgroundColor: colors.bg },
   modelName: { flexShrink: 1, color: colors.ink, fontSize: 12 },
   modelDialog: { backgroundColor: colors.card },
   modelRow: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },

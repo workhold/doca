@@ -346,6 +346,7 @@
   "mcp.error.failed": "Операция MCP не удалась. Сохраненные документы и файлы сохраняются.",
   "editor.error.canvasInlineInvalid": "Недопустимая внутристроковая ссылка на холст.",
   "resourceAccess.column": "Доступ",
+  "resourceAccess.scope": "Кому доступно",
   "resourceAccess.private": "Приватный",
   "resourceAccess.collaborative": "Сотрудничество",
   "resourceAccess.public": "Публично",

@@ -14,19 +14,20 @@ import { WebView } from "react-native-webview";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
 import { EmptyState, LoadingState, colors } from "./chrome";
-import { fileRowPath, folderPageOptions, folderTitle, sharedFoldersOptions, writableRoot, type FileItem, type FileRow, type ParentType, type SharedFolder } from "./file-browser-data";
+import { fileRowPath, folderPageOptions, folderTitle, sharedFolderRole, sharedFolderScope, sharedFoldersOptions, writableRoot, type FileItem, type FileRow, type ParentType, type SharedFolder } from "./file-browser-data";
 import { FileBrowserRow } from "./file-browser-row";
 import { FileMoveDialog } from "./file-move-dialog";
 import { fileSize, relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
+import { SharedFolderAccess } from "./shared-folder-access";
 import { apiErrorMessage } from "./system-errors";
 import type { Session } from "./session";
 
 type Preview =
   | { kind: "image" | "web" | "external"; uri: string; fileUri: string; name: string; mime: string }
   | { kind: "text"; name: string; text: string; mime: string };
-type BrowserRow = FileRow & { role?: SharedFolder["role"]; owner?: SharedFolder["owner"] };
+type BrowserRow = FileRow & Partial<Pick<SharedFolder, "role" | "owner" | "public">>;
 type DialogState =
   | { kind: "add" | "create" }
   | { kind: "actions" | "rename" | "delete"; target: BrowserRow };
@@ -329,6 +330,9 @@ export function FolderBrowser({
           />
         ) : null}
       </View>
+      {parentType === "folder" && share && query.data ? (
+        <SharedFolderAccess folder={share} inherited={parentId !== share.id} />
+      ) : null}
       <FlashList
         data={visible}
         keyExtractor={(item) => `${item.kind}:${item.id}`}
@@ -351,8 +355,10 @@ export function FolderBrowser({
         renderItem={({ item }) => {
           const folder = item.kind === "folder";
           const updated = item.updated_at ? relativeTime(item.updated_at, locale) : "";
+          const scope = folder && item.public !== undefined
+            ? sharedFolderScope({ public: item.public, parent_id: item.parent_id }) : undefined;
           const detail = folder
-            ? [item.owner?.display_name, item.role === "reader" ? t("fileManager.reader") : updated].filter(Boolean).join(" · ")
+            ? [item.role ? t(sharedFolderRole[item.role]) : updated, scope ? t(scope) : undefined, item.owner?.display_name].filter(Boolean).join(" · ")
             : [fileSize(item.size), updated].filter(Boolean).join(" · ");
           return (
             <FileBrowserRow

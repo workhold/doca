@@ -10,7 +10,7 @@ import { storageRuntime } from "@server/adapters/storage.js";
 import { createApp } from "@server/app/create-app.js";
 import { openTestDatabase } from "../tests/database.js";
 
-const output = resolve("artifacts/verification/mobile-canvas-photo-qr");
+const output = resolve(process.env.DOCA_CANVAS_QA_OUTPUT ?? "artifacts/verification/mobile-canvas-photo-qr");
 await mkdir(output, { recursive: true });
 const root = await mkdtemp(join(output, "fixture-"));
 const port = Number(process.env.DOCA_CANVAS_QA_PORT ?? 44276);
@@ -105,6 +105,21 @@ const canvas = await createContent(db).create(owner, {
     },
   },
 });
+const wideCanvas = await createContent(db).create(owner, {
+  title: "大幅手机画布",
+  kind: "document",
+  format: "canvas",
+  initialContent: {
+    version: 1,
+    scene: {
+      children: [
+        { id: "left-card", tag: "Rect", x: -800, y: -80, width: 280, height: 230, fill: "#159d78" },
+        { id: "right-card", tag: "Rect", x: 660, y: 230, width: 280, height: 230, fill: "#4267ba" },
+        { id: "find-target", tag: "Text", x: 690, y: 280, text: "Doca viewport target", fontSize: 24, fill: "#1f2329" },
+      ],
+    },
+  },
+});
 const app = await createApp(db, {
   origin,
   staticDirectory: resolve(process.env.DOCA_CANVAS_QA_WEB ?? "apps/web/dist"),
@@ -117,7 +132,7 @@ try {
   const fixture = join(output, `fixture-${port}.json`);
   await writeFile(
     fixture,
-    JSON.stringify({ origin, login, password, canvas: canvas.id }),
+    JSON.stringify({ origin, login, password, canvas: canvas.id, wideCanvas: wideCanvas.id }),
     { mode: 0o600 },
   );
   if (process.argv.includes("--serve")) {
@@ -169,7 +184,7 @@ try {
         await drawing.locator("canvas").first().waitFor({ state: "attached" });
         const narrow = await drawing.boundingBox();
         assert.ok(
-          narrow && narrow.width === 360 && narrow.height >= 400,
+          narrow && narrow.width === 360 && narrow.height >= 365,
           JSON.stringify(narrow),
         );
         const scrollTop = await sidebar.evaluate((panel) => {
@@ -194,8 +209,43 @@ try {
             greenPixels++;
         }
         assert.ok(greenPixels > 5000, `Rendered green pixels: ${greenPixels}`);
-        await sidebar.evaluate((panel) => panel.remove());
-        assert.equal((await drawing.boundingBox())?.height, 640);
+        await sidebar.evaluate((panel) => ((panel as HTMLElement).style.display = "none"));
+        assert.equal((await drawing.boundingBox())?.height, 595);
+        await sidebar.evaluate((panel) => ((panel as HTMLElement).style.display = ""));
+        await page.goto(origin + "/#/m/r/" + wideCanvas.id);
+        await sidebar.waitFor({ state: "visible" });
+        const fit = page.locator(".mobile-canvas-controls button");
+        await fit.waitFor({ state: "visible" });
+        const readColors = async (label: string) => {
+          const shot = await page.screenshot({ path: join(output, `${label}-${name}.png`) });
+          const { data: pixels, info: shape } = await sharp(shot).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+          let green = 0;
+          let blue = 0;
+          for (let offset = 0; offset < pixels.length; offset += shape.channels) {
+            if (pixels[offset] === 21 && pixels[offset + 1] === 157 && pixels[offset + 2] === 120) green++;
+            if (pixels[offset] === 66 && pixels[offset + 1] === 103 && pixels[offset + 2] === 186) blue++;
+          }
+          return { green, blue };
+        };
+        const zoomSelector = ".zoom-controls .zoom-value";
+        await page.waitForFunction((selector) => {
+          const value = Number.parseInt(document.querySelector(selector)?.textContent ?? "", 10);
+          return value > 0 && value < 25;
+        }, zoomSelector);
+        const initialZoom = await page.locator(zoomSelector).innerText();
+        const initial = await readColors("canvas-wide-initial");
+        assert.ok(initial.green > 400 && initial.blue > 400, JSON.stringify(initial));
+        await page.getByRole("button", { name: /^(Zoom in|放大)$/ }).click();
+        await page.waitForFunction(({ selector, zoom }) => document.querySelector(selector)?.textContent !== zoom, { selector: zoomSelector, zoom: initialZoom });
+        await fit.click();
+        await page.waitForFunction(({ selector, zoom }) => document.querySelector(selector)?.textContent === zoom, { selector: zoomSelector, zoom: initialZoom });
+        const refit = await readColors("canvas-wide-refit");
+        assert.ok(refit.green > 400 && refit.blue > 400, JSON.stringify(refit));
+        await page.goto(origin + "/#/m/r/" + wideCanvas.id + "?find=Doca+viewport+target");
+        await page.reload();
+        await fit.waitFor({ state: "visible" });
+        const search = await readColors("canvas-search");
+        assert.ok(search.blue > 1_000 && search.green === 0, JSON.stringify(search));
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.goto(origin + "/#/r/" + canvas.id);
         await page.reload();
