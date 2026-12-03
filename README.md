@@ -67,6 +67,19 @@ Rich text for plans and meeting notes, with a library tree, formatting tools, pe
 
 <p align="center"><sub>Editor screenshots captured from Doca 0.3.0 in English with sample content in an isolated local deployment.</sub></p>
 
+### Mobile and desktop apps
+
+<p align="center">
+  <img src="docs/images/zh-cn/mobile-workspace.jpg" width="230" alt="Doca mobile workspace with recent documents, their locations, and access labels">
+  <img src="docs/images/zh-cn/mobile-assistant.jpg" width="230" alt="Doca mobile AI assistant with an input box and conversation controls">
+</p>
+
+<p align="center"><sub>Doca 0.3.8 mobile workspace and AI assistant with a Simplified Chinese interface</sub></p>
+
+![Doca desktop workspace with multiple tabs and a backend switcher](docs/images/en/desktop-workspace.jpg)
+
+<p align="center"><sub>Doca 0.3.0 desktop workspace</sub></p>
+
 ## What you can do
 
 | Capability | What it brings to your workspace |

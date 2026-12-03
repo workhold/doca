@@ -32,6 +32,19 @@ Doca は、個人や小規模チーム向けのオープンソースのドキュ
 
 日本語の画面とサンプルデータを使い、隔離された Doca 0.3.0 の環境で撮影しました。
 
+## モバイル版とデスクトップ版
+
+<p align="center">
+  <img src="docs/images/zh-cn/mobile-workspace.jpg" width="230" alt="最近のドキュメントの保存先とアクセス権が表示された Doca モバイル版の作業スペース">
+  <img src="docs/images/zh-cn/mobile-assistant.jpg" width="230" alt="入力欄と会話操作が表示された Doca モバイル版の AI アシスタント">
+</p>
+
+<p align="center"><sub>Doca 0.3.8 モバイル版の最近のドキュメントと AI アシスタント（簡体字中国語）</sub></p>
+
+![複数のタブとサーバー切り替えが表示された Doca デスクトップ版の作業スペース](docs/images/ja/desktop-workspace.jpg)
+
+<p align="center"><sub>Doca 0.3.0 デスクトップ版の作業スペース</sub></p>
+
 ## Docker で始める
 
 Docker Engine、Docker Compose、サイトを公開する HTTP(S) の URL を用意します。Compose ファイルをダウンロードし、`DOCA_ORIGIN` と専用に生成した資格情報用のマスターキーを設定してから起動します。初回起動時に管理者が初期化されます。
