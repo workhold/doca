@@ -32,6 +32,19 @@ Doca est un espace de travail open source pour la gestion de documents et de con
 
 Captures réalisées dans une instance isolée de Doca 0.3.0. L’interface et les exemples sont en français.
 
+## Applications mobile et de bureau
+
+<p align="center">
+  <img src="docs/images/zh-cn/mobile-workspace.jpg" width="230" alt="Espace mobile Doca avec les documents récents, leur emplacement et leurs autorisations">
+  <img src="docs/images/zh-cn/mobile-assistant.jpg" width="230" alt="Assistant IA de Doca sur mobile avec sa zone de saisie et ses commandes">
+</p>
+
+<p align="center"><sub>Documents récents et assistant IA sur Doca 0.3.8 pour mobile, avec une interface en chinois simplifié</sub></p>
+
+![Espace de travail de bureau de Doca avec plusieurs onglets et le sélecteur de serveur](docs/images/fr/desktop-workspace.jpg)
+
+<p align="center"><sub>Espace de travail de bureau de Doca 0.3.0</sub></p>
+
 ## Démarrer avec Docker
 
 Prévoyez Docker Engine, Docker Compose et une URL HTTP(S) pour le site. Téléchargez le fichier Compose, renseignez `DOCA_ORIGIN` et générez une clé maîtresse dédiée pour les identifiants avant de démarrer. Le premier démarrage initialise le compte administrateur.

@@ -1,6 +1,6 @@
 # Documentation screenshots
 
-Doca 0.3.0 publishes screenshots in eight language directories: `en`, `zh-cn`, `zh-hant`, `ja`, `fr`, `ko`, `es`, and `ru`. Each README links to its own directory.
+The READMEs use Doca 0.3.0 editor and desktop screenshots in eight language directories (`en`, `zh-cn`, `zh-hant`, `ja`, `fr`, `ko`, `es`, and `ru`). The mobile previews come from Doca 0.3.8 in an iPhone simulator with a Simplified Chinese interface and isolated sample data. All eight READMEs share the two mobile screenshots in `zh-cn`.
 
 | Image | Subject |
 | --- | --- |
@@ -13,8 +13,10 @@ Doca 0.3.0 publishes screenshots in eight language directories: `en`, `zh-cn`, `
 | `desktop-manager-add.jpg` | Connection manager with the add form |
 | `desktop-manager.jpg` | Connection manager with an active backend |
 | `desktop-workspace.jpg` | Desktop workspace with tabs and the backend control |
+| `mobile-workspace.jpg` | Mobile recent documents with their knowledge libraries and access labels |
+| `mobile-assistant.jpg` | Mobile AI assistant with new conversation, history, and composer controls |
 
-The capture script uses the actual Web build, an isolated SQLite database, and localized synthetic content. The desktop images use the built connection manager and shipped tab-shell HTML in Chromium with test responses from the native bridge. The workspace inside the tab shell runs against the isolated Doca server. No user documents or external AI services are involved.
+The editor and desktop capture script uses the actual Web build, an isolated SQLite database, and localized synthetic content. The desktop images use the built connection manager and shipped tab-shell HTML in Chromium with test responses from the native bridge. The workspace inside the tab shell runs against the isolated Doca server. The mobile previews use the [0.3.8 mobile acceptance captures](../../specs/040-mobile-canvas-access-assistant/spec.md).
 
 To refresh one language, build the Web and desktop assets, then run the capture script from the repository root. Set `DOCA_SCREENSHOT_LOCALE` to the canonical interface locale from the [i18n contract](../i18n.md).
 

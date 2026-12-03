@@ -32,6 +32,19 @@ Doca 是面向個人和小型團隊的開放原始碼文件與知識管理工作
 
 截圖取自獨立環境中的 Doca 0.3.0，介面與示範內容均為繁體中文。
 
+## 手機版與桌面版
+
+<p align="center">
+  <img src="docs/images/zh-cn/mobile-workspace.jpg" width="230" alt="Doca 手機版的最近文件清單，顯示文件來源與權限標籤">
+  <img src="docs/images/zh-cn/mobile-assistant.jpg" width="230" alt="Doca 手機版的 AI 助理與對話輸入區">
+</p>
+
+<p align="center"><sub>Doca 0.3.8 手機版的最近文件與 AI 助理，畫面為簡體中文介面</sub></p>
+
+![Doca 桌面版的多分頁工作區與站台切換入口](docs/images/zh-hant/desktop-workspace.jpg)
+
+<p align="center"><sub>Doca 0.3.0 桌面版工作區</sub></p>
+
 ## 使用 Docker 快速啟動
 
 請準備 Docker Engine、Docker Compose 以及網站的 HTTP(S) 公開位址。下載 Compose 檔案，填寫 `DOCA_ORIGIN` 並產生專用的憑證主金鑰，再啟動服務。首次啟動會初始化管理員。

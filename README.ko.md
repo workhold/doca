@@ -32,6 +32,19 @@ Doca는 개인과 소규모 팀을 위한 오픈 소스 문서 및 지식 관리
 
 별도 테스트 환경의 Doca 0.3.0에서 한국어 인터페이스와 예제 데이터를 사용해 캡처했습니다.
 
+## 모바일 앱과 데스크톱 앱
+
+<p align="center">
+  <img src="docs/images/zh-cn/mobile-workspace.jpg" width="230" alt="최근 본 문서의 위치와 접근 권한을 표시하는 Doca 모바일 작업 공간">
+  <img src="docs/images/zh-cn/mobile-assistant.jpg" width="230" alt="입력란과 대화 도구가 있는 Doca 모바일 AI 어시스턴트">
+</p>
+
+<p align="center"><sub>Doca 0.3.8 모바일의 최근 문서와 AI 어시스턴트 화면(중국어 간체)</sub></p>
+
+![여러 탭과 서버 전환 메뉴가 있는 Doca 데스크톱 작업 공간](docs/images/ko/desktop-workspace.jpg)
+
+<p align="center"><sub>Doca 0.3.0 데스크톱 작업 공간</sub></p>
+
 ## Docker로 시작하기
 
 Docker Engine, Docker Compose 및 사이트의 HTTP(S) 주소를 준비합니다. Compose 파일을 내려받고 `DOCA_ORIGIN`과 새로 생성한 자격 증명용 마스터 키를 설정한 뒤 실행합니다. 처음 실행할 때 관리자 계정이 초기화됩니다.

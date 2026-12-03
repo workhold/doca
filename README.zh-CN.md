@@ -65,6 +65,19 @@ Doca 把**在线文档、Markdown、在线表格、幻灯片、无限画布、�
 
 <p align="center"><sub>编辑器截图来自 Doca 0.3.0 简体中文界面，使用隔离环境中的示例内容。</sub></p>
 
+### 手机端和桌面端
+
+<p align="center">
+  <img src="docs/images/zh-cn/mobile-workspace.jpg" width="230" alt="Doca 手机端的最近文档列表，显示文档来源与权限标注">
+  <img src="docs/images/zh-cn/mobile-assistant.jpg" width="230" alt="Doca 手机端的 AI 助手与对话输入区">
+</p>
+
+<p align="center"><sub>Doca 0.3.8 手机端的最近文档与 AI 助手</sub></p>
+
+![Doca 桌面端的多标签工作台与后端切换入口](docs/images/zh-cn/desktop-workspace.jpg)
+
+<p align="center"><sub>Doca 0.3.0 桌面端多标签工作台</sub></p>
+
 ## 主要功能
 
 | 能力 | 可以用来做什么 |
