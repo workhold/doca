@@ -8,7 +8,7 @@ import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { ArrowDown, ArrowUp, AtSign, Check, ChevronDown, FileText, Globe, Plus, Sparkles, Square, X } from "lucide-react-native";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Composer, GiftedChat, InputToolbar, type IMessage } from "react-native-gifted-chat";
 import { Button, Dialog, IconButton, Portal } from "react-native-paper";
 import EventSource from "react-native-sse";
@@ -1099,7 +1099,12 @@ const styles = StyleSheet.create({
   pendingName: { color: colors.ink, fontSize: 13, maxWidth: 120 },
   pendingMeta: { color: colors.muted, fontSize: 11, marginTop: 1 },
   pendingRemove: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  empty: { transform: [{ scaleY: -1 }], paddingHorizontal: 24, paddingVertical: 36 },
+  // Match the inverted FlatList transform for the empty view supplied by GiftedChat.
+  empty: {
+    transform: Platform.OS === "android" ? [{ scale: -1 }] : [{ scaleY: -1 }],
+    paddingHorizontal: 24,
+    paddingVertical: 36,
+  },
   emptyIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: colors.assistantSoft, alignItems: "center", justifyContent: "center", marginBottom: 16 },
   hello: { fontSize: 27, fontWeight: "700", color: colors.ink },
   emptyText: { marginTop: 8, fontSize: 16, lineHeight: 24, color: colors.secondary },
