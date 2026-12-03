@@ -1,38 +1,53 @@
-# Doca
+<p align="center">
+  <a href="https://i.smartdoca.cc"><img src="docs/images/doca-logo.svg" alt="Doca" width="64" height="64"></a>
+</p>
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [한국어](README.ko.md) · Español · [Русский](README.ru.md)
+<h1 align="center">Doca</h1>
 
-Doca es un espacio de trabajo de código abierto para gestionar documentos y conocimiento en equipos pequeños o de forma individual. Colabora en tiempo real con texto enriquecido, Markdown, hojas de cálculo, diapositivas y un lienzo infinito. Organiza tus materiales en bibliotecas de conocimiento y conecta tus propios modelos de IA para trabajar con los documentos y archivos a los que tienes acceso.
+<p align="center">
+  Doca es un espacio de trabajo de código abierto para gestionar documentos y conocimiento en equipos pequeños o de forma individual. Colabora en tiempo real con texto enriquecido, Markdown, hojas de cálculo, diapositivas y un lienzo infinito. Organiza tus materiales en bibliotecas de conocimiento y conecta tus propios modelos de IA para trabajar con los documentos y archivos a los que tienes acceso.
+</p>
 
-[Documentación](https://workhold.github.io/doca/#/es/) · [Demostración](https://d.smartdoca.cc) · [Versiones](https://github.com/workhold/doca/releases) · [Tienda de complementos](https://store.smartdoca.cc)
+<p align="center">
+  <a href="#empezar-con-docker"><b>Instalar con Docker</b></a> ·
+  <a href="#aplicaciones-móvil-y-de-escritorio">Descargar aplicaciones</a> ·
+  <a href="https://d.smartdoca.cc">Demostración</a> ·
+  <a href="https://workhold.github.io/doca/#/es/">Documentación</a>
+</p>
 
-## Espacio de trabajo
+<p align="center">
+  <a href="https://github.com/workhold/doca/releases/latest"><img src="https://img.shields.io/github/v/release/workhold/doca?style=flat-square&amp;color=3370ff" alt="Última versión"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3370ff?style=flat-square" alt="Licencia MIT"></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · Español · <a href="README.ru.md">Русский</a></p>
 
 ![Doca · Espacio de trabajo](docs/images/es/workspace.jpg)
 
-## Editor de texto enriquecido
+## Empezar con Docker
 
-![Doca · Editor de texto enriquecido](docs/images/es/rich-text.jpg)
+Necesitas Docker Engine, Docker Compose y una dirección HTTP(S) para el sitio. Descarga el archivo Compose, configura `DOCA_ORIGIN` y genera una clave maestra de credenciales exclusiva antes de arrancar.
 
-## Editor de Markdown
+```sh
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.8/doca-compose-v0.3.8.yaml -o compose.yaml
+```
 
-![Doca · Editor de Markdown](docs/images/es/markdown.jpg)
+```sh
+docker compose up -d
+docker compose ps
+```
 
-## Hoja de cálculo
+Después de iniciar el servicio, inicializa la cuenta de administración en la terminal con el comando de abajo.
 
-![Doca · Hoja de cálculo](docs/images/es/spreadsheet.jpg)
+```sh
+docker compose exec doca bash docker/admin.sh bootstrap
+```
 
-## Diapositivas
-
-![Doca · Diapositivas](docs/images/es/slides.jpg)
-
-## Lienzo infinito
-
-![Doca · Lienzo infinito](docs/images/es/canvas.jpg)
-
-Capturas de una instalación aislada de Doca 0.3.0 con la interfaz y los documentos de ejemplo en español.
+[Guía de despliegue](https://workhold.github.io/doca/#/es/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
 
 ## Aplicaciones móvil y de escritorio
+
+[Descargar el APK de Android, el DMG de macOS o el instalador de Windows](https://github.com/workhold/doca/releases/latest) · [Guía de la aplicación de escritorio](docs/desktop-client.es.md)
 
 <p align="center">
   <img src="docs/images/zh-cn/mobile-workspace.jpg" width="230" alt="Espacio móvil de Doca con los documentos recientes, su ubicación y sus permisos">
@@ -45,19 +60,44 @@ Capturas de una instalación aislada de Doca 0.3.0 con la interfaz y los documen
 
 <p align="center"><sub>Espacio de trabajo de escritorio de Doca 0.3.0</sub></p>
 
-## Empezar con Docker
+## Vistas de los editores
 
-Necesitas Docker Engine, Docker Compose y una dirección HTTP(S) para el sitio. Descarga el archivo Compose, configura `DOCA_ORIGIN` y genera una clave maestra de credenciales exclusiva antes de arrancar. El primer arranque inicializa la cuenta de administración.
+<details>
+<summary>Editor de texto enriquecido</summary>
 
-```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.8/doca-compose-v0.3.8.yaml -o compose.yaml
-```
+![Doca · Editor de texto enriquecido](docs/images/es/rich-text.jpg)
 
-```sh
-docker compose up -d
-```
+</details>
 
-[Guía de despliegue](https://workhold.github.io/doca/#/es/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
+<details>
+<summary>Editor de Markdown</summary>
+
+![Doca · Editor de Markdown](docs/images/es/markdown.jpg)
+
+</details>
+
+<details>
+<summary>Hoja de cálculo</summary>
+
+![Doca · Hoja de cálculo](docs/images/es/spreadsheet.jpg)
+
+</details>
+
+<details>
+<summary>Diapositivas</summary>
+
+![Doca · Diapositivas](docs/images/es/slides.jpg)
+
+</details>
+
+<details>
+<summary>Lienzo infinito</summary>
+
+![Doca · Lienzo infinito](docs/images/es/canvas.jpg)
+
+</details>
+
+Capturas de una instalación aislada de Doca 0.3.0 con la interfaz y los documentos de ejemplo en español.
 
 ## Desarrollo desde el código fuente
 
@@ -71,3 +111,5 @@ pnpm dev
 ```
 
 La aplicación se distribuye bajo licencia MIT. Los complementos los mantienen sus respectivos autores. [MIT](LICENSE)
+
+[Tienda de complementos](https://store.smartdoca.cc)
