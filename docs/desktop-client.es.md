@@ -8,7 +8,7 @@ El cliente de escritorio de Doca usa Tauri 2. Incluye la interfaz web de Doca y 
 
 ## Instalación y conexión
 
-Descarga el instalador para macOS (DMG) o Windows (NSIS o MSI) desde la [versión 0.3.6 de Doca Desktop](https://github.com/workhold/doca/releases/tag/desktop-v0.3.6). Los instaladores se distribuyen sin firma ni notarización. En el primer inicio en macOS, haz clic derecho en la aplicación y selecciona **Abrir**. Windows puede mostrar un aviso de SmartScreen.
+Descarga el instalador para macOS (DMG) o Windows (NSIS o MSI) desde la [versión 0.3.7 de Doca Desktop](https://github.com/workhold/doca/releases/tag/desktop-v0.3.7). Los instaladores se distribuyen sin firma ni notarización. En el primer inicio en macOS, haz clic derecho en la aplicación y selecciona **Abrir**. Windows puede mostrar un aviso de SmartScreen.
 
 ![Formulario para añadir un servidor remoto](images/es/desktop-manager-add.jpg)
 

@@ -20,7 +20,7 @@ The host and all five editors support the same eight [interface languages](i18n.
 
 ## Embedded documents on mobile
 
-The native navigation header holds the back button. The document fills the remaining WebView. Canvas uses the full workspace height. The embedded presentation toolbar starts the installed Slides package's controlled playback mode inside the viewport. The player handles previous, next and exit. The regular Web workspace uses browser fullscreen. [Mobile document verification](../specs/038-mobile-document-experience/validation.md)
+The native navigation header holds the back button. The document fills the remaining WebView. On narrow screens, a document plugin sidebar appears below the editor and scrolls independently if it exceeds 35% of the workspace height. Canvas, Sheet and Slides use the remaining height. The embedded presentation toolbar starts the installed Slides package's controlled playback mode inside the viewport. The player handles previous, next and exit. The regular Web workspace uses browser fullscreen. [Mobile document verification](../specs/038-mobile-document-experience/validation.md) · [Narrow canvas and sidebar verification](../specs/039-mobile-canvas-photo-qr/spec.md)
 
 ## References, resources, and find
 

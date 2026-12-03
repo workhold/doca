@@ -3,7 +3,8 @@
     "name": "Doca",
     "slug": "zhangxiaojia",
     "scheme": "doca",
-    "version": "0.3.6",
+    "version": "0.3.7",
+    "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "developmentClient": {
@@ -22,10 +23,12 @@
     },
     "android": {
       "package": "app.doca.mobile",
-      "versionCode": 5,
+      "versionCode": 6,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
-        "backgroundColor": "#f7f4ee"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#3370ff",
+        "monochromeImage": "./assets/adaptive-icon.png"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
