@@ -4,15 +4,15 @@ import { useRouter } from "expo-router";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { List, Text } from "react-native-paper";
+import { List } from "react-native-paper";
 import { api, type Resource } from "./api";
 import { useAuth } from "./auth";
 import { EmptyState, LoadingState, colors } from "./chrome";
+import { DocumentRowMetadata } from "./document-row-metadata";
 import { relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
 import { formatMessage, ResourceIcon, splitTitleIcon } from "./resource-icon";
-import { ResourceAccessTag } from "./resource-access-tag";
 
 type Row = {
   item: Resource;
@@ -60,12 +60,14 @@ export function LibraryTree({ libraryId }: { libraryId: string }) {
               <List.Item
                 style={styles.item}
                 title={title}
+                titleNumberOfLines={1}
+                titleEllipsizeMode="tail"
                 left={() => <View style={styles.icon}><ResourceIcon resource={item.item} icon={icon} /></View>}
                 description={() => (
-                  <View style={styles.metadata}>
-                    <ResourceAccessTag state={item.item.access_state} />
-                    <Text style={styles.description}>{t(formatMessage[item.item.format])} · {relativeTime(item.item.updated_at, locale)}</Text>
-                  </View>
+                  <DocumentRowMetadata
+                    state={item.item.access_state}
+                    details={[t(formatMessage[item.item.format]), relativeTime(item.item.updated_at, locale)]}
+                  />
                 )}
                 titleStyle={styles.title}
                 onPress={() =>
@@ -129,7 +131,6 @@ function flatten(items: Resource[], expanded: Set<string>) {
 }
 
 const styles = StyleSheet.create({
-  metadata: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, marginTop: 2 },
   page: { flex: 1, backgroundColor: "#fff" },
   row: {
     flexDirection: "row",
@@ -141,6 +142,5 @@ const styles = StyleSheet.create({
   item: { flex: 1, paddingRight: 0 },
   icon: { marginLeft: 4, alignSelf: "center" },
   title: { color: colors.ink, fontSize: 16 },
-  description: { color: colors.muted },
   expand: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

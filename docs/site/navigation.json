@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.10",
+        "0.3.10 · Mobile document lists and assistant",
+        "0.3.10 · 手机文档列表与 AI 助手",
+        true
+      ],
+      [
         "releases/0.3.9",
         "0.3.9 · Mobile connection language",
         "0.3.9 · 手机端连接与登录语言",
