@@ -123,4 +123,26 @@ describe('ConfigSchema', () => {
       expect(description, field).not.toMatch(/\p{Script=Han}/u)
     }
   })
+
+  it('says in the confirmation description what none still confirms', () => {
+    // The gate confirms access, external and unknown in every mode. A description that
+    // calls none "no confirmation" promises a silence the plugin does not keep.
+    const description = String(ConfigSchema.dict?.confirmation?.meta.description)
+    expect(description).toMatch(/none/)
+    expect(description).not.toMatch(/none \(no confirmation\)/)
+    for (const word of ['access', 'HTTP', 'unknown']) expect(description).toContain(word)
+  })
+
+  it('offers no setting that nothing reads', () => {
+    // interfaceEnabled and showGuideEntry were declared from the first commit and never
+    // read: switching them off changed nothing, so they only misled the reader.
+    for (const field of ['interfaceEnabled', 'showGuideEntry']) {
+      expect(ConfigSchema.dict && field in ConfigSchema.dict, field).toBe(false)
+      expect(field in DEFAULT_CONFIG, field).toBe(false)
+    }
+    // A profile row that still carries them keeps loading: an undeclared key is kept as it is.
+    const row = ConfigSchema({ serverUrl: 'https://doca.example.test', interfaceEnabled: false, showGuideEntry: false })
+    expect(row.serverUrl).toBe('https://doca.example.test')
+    expect(validateConfig(row).ok).toBe(true)
+  })
 })

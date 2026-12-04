@@ -18,8 +18,6 @@ export interface DocaPluginConfig {
   userId?: string
   confirmation: ConfirmationMode
   toolCallTimeoutMs: number
-  interfaceEnabled: boolean
-  showGuideEntry: boolean
   openInBrowserTab: boolean
   downloadDir: string
 }
@@ -31,8 +29,6 @@ export const DEFAULT_CONFIG: Omit<DocaPluginConfig, 'userId'> & { userId?: strin
   userId: undefined,
   confirmation: 'structural',
   toolCallTimeoutMs: 600_000,
-  interfaceEnabled: true,
-  showGuideEntry: true,
   openInBrowserTab: true,
   downloadDir: './doca-downloads',
 }
@@ -146,10 +142,10 @@ export const ConfigSchema = z.object({
   tokenRef: z.string().pattern(CREDENTIAL_REF_PATTERN).default(DEFAULT_CONFIG.tokenRef).description('Name that refers to the access token in the Harness credential store'),
   serverName: z.string().pattern(SERVER_NAME_PATTERN).default(DEFAULT_CONFIG.serverName).description('Name of the MCP server registered in DSH'),
   userId: z.string().pattern(USER_ID_PATTERN).default('').description('User ID on a company service (leave empty for a personal service)'),
-  confirmation: z.union(['structural', 'write', 'none']).default(DEFAULT_CONFIG.confirmation).description('Confirmation before changes: structural (creates, moves and deletes), write (every write), none (no confirmation)'),
+  // "none" must not be spelled "no confirmation": the gate still confirms access requests,
+  // HTTP requests made through Doca and operations the plugin does not know, in every mode.
+  confirmation: z.union(['structural', 'write', 'none']).default(DEFAULT_CONFIG.confirmation).description('Confirmation before changes: structural (creates, moves and deletes), write (every write), none (no confirmation of changes; a document access request, an HTTP request through Doca and an unknown operation are still confirmed)'),
   toolCallTimeoutMs: z.number().step(1).min(TOOL_CALL_TIMEOUT_MIN_MS).max(TOOL_CALL_TIMEOUT_MAX_MS).default(DEFAULT_CONFIG.toolCallTimeoutMs).description('Longest wait for one assistant operation, in milliseconds'),
-  interfaceEnabled: z.boolean().default(DEFAULT_CONFIG.interfaceEnabled).description('Allow viewing documents and searching in the DSH interface'),
-  showGuideEntry: z.boolean().default(DEFAULT_CONFIG.showGuideEntry).description('Show the Doca entry on the start page'),
   openInBrowserTab: z.boolean().default(DEFAULT_CONFIG.openInBrowserTab).description("Open spreadsheets, presentations and canvases in the right sidebar's Browser tab"),
   downloadDir: z.string().pattern(RELATIVE_DIRECTORY_PATTERN).default(DEFAULT_CONFIG.downloadDir).description('Download directory, relative to the workspace'),
 })
