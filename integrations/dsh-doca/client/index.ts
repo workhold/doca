@@ -230,6 +230,10 @@ function registerUi(ctx: UiContext): void {
         return
       }
       if (siteLocation() === 'sidebar') {
+        // The middle view resumes from the page the sidebar view is showing, as it does
+        // for the tab header's own button; before this the page the sidebar had moved on
+        // to was left behind and the column reopened on the page it last showed itself.
+        if (homeTabUrl !== undefined) panelUrl = withNarrowMarker(panelSite, homeTabUrl)
         writeSiteLocation('panel')
         ctx.layout.selectPanel(PANEL_ID)
         return
