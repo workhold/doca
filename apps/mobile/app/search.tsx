@@ -6,9 +6,9 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native
 import { Text } from "react-native-paper";
 import { api, type Resource } from "../src/api";
 import { colors } from "../src/chrome";
+import { DocumentRowMetadata } from "../src/document-row-metadata";
 import { useI18n } from "../src/locale";
 import { formatMessage, ResourceIcon, splitTitleIcon } from "../src/resource-icon";
-import { ResourceAccessTag } from "../src/resource-access-tag";
 
 type Mode = "keyword" | "ai";
 type SearchDocument = Resource & { summary?: string };
@@ -139,25 +139,30 @@ export default function SearchScreen() {
         ) : null}
         {data?.documents.map((item) => {
           const { icon, text } = splitTitleIcon(item.title);
+          const library = item.kind === "library";
           return (
             <Pressable
               key={item.id}
               accessibilityRole="button"
               style={[styles.card, styles.document]}
               onPress={() =>
-                item.kind === "library"
+                library
                   ? router.push({ pathname: "/library/[id]", params: { id: item.id, title: item.title } })
                   : router.push({ pathname: "/document/[id]", params: { id: item.id, title: item.title, ...(mode === "keyword" && active ? { find: active } : {}) } })
               }
             >
               <ResourceIcon resource={item} icon={icon} />
               <View style={styles.documentCopy}>
-                <Text style={styles.cardTitle}>{text || t("shell.untitled")}</Text>
-                {item.kind === "document" ? <ResourceAccessTag state={item.access_state} /> : null}
-                <Text style={styles.cardMeta} numberOfLines={2}>
-                  {item.kind === "library" ? t("nav.libraries") : t(formatMessage[item.format])}
-                  {item.summary ? ` · ${item.summary}` : ""}
+                <Text style={styles.cardTitle} numberOfLines={library ? undefined : 1} ellipsizeMode="tail">
+                  {text || t("shell.untitled")}
                 </Text>
+                {library ? (
+                  <Text style={styles.cardMeta} numberOfLines={2}>
+                    {t("nav.libraries")}{item.summary ? ` · ${item.summary}` : ""}
+                  </Text>
+                ) : (
+                  <DocumentRowMetadata state={item.access_state} details={[t(formatMessage[item.format]), item.summary]} />
+                )}
               </View>
             </Pressable>
           );

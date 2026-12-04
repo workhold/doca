@@ -5,17 +5,13 @@ import { View } from "react-native";
 import { Button } from "react-native-paper";
 import { Conversation } from "../ai/[id]";
 import { api } from "../../src/api";
+import { availableChatModel, type ChatModelOptions } from "../../src/ai-model";
 import { getAiSession, setAiSession, subscribeAiSession } from "../../src/ai-session";
 import { useAuth } from "../../src/auth";
 import { EmptyState, LoadingState } from "../../src/chrome";
 import { useI18n } from "../../src/locale";
 
 type SessionRow = { id: string; title: string };
-type Options = {
-  defaultModel: string;
-  models: { id: string }[];
-  preferences?: { default_model?: string | null };
-};
 
 export default function AI() {
   const client = useQueryClient();
@@ -49,10 +45,10 @@ export default function AI() {
           setAiSession(rows[0].id);
           return;
         }
-        const options = await api<Options>("/ai/options", { session });
-        const modelId = options.preferences?.default_model || options.defaultModel || options.models[0]?.id;
-        if (!modelId || !options.models.length) throw new Error(t("chat.noModel"));
-        const created = await api<{ id: string }>("/ai/sessions", { session, body: { title: t("chat.newChat"), modelId } });
+        const options = await api<ChatModelOptions>("/ai/options", { session });
+        const model = availableChatModel(options);
+        if (!model) throw new Error(t("chat.noModel"));
+        const created = await api<{ id: string }>("/ai/sessions", { session, body: { title: t("chat.newChat"), modelId: model.id } });
         if (cancel) return;
         await client.invalidateQueries({ queryKey: ["ai-sessions", session.origin] });
         if (!cancel) setAiSession(created.id);

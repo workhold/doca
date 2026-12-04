@@ -13,8 +13,9 @@ import { Composer, GiftedChat, InputToolbar, type IMessage } from "react-native-
 import { Button, Dialog, IconButton, Portal } from "react-native-paper";
 import EventSource from "react-native-sse";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, uuid, type Resource } from "../../src/api";
+import { api, ApiError, uuid, type Resource } from "../../src/api";
 import { AnswerBody, ApprovalCards, type ApprovalItem } from "../../src/ai-answer";
+import { availableChatModel, type ChatModelOptions } from "../../src/ai-model";
 import { openDocument } from "../../src/ai-open";
 import { ReferencePicker } from "../../src/ai-reference-picker";
 import { AiTrace, type TraceEvent, type TraceOperation } from "../../src/ai-trace";
@@ -68,12 +69,7 @@ type Detail = {
   jobs: Job[];
   operations?: TraceOperation[];
 };
-type Options = {
-  defaultModel: string;
-  webSearchAvailable: boolean;
-  models: { id: string; name: string }[];
-  preferences?: { default_model?: string | null };
-};
+type Options = ChatModelOptions<{ id: string; name: string }> & { webSearchAvailable: boolean };
 type JobEvent = {
   id: string;
   status: string;
@@ -206,12 +202,12 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
   const [error, setError] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [deciding, setDeciding] = useState(false);
+  const [recoveringSince, setRecoveringSince] = useState<number | null>(null);
   const buffers = useRef(new Map<string, string>());
   const reasons = useRef(new Map<string, string>());
   const tracesRef = useRef<Record<string, TraceEvent[]>>({});
   const watch = useRef(new Set<string>());
   const source = useRef<EventSource<"job" | "revoked"> | null>(null);
-  const running = useRef(false);
   const alive = useRef(true);
   const seeded = useRef(false);
 
@@ -219,6 +215,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     queryKey: ["ai-session", session?.origin, id],
     enabled: !!session && !!id,
     staleTime: 0,
+    refetchInterval: recoveringSince === null ? false : 2500,
     queryFn: ({ signal }) => api<Detail>(`/ai/sessions/${id}`, { session, signal }),
   });
   const options = useQuery({
@@ -234,15 +231,10 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     tracesRef.current = next;
     setTraces(next);
   }, []);
-  const modelId =
-    chosenModel || launch?.modelId || detail.data?.session.model_id ||
-    options.data?.preferences?.default_model ||
-    options.data?.defaultModel ||
-    options.data?.models[0]?.id ||
-    "";
+  const currentModel = availableChatModel(options.data, chosenModel, launch?.modelId, detail.data?.session.model_id);
+  const modelId = currentModel?.id ?? "";
   const webSearchAvailable = !!options.data?.webSearchAvailable;
   const webSearch = webSearchAvailable && (webChoice ?? true);
-  const currentModel = options.data?.models.find((model) => model.id === modelId);
   const hasActiveJob = jobs.some((job) => activeStatus.has(job.status));
 
   useLayoutEffect(() => {
@@ -253,44 +245,64 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     });
   }, [detail.data?.session.title, inTabs, navigation, router, t, title]);
 
-  const stopStream = useCallback(() => {
-    running.current = false;
+  const closeStream = useCallback(() => {
     const current = source.current;
     source.current = null;
-    current?.close();
+    // EventSource can schedule its next connection after dispatching an event.
+    if (current) queueMicrotask(() => current.close());
   }, []);
 
-  const settle = useCallback(async () => {
+  const stopStream = useCallback(() => {
+    closeStream();
+    setRecoveringSince(null);
+  }, [closeStream]);
+
+  const recoverReply = useCallback(() => {
+    closeStream();
+    setRecoveringSince(Date.now());
+    void refetch({ cancelRefetch: false });
+  }, [closeStream, refetch]);
+
+  const applySnapshot = useCallback((snapshot: Detail) => {
+    const tracked = new Set(watch.current);
+    const liveJobs = snapshot.jobs.filter((job) => activeStatus.has(job.status));
+    for (const job of liveJobs) watch.current.add(job.id);
+    for (const job of snapshot.jobs) {
+      if (job.progress?.reasoning) reasons.current.set(job.id, job.progress.reasoning);
+      if (watch.current.has(job.id) && job.progress?.text !== undefined) buffers.current.set(job.id, job.progress.text);
+      if (doneStatus.has(job.status) && watch.current.delete(job.id) && job.error) setError(job.error);
+    }
+    const next = toMessages(snapshot.messages);
+    const savedIds = new Set(next.map((item) => item._id));
+    for (const message of next) {
+      if (message.user._id === "ai") buffers.current.delete(linkedJob(message._id));
+    }
+    const nextTraces = tracesFrom(snapshot.jobs);
+    rememberTraces(nextTraces);
+    setReasoning(Object.fromEntries(reasons.current));
+    setMessages((current) => {
+      const unsaved = current.filter((message) =>
+        message.user._id === "me" && tracked.has(String(message._id)) && !savedIds.has(message._id),
+      );
+      return merge([...unsaved, ...next], buffers.current, new Set(Object.keys(nextTraces)));
+    });
+    setTyping(liveJobs.some((job) => job.status !== "awaiting_dependency" && !buffers.current.get(job.id)));
+  }, [rememberTraces]);
+
+  const settle = useCallback(async (stream: EventSource<"job" | "revoked">) => {
     const result = await refetch();
-    const next = toMessages(result.data?.messages ?? []);
-    const stillLive = [...buffers.current.keys()].some((jobId) =>
-      result.data?.jobs.some((job) => job.id === jobId && activeStatus.has(job.status)),
-    );
-    if (stillLive) {
-      rememberTraces(tracesFrom(result.data?.jobs ?? []));
-      setMessages(merge(next, buffers.current, new Set(Object.keys(tracesRef.current))));
+    if (source.current !== stream || watch.current.size) return;
+    if (!result.isSuccess) {
+      recoverReply();
       return;
     }
-    const kept = new Map<string, string>();
-    for (const [jobId, text] of buffers.current) {
-      const sample = text.slice(0, Math.min(24, text.length));
-      const present = !!sample && next.some((item) => item.user._id === "ai" && item.text.includes(sample));
-      if (text && !present) kept.set(jobId, text);
-    }
-    buffers.current.clear();
-    for (const [jobId, text] of kept) buffers.current.set(jobId, text);
-    const nextTraces = tracesFrom(result.data?.jobs ?? []);
-    rememberTraces(nextTraces);
-    setMessages(merge(next, buffers.current, new Set(Object.keys(nextTraces))));
-    setTyping(false);
-    stopStream();
-  }, [refetch, rememberTraces, stopStream]);
+    applySnapshot(result.data);
+    if (!watch.current.size) stopStream();
+  }, [applySnapshot, recoverReply, refetch, stopStream]);
 
   const startStream = useCallback(() => {
-    if (!session || !id) return;
-    const previous = source.current;
-    source.current = null;
-    previous?.close();
+    if (!session || !id || !alive.current) return;
+    stopStream();
     const stream = new EventSource<"job" | "revoked">(
       `${session.origin}/api/v1/ai/sessions/${id}/stream`,
       {
@@ -298,12 +310,12 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
           Authorization: `Bearer ${session.token}`,
           Accept: "text/event-stream",
         },
-        pollingInterval: 0,
+        pollingInterval: 1500,
       },
     );
     source.current = stream;
     stream.addEventListener("job", (event) => {
-      if (!event.data) return;
+      if (source.current !== stream || !event.data) return;
       const data = JSON.parse(event.data) as JobEvent;
       if (!watch.current.has(data.id)) {
         if (!activeStatus.has(data.status)) return;
@@ -362,58 +374,54 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
       if (doneStatus.has(data.status)) {
         watch.current.delete(data.id);
         if (data.error) setError(data.error);
-        if (watch.current.size === 0) void settle();
-      } else if (activeStatus.has(data.status)) {
-        running.current = true;
+        if (watch.current.size === 0) void settle(stream);
       }
     });
     stream.addEventListener("revoked", () => {
+      if (source.current !== stream) return;
       setError("会话已失效");
+      setTyping(false);
       stopStream();
     });
     stream.addEventListener("error", (event) => {
+      if (source.current !== stream) return;
       if (event.type === "error" && (event.xhrStatus === 401 || event.xhrStatus === 403)) {
         setError("无法继续接收回复");
+        setTyping(false);
         stopStream();
+        return;
       }
+      recoverReply();
     });
-    stream.addEventListener("close", () => {
-      if (source.current !== stream || !alive.current || !running.current) return;
-      setTimeout(() => {
-        if (alive.current && running.current && source.current === stream) startStream();
-      }, 500);
-    });
-  }, [id, rememberTraces, session, settle, stopStream]);
+  }, [id, recoverReply, rememberTraces, session, settle, stopStream]);
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      stopStream();
+      closeStream();
     };
-  }, [stopStream]);
+  }, [closeStream]);
 
   useEffect(() => {
     if (!detail.data || seeded.current) return;
     seeded.current = true;
-    const liveJobs = detail.data.jobs.filter((job) => activeStatus.has(job.status));
-    const nextTraces = tracesFrom(detail.data.jobs);
-    for (const job of detail.data.jobs) {
-      if (job.progress?.reasoning) reasons.current.set(job.id, job.progress.reasoning);
+    applySnapshot(detail.data);
+    if (watch.current.size) startStream();
+  }, [applySnapshot, detail.data, startStream]);
+
+  useEffect(() => {
+    if (recoveringSince === null) return;
+    if (detail.error instanceof ApiError && [401, 403, 404].includes(detail.error.status)) {
+      setError(detail.error.message);
+      setTyping(false);
+      stopStream();
     }
-    for (const job of liveJobs) {
-      watch.current.add(job.id);
-      if (job.progress?.text) buffers.current.set(job.id, job.progress.text);
+    if (detail.isSuccess && detail.dataUpdatedAt >= recoveringSince) {
+      applySnapshot(detail.data);
+      if (!watch.current.size) stopStream();
     }
-    rememberTraces(nextTraces);
-    setReasoning(Object.fromEntries(reasons.current));
-    setMessages(merge(toMessages(detail.data.messages), buffers.current, new Set(Object.keys(nextTraces))));
-    if (liveJobs.length) {
-      running.current = true;
-      setTyping(liveJobs.some((job) => job.status !== "awaiting_dependency" && !buffers.current.get(job.id)));
-      startStream();
-    }
-  }, [detail.data, rememberTraces, startStream]);
+  }, [applySnapshot, detail.data, detail.dataUpdatedAt, detail.error, detail.isSuccess, recoveringSince, stopStream]);
 
   async function fileByteSize(uri: string, reported?: number | null) {
     if (reported && reported > 0) return reported;
@@ -665,7 +673,6 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
       ]),
     );
     setTyping(true);
-    running.current = true;
     try {
       await api(`/ai/sessions/${id}/messages`, {
         session,
@@ -687,7 +694,6 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
       startStream();
     } catch (reason) {
       watch.current.delete(messageId);
-      running.current = watch.current.size > 0;
       setTyping(false);
       setComposerText(typed);
       setMessages((current) => current.filter((message) => message._id !== messageId));
@@ -720,7 +726,6 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
             : job,
         ),
       );
-      running.current = approved;
       startStream();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "审批失败");
@@ -746,6 +751,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
   const actionDisabled = hasActiveJob ? stopping : !canSend;
   const status = typing ? t("chat.thinking")
     : jobs.some((job) => job.status === "awaiting_dependency") ? t("ai.progress.phase.waitingBackground") : "";
+  const connectionError = recoveringSince !== null && detail.isError ? t("shell.offline") : "";
 
   return (
     <View style={[styles.page, !inTabs && { paddingBottom: insets.bottom }]} onLayout={({ nativeEvent }) => setContentWidth(nativeEvent.layout.width)}>
@@ -846,7 +852,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
               )}
               onDecide={(jobId, approvalId, approved) => void decide(jobId, approvalId, approved)}
             />
-            {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{systemErrorMessage(error, t)}</Text> : null}
+            {error || connectionError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error ? systemErrorMessage(error, t) : connectionError}</Text> : null}
             {!error && options.isError ? (
               <Button onPress={() => void options.refetch()}>{t("shell.retry")}</Button>
             ) : null}

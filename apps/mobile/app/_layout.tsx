@@ -20,6 +20,7 @@ import {
 } from "../src/plugins/registry";
 import { AppDrawerContext, useAppDrawer } from "../src/app-drawer";
 import { api } from "../src/api";
+import { availableChatModel, type ChatModelOptions } from "../src/ai-model";
 import { getAiSession, setAiSession } from "../src/ai-session";
 import { colors, EmptyState, LoadingState } from "../src/chrome";
 import { LocaleProvider, useI18n } from "../src/locale";
@@ -179,16 +180,12 @@ function RootShell() {
     setCreatingChat(true);
     setChatError("");
     try {
-      const options = await api<{
-        defaultModel: string;
-        models: { id: string }[];
-        preferences?: { default_model?: string | null };
-      }>("/ai/options", { session, signal });
-      const modelId = options.preferences?.default_model || options.defaultModel || options.models[0]?.id;
-      if (!modelId || !options.models.length) throw new Error(t("chat.noModel"));
+      const options = await api<ChatModelOptions>("/ai/options", { session, signal });
+      const model = availableChatModel(options);
+      if (!model) throw new Error(t("chat.noModel"));
       const created = await api<{ id: string }>("/ai/sessions", {
         session, signal,
-        body: { title: t("chat.newChat"), modelId },
+        body: { title: t("chat.newChat"), modelId: model.id },
       });
       if (signal.aborted) return;
       setAiSession(created.id);
