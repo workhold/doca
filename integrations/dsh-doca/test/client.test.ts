@@ -139,11 +139,20 @@ describe('Doca sidebar tabs', () => {
     await action?.inject?.().openDoca?.()
     expect(openTab).toHaveBeenCalledExactlyOnceWith('doca-home')
     mountedSession = 'session-1'
+    // The sidebar view moved on to a document of its own. The conversation action must
+    // bring that page back to the main column, not the page the column last showed.
+    const DOC_IN_SIDEBAR = 'https://doca.example.test/#/r/sidebar-doc'
+    bodies[1]?.inject?.().noteUrl?.(DOC_IN_SIDEBAR)
+    // The column has shown the site before: mounting reads the connection, which is
+    // what lets a hand-off put the narrow marker back on the page.
+    await panel?.inject?.().resolveUrl?.(new AbortController().signal)
     // With the site hosted in the sidebar, the conversation action brings the site view back.
     panelActive = false
     await action?.inject?.().openDoca?.()
     expect(selectPanel).toHaveBeenLastCalledWith(PANEL_ID)
     expect(openTab).toHaveBeenCalledTimes(1)
+    // The page comes along, with the narrow marker added again as the tab header's button adds it.
+    expect(panel?.inject?.().initialUrl?.()).toBe(`${DOC_IN_SIDEBAR}?from=dsh&layout=compact`)
     // When the site view is the active panel, the action hands the page to the sidebar.
     panelActive = true
     await action?.inject?.().openDoca?.()
