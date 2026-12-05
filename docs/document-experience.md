@@ -22,6 +22,10 @@ Recent documents show the library name when the server exposes it, or the same l
 
 Use **New document** on Home for a personal document, **New library** in Libraries, or **New document** inside a library to create at its root. Library documents inherit access from their destination. Library managers and owners can rename the library and choose or remove its cover in **Library settings**. [Mobile creation and settings](../specs/043-mobile-resource-creation/spec.md)
 
+In a library, touch and hold a document row, then release near the top, middle, or bottom of a target row to place it before, inside, or after that document. Touch and hold the row in place and release to choose a destination by tapping. Use the button at the end of a row to expand or collapse its child documents. The server applies the same order and permissions on mobile and Web. Inherited access follows the new parent.
+
+The mobile AI assistant can use local attachments, Doca files and folders, document references, and personal skills. Open the writing assistant from a document to use it as context. The conversation shows AI questions, web sources, and outputs. Use conversation history to rename, archive, or delete a chat and open its files. Pending messages and drafts are held in the current app process. [Mobile workspace parity](../specs/046-mobile-workspace-parity/spec.md)
+
 Open **Sharing and permissions** using the document shield, library settings, or the shared folder header. A subfolder leads to the shared root's permissions. The native panel uses the same APIs as Web for visibility, individual and group invitations, member roles and sources, sharing links, and access requests. Open related tickets from the panel, all tickets from the account page, or an individual ticket from a notification. Group owners and administrators handle invitations sent to their groups under **Resource invitations** on the account page. [Permission controls](permission-inheritance.md#shared-permission-components)
 
 Files opens separate personal, shared, and system folders. Tap a file to preview it or open its actions menu to download, rename, move, or send it to trash as permitted. The add button creates a folder or uploads a file in the current location. A move changes the containing folder. AI files and document attachments in system folders are available for browsing and download.
@@ -44,6 +48,8 @@ Links use `#/s/{token}` for signed-in preview and acceptance. The global link sw
 ## Move, copy, and trash
 
 Check destination and descendant permissions before moving, and confirm the authorization reset. Ownership transfer requires the owner. Copy creates an independent resource and content identity, rebinds assets, and excludes grants, comments, and undo history. Deletion enters trash; restoration respects deletion batches and parent state. Permanent deletion is an explicit authorized cleanup and does not mean deleting every shared storage object.
+
+Reordering or nesting within a library uses the arrange operation. Its version check protects the source change. Explicit grants and links stay attached to the document, and inherited access follows its destination.
 
 ## Routes and source
 

@@ -6,6 +6,7 @@ import { Platform } from "react-native";
 import { api, ApiError, login as requestLogin, setUnauthorizedHandler } from "./api";
 import { queryClient } from "./query-cache";
 import { setAiSession } from "./ai-session";
+import { clearAiDrafts } from "./ai-drafts";
 import {
   loadVault,
   normalizeOrigin,
@@ -41,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (previous?.origin !== vault.session?.origin || previous?.token !== vault.session?.token) {
       queryClient.clear();
       setAiSession(null);
+      clearAiDrafts();
     }
     activeSession.current = vault.session;
     setSession(vault.session);

@@ -7,6 +7,7 @@ import {
 } from "@core/modules/identity/passwords.js";
 import { createContent } from "@core/workflows/resources.js";
 import { treePlacement } from "../apps/web/src/features/documents/tree-order.js";
+import { dropPosition, orderedTree, placementAllowed, type TreeDocument } from "../apps/mobile/src/library-order.js";
 let db: DB,
   actor: Actor,
   peer: Actor,
@@ -56,6 +57,33 @@ const ordered = async (parent: string | null, library: string | null = null) =>
     )
     .sort((a, b) => a.tree_order! - b.tree_order!)
     .map((r) => r.id);
+
+it("projects the persisted sibling order and only offers valid mobile destinations", () => {
+  const now = "2026-12-05T08:00:00Z";
+  const row = (id: string, tree_order: number, extra?: Partial<TreeDocument>): TreeDocument => ({
+    id, tree_order, parent_id: null, library_id: lib.id, kind: "document", format: "rich_text", title: id,
+    created_at: now, updated_at: now, role: "manager", access_mode: "inherit", version: 1, ...extra,
+  });
+  const parent = row("parent", 0);
+  const source = row("source", 1, { parent_id: parent.id });
+  const child = row("child", 0, { parent_id: source.id });
+  const reader = row("reader", 1, { role: "reader" });
+  const editor = row("editor", 0, { parent_id: parent.id, role: "editor" });
+  const reversed = [reader, child, source, editor, parent];
+  const items = new Map(reversed.map((item) => [item.id, item]));
+  const flattened = orderedTree(reversed, new Set([parent.id, source.id]));
+  expect(flattened.map(({ item, depth }) => [item.id, depth])).toEqual([
+    [parent.id, 0], [editor.id, 1], [source.id, 1], [child.id, 2], [reader.id, 0],
+  ]);
+  expect(placementAllowed(items, source, reader, "before")).toBe(true);
+  expect(placementAllowed(items, source, reader, "inside")).toBe(false);
+  expect(placementAllowed(items, source, editor, "inside")).toBe(true);
+  expect(placementAllowed(items, source, child, "after")).toBe(false);
+  expect(placementAllowed(items, reader, editor, "before")).toBe(false);
+  expect([70, 93, 119].map((offset) => dropPosition(offset, 64))).toEqual([
+    { index: 1, placement: "before" }, { index: 1, placement: "inside" }, { index: 1, placement: "after" },
+  ]);
+});
 it.each([false, true])(
   "copies a document beside its source and retains its subtree (nested=%s)",
   async (nested) => {

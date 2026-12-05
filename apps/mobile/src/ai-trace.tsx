@@ -42,6 +42,7 @@ export type DeliveryCard = {
   title: string;
   href?: string;
   documentId?: string;
+  file?: { id: string; name: string; mime?: string };
 };
 
 type Translator = (key: MessageKey, values?: MessageValues) => string;
@@ -79,6 +80,7 @@ export function deliveryCards(
           : t("mobile.ai.delivery.file"),
         title: event.file.name,
         href: event.file.href,
+        file: event.file.local ? undefined : { id: event.file.id, name: event.file.name, mime: event.file.mime },
       });
     }
     if (event.resourceId) {

@@ -51,7 +51,7 @@ export default function Library() {
           <FormButton onPress={() => void library.refetch()}>{t("shell.retry")}</FormButton>
         </View>
       ) : null}
-      <LibraryTree libraryId={id} refreshLibrary={library.refetch} />
+      <LibraryTree key={id} libraryId={id} canArrange={create} refreshLibrary={library.refetch} />
     </View>
   );
 }
