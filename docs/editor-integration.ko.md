@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 서식 있는 텍스트 | @smartdoca/slate 0.4.27 | document-editor.tsx |
 | 마크다운 | @smartdoca/markdown 0.4.6 | markdown-editor.tsx |
-| 스프레드시트 | @smartdoca/sheet 0.2.21 | spreadsheet-editor.tsx |
+| 스프레드시트 | @smartdoca/sheet 0.2.22 | spreadsheet-editor.tsx |
 | 캔버스 | @smartdoca/canvas 0.5.17 | canvas-editor.tsx |
 | 슬라이드 | @smartdoca/slides 0.3.0-alpha.6 | presentation-editor.tsx |
 

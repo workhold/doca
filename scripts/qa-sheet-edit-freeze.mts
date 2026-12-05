@@ -5,7 +5,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "vite";
-import { chromium } from "playwright-core";
+import { chromium, webkit, type Page } from "playwright-core";
+import type { SpreadsheetEditorHandle } from "@smartdoca/sheet";
 import { openTestDatabase } from "../tests/database.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
@@ -64,7 +65,7 @@ const web = builtWeb
   ? undefined
   : await createServer({
       configFile: resolve("apps/web/vite.config.ts"),
-      cacheDir: resolve("artifacts/verification/sheet-edit-freeze-vite-cache"),
+      cacheDir: join(output, "vite-cache"),
       ...(process.env.DOCA_QA_SHEET_ENTRY
         ? {
             resolve: {
@@ -105,7 +106,10 @@ const web = builtWeb
       },
     });
 await web?.listen();
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser =
+  process.env.DOCA_QA_BROWSER === "webkit"
+    ? await webkit.launch()
+    : await chromium.launch({ channel: "chrome", headless: true });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
 });
@@ -115,6 +119,116 @@ const errors: string[] = [],
   checks: unknown[] = [];
 let passed = false;
 page.on("pageerror", (error) => errors.push(error.message));
+
+async function waitForSheet(page: Page) {
+  await page.locator(".uos-editor__select-all").waitFor();
+  if (builtWeb) {
+    // Observe the shipped React ref; all operations below use the public handle.
+    await page.waitForFunction(() => {
+      const root = document.querySelector(".sheet-document .uos-editor");
+      if (!root) return false;
+      const key = Object.keys(root).find((key) => key.startsWith("__reactFiber$"));
+      let fiber = key ? (root as any)[key] : null;
+      while (fiber) {
+        const handle = (fiber.memoizedProps?.ref ?? fiber.ref)?.current;
+        if (handle?.getRuntime) {
+          (window as any).__qaSheet = handle;
+          return !!handle.getRuntime()?.univerAPI.getActiveWorkbook();
+        }
+        fiber = fiber.return;
+      }
+      return false;
+    });
+  }
+  await page.waitForFunction(
+    () => !!(window as SheetWindow).__qaSheet?.getRuntime()?.univerAPI.getActiveWorkbook(),
+  );
+}
+
+type SheetWindow = Window & { __qaSheet: SpreadsheetEditorHandle };
+
+const gridSelector = 'canvas[id^="univer-sheet-main-canvas_"]';
+
+async function verifyContextMenu(page: Page, sheetId: string, first: DOMRect, target: DOMRect) {
+  const grid = await page.locator(gridSelector).boundingBox();
+  assert(grid);
+  const rowY = target.y + target.height / 2;
+  const colX = first.x + first.width / 2;
+  for (const [x, y, menu, startRow, endRow, startColumn, endColumn] of [
+    [(grid.x + first.x) / 2, rowY, "删除选中行", 1, 1, 0, 29],
+    [colX, (grid.y + first.y) / 2, "删除选中列", 0, 119, 0, 0],
+    [colX, rowY, "选择性复制", 1, 1, 0, 0],
+  ] as const) {
+    await page.mouse.click(x, y, { button: "right" });
+    const entry = page.getByText(menu, { exact: true });
+    await entry.waitFor();
+    assert.deepEqual(await page.evaluate((selector) => {
+      const canvas = document.querySelector(selector);
+      return {
+        sheet: (window as SheetWindow).__qaSheet.getSelection(),
+        browserSelectedCanvas: canvas && window.getSelection()?.containsNode(canvas, true),
+      };
+    }, gridSelector), {
+      sheet: { sheetId, startRow, endRow, startColumn, endColumn },
+      browserSelectedCanvas: false,
+    }, menu);
+    await page.mouse.click(colX, first.y + first.height / 2);
+    await entry.waitFor({ state: "hidden" });
+  }
+}
+
+async function verifyLineBreak(page: Page, sheetId: string, row: number, target: DOMRect) {
+  const x = target.x + target.width / 2, y = target.y + target.height / 2;
+  const lineBreak = page.getByRole("button", { name: "换行", exact: true });
+  const wrap = page.getByRole("button", { name: "自动换行", exact: true });
+  const draftText = (expected: string) => page.waitForFunction((text) =>
+    (window as SheetWindow).__qaSheet.getNativeText()?.getState()?.text === text, expected);
+  const committed = (expected: string) => page.waitForFunction(({ sheetId, row, text }) =>
+    (window as SheetWindow).__qaSheet.getRuntime()?.univerAPI
+      .getActiveWorkbook()?.getWorkbook?.()?.getSheetBySheetId(sheetId)
+      ?.getCellRaw(row, 0)?.p?.body?.dataStream === text,
+    { sheetId, row, text: expected });
+
+  await page.mouse.dblclick(x, y);
+  await draftText("Row 2");
+  assert(await page.evaluate(() => (window as SheetWindow).__qaSheet.getNativeText()
+    ?.selectRange({ startOffset: 3, endOffset: 3 })));
+  await lineBreak.click();
+  await draftText("Row\r 2");
+  await page.keyboard.press("ControlOrMeta+z");
+  await draftText("Row 2");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await draftText("Row\r 2");
+  await page.keyboard.type("New");
+  await draftText("Row\rNew 2");
+  await page.keyboard.press("Enter");
+  await committed("Row\rNew 2\r\n");
+  await page.getByText(/已保存到云端$/).last().waitFor({ state: "attached" });
+  await page.reload();
+  await waitForSheet(page);
+  await committed("Row\rNew 2\r\n");
+
+  // Formula input keeps the text-only action disabled.
+  await page.mouse.click(x + target.width * 2, y);
+  await page.keyboard.type("=1+1");
+  await page.waitForFunction(() => (window as SheetWindow).__qaSheet.getNativeText()?.getState()?.formula);
+  await lineBreak.waitFor();
+  assert(await lineBreak.isDisabled());
+  await page.keyboard.press("Escape");
+  await wrap.click();
+  await page.waitForFunction(() => (window as SheetWindow).__qaSheet.getFormatState().style.tb === 3);
+  await wrap.click();
+  await page.waitForFunction(() => (window as SheetWindow).__qaSheet.getFormatState().style.tb !== 3);
+
+  const mode = page.getByRole("combobox", { name: "文档模式" });
+  await mode.click();
+  await page.getByRole("option", { name: "阅读", exact: true }).click();
+  await page.locator(".sheet-document.is-reading").waitFor();
+  await page.mouse.dblclick(x, y);
+  assert.equal(await lineBreak.count(), 0);
+  assert.equal(await page.evaluate(() => (window as SheetWindow).__qaSheet.getNativeText()?.getState()), null);
+}
+
 try {
   const login = await context.request.post(origin + "/api/v1/auth/login", {
     headers: { origin },
@@ -175,38 +289,12 @@ try {
       { key: `doca.sheet.zoom.v1:${owner.id}:${document.id}`, zoom },
     );
     await page.goto(origin + "/#/r/" + document.id);
-    await page.locator(".uos-editor__select-all").waitFor();
+    await waitForSheet(page);
     await page.evaluate(
       () =>
         new Promise((resolve) =>
           requestAnimationFrame(() => requestAnimationFrame(resolve)),
         ),
-    );
-    if (builtWeb) {
-      // Observe the shipped React ref; all operations below use the public handle.
-      await page.waitForFunction(() => {
-        const root = document.querySelector(".sheet-document .uos-editor");
-        if (!root) return false;
-        const key = Object.keys(root).find((key) =>
-          key.startsWith("__reactFiber$"),
-        );
-        let fiber = key ? (root as any)[key] : null;
-        while (fiber) {
-          const handle = (fiber.memoizedProps?.ref ?? fiber.ref)?.current;
-          if (handle?.getRuntime) {
-            (window as any).__qaSheet = handle;
-            return !!handle.getRuntime()?.univerAPI.getActiveWorkbook();
-          }
-          fiber = fiber.return;
-        }
-        return false;
-      });
-    }
-    await page.waitForFunction(
-      () =>
-        !!(window as any).__qaSheet
-          ?.getRuntime()
-          ?.univerAPI.getActiveWorkbook(),
     );
     await page
       .getByText(/已保存到云端$/)
@@ -328,6 +416,16 @@ try {
         .waitFor();
       await page.keyboard.press("Escape");
     }
+    if (name === "second-row" && process.env.DOCA_QA_POINTER_WRAP === "1") {
+      await page.getByText(/已保存到云端$/).last().waitFor({ state: "attached" });
+      const stateBeforeMenu = await saved();
+      const { frozen, target } = await geometry();
+      await verifyContextMenu(page, sheetId, frozen, target);
+      assert.deepEqual(await saved(), stateBeforeMenu, "context menus must not write content");
+      checks.push({ name: "context-menu", passed: true });
+      await verifyLineBreak(page, sheetId, row, target);
+      checks.push({ name: "line-break", passed: true });
+    }
   }
   assert.deepEqual(errors, []);
   passed = true;
@@ -335,7 +433,7 @@ try {
   await writeFile(
     join(output, "result.json"),
     JSON.stringify(
-      { passed, installedVersion, builtWeb, webRoot, checks, errors },
+      { passed, installedVersion, browser: browser.browserType().name(), builtWeb, webRoot, checks, errors },
       null,
       2,
     ),

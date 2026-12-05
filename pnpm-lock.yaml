@@ -186,8 +186,8 @@ importers:
         specifier: workspace:*
         version: link:packages/search-host
       '@smartdoca/sheet':
-        specifier: 0.2.21
-        version: 0.2.21(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.2.22
+        version: 0.2.22(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@smartdoca/slate':
         specifier: 0.4.27
         version: 0.4.27(katex@0.18.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate-history@0.113.1(slate@0.118.1))(slate-react@0.118.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate@0.118.1))(slate@0.118.1)
@@ -4300,8 +4300,8 @@ packages:
       react-dom: '>=18.2.0'
       yjs: 13.6.32
 
-  '@smartdoca/sheet@0.2.21':
-    resolution: {integrity: sha512-3Ik9tqb/rxKt9mNUUIP4HQikFcO0Yk0MxLtbqBDcsFYXbkYV5RAmH6gC5p+iEZ+kfp9PjpB8tnBH/gq3afuZkQ==}
+  '@smartdoca/sheet@0.2.22':
+    resolution: {integrity: sha512-xoIZDbxtEsA8SuBW13tN1SKfkBB6iSPmvlQoCrwue9bpt6KUfn+rQufwGykCtZSfhYC91LnzGJTJgXNPhfm9pw==}
     peerDependencies:
       react: '>=18'
       react-dom: '>=18'
@@ -14701,7 +14701,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@smartdoca/sheet@0.2.21(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@smartdoca/sheet@0.2.22(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@antv/g2': 5.4.8
       '@univerjs/core': 0.25.1(patch_hash=62ac740a4f2d2d4e8633d7c259a5689972650c96a265ac764f4960223c6c74ee)(react@19.2.8)(rxjs@7.8.2)
