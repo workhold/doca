@@ -73,3 +73,7 @@ overrides:
 patchedDependencies:
   '@mastra/memory@1.29.0': patches/@mastra__memory@1.29.0.patch
   '@open-file-viewer/core@0.1.47': patches/@open-file-viewer__core@0.1.47.patch
+  '@rc-component/form@1.8.6': patches/@rc-component__form@1.8.6.patch
+  '@rc-component/overflow@1.0.1': patches/@rc-component__overflow@1.0.1.patch
+  '@rc-component/select@1.10.1': patches/@rc-component__select@1.10.1.patch
+  '@univerjs/core@0.25.1': patches/@univerjs__core@0.25.1.patch

@@ -1,0 +1,32 @@
+diff --git a/es/hooks/channelUpdate.js b/es/hooks/channelUpdate.js
+--- a/es/hooks/channelUpdate.js
++++ b/es/hooks/channelUpdate.js
+@@ -3,7 +3,11 @@ export default function channelUpdate(callback) {
+   if (typeof MessageChannel === 'undefined') {
+     raf(callback);
+   } else {
+     const channel = new MessageChannel();
+-    channel.port1.onmessage = () => callback();
++    channel.port1.onmessage = () => {
++      channel.port1.close();
++      channel.port2.close();
++      callback();
++    };
+     channel.port2.postMessage(undefined);
+   }
+diff --git a/lib/hooks/channelUpdate.js b/lib/hooks/channelUpdate.js
+--- a/lib/hooks/channelUpdate.js
++++ b/lib/hooks/channelUpdate.js
+@@ -10,7 +10,11 @@ function channelUpdate(callback) {
+   if (typeof MessageChannel === 'undefined') {
+     (0, _raf.default)(callback);
+   } else {
+     const channel = new MessageChannel();
+-    channel.port1.onmessage = () => callback();
++    channel.port1.onmessage = () => {
++      channel.port1.close();
++      channel.port2.close();
++      callback();
++    };
+     channel.port2.postMessage(undefined);
+   }
