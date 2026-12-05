@@ -2,6 +2,30 @@
 
 [English](deployment.md) · **简体中文** · [繁體中文](deployment.zh-Hant.md) · [日本語](deployment.ja.md) · [Français](deployment.fr.md) · [한국어](deployment.ko.md) · [Español](deployment.es.md) · [Русский](deployment.ru.md)
 
+## Linux 原生一键安装
+
+在使用 systemd 的全新 Debian 12 服务器（amd64 或 arm64）上，准备 curl 和 CA 证书。待[正式版本](https://github.com/workhold/doca/releases)提供原生安装器后，运行一条命令。
+
+```sh
+curl -fsSL https://github.com/workhold/doca/releases/latest/download/doca-install.sh | sudo bash
+```
+
+向导会询问管理员账号和密码、浏览器访问地址、站点默认语言、数据库和文件存储。单机可选择 SQLite 和本地磁盘。选择 PostgreSQL 时填写独立的空主库、空 Webhook 投递库和可选的空插件业务库连接。选择 S3 兼容存储时填写私有桶、区域和凭据；按服务商要求填写自定义端点并选择路径式寻址。参见[配置说明](configuration.zh-CN.md)和[文件存储](storage.zh-CN.md)。
+
+安装器校验对应架构的运行包，通过 APT 和独立的 Python 环境安装 PDF 和 Office 渲染依赖。Doca 在 `127.0.0.1:39120` 健康后，安装器启用 `doca.service` 开机启动。远程访问时，在向导填实际 HTTP(S) 地址，并将 HTTP 和 WebSocket 请求通过[反向代理](#反向代理)转发至该端口。
+
+程序位于 `/opt/doca`，配置位于 `/etc/doca/doca.env`，本地数据位于 `/var/lib/doca`。配置包含站点主密钥及外部数据库和云存储凭据，备份数据库和文件时一起保留。
+
+```sh
+sudo systemctl status doca.service
+sudo journalctl -u doca.service -f
+sudo systemctl restart doca.service
+```
+
+可用同版本安装器和原配置继续安装。SQLite 和本地磁盘支持无人值守安装，成对传入 `--admin-login` 和 `--admin-password-file`，也可指定 `--origin` 和 `--locale`。通过管道运行时用 `sudo bash -s -- <选项>` 传参。已下载的 `doca-install.sh` 可通过 `--archive` 读取本地运行包和同目录匹配的 `.sha256` 文件。渲染依赖仍由系统软件源和 Python 包源提供。
+
+## Docker 部署
+
 一台服务器可以运行 main 分支 `compose.yaml` 指定的镜像。单个容器使用 SQLite，不需要 PostgreSQL 或 Redis。只有运行多个应用副本时才需要它们。见 [单实例与水平扩展部署](horizontal-scaling.zh-CN.md)。
 
 ## 条件
@@ -28,7 +52,7 @@ cp docker.env.example .env
 
 文件存储还需要 `DOCA_FILE_STORE_ID` 和 `DOCA_FILE_STORES_JSON`，示例见 `docker.env.example`。后端路径和密钥通过环境变量提供，管理页只读展示。见[文件存储](storage.zh-CN.md)。
 
-当前宿主使用数据库代际 `doca-2026-10-12-book-payload-storage-v1`。对已发布 0.1.22 的 `doca-2026-10-09-history-storage-v1`，启动时以最新 DDL 检查并对齐结构、记录新代际；旧 SQL 知识册成果等全部业务行原样保留，不增加正文转换、单独清理或旧正文适配。残留旧知识册记录可能需人工处理，已有 0.1.23 对象存储数据保留。见[数据库结构演进](database-schema-evolution.zh-CN.md)及[当前发行要求](releases/0.3.10.zh-CN.md)。0.1.13 的准确基线 `doca-2026-10-08-knowledge-books-v2` 仍需按下方步骤显式升级历史存储。保留原数据库、私有对象、配置和凭证主密钥。
+当前宿主使用数据库代际 `doca-2026-10-12-book-payload-storage-v1`。对已发布 0.1.22 的 `doca-2026-10-09-history-storage-v1`，启动时以最新 DDL 检查并对齐结构、记录新代际；旧 SQL 知识册成果等全部业务行原样保留，不增加正文转换、单独清理或旧正文适配。残留旧知识册记录可能需人工处理，已有 0.1.23 对象存储数据保留。见[数据库结构演进](database-schema-evolution.zh-CN.md)及[当前发行要求](releases/0.3.11.zh-CN.md)。0.1.13 的准确基线 `doca-2026-10-08-knowledge-books-v2` 仍需按下方步骤显式升级历史存储。保留原数据库、私有对象、配置和凭证主密钥。
 
 `DOCA_ORIGIN` 是用户在浏览器里打开的地址。包括生产环境在内，均支持 HTTP 和 HTTPS。不要加子路径、查询参数或片段；根路径末尾斜杠会被规范化。
 

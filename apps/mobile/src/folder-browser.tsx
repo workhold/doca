@@ -21,6 +21,7 @@ import { fileSize, relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
 import { SharedFolderAccess } from "./shared-folder-access";
+import { accessRoute } from "./permissions/api";
 import { apiErrorMessage } from "./system-errors";
 import type { Session } from "./session";
 
@@ -368,7 +369,7 @@ export function FolderBrowser({
                 ? <FileThumb key={item.id} item={item} session={session} />
                 : <List.Icon icon={folder ? "folder" : fileIcon(item.mime)} color={folder ? colors.accent : colors.secondary} />}
               onOpen={() => open(item)}
-              onMenu={!folder || canManage(item) ? () => showDialog({ kind: "actions", target: item }) : undefined}
+              onMenu={!folder || item.parent_id === "shared" || canManage(item) ? () => showDialog({ kind: "actions", target: item }) : undefined}
               disabled={busy}
             />
           );
@@ -400,6 +401,12 @@ export function FolderBrowser({
                   const uri = await cacheFile(actionTarget, true);
                   await Sharing.shareAsync(uri, { mimeType: actionTarget.mime, dialogTitle: actionTarget.name });
                 });
+              }} />
+            ) : null}
+            {actionTarget?.kind === "folder" && actionTarget.parent_id === "shared" ? (
+              <FileMenuAction label={t("share.title")} icon="shield-outline" onPress={() => {
+                showDialog(null);
+                router.push(accessRoute({ kind: "folder", id: actionTarget.id }));
               }} />
             ) : null}
             {actionTarget && canManage(actionTarget) ? (

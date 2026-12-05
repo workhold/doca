@@ -1,0 +1,32 @@
+diff --git a/es/hooks/useOpen.js b/es/hooks/useOpen.js
+--- a/es/hooks/useOpen.js
++++ b/es/hooks/useOpen.js
+@@ -2,7 +2,11 @@
+ import { useRef, useState, useEffect } from 'react';
+ const internalMacroTask = fn => {
+   const channel = new MessageChannel();
+-  channel.port1.onmessage = fn;
++  channel.port1.onmessage = () => {
++    channel.port1.close();
++    channel.port2.close();
++    fn();
++  };
+   channel.port2.postMessage(null);
+ };
+ export const macroTask = (fn, times = 1) => {
+diff --git a/lib/hooks/useOpen.js b/lib/hooks/useOpen.js
+--- a/lib/hooks/useOpen.js
++++ b/lib/hooks/useOpen.js
+@@ -8,7 +8,11 @@
+ var _react = require("react");
+ const internalMacroTask = fn => {
+   const channel = new MessageChannel();
+-  channel.port1.onmessage = fn;
++  channel.port1.onmessage = () => {
++    channel.port1.close();
++    channel.port2.close();
++    fn();
++  };
+   channel.port2.postMessage(null);
+ };
+ const macroTask = (fn, times = 1) => {

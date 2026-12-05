@@ -21,7 +21,7 @@ type Row = {
   expanded: boolean;
 };
 
-export function LibraryTree({ libraryId }: { libraryId: string }) {
+export function LibraryTree({ libraryId, refreshLibrary }: { libraryId: string; refreshLibrary: () => Promise<unknown> }) {
   const router = useRouter();
   const { session } = useAuth();
   const { locale, t } = useI18n();
@@ -35,7 +35,7 @@ export function LibraryTree({ libraryId }: { libraryId: string }) {
         { session, signal },
       ),
   });
-  const pull = usePull(() => query.refetch());
+  const pull = usePull(() => Promise.all([query.refetch(), refreshLibrary()]));
   const rows = useMemo(() => flatten(query.data?.items ?? [], expanded), [expanded, query.data?.items]);
 
   if (query.isLoading) return <LoadingState label={t("common.loading")} />;

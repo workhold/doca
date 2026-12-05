@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { Button, Text, TextInput } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,33 +9,46 @@ import { useAuth } from "../src/auth";
 import { colors } from "../src/chrome";
 import { parseDocumentLink } from "../src/document-link";
 import { useI18n } from "../src/locale";
+import { refreshAccess, roleText } from "../src/permissions/api";
 
 type SharedResource = { id: string; kind: "document" | "library" };
-type SharePreview = SharedResource & ({ pending?: false } | { pending: true; title: string; role: string });
+type SharePreview = (SharedResource & { title?: string } | { id: string; name: string }) & ({ pending?: false } | { pending: true; role: string });
+type Share = { kind: "resource" | "folder"; token: string };
 
 export default function OpenLink() {
   const router = useRouter();
-  const { share } = useLocalSearchParams<{ share?: string }>();
+  const { share, folderShare } = useLocalSearchParams<{ share?: string; folderShare?: string }>();
   const { session } = useAuth();
+  const client = useQueryClient();
   const { t } = useI18n();
   const { bottom } = useSafeAreaInsets();
   const [value, setValue] = useState("");
-  const [token, setToken] = useState(() => share && /^[A-Za-z0-9_-]{43}$/.test(share) ? share : "");
+  const [selection, setSelection] = useState<Share | null>(() => {
+    const token = folderShare ?? share;
+    return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? { kind: folderShare ? "folder" : "resource", token } : null;
+  });
   const [error, setError] = useState("");
   const [accepting, setAccepting] = useState(false);
   const result = useQuery({
-    queryKey: ["share-preview", session?.origin, session?.token, token],
-    enabled: !!session && !!token,
+    queryKey: ["share-preview", session?.origin, selection?.kind, selection?.token],
+    enabled: !!session && !!selection,
     retry: false,
     gcTime: 0,
-    queryFn: ({ signal }) => api<SharePreview>("/share/redeem", { session, signal, body: { token, accept: false } }),
+    queryFn: ({ signal }) => api<SharePreview>(selection?.kind === "folder" ? "/files/share/redeem" : "/share/redeem", { session, signal, body: { token: selection?.token, accept: false } }),
   });
   const resource = result.data;
-  useEffect(() => {
-    if (token && resource && !resource.pending) {
-      router.replace({ pathname: resource.kind === "library" ? "/library/[id]" : "/document/[id]", params: { id: resource.id } });
+  const openShared = useCallback((item: SharePreview) => {
+    if ("name" in item) {
+      if (session) void refreshAccess(client, session.origin, "folder");
+      router.replace({ pathname: "/folder/[id]", params: { id: item.id, rootFolderId: item.id, title: item.name } });
+    } else {
+      if (session) void refreshAccess(client, session.origin, item.kind);
+      router.replace({ pathname: item.kind === "library" ? "/library/[id]" : "/document/[id]", params: { id: item.id } });
     }
-  }, [resource, router, token]);
+  }, [client, router, session]);
+  useEffect(() => {
+    if (selection && resource && !resource.pending) openShared(resource);
+  }, [openShared, resource, selection]);
 
   function open() {
     if (!session || !value.trim()) return;
@@ -43,20 +56,22 @@ export default function OpenLink() {
     setError("");
     if (link.type === "document") {
       router.replace({ pathname: "/document/[id]", params: { id: link.id, ...(link.find ? { find: link.find } : {}) } });
-    } else if (link.type === "share") {
-      setToken(link.token);
+    } else if (link.type === "share" || link.type === "folder-share") {
+      setSelection({ kind: link.type === "folder-share" ? "folder" : "resource", token: link.token });
+    } else if (link.type === "ticket") {
+      router.replace({ pathname: "/tickets", params: { ticketId: link.id } });
     } else {
       setError(t(link.type === "otherServer" ? "mobile.link.otherServer" : "mobile.link.invalid"));
     }
   }
 
   async function accept() {
-    if (!session || !token || accepting) return;
+    if (!session || !selection || accepting) return;
     setAccepting(true);
     setError("");
     try {
-      const shared = await api<SharedResource>("/share/redeem", { session, body: { token, accept: true } });
-      router.replace({ pathname: shared.kind === "library" ? "/library/[id]" : "/document/[id]", params: { id: shared.id } });
+      const shared = await api<SharePreview>(selection.kind === "folder" ? "/files/share/redeem" : "/share/redeem", { session, body: { token: selection.token, accept: true } });
+      openShared(shared);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t("common.failed"));
     } finally {
@@ -67,11 +82,12 @@ export default function OpenLink() {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: bottom + 20 }]}>
       <Stack.Screen options={{ title: t("mobile.link.title") }} />
-      {!token ? (
+      {!selection ? (
         <>
           <TextInput
             mode="outlined"
             label={t("mobile.link.paste")}
+            accessibilityLabel={t("mobile.link.paste")}
             value={value}
             onChangeText={setValue}
             autoCapitalize="none"
@@ -84,7 +100,7 @@ export default function OpenLink() {
       ) : resource?.pending ? (
         <>
           <Text variant="titleLarge">{t("shell.inviteTitle")}</Text>
-          <Text>{t("shell.inviteBody", { title: resource.title, role: resource.role, kind: t(resource.kind === "library" ? "shell.inviteKind.library" : "shell.inviteKind.document") })}</Text>
+          <Text>{t("shell.inviteBody", { title: "name" in resource ? resource.name : resource.title ?? "", role: roleText(t, resource.role), kind: t("name" in resource ? "nav.sharedFiles" : resource.kind === "library" ? "shell.inviteKind.library" : "shell.inviteKind.document") })}</Text>
           <Text style={styles.hint}>{t("shell.inviteHint")}</Text>
           <Button mode="contained" contentStyle={styles.button} onPress={() => void accept()} disabled={accepting} loading={accepting}>{t("shell.inviteAccept")}</Button>
           <Button contentStyle={styles.button} onPress={() => router.back()} disabled={accepting}>{t("shell.inviteLater")}</Button>
@@ -92,7 +108,7 @@ export default function OpenLink() {
       ) : result.isError ? (
         <>
           <Text accessibilityLiveRegion="polite" style={styles.error}>{result.error.message}</Text>
-          <Button contentStyle={styles.button} onPress={() => setToken("")}>{t("common.cancel")}</Button>
+          <Button contentStyle={styles.button} onPress={() => setSelection(null)}>{t("common.cancel")}</Button>
         </>
       ) : <Text accessibilityLiveRegion="polite">{t("common.loading")}</Text>}
       {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}

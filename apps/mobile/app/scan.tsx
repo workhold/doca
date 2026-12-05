@@ -95,6 +95,14 @@ export default function ScanLogin() {
         working.current = true;
         router.replace({ pathname: "/open-link", params: { share: link.token } });
         break;
+      case "folder-share":
+        working.current = true;
+        router.replace({ pathname: "/open-link", params: { folderShare: link.token } });
+        break;
+      case "ticket":
+        working.current = true;
+        router.replace({ pathname: "/tickets", params: { ticketId: link.id } });
+        break;
       default:
         setError(t(link.type === "otherServer" ? "mobile.link.otherServer" : "mobile.scan.invalid"));
     }

@@ -27,6 +27,7 @@ DOCA_FILE_STORES_JSON='{"version":1,"stores":{"local":{"provider":"local","root"
 
 | 启动方式 | 来源地址 | 数据库与文件 | 凭证主密钥 |
 | --- | --- | --- | --- |
+| Linux 原生安装器 | 向导设置，默认 `http://127.0.0.1:39120` | SQLite 或 PostgreSQL、本地磁盘或 S3。本地数据位于 `/var/lib/doca` | 仅生成一次，保存在 `/etc/doca/doca.env` |
 | 仓库 Compose | `.env` 必填 | SQLite `/data/doca.db`；文件 ID/JSON 在 `.env` 必填；`doca_data` 挂载到 `/data` | 必填，使用持久部署密钥 |
 | 单独运行发布镜像 | 须提供 HTTP(S) 来源 | 镜像显式提供 `/data` 下的 SQLite 与本地存储默认值；自行挂载持久 `/data` | 必填，使用持久部署密钥 |
 | 源码开发 | `http://127.0.0.1:39130` | SQLite `./data/v1/doca.db`；文件 ID/JSON 必填，`.env.example` 已提供 | 必填，替换公开示例值 |

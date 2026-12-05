@@ -47,9 +47,23 @@ COPY packages ./packages
 COPY docker/prune-runtime-modules.mjs docker/prune-runtime-build-inputs.mjs docker/split-runtime-modules.mjs docker/split-runtime-web.mjs ./docker/
 RUN pnpm build \
     && node docker/prune-runtime-modules.mjs --apply /app \
-    && node docker/prune-runtime-build-inputs.mjs --apply /app \
-    && node docker/split-runtime-modules.mjs /app \
+    && node docker/prune-runtime-build-inputs.mjs --apply /app
+
+FROM build AS container-layers
+RUN node docker/split-runtime-modules.mjs /app \
     && node docker/split-runtime-web.mjs /app
+
+# Export with buildx --target native-distribution --output type=local.
+FROM scratch AS native-distribution
+COPY --from=build /usr/local/bin/node /bin/node
+COPY --from=build /usr/local/LICENSE /LICENSE.node
+COPY --from=build /app/package.json /app/tsconfig.json /app/
+COPY --from=build /app/node_modules /app/node_modules
+COPY --from=build /app/packages /app/packages
+COPY --from=build /app/apps/server /app/apps/server
+COPY --from=build /app/apps/browser-extension /app/apps/browser-extension
+COPY --from=build /app/apps/web/dist /app/apps/web/dist
+COPY LICENSE docker/pdf-requirements.txt docker/doca.service /
 
 FROM ${NODE_IMAGE} AS render-runtime
 
@@ -91,44 +105,44 @@ FROM render-runtime AS runtime
 # AI's SQLite file defaults to ai.db alongside DOCA_SQLITE_PATH.
 # Supply the browser-facing HTTP(S) DOCA_ORIGIN at runtime, behind a proxy.
 COPY --link --from=build /app/package.json /app/tsconfig.json ./
-COPY --link --from=build /app/artifacts/runtime-layers/common/node_modules ./node_modules
-COPY --link --from=build /app/artifacts/runtime-layers/canvas/node_modules ./node_modules
-COPY --link --from=build /app/artifacts/runtime-layers/markdown/node_modules ./node_modules
-COPY --link --from=build /app/artifacts/runtime-layers/sheet/node_modules ./node_modules
-COPY --link --from=build /app/artifacts/runtime-layers/slate/node_modules ./node_modules
-COPY --link --from=build /app/artifacts/runtime-layers/slides/node_modules ./node_modules
-COPY --link --from=build /app/artifacts/runtime-layers/metadata/node_modules ./node_modules
+COPY --link --from=container-layers /app/artifacts/runtime-layers/common/node_modules ./node_modules
+COPY --link --from=container-layers /app/artifacts/runtime-layers/canvas/node_modules ./node_modules
+COPY --link --from=container-layers /app/artifacts/runtime-layers/markdown/node_modules ./node_modules
+COPY --link --from=container-layers /app/artifacts/runtime-layers/sheet/node_modules ./node_modules
+COPY --link --from=container-layers /app/artifacts/runtime-layers/slate/node_modules ./node_modules
+COPY --link --from=container-layers /app/artifacts/runtime-layers/slides/node_modules ./node_modules
+COPY --link --from=container-layers /app/artifacts/runtime-layers/metadata/node_modules ./node_modules
 COPY --link --from=build /app/packages ./packages
 COPY --link --from=build /app/apps/server ./apps/server
 COPY --link docker/admin.sh ./docker/admin.sh
 COPY --link --from=build /app/apps/browser-extension ./apps/browser-extension
-COPY --link --from=build /app/artifacts/runtime-web-layers/cad ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/fonts ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/large-00 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/large-01 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/large-02 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/large-03 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/large-04 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/large-05 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/large-06 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/large-07 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-00 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-01 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-02 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-03 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-04 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-05 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-06 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-07 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-08 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-09 ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-0a ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-0b ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-0c ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-0d ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-0e ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/code-0f ./apps/web/dist
-COPY --link --from=build /app/artifacts/runtime-web-layers/entry ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/cad ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/fonts ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/large-00 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/large-01 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/large-02 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/large-03 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/large-04 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/large-05 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/large-06 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/large-07 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-00 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-01 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-02 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-03 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-04 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-05 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-06 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-07 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-08 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-09 ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-0a ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-0b ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-0c ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-0d ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-0e ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/code-0f ./apps/web/dist
+COPY --link --from=container-layers /app/artifacts/runtime-web-layers/entry ./apps/web/dist
 
 
 # Mount a persistent volume here for SQLite, AI memory and local file storage.

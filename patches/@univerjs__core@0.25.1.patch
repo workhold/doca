@@ -1,0 +1,90 @@
+diff --git a/lib/cjs/index.js b/lib/cjs/index.js
+--- a/lib/cjs/index.js
++++ b/lib/cjs/index.js
+@@ -920,15 +920,18 @@
+ function requestImmediateMacroTask(callback) {
+ 	const channel = new MessageChannel();
+-	let cancelled = false;
+-	const handler = () => {
+-		if (!cancelled) callback();
+-	};
+-	channel.port1.onmessage = handler;
+-	channel.port2.postMessage(null);
+-	return () => {
+-		cancelled = true;
++	let pending = true;
++	const close = () => {
++		if (!pending) return;
++		pending = false;
+ 		channel.port1.onmessage = null;
+ 		channel.port1.close();
+ 		channel.port2.close();
+ 	};
++	channel.port1.onmessage = () => {
++		if (!pending) return;
++		close();
++		callback();
++	};
++	channel.port2.postMessage(null);
++	return close;
+ }
+diff --git a/lib/es/index.js b/lib/es/index.js
+--- a/lib/es/index.js
++++ b/lib/es/index.js
+@@ -886,15 +886,18 @@
+ function requestImmediateMacroTask(callback) {
+ 	const channel = new MessageChannel();
+-	let cancelled = false;
+-	const handler = () => {
+-		if (!cancelled) callback();
+-	};
+-	channel.port1.onmessage = handler;
+-	channel.port2.postMessage(null);
+-	return () => {
+-		cancelled = true;
++	let pending = true;
++	const close = () => {
++		if (!pending) return;
++		pending = false;
+ 		channel.port1.onmessage = null;
+ 		channel.port1.close();
+ 		channel.port2.close();
+ 	};
++	channel.port1.onmessage = () => {
++		if (!pending) return;
++		close();
++		callback();
++	};
++	channel.port2.postMessage(null);
++	return close;
+ }
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -886,15 +886,18 @@
+ function requestImmediateMacroTask(callback) {
+ 	const channel = new MessageChannel();
+-	let cancelled = false;
+-	const handler = () => {
+-		if (!cancelled) callback();
+-	};
+-	channel.port1.onmessage = handler;
+-	channel.port2.postMessage(null);
+-	return () => {
+-		cancelled = true;
++	let pending = true;
++	const close = () => {
++		if (!pending) return;
++		pending = false;
+ 		channel.port1.onmessage = null;
+ 		channel.port1.close();
+ 		channel.port2.close();
+ 	};
++	channel.port1.onmessage = () => {
++		if (!pending) return;
++		close();
++		callback();
++	};
++	channel.port2.postMessage(null);
++	return close;
+ }

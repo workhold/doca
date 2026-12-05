@@ -1,0 +1,32 @@
+diff --git a/es/hooks/useNotifyWatch.js b/es/hooks/useNotifyWatch.js
+--- a/es/hooks/useNotifyWatch.js
++++ b/es/hooks/useNotifyWatch.js
+@@ -4,7 +4,11 @@
+  */
+ export const macroTask = fn => {
+   const channel = new MessageChannel();
+-  channel.port1.onmessage = fn;
++  channel.port1.onmessage = event => {
++    channel.port1.close();
++    channel.port2.close();
++    fn.call(channel.port1, event);
++  };
+   channel.port2.postMessage(null);
+ };
+ export default class WatcherCenter {
+diff --git a/lib/hooks/useNotifyWatch.js b/lib/hooks/useNotifyWatch.js
+--- a/lib/hooks/useNotifyWatch.js
++++ b/lib/hooks/useNotifyWatch.js
+@@ -10,7 +10,11 @@
+  */
+ const macroTask = fn => {
+   const channel = new MessageChannel();
+-  channel.port1.onmessage = fn;
++  channel.port1.onmessage = event => {
++    channel.port1.close();
++    channel.port2.close();
++    fn.call(channel.port1, event);
++  };
+   channel.port2.postMessage(null);
+ };
+ exports.macroTask = macroTask;

@@ -272,7 +272,12 @@ function RootShell() {
               <Stack.Screen name="login" options={{ headerShown: false }} />
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="document/[id]" options={{ title: t("mobile.screen.document") }} />
+              <Stack.Screen name="create-resource" options={{ title: t("shell.createDocument") }} />
               <Stack.Screen name="library/[id]" options={{ title: t("mobile.screen.library") }} />
+              <Stack.Screen name="library/[id]/settings" options={{ title: t("nav.librarySettings") }} />
+              <Stack.Screen name="permissions" options={{ title: t("share.title") }} />
+              <Stack.Screen name="tickets" options={{ title: t("nav.tickets") }} />
+              <Stack.Screen name="group-access" options={{ title: t("groups.resourceInvitations") }} />
               <Stack.Screen name="folder/[id]" options={{ title: t("mobile.screen.folder") }} />
               <Stack.Screen name="ai/[id]" options={{ title: t("mobile.screen.conversation") }} />
               <Stack.Screen name="account" options={{ title: t("mobile.screen.account") }} />
