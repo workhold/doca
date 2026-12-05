@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams, useNavigation } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useLayoutEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { IconButton, Text } from "react-native-paper";
@@ -11,26 +11,28 @@ import { colors } from "../../src/chrome";
 import { DocumentPanel } from "../../src/document-panel";
 import { useI18n } from "../../src/locale";
 import { mobileEditorScript } from "../../src/mobile-editor-css";
+import { accessRoute } from "../../src/permissions/api";
 
 export default function Document() {
   const { id, title, find } = useLocalSearchParams<{ id: string; title?: string; find?: string }>();
   const navigation = useNavigation();
+  const router = useRouter();
   const { session } = useAuth();
   const { t } = useI18n();
   const [heading, setHeading] = useState(title);
-  const [panel, setPanel] = useState<"info" | "access" | null>(null);
+  const [panel, setPanel] = useState(false);
   useLayoutEffect(() => {
     navigation.setOptions({
       title: heading || t("mobile.screen.document"),
       headerShadowVisible: true,
       headerRight: () => (
         <View style={styles.actions}>
-          <IconButton icon="shield-outline" size={21} style={styles.action} accessibilityLabel={t("shell.access")} onPress={() => setPanel("access")} />
-          <IconButton icon="dots-horizontal" size={21} style={styles.action} accessibilityLabel={t("doc.more")} onPress={() => setPanel("info")} />
+          <IconButton icon="shield-outline" size={21} style={styles.action} accessibilityLabel={t("shell.access")} onPress={() => router.push(accessRoute({ kind: "document", id }))} />
+          <IconButton icon="dots-horizontal" size={21} style={styles.action} accessibilityLabel={t("doc.more")} onPress={() => setPanel(true)} />
         </View>
       ),
     });
-  }, [heading, navigation, t]);
+  }, [heading, id, navigation, router, t]);
   const ticket = useQuery({
     queryKey: ["webview-ticket", session?.origin, id],
     enabled: !!session && !!id,
@@ -73,7 +75,7 @@ export default function Document() {
           }
         }}
       />
-      {panel && <DocumentPanel id={id} initialTab={panel} close={() => setPanel(null)} />}
+      {panel && <DocumentPanel id={id} close={() => setPanel(false)} />}
     </SafeAreaView>
   );
 }

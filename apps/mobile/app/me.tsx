@@ -1,6 +1,6 @@
 import { localeLabel } from "@doca/i18n";
 import { Redirect, Stack, useRouter } from "expo-router";
-import { Bell, ChevronRight, Ellipsis, Languages, LogOut, ScanLine, Server, Settings, UserRound } from "lucide-react-native";
+import { Bell, ChevronRight, ClipboardList, Ellipsis, Languages, LogOut, ScanLine, Server, Settings, UserRound, Users } from "lucide-react-native";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 import { AccountAvatar, useAccountProfile } from "../src/account-avatar";
@@ -73,6 +73,10 @@ export default function MyAccount() {
       </View>
       <View style={styles.panel}>
         <MenuRow label={t("shell.notifications")} Icon={Bell} onPress={() => router.push("/notifications")} />
+        <View style={styles.line} />
+        <MenuRow label={t("ticket.all")} Icon={ClipboardList} onPress={() => router.push("/tickets")} />
+        <View style={styles.line} />
+        <MenuRow label={t("groups.resourceInvitations")} Icon={Users} onPress={() => router.push("/group-access")} />
         <View style={styles.line} />
         <MenuRow
           label={t("settings.language")}

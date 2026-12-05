@@ -7,6 +7,7 @@ import { Text } from "react-native-paper";
 import { colors } from "../../src/chrome";
 import { useI18n } from "../../src/locale";
 import { MobileNavigationArea } from "../../src/plugins/navigation";
+import { CreateResourceButton } from "../../src/resource-forms";
 import { ResourceList } from "../../src/resource-list";
 
 const filters = [
@@ -25,15 +26,18 @@ export default function Home() {
   return (
     <View style={styles.page}>
       <MobileNavigationArea slot="mobile.home" horizontal />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("mobile.home.search")}
-        style={({ pressed }) => [styles.search, pressed && styles.pressed]}
-        onPress={() => router.push("/search")}
-      >
-        <Search color={colors.secondary} size={19} />
-        <Text style={styles.searchText}>{t("mobile.home.search")}</Text>
-      </Pressable>
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("mobile.home.search")}
+          style={({ pressed }) => [styles.search, pressed && styles.pressed]}
+          onPress={() => router.push("/search")}
+        >
+          <Search color={colors.secondary} size={19} />
+          <Text numberOfLines={1} style={styles.searchText}>{t("mobile.home.search")}</Text>
+        </Pressable>
+        <CreateResourceButton kind="document" />
+      </View>
       <ResourceList
         params={{
           scope: filter.scope,
@@ -69,8 +73,9 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 10, marginBottom: 5 },
   search: {
-    minHeight: 50, marginHorizontal: 18, marginTop: 10, marginBottom: 5,
+    flex: 1, minWidth: 120, minHeight: 50,
     paddingHorizontal: 14, borderRadius: 13, borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
     backgroundColor: colors.card, flexDirection: "row", alignItems: "center", gap: 10,

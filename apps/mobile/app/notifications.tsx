@@ -1,4 +1,4 @@
-import { QueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Redirect, Stack, useFocusEffect, useRouter } from "expo-router";
 import { Bell, ChevronRight } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
@@ -7,7 +7,9 @@ import { Button, Text } from "react-native-paper";
 import { api } from "../src/api";
 import { useAuth } from "../src/auth";
 import { colors, EmptyState, LoadingState } from "../src/chrome";
+import { parseDocumentLink } from "../src/document-link";
 import { useI18n } from "../src/locale";
+import { idPattern } from "../src/permissions/api";
 import type { Session } from "../src/session";
 
 type Notice = {
@@ -28,6 +30,12 @@ function documentTarget(item: Notice) {
   return item.resource_id;
 }
 
+function ticketTarget(item: Notice, origin: string) {
+  if (item.ticket_id && idPattern.test(item.ticket_id)) return item.ticket_id;
+  const link = item.href ? parseDocumentLink(item.href, origin) : null;
+  return link?.type === "ticket" ? link.id : null;
+}
+
 export default function Notifications() {
   const { ready, session } = useAuth();
   const { t } = useI18n();
@@ -39,28 +47,36 @@ export default function Notifications() {
 function NoticeList({ session }: { session: Session }) {
   const { t } = useI18n();
   const router = useRouter();
-  // Keep notification data in this screen's memory rather than the app's disk query cache.
-  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1 } } }));
   const query = useInfiniteQuery({
     queryKey: ["notifications", session.origin],
+    gcTime: 0,
+    staleTime: 0,
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => api<NoticePage>(`/notifications?offset=${pageParam}`, { session, signal }),
     getNextPageParam: (page) => page.nextOffset ?? undefined,
-  }, client);
+  });
   const [busy, setBusy] = useState(false);
   const marking = useRef(false);
   const focused = useRef(false);
+  const refetch = query.refetch;
   useFocusEffect(useCallback(() => {
     focused.current = true;
+    void refetch({ cancelRefetch: false });
     return () => { focused.current = false; };
-  }, []));
+  }, [refetch]));
   const [error, setError] = useState("");
   const rows = query.data?.pages.flatMap((page) => page.items) ?? [];
   const unread = query.data?.pages[0]?.unread ?? 0;
 
   function openNotice(item: Notice) {
+    if (!focused.current) return;
+    const ticketId = ticketTarget(item, session.origin);
+    if (ticketId) {
+      router.push({ pathname: "/tickets", params: { ticketId } });
+      return;
+    }
     const id = documentTarget(item);
-    if (id && focused.current) router.push({ pathname: "/document/[id]", params: { id, title: item.title ?? "" } });
+    if (id) router.push({ pathname: "/document/[id]", params: { id, title: item.title ?? "" } });
   }
 
   async function mark(item?: Notice) {
@@ -115,7 +131,7 @@ function NoticeList({ session }: { session: Session }) {
           <Button loading={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()}>{t("navigation.more")}</Button>
         ) : null}
         renderItem={({ item }) => {
-          const linked = !!documentTarget(item);
+          const linked = !!(documentTarget(item) || ticketTarget(item, session.origin));
           const description = item.description || item.actorName;
           return (
             <Pressable

@@ -10,6 +10,10 @@ export class ApiError extends Error {
   }
 }
 
+export function isAccessDenied(error: Error | null) {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
+
 type Options = {
   method?: string;
   body?: unknown;

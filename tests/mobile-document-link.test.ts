@@ -11,6 +11,14 @@ it("opens direct and shared document links on the current Doca server", () => {
   expect(parseDocumentLink(`${origin}/#/s/${token}`, origin)).toEqual({ type: "share", token });
 });
 
+it("recognizes Web folder invitations and permission tickets only on the current server", () => {
+  expect(parseDocumentLink(`${origin}/#/shared-files/join?token=${token}`, origin)).toEqual({ type: "folder-share", token });
+  expect(parseDocumentLink(`#/tickets/${id}`, origin)).toEqual({ type: "ticket", id });
+  expect(parseDocumentLink(`https://other.example/#/shared-files/join?token=${token}`, origin)).toEqual({ type: "otherServer" });
+  expect(parseDocumentLink("#/shared-files/join?token=wrong", origin)).toEqual({ type: "invalid" });
+  expect(parseDocumentLink("#/tickets/invalid", origin)).toEqual({ type: "invalid" });
+});
+
 it("rejects different hosts, schemes and ports, and unrelated routes", () => {
   for (const server of ["https://doca.example", "http://doca.example:8443", "https://other.example:8443", "//other.example:8443"])
     expect(parseDocumentLink(`${server}/#/r/${id}`, origin)).toEqual({ type: "otherServer" });
