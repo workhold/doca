@@ -27,6 +27,7 @@ export default function Document() {
       headerShadowVisible: true,
       headerRight: () => (
         <View style={styles.actions}>
+          <IconButton icon="creation" size={21} style={styles.action} accessibilityLabel={t("chat.writing")} onPress={() => router.push({ pathname: "/ai/document", params: { resourceId: id } })} />
           <IconButton icon="shield-outline" size={21} style={styles.action} accessibilityLabel={t("shell.access")} onPress={() => router.push(accessRoute({ kind: "document", id }))} />
           <IconButton icon="dots-horizontal" size={21} style={styles.action} accessibilityLabel={t("doc.more")} onPress={() => setPanel(true)} />
         </View>

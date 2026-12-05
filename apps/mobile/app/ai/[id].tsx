@@ -1,24 +1,32 @@
-import { useQuery } from "@tanstack/react-query";
-import type { AssistantLaunchDraft } from "@smartdoca/plugin-sdk/web";
+import { decodeSystemError } from "@doca/i18n";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { ArrowDown, ArrowUp, AtSign, Check, ChevronDown, FileText, Globe, Plus, Sparkles, Square, X } from "lucide-react-native";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ArrowDown, ArrowUp, AtSign, Check, ChevronDown, FileText, Folder, Globe, Plus, SlidersHorizontal, Sparkles, Square, X } from "lucide-react-native";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Clipboard, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Composer, GiftedChat, InputToolbar, type IMessage } from "react-native-gifted-chat";
 import { Button, Dialog, IconButton, Portal } from "react-native-paper";
 import EventSource from "react-native-sse";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { AIProgress } from "../../../../packages/core/src/modules/ai/progress";
 import { api, ApiError, uuid, type Resource } from "../../src/api";
 import { AnswerBody, ApprovalCards, type ApprovalItem } from "../../src/ai-answer";
+import { fitsAiAttachments, prepareAiAttachment, type AiAttachmentLimits, type ChatAttachment, type DraftAttachment } from "../../src/ai-attachments";
+import { useAiDraft, type ApprovalOptions, type ChatFolder, type ChatReference, type OutgoingTurn } from "../../src/ai-drafts";
+import { AiFilePicker } from "../../src/ai-file-picker";
 import { availableChatModel, type ChatModelOptions } from "../../src/ai-model";
 import { openDocument } from "../../src/ai-open";
 import { ReferencePicker } from "../../src/ai-reference-picker";
+import { AiSessionActions } from "../../src/ai-session-actions";
 import { AiTrace, type TraceEvent, type TraceOperation } from "../../src/ai-trace";
+import { AiChoice, AiPendingTurns, AiTurnOptions, AiWebSources } from "../../src/ai-turn-controls";
+import { assetImageSource } from "../../src/asset-image";
+import type { FileItem, Location } from "../../src/file-browser-data";
 import { systemErrorMessage } from "../../src/system-errors";
 import { useI18n } from "../../src/locale";
 import { useAuth } from "../../src/auth";
@@ -26,75 +34,61 @@ import { consumeAssistantDraft } from "../../src/ai-launch";
 import { colors } from "../../src/chrome";
 import { fileSize } from "../../src/format";
 
-type ChatAttachment = {
-  id: string;
-  filename: string;
-  mime: string;
-  size: number;
-  uri?: string;
-};
-type ChatReference = AssistantLaunchDraft["references"][number];
 type ApiMessage = {
   id: string;
   role: string;
   text: string;
   createdAt: string;
+  reasoning?: string;
   attachments?: ChatAttachment[];
   references?: ChatReference[];
+  explorer?: ChatFolder[];
 };
-type ChatMessage = IMessage & { attachments?: ChatAttachment[]; references?: ChatReference[]; revision?: number };
-type PendingFile = {
-  localId: string;
-  name: string;
-  mime: string;
-  size: number;
-  uri: string;
-  status: "uploading" | "done" | "error";
-  id?: string;
-};
+type ChatMessage = IMessage & { attachments?: ChatAttachment[]; references?: ChatReference[]; folders?: ChatFolder[]; reasoning?: string; revision?: number };
 type Job = {
   id: string;
   status: string;
+  created_at?: string;
   error?: string | null;
   progress?: {
     text?: string;
     reasoning?: string;
     events?: TraceEvent[];
     approvals?: ApprovalItem[];
+    questions?: AIProgress["questions"];
+    sources?: AIProgress["sources"];
   };
 };
 type Detail = {
-  session: { id: string; title: string; model_id: string | null };
+  session: { id: string; title: string; model_id: string | null; archived: number };
   messages: ApiMessage[];
   jobs: Job[];
   operations?: TraceOperation[];
+  hasMore: boolean;
 };
-type Options = ChatModelOptions<{ id: string; name: string }> & { webSearchAvailable: boolean };
+type Options = ChatModelOptions<{ id: string; name: string }> & { webSearchAvailable: boolean; uploadLimits: AiAttachmentLimits };
 type JobEvent = {
   id: string;
   status: string;
   error?: string | null;
-  progress?: {
-    text?: string;
+  created_at?: string;
+  progress?: Job["progress"] & {
     appendText?: boolean;
-    reasoning?: string;
     appendReasoning?: boolean;
-    events?: TraceEvent[];
     eventOffset?: number;
-    approvals?: ApprovalItem[];
   };
 };
 
 const activeStatus = new Set(["queued", "running", "awaiting_approval", "awaiting_dependency"]);
 const doneStatus = new Set(["completed", "failed", "cancelled", "interrupted"]);
 
-const maxFiles = 8;
-const maxFileBytes = 20 * 1024 * 1024;
-const maxTotalBytes = 25 * 1024 * 1024;
+const retryStatus = new Set(["failed", "interrupted", "cancelled"]);
+const blockedImageRetries = new Set(["image_result_uncertain", "image_save_failed", "image_save_failed_retry_blocked"]);
 
 function toMessages(rows: ApiMessage[]): ChatMessage[] {
   return [...rows]
-    .filter((row) => row.text || row.attachments?.length)
+    .filter((row) => row.role === "user" || row.role === "assistant")
+    .filter((row) => row.text || row.attachments?.length || row.explorer?.length)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .map((row) => ({
       _id: row.id,
@@ -103,6 +97,8 @@ function toMessages(rows: ApiMessage[]): ChatMessage[] {
       user: row.role === "user" ? { _id: "me", name: "我" } : { _id: "ai", name: "Doca" },
       attachments: row.attachments?.filter((file) => file.id && file.filename),
       references: row.references,
+      folders: row.explorer?.filter((item) => item.kind === "folder"),
+      reasoning: row.reasoning,
     }));
 }
 
@@ -146,9 +142,12 @@ const prompts = [
   ["chat.draft", "chat.draftPrompt"],
   ["chat.research", "chat.researchPrompt"],
 ] as const;
-export function Conversation({ sessionId, heading, inTabs = false }: {
+export function Conversation({ sessionId, heading, resourceId, onNew, onHistory, inTabs = false }: {
   sessionId?: string;
   heading?: string;
+  resourceId?: string;
+  onNew?: () => void;
+  onHistory?: () => void;
   inTabs?: boolean;
 }) {
   const { t } = useI18n();
@@ -157,45 +156,46 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
   const title = heading ?? (typeof params.title === "string" ? params.title : undefined);
   const navigation = useNavigation();
   const router = useRouter();
+  const client = useQueryClient();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [contentWidth, setContentWidth] = useState(width);
   const { session } = useAuth();
   const [launch, setLaunch] = useState<ReturnType<typeof consumeAssistantDraft>>(null);
-  const [composerText, setComposerText] = useState("");
-  const [references, setReferences] = useState<ChatReference[]>([]);
+  const { draft, read: readDraft, update: updateDraft } = useAiDraft(session, id);
+  const { text: composerText, references, attachments: pending, folders, turns } = draft;
+  const setComposerText = (value: string) => updateDraft((current) => ({ ...current, text: value }));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [pending, setPending] = useState<PendingFile[]>([]);
+  const [history, setHistory] = useState<Detail[]>([]);
+  const olderMessages = useMemo(() => history.flatMap((page) => toMessages(page.messages)), [history]);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [pickingAttachment, setPickingAttachment] = useState(false);
+  const [pickingDoca, setPickingDoca] = useState(false);
   const [pickingReference, setPickingReference] = useState(false);
   const [pickingModel, setPickingModel] = useState(false);
+  const [pickingTools, setPickingTools] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
+  const [copied, setCopied] = useState<string | number>();
+  const [skillIds, setSkillIds] = useState<string[]>([]);
+  const [skipApprovals, setSkipApprovals] = useState<ApprovalOptions>({});
   const [chosenModel, setChosenModel] = useState<string | null>(null);
   const [changingModel, setChangingModel] = useState(false);
   const [webChoice, setWebChoice] = useState<boolean | null>(null);
-  const [sending, setSending] = useState(false);
-  const sendPending = useRef(false);
+  const sending = turns.some((turn) => turn.status === "sending");
+  const sendPending = useRef<AbortController | null>(null);
   const [stopping, setStopping] = useState(false);
-  const draftScope = `${session?.origin}:${session?.token}:${id}`;
-  const previousDraftScope = useRef(draftScope);
   useEffect(() => {
-    if (previousDraftScope.current !== draftScope) {
-      previousDraftScope.current = draftScope;
-      setLaunch(null);
-      setComposerText("");
-      setReferences([]);
-      setPending([]);
-      setChosenModel(null);
-      setWebChoice(null);
-    }
-    const draft = consumeAssistantDraft(session, params.launch, id);
-    if (!draft) return;
-    setLaunch(draft);
-    setComposerText(draft.text);
-    setReferences(draft.references);
-    setPending(draft.attachments.map(file => ({
-      localId: file.id, id: file.id, name: file.filename, mime: file.mime, size: file.size, uri: "", status: "done",
-    })));
-  }, [params.launch, id, session?.origin, session?.token]);
+    const prefill = consumeAssistantDraft(session, params.launch, id);
+    if (!prefill) return;
+    setLaunch(prefill);
+    updateDraft((current) => ({
+      ...current, text: prefill.text, references: prefill.references,
+      attachments: prefill.attachments.map((file) => ({
+        localId: file.id, name: file.filename, mime: file.mime, size: file.size,
+        uploaded: { ...file, extractStatus: file.mime.startsWith("image/") ? "ready" : "pending" },
+      })),
+    }));
+  }, [params.launch, id, session, updateDraft]);
   const [traces, setTraces] = useState<Record<string, TraceEvent[]>>({});
   const [reasoning, setReasoning] = useState<Record<string, string>>({});
   const [typing, setTyping] = useState(false);
@@ -203,6 +203,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [deciding, setDeciding] = useState(false);
   const [recoveringSince, setRecoveringSince] = useState<number | null>(null);
+  const [accessLost, setAccessLost] = useState(false);
   const buffers = useRef(new Map<string, string>());
   const reasons = useRef(new Map<string, string>());
   const tracesRef = useRef<Record<string, TraceEvent[]>>({});
@@ -236,14 +237,21 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
   const webSearchAvailable = !!options.data?.webSearchAvailable;
   const webSearch = webSearchAvailable && (webChoice ?? true);
   const hasActiveJob = jobs.some((job) => activeStatus.has(job.status));
+  const archived = !!detail.data?.session.archived;
 
   useLayoutEffect(() => {
     if (inTabs) return;
     navigation.setOptions({
       title: detail.data?.session.title || title || t("mobile.screen.conversation"),
-      headerRight: () => <IconButton icon="cog-outline" accessibilityLabel={t("chat.preferences")} onPress={() => router.push("/ai/settings")} />,
+      headerRight: () => (
+        <View style={styles.headerActions}>
+          {onHistory ? <IconButton icon="history" accessibilityLabel={t("chat.history")} onPress={onHistory} /> : null}
+          {onNew ? <IconButton icon="square-edit-outline" accessibilityLabel={t("chat.newChat")} onPress={onNew} /> : null}
+          <IconButton icon="dots-horizontal" accessibilityLabel={t("navigation.more")} onPress={() => setShowFiles(true)} />
+        </View>
+      ),
     });
-  }, [detail.data?.session.title, inTabs, navigation, router, t, title]);
+  }, [detail.data?.session.title, inTabs, navigation, onHistory, onNew, t, title]);
 
   const closeStream = useCallback(() => {
     const current = source.current;
@@ -284,7 +292,9 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
       const unsaved = current.filter((message) =>
         message.user._id === "me" && tracked.has(String(message._id)) && !savedIds.has(message._id),
       );
-      return merge([...unsaved, ...next], buffers.current, new Set(Object.keys(nextTraces)));
+      return merge([...unsaved, ...next], buffers.current, new Set([
+        ...Object.keys(nextTraces), ...snapshot.jobs.filter((job) => retryStatus.has(job.status) || job.progress?.questions?.length).map((job) => job.id),
+      ]));
     });
     setTyping(liveJobs.some((job) => job.status !== "awaiting_dependency" && !buffers.current.get(job.id)));
   }, [rememberTraces]);
@@ -335,6 +345,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
         });
       }
       const traced = new Set(Object.keys(tracesRef.current));
+      if (retryStatus.has(data.status) || patch?.questions?.length) traced.add(data.id);
       if (patch && typeof patch.text === "string") {
         const previousText = buffers.current.get(data.id) ?? "";
         buffers.current.set(data.id, patch.appendText ? previousText + patch.text : patch.text);
@@ -346,7 +357,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
           ),
         );
         setTyping(data.status !== "awaiting_dependency" && !buffers.current.get(data.id));
-      } else if (patch?.events || patch?.approvals) {
+      } else if (traced.has(data.id) || patch?.approvals) {
         setMessages((current) =>
           merge(
             current.filter((item) => !String(item._id).startsWith("live:")),
@@ -360,10 +371,13 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
         const next: Job = {
           id: data.id,
           status: data.status,
+          created_at: data.created_at ?? previous?.created_at,
           error: data.error,
           progress: {
             ...previous?.progress,
             approvals: patch && "approvals" in patch ? patch.approvals : previous?.progress?.approvals,
+            questions: patch && "questions" in patch ? patch.questions : previous?.progress?.questions,
+            sources: patch && "sources" in patch ? patch.sources : previous?.progress?.sources,
           },
         };
         return [next, ...current.filter((job) => job.id !== data.id)];
@@ -379,26 +393,29 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     });
     stream.addEventListener("revoked", () => {
       if (source.current !== stream) return;
-      setError("会话已失效");
+      setError(t("chat.accessChanged"));
+      setAccessLost(true);
       setTyping(false);
       stopStream();
     });
     stream.addEventListener("error", (event) => {
       if (source.current !== stream) return;
       if (event.type === "error" && (event.xhrStatus === 401 || event.xhrStatus === 403)) {
-        setError("无法继续接收回复");
+        setError(t("chat.accessChanged"));
+        setAccessLost(true);
         setTyping(false);
         stopStream();
         return;
       }
       recoverReply();
     });
-  }, [id, recoverReply, rememberTraces, session, settle, stopStream]);
+  }, [id, recoverReply, rememberTraces, session, settle, stopStream, t]);
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      sendPending.current?.abort();
       closeStream();
     };
   }, [closeStream]);
@@ -414,6 +431,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     if (recoveringSince === null) return;
     if (detail.error instanceof ApiError && [401, 403, 404].includes(detail.error.status)) {
       setError(detail.error.message);
+      setAccessLost(true);
       setTyping(false);
       stopStream();
     }
@@ -429,79 +447,47 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     return info.exists && !info.isDirectory ? info.size ?? 0 : 0;
   }
 
-  async function addFiles(assets: { uri: string; name: string; mime?: string | null; size?: number | null }[]) {
-    if (!session) return;
-    const room = maxFiles - pending.length;
-    if (room <= 0) {
-      setError("每条消息最多 8 个附件");
-      return;
-    }
-    let used = pending.reduce((sum, item) => sum + item.size, 0);
-    const accepted: PendingFile[] = [];
-    for (const asset of assets.slice(0, room)) {
-      const size = await fileByteSize(asset.uri, asset.size);
-      if (!size || size > maxFileBytes) {
-        setError("请选择非空且不超过 20MB 的文件");
-        continue;
-      }
-      if (used + size > maxTotalBytes) {
-        setError("每条消息的附件总大小不能超过 25MB");
-        continue;
-      }
-      used += size;
-      accepted.push({
-        localId: uuid(),
-        name: asset.name.slice(0, 255),
-        mime: asset.mime || "application/octet-stream",
-        size,
-        uri: asset.uri,
-        status: "uploading",
-      });
-    }
-    if (assets.length > room) setError("每条消息最多 8 个附件");
-    if (!accepted.length) return;
-    setPending((current) => [...current, ...accepted]);
-    for (const file of accepted) void uploadPending(file);
+  function stageAttachments(files: DraftAttachment[]) {
+    const current = readDraft().attachments;
+    const seen = new Set(current.map((file) => file.sourceFileId || file.uri));
+    const accepted = files.filter((file) => {
+      const source = file.sourceFileId || file.uri;
+      if (seen.has(source)) return false;
+      seen.add(source);
+      return true;
+    });
+    if (!options.data || !fitsAiAttachments([...current, ...accepted], options.data.uploadLimits)) return false;
+    updateDraft((value) => ({ ...value, attachments: [...value.attachments, ...accepted] }));
+    return true;
   }
 
-  async function uploadPending(file: PendingFile) {
+  async function addFiles(assets: { uri: string; name: string; mime?: string | null; size?: number | null }[]) {
+    const files = await Promise.all(assets.map(async (asset) => ({
+      localId: uuid(),
+      name: asset.name.slice(0, 255),
+      mime: asset.mime || "application/octet-stream",
+      size: await fileByteSize(asset.uri, asset.size),
+      uri: asset.uri,
+    })));
+    if (alive.current && !stageAttachments(files)) setError(t("chat.attachmentLimit"));
+  }
+
+  function attachDocaFiles(files: FileItem[]) {
+    return stageAttachments(files.map((file) => ({
+      localId: uuid(), name: file.name, mime: file.mime, size: file.size, sourceFileId: file.id,
+    })));
+  }
+
+  async function attachLocation(location: Location) {
     if (!session) return;
-    try {
-      const result = await FileSystem.uploadAsync(
-        `${session.origin}/api/v1/assets?purpose=ai_attachment&filename=${encodeURIComponent(file.name)}`,
-        file.uri,
-        {
-          httpMethod: "POST",
-          uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-          headers: {
-            accept: "application/json",
-            authorization: `Bearer ${session.token}`,
-            "content-type": "application/octet-stream",
-          },
-        },
-      );
-      const data = result.body ? JSON.parse(result.body) : {};
-      if (result.status >= 400) throw new Error(data.message ?? "上传失败");
-      setPending((current) =>
-        current.map((item) =>
-          item.localId === file.localId
-            ? {
-                ...item,
-                status: "done",
-                id: String(data.id),
-                name: String(data.filename || item.name),
-                mime: String(data.mime || item.mime),
-                size: Number(data.size || item.size),
-              }
-            : item,
-        ),
-      );
-    } catch (reason) {
-      setPending((current) =>
-        current.map((item) => (item.localId === file.localId ? { ...item, status: "error" } : item)),
-      );
-      setError(reason instanceof Error ? reason.message : "上传失败");
+    if (location.type === "document") {
+      const { resource } = await api<{ resource: Resource }>(`/resources/${location.id}`, { session });
+      addReference(resource);
+      return;
     }
+    updateDraft((current) => current.folders.some(({ id }) => id === location.id) ? current : {
+      ...current, folders: [...current.folders, { kind: "folder", id: location.id, name: location.name }],
+    });
   }
 
   async function pickImages() {
@@ -512,15 +498,17 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     }
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 0.9,
+      quality: 1,
       allowsMultipleSelection: true,
-      selectionLimit: Math.max(1, maxFiles - pending.length),
+      selectionLimit: options.data?.uploadLimits.maxFiles
+        ? Math.max(1, options.data.uploadLimits.maxFiles - pending.length)
+        : 0,
     });
     if (picked.canceled) return;
     await addFiles(
       picked.assets.map((asset, index) => ({
         uri: asset.uri,
-        name: asset.fileName || `图片-${Date.now()}-${index + 1}.jpg`,
+        name: asset.fileName || `${t("mobile.ai.delivery.image")}-${Date.now()}-${index + 1}.jpg`,
         mime: asset.mimeType,
         size: asset.fileSize,
       })),
@@ -533,13 +521,13 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
       setError(t("mobile.files.camera.permission"));
       return;
     }
-    const picked = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.9 });
+    const picked = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
     if (picked.canceled || !picked.assets[0]) return;
     const asset = picked.assets[0];
     await addFiles([
       {
         uri: asset.uri,
-        name: asset.fileName || `照片-${Date.now()}.jpg`,
+        name: asset.fileName || `${t("mobile.ai.delivery.image")}-${Date.now()}.jpg`,
         mime: asset.mimeType || "image/jpeg",
         size: asset.fileSize,
       },
@@ -552,7 +540,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     await addFiles(
       picked.assets.map((asset) => ({
         uri: asset.uri,
-        name: asset.name || "未命名文件",
+        name: asset.name || t("shell.untitled"),
         mime: asset.mimeType,
         size: asset.size,
       })),
@@ -579,11 +567,11 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
       setPickingReference(false);
       return;
     }
-    setReferences((current) => [...current, {
+    updateDraft((current) => ({ ...current, references: [...current.references, {
       resourceId: document.id,
       label: document.title || t("shell.untitled"),
       format: document.format,
-    }]);
+    }] }));
     setPickingReference(false);
   }
 
@@ -623,93 +611,148 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     }
   }
 
-  async function openAttachment(file: ChatAttachment) {
+  async function shareFile(file: { id: string; name: string; mime?: string }, path: "assets" | "files/items") {
     if (!session || !FileSystem.cacheDirectory) return;
     try {
-      const uri = file.uri
-        ? file.uri
-        : (
-            await FileSystem.downloadAsync(
-              `${session.origin}/api/v1/assets/${file.id}/content`,
-              FileSystem.cacheDirectory + file.id + "-" + file.filename.replace(/[^\w.\u4e00-\u9fff-]+/g, "_"),
-              { headers: { Authorization: `Bearer ${session.token}` } },
-            )
-          ).uri;
-      await Sharing.shareAsync(uri, { mimeType: file.mime, dialogTitle: file.filename });
+      const downloaded = await FileSystem.downloadAsync(
+        `${session.origin}/api/v1/${path}/${encodeURIComponent(file.id)}/content?download=1`,
+        FileSystem.cacheDirectory + file.id + "-" + file.name.replace(/[^\w.\u4e00-\u9fff-]+/g, "_"),
+        { headers: { Authorization: `Bearer ${session.token}` } },
+      );
+      if (downloaded.status < 200 || downloaded.status >= 300) throw new Error(t("fileManager.readFailed"));
+      const uri = downloaded.uri;
+      await Sharing.shareAsync(uri, { mimeType: file.mime, dialogTitle: file.name });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "无法打开附件");
+      setError(reason instanceof Error ? reason.message : t("fileManager.readFailed"));
     }
   }
 
-  async function sendText(input: string) {
-    if (!session || sendPending.current) return;
-    const typed = input.trim();
-    if (pending.some((item) => item.status !== "done")) {
-      setError(t("chat.waitUpload"));
-      return;
-    }
-    const ready = pending.filter((item) => item.status === "done" && item.id);
-    const text = typed || (ready.length ? t("chat.analyzeAttachments") : "");
-    if (!text || !id) return;
-    if (!currentModel) {
-      setError(t("chat.noModel"));
-      return;
-    }
-    const attachments: ChatAttachment[] = ready.map((item) => ({
-      id: item.id!,
-      filename: item.name,
-      mime: item.mime,
-      size: item.size,
-      uri: item.uri,
+  function openAttachment(file: ChatAttachment) {
+    return shareFile({ id: file.id, name: file.filename, mime: file.mime }, "assets");
+  }
+
+  function addTurn(input: string, useDraft = true, retryOf?: string) {
+    if (!session || !modelId || !id || archived || accessLost) return;
+    const text = input.trim() || (useDraft && pending.length ? t("chat.analyzeAttachments")
+      : useDraft && folders.length ? t("chat.processFolders") : "");
+    if (!text) return;
+    const turn: OutgoingTurn = {
+      id: uuid(), text, modelId, webSearch, skillIds, skipApprovals, currentResourceId: resourceId, retryOf,
+      attachments: useDraft ? pending : [], folders: useDraft ? folders : [], references: useDraft ? references : [],
+      status: "waiting",
+    };
+    updateDraft((current) => ({
+      ...current, turns: [...current.turns, turn],
+      ...(useDraft ? { text: "", attachments: [], folders: [], references: [] } : {}),
     }));
-    const messageId = uuid();
-    sendPending.current = true;
-    setSending(true);
-    watch.current.add(messageId);
+  }
+
+  const updateTurn = useCallback((turnId: string, change: (turn: OutgoingTurn) => OutgoingTurn | null) => {
+    updateDraft((current) => {
+      const index = current.turns.findIndex((turn) => turn.id === turnId);
+      if (index < 0) return current;
+      const next = change(current.turns[index]!);
+      const turns = [...current.turns];
+      turns.splice(index, 1, ...(next ? [next] : []));
+      return { ...current, turns };
+    });
+  }, [updateDraft]);
+
+  const submitTurn = useCallback(async (turn: OutgoingTurn) => {
+    if (!session || sendPending.current || readDraft().turns[0]?.status !== "waiting") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    sendPending.current = controller;
+    updateTurn(turn.id, (current) => ({ ...current, status: "sending", error: undefined }));
     setError("");
-    setMessages((current) =>
-      GiftedChat.append(current, [
-        { _id: messageId, text, createdAt: new Date(), user: { _id: "me", name: "我" }, attachments, references },
-      ]),
-    );
-    setTyping(true);
     try {
-      await api(`/ai/sessions/${id}/messages`, {
-        session,
+      const snapshot = await api<Detail>(`/ai/sessions/${id}?pendingId=${turn.id}`, { session, signal });
+      if (signal.aborted) return;
+      if (snapshot.jobs.some((job) => job.id === turn.id)) {
+        updateTurn(turn.id, () => null);
+        setJobs(snapshot.jobs);
+        applySnapshot(snapshot);
+        if (watch.current.size && !source.current) startStream();
+        return;
+      }
+      if (snapshot.jobs.some((job) => activeStatus.has(job.status))) {
+        setJobs(snapshot.jobs);
+        applySnapshot(snapshot);
+        if (!source.current) startStream();
+        return;
+      }
+      if (snapshot.session.archived) throw new Error(t("chat.archivedReadOnly"));
+      const attachments: ChatAttachment[] = [];
+      for (const file of turn.attachments) {
+        attachments.push(await prepareAiAttachment(file, session, signal, (next) => {
+          updateTurn(turn.id, (current) => ({
+            ...current, attachments: current.attachments.map((entry) => entry.localId === next.localId ? next : entry),
+          }));
+        }));
+      }
+      if (signal.aborted) return;
+      const result = await api<{ id: string; status: string }>(`/ai/sessions/${id}/messages`, {
+        session, signal,
         body: {
-          id: messageId,
-          text,
-          modelId,
-          scope: "all",
-          references,
-          attachments: attachments.map((file) => file.id),
-          files: [],
-          skillIds: [],
-          webSearch,
+          id: turn.id, text: turn.text, modelId: turn.modelId, scope: "all", currentResourceId: turn.currentResourceId,
+          references: turn.references, attachments: attachments.map((file) => file.id), files: turn.folders,
+          skillIds: turn.skillIds, webSearch: turn.webSearch, skipApprovals: turn.skipApprovals, retryOf: turn.retryOf,
         },
       });
-      setPending([]);
-      setReferences([]);
-      setComposerText("");
-      startStream();
+      updateTurn(turn.id, () => null);
+      if (signal.aborted) return;
+      if (result.id === turn.id && !turn.retryOf) {
+        setMessages((current) => GiftedChat.append(current, [{
+          _id: result.id, text: turn.text, createdAt: new Date(), user: { _id: "me" },
+          attachments, references: turn.references, folders: turn.folders,
+        }]));
+      }
+      if (activeStatus.has(result.status)) {
+        watch.current.add(result.id);
+        setTyping(true);
+        setJobs((current) => [result, ...current.filter((job) => job.id !== result.id)]);
+        if (!source.current) startStream();
+      } else {
+        const latest = await refetch();
+        if (!signal.aborted && latest.isSuccess) applySnapshot(latest.data);
+      }
+      void client.invalidateQueries({ queryKey: ["ai-sessions", session.origin] });
+      void client.invalidateQueries({ queryKey: ["files", session.origin, "system", `ai-session:${id}`] });
     } catch (reason) {
-      watch.current.delete(messageId);
-      setTyping(false);
-      setComposerText(typed);
-      setMessages((current) => current.filter((message) => message._id !== messageId));
-      setError(reason instanceof Error ? reason.message : t("chat.sendFailed"));
+      if (!signal.aborted) updateTurn(turn.id, (current) => ({
+        ...current, status: "failed", error: reason instanceof Error ? reason.message : t("chat.sendFailed"),
+      }));
     } finally {
-      sendPending.current = false;
-      setSending(false);
+      if (sendPending.current === controller) sendPending.current = null;
+      updateTurn(turn.id, (current) => current.status === "sending" ? { ...current, status: "waiting" } : current);
+    }
+  }, [applySnapshot, client, id, readDraft, refetch, session, startStream, t, updateTurn]);
+
+  useEffect(() => {
+    const next = turns[0];
+    if (detail.data && !archived && !accessLost && !hasActiveJob && !stopping && next?.status === "waiting") void submitTurn(next);
+  }, [accessLost, archived, detail.data, hasActiveJob, stopping, submitTurn, turns]);
+
+  async function loadEarlier() {
+    if (!session || loadingEarlier || !(history.at(-1)?.hasMore ?? detail.data?.hasMore)) return;
+    setLoadingEarlier(true);
+    setError("");
+    try {
+      const page = await api<Detail>(`/ai/sessions/${id}?page=${history.length + 1}`, { session });
+      if (alive.current) setHistory((current) => [...current, page]);
+    } catch (reason) {
+      if (alive.current) setError(reason instanceof Error ? reason.message : t("common.failed"));
+    } finally {
+      if (alive.current) setLoadingEarlier(false);
     }
   }
 
   async function decide(jobId: string, approvalId: string, approved: boolean) {
-    if (deciding) return;
+    if (!session || deciding) return;
     setDeciding(true);
     setError("");
     try {
-      await api(`/ai/jobs/${jobId}/approval`, { body: { approvalId, approved } });
+      await api(`/ai/jobs/${jobId}/approval`, { session, body: { approvalId, approved } });
       setJobs((current) =>
         current.map((job) =>
           job.id === jobId
@@ -728,7 +771,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
       );
       startStream();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "审批失败");
+      setError(reason instanceof Error ? reason.message : t("common.failed"));
     } finally {
       setDeciding(false);
     }
@@ -745,10 +788,29 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
       </View>
     );
   }
-  const canSend = !!currentModel && !sending && !changingModel
-    && !!(composerText.trim() || pending.some((item) => item.status === "done"))
-    && !pending.some((item) => item.status !== "done");
-  const actionDisabled = hasActiveJob ? stopping : !canSend;
+  const canCompose = !!currentModel && !archived && !accessLost;
+  const canSend = canCompose && !changingModel && !!(composerText.trim() || pending.length || folders.length);
+  const showStop = hasActiveJob && !canSend;
+  const actionDisabled = showStop ? stopping : !canSend;
+  const messageIds = new Set<string | number>();
+  const shownMessages = [...messages, ...olderMessages].filter((message) => {
+    if (messageIds.has(message._id)) return false;
+    messageIds.add(message._id);
+    return true;
+  });
+  const latestQuestionJob = jobs.find((job) => job.progress?.questions?.length && !shownMessages.some((message) =>
+    message.user._id === "me" && message._id !== job.id && job.created_at && new Date(message.createdAt).getTime() > Date.parse(job.created_at),
+  ));
+  const questions = latestQuestionJob?.progress?.questions ?? [];
+  const approvals = jobs.flatMap((job) => job.status === "awaiting_approval"
+    ? (job.progress?.approvals ?? []).filter((approval) => approval.state === "pending").map((approval) => ({ jobId: job.id, approval }))
+    : []);
+  const showEarlier = history.at(-1)?.hasMore ?? detail.data?.hasMore;
+  const openFolder = (folder: ChatFolder) => router.push({ pathname: "/folder/[id]", params: { id: folder.id, title: folder.name, parentType: "folder" } });
+  const openSessionFiles = () => {
+    setShowFiles(false);
+    router.push({ pathname: "/folder/[id]", params: { id: `ai-session:${id}`, title: detail.data?.session.title || t("chat.sessionFiles"), parentType: "system" } });
+  };
   const status = typing ? t("chat.thinking")
     : jobs.some((job) => job.status === "awaiting_dependency") ? t("ai.progress.phase.waitingBackground") : "";
   const connectionError = recoveringSince !== null && detail.isError ? t("shell.offline") : "";
@@ -757,8 +819,12 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
     <View style={[styles.page, !inTabs && { paddingBottom: insets.bottom }]} onLayout={({ nativeEvent }) => setContentWidth(nativeEvent.layout.width)}>
       <GiftedChat<ChatMessage>
         text={composerText}
-        messages={messages}
-        onSend={(items) => void sendText(items[0]?.text ?? "")}
+        messages={shownMessages}
+        onSend={(items) => addTurn(items[0]?.text ?? "")}
+        loadEarlier={!!showEarlier}
+        isLoadingEarlier={loadingEarlier}
+        onLoadEarlier={() => void loadEarlier()}
+        renderLoadEarlier={() => <Button loading={loadingEarlier} disabled={loadingEarlier} onPress={() => void loadEarlier()}>{t("chat.earlierMessages")}</Button>}
         user={{ _id: "me", name: "我" }}
         placeholder={t("mobile.ai.placeholder")}
         alwaysShowSend
@@ -784,9 +850,12 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
           const message = props.currentMessage as ChatMessage | undefined;
           const text = message?.text ?? "";
           const jobId = linkedJob(message?._id ?? "");
-          const events = jobId ? traces[jobId] ?? [] : [];
+          const oldPage = jobId ? history.find((page) => page.jobs.some((job) => job.id === jobId)) : undefined;
+          const job = jobId ? jobs.find((entry) => entry.id === jobId) ?? oldPage?.jobs.find((entry) => entry.id === jobId) : undefined;
+          const events = jobId ? traces[jobId] ?? job?.progress?.events ?? [] : [];
           const operations = jobId
-            ? (detail.data?.operations ?? []).filter((item) => item.job_id === jobId)
+            ? (detail.data?.operations ?? []).filter((item) => item.job_id === jobId).concat((oldPage?.operations ?? [])
+              .filter((item) => item.job_id === jobId && !detail.data?.operations?.some(({ id }) => id === item.id)))
             : [];
           if (props.position === "left") {
             return (
@@ -794,10 +863,24 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
                 <AiTrace
                   router={router}
                   events={events}
-                  reasoning={jobId ? reasoning[jobId] : undefined}
+                  reasoning={jobId ? reasoning[jobId] || message?.reasoning : message?.reasoning}
                   answer={text}
                 />
-                <AnswerBody text={text} events={events} operations={operations} router={router} />
+                <AnswerBody text={text} events={events} operations={operations} router={router} session={session}
+                  onOpenAsset={(file) => void openAttachment(file)} onOpenFile={(file) => void shareFile(file, "files/items")} />
+                {job?.progress?.sources?.length ? <AiWebSources sources={job.progress.sources} /> : null}
+                {job && retryStatus.has(job.status) ? (
+                  <View style={styles.replyActions}>
+                    <Text style={styles.jobError}>{job.error ? systemErrorMessage(job.error, t) : t(job.status === "cancelled" ? "chat.stopped" : "chat.failed")}</Text>
+                    {!blockedImageRetries.has(decodeSystemError(job.error ?? "")?.code ?? "") ? (
+                      <Button disabled={!canCompose || hasActiveJob || turns.length > 0} onPress={() => addTurn(t("chat.retryOriginal"), false, job.id)}>{t("chat.retry")}</Button>
+                    ) : null}
+                  </View>
+                ) : null}
+                {text && job?.status !== "running" ? <Button compact onPress={() => {
+                  try { Clipboard.setString(text); setCopied(message?._id); }
+                  catch { setError(t("common.failed")); }
+                }}>{t(copied === message?._id ? "sharingUi.copied" : "chat.copyAnswer")}</Button> : null}
               </View>
             );
           }
@@ -808,6 +891,12 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
                 session={session}
                 onOpen={(file) => void openAttachment(file)}
               />
+              {message?.folders?.map((folder) => (
+                <Pressable key={folder.id} accessibilityRole="link" style={styles.sentReference} onPress={() => openFolder(folder)}>
+                  <Folder color={colors.accent} size={15} />
+                  <Text numberOfLines={2} style={styles.sentReferenceLabel}>{folder.name}</Text>
+                </Pressable>
+              ))}
               {message?.references?.map((reference) => (
                 <Pressable
                   key={reference.resourceId}
@@ -841,17 +930,17 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
         renderFooter={() => status ? <Text accessibilityLiveRegion="polite" style={styles.thinking}>{status}</Text> : null}
         renderChatFooter={() => (
           <View>
-            <ApprovalCards
-              busy={deciding}
-              items={jobs.flatMap((job) =>
-                job.status === "awaiting_approval"
-                  ? (job.progress?.approvals ?? [])
-                      .filter((approval) => approval.state === "pending")
-                      .map((approval) => ({ jobId: job.id, approval }))
-                  : [],
-              )}
-              onDecide={(jobId, approvalId, approved) => void decide(jobId, approvalId, approved)}
-            />
+            {archived ? <Text style={styles.status}>{t("chat.archivedReadOnly")}</Text> : null}
+            {approvals.length || (!archived && questions.length) ? (
+              <ScrollView style={{ maxHeight: height * 0.38 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+                <ApprovalCards busy={deciding} items={approvals} onDecide={(jobId, approvalId, approved) => void decide(jobId, approvalId, approved)} />
+                {!archived ? questions.map((question) => (
+                  <AiChoice key={question.id} question={question} disabled={!canCompose || hasActiveJob || turns.length > 0} answer={(answer) => addTurn(answer, false)} />
+                )) : null}
+              </ScrollView>
+            ) : null}
+            <AiPendingTurns turns={turns} retry={(turnId) => updateTurn(turnId, (turn) => ({ ...turn, status: "waiting", error: undefined }))}
+              dismiss={(turnId) => updateTurn(turnId, () => null)} />
             {error || connectionError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error ? systemErrorMessage(error, t) : connectionError}</Text> : null}
             {!error && options.isError ? (
               <Button onPress={() => void options.refetch()}>{t("shell.retry")}</Button>
@@ -860,7 +949,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
         )}
         renderInputToolbar={(props) => (
           <View style={styles.composerCard}>
-            {pending.length || references.length ? (
+            {pending.length || references.length || folders.length ? (
               <ScrollView
                 horizontal
                 keyboardShouldPersistTaps="handled"
@@ -875,11 +964,10 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
                     ) : null}
                     <View style={styles.pendingCopy}>
                       <Text numberOfLines={1} style={styles.pendingName}>{file.name}</Text>
-                      <Text style={styles.pendingMeta}>
-                        {file.status === "uploading" ? t("common.uploading") : file.status === "error" ? t("fileManager.uploadFailed") : fileSize(file.size)}
-                      </Text>
+                      <Text style={styles.pendingMeta}>{fileSize(file.size)}</Text>
                     </View>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`${t("common.delete")} ${file.name}`} style={styles.pendingRemove} onPress={() => setPending((current) => current.filter((item) => item.localId !== file.localId))}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`${t("common.delete")} ${file.name}`} style={styles.pendingRemove} onPress={() =>
+                      updateDraft((current) => ({ ...current, attachments: current.attachments.filter((item) => item.localId !== file.localId) }))}>
                       <X size={16} color={colors.secondary} />
                     </Pressable>
                   </View>
@@ -888,7 +976,18 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
                   <View key={reference.resourceId} style={styles.pendingChip}>
                     <AtSign size={15} color={colors.assistantInk} />
                     <Text numberOfLines={1} style={styles.pendingName}>@{reference.label}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`${t("common.delete")} ${reference.label}`} style={styles.pendingRemove} onPress={() => setReferences(current => current.filter(item => item.resourceId !== reference.resourceId))}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`${t("common.delete")} ${reference.label}`} style={styles.pendingRemove} onPress={() =>
+                      updateDraft((current) => ({ ...current, references: current.references.filter((item) => item.resourceId !== reference.resourceId) }))}>
+                      <X size={16} color={colors.secondary} />
+                    </Pressable>
+                  </View>
+                ))}
+                {folders.map((folder) => (
+                  <View key={folder.id} style={styles.pendingChip}>
+                    <Folder size={15} color={colors.assistantInk} />
+                    <Text numberOfLines={1} style={styles.pendingName}>{folder.name}</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={t("chat.removeFolder", { name: folder.name })} style={styles.pendingRemove} onPress={() =>
+                      updateDraft((current) => ({ ...current, folders: current.folders.filter((item) => item.id !== folder.id) }))}>
                       <X size={16} color={colors.secondary} />
                     </Pressable>
                   </View>
@@ -909,7 +1008,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
             onTextChanged={setComposerText}
             textInputStyle={styles.composer}
             placeholderTextColor={colors.muted}
-            textInputProps={{ ...props.textInputProps, editable: !sending, accessibilityLabel: t("mobile.ai.placeholder") }}
+            textInputProps={{ ...props.textInputProps, editable: !archived && !accessLost, accessibilityLabel: t("mobile.ai.placeholder") }}
           />
         )}
         renderSend={() => <></>}
@@ -919,11 +1018,12 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
               accessibilityRole="button"
               accessibilityLabel={t("chat.upload")}
               style={styles.tool}
+              disabled={!canCompose || !options.data}
               onPress={() => { Keyboard.dismiss(); setPickingAttachment(true); }}
             >
               <Plus color={colors.assistantInk} size={21} />
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.ai.pick.document")} style={styles.tool} onPress={() => { Keyboard.dismiss(); setPickingReference(true); }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.ai.pick.document")} disabled={!canCompose} style={styles.tool} onPress={() => { Keyboard.dismiss(); setPickingReference(true); }}>
               <AtSign color={colors.secondary} size={20} />
             </Pressable>
             {webSearchAvailable ? <Pressable
@@ -935,6 +1035,9 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
             >
               <Globe color={webSearch ? colors.assistantInk : colors.secondary} size={19} />
             </Pressable> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel={t("chat.personalSkills")} style={[styles.tool, (skillIds.length > 0 || Object.values(skipApprovals).some(Boolean)) && styles.toolSelected]} onPress={() => { Keyboard.dismiss(); setPickingTools(true); }}>
+              <SlidersHorizontal color={colors.secondary} size={19} />
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("chat.selectModel")}
@@ -947,25 +1050,33 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
                 <ChevronDown color={colors.secondary} size={14} />
               </View>
             </Pressable>
+            {hasActiveJob && canSend ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={t("chat.stop")} accessibilityState={{ disabled: stopping }} disabled={stopping}
+                style={styles.tool} onPress={() => void stopJobs()}>
+                <Square color={colors.assistantInk} fill={colors.assistantInk} size={13} />
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t(hasActiveJob ? "chat.stopAll" : "common.send")}
+              accessibilityLabel={t(showStop ? "chat.stop" : "common.send")}
               style={styles.sendWrap}
               accessibilityState={{ disabled: actionDisabled, busy: sending || stopping }}
               disabled={actionDisabled}
               onPress={() => {
-                if (hasActiveJob) void stopJobs();
-                else void sendText(composerText);
+                if (showStop) void stopJobs();
+                else addTurn(composerText);
               }}
             >
               <View style={[styles.send, actionDisabled && styles.sendIdle]}>
-                {hasActiveJob ? <Square color={colors.onAccent} fill={colors.onAccent} size={12} />
+                {showStop ? <Square color={colors.onAccent} fill={colors.onAccent} size={12} />
                   : <ArrowUp color={colors.onAccent} size={18} strokeWidth={2.4} />}
               </View>
             </Pressable>
           </View>
         )}
       />
+      {pickingDoca ? <AiFilePicker session={session} onFiles={attachDocaFiles} onLocation={attachLocation} close={() => setPickingDoca(false)} /> : null}
+      {pickingTools ? <AiTurnOptions session={session} skills={skillIds} setSkills={setSkillIds} approvals={skipApprovals} setApprovals={setSkipApprovals} close={() => setPickingTools(false)} /> : null}
       {pickingReference ? (
         <ReferencePicker
           session={session}
@@ -975,11 +1086,16 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
           onDismiss={() => setPickingReference(false)}
         />
       ) : null}
+      {showFiles && session && detail.data ? (
+        <AiSessionActions item={{ ...detail.data.session, running: hasActiveJob }} session={session} preferences close={() => setShowFiles(false)}
+          onChange={(action) => { if (action === "delete" && router.canGoBack()) router.back(); }} />
+      ) : null}
       <Portal>
         <Dialog visible={pickingAttachment} onDismiss={() => setPickingAttachment(false)} style={styles.modelDialog}>
           <Dialog.Title>{t("chat.upload")}</Dialog.Title>
           <Dialog.Content>
             {[
+              { label: t("fileManager.chooseDocaFiles"), pick: async () => { setPickingDoca(true); } },
               { label: t("mobile.files.album"), pick: pickImages },
               { label: t("mobile.files.camera"), pick: takePhoto },
               { label: t("search.files"), pick: pickDocuments },
@@ -1014,6 +1130,7 @@ export function Conversation({ sessionId, heading, inTabs = false }: {
           </Dialog.ScrollArea>
           <Dialog.Actions>
             <Button onPress={() => { setPickingModel(false); router.push("/ai/settings"); }}>{t("chat.preferences")}</Button>
+            <Button onPress={() => { setPickingModel(false); openSessionFiles(); }}>{t("chat.sessionFiles")}</Button>
             <Button onPress={() => setPickingModel(false)}>{t("dialog.close")}</Button>
           </Dialog.Actions>
         </Dialog>
@@ -1042,10 +1159,7 @@ function MessageFiles({
                 file.uri
                   ? { uri: file.uri }
                   : session
-                    ? {
-                        uri: `${session.origin}/api/v1/assets/${file.id}/content`,
-                        headers: { Authorization: `Bearer ${session.token}` },
-                      }
+                    ? assetImageSource(session, file.id)
                     : { uri: "" }
               }
               style={styles.userImage}
@@ -1067,6 +1181,9 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.card, overflow: "hidden" },
   status: { margin: 24, color: colors.muted },
   assistant: { paddingHorizontal: 7, paddingVertical: 10 },
+  headerActions: { flexDirection: "row", alignItems: "center" },
+  replyActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
+  jobError: { flex: 1, color: colors.danger, fontSize: 13 },
   userBubble: {
     alignSelf: "flex-end",
     marginRight: 12,
@@ -1177,5 +1294,7 @@ const styles = StyleSheet.create({
 });
 
 export default function ConversationRoute() {
-  return <Conversation />;
+  const { id, resourceId } = useLocalSearchParams<{ id: string; resourceId?: string }>();
+  const { session } = useAuth();
+  return <Conversation key={`${session?.origin}:${session?.token}:${id}`} resourceId={resourceId} />;
 }

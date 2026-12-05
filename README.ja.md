@@ -4,8 +4,11 @@
 
 <h1 align="center">Doca</h1>
 
+<p align="center"><strong>セルフホストできるオープンソースのドキュメント・ナレッジ管理ワークスペース</strong></p>
+
 <p align="center">
-  Doca は、個人や小規模チーム向けのオープンソースのドキュメント・ナレッジ管理ワークスペースです。リッチテキスト、Markdown、スプレッドシート、スライド、無限キャンバスを共同編集できます。コメントや変更履歴を活用し、ナレッジライブラリで情報を整理できます。自分の AI モデルを接続すると、アクセス権のある資料を使って作業できます。
+  リッチテキスト · Markdown · スプレッドシート · スライド · 無限キャンバス<br>
+  <a href="LICENSE">MIT ライセンス</a>で公開しています。
 </p>
 
 <p align="center">
@@ -22,14 +25,53 @@
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · 日本語 · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.ru.md">Русский</a></p>
 
-![Doca · ワークスペース](docs/images/ja/workspace.jpg)
+## 5 つの共同編集エディター
+
+リアルタイムで共同編集し、コメントや変更履歴を活用できます。ナレッジライブラリで資料を整理し、自分の AI モデルを接続してアクセス権のある資料を使えます。
+
+<details>
+<summary><strong>リッチテキストエディター</strong> · 計画書、ガイド、議事録</summary>
+
+![Doca · リッチテキストエディター](docs/images/ja/rich-text.jpg)
+
+</details>
+
+<details>
+<summary><strong>Markdown エディター</strong> · 技術メモとコードスニペット</summary>
+
+![Doca · Markdown エディター](docs/images/ja/markdown.jpg)
+
+</details>
+
+<details>
+<summary><strong>スプレッドシート</strong> · 予算と進捗の管理</summary>
+
+![Doca · スプレッドシート](docs/images/ja/spreadsheet.jpg)
+
+</details>
+
+<details>
+<summary><strong>スライド</strong> · 提案と進捗報告</summary>
+
+![Doca · スライド](docs/images/ja/slides.jpg)
+
+</details>
+
+<details>
+<summary><strong>無限キャンバス</strong> · フローチャートとマインドマップ</summary>
+
+![Doca · 無限キャンバス](docs/images/ja/canvas.jpg)
+
+</details>
+
+日本語の画面とサンプルデータを使い、隔離された Doca 0.3.0 の環境で撮影しました。
 
 ## Docker で始める
 
 Docker Engine、Docker Compose、サイトを公開する HTTP(S) の URL を用意します。Compose ファイルをダウンロードし、`DOCA_ORIGIN` と専用に生成した資格情報用のマスターキーを設定してから起動します。
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.11/doca-compose-v0.3.11.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.12/doca-compose-v0.3.12.yaml -o compose.yaml
 ```
 
 ```sh
@@ -45,6 +87,8 @@ docker compose exec doca bash docker/admin.sh bootstrap
 
 [デプロイガイド](https://workhold.github.io/doca/#/ja/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
 
+![Doca · ワークスペース](docs/images/ja/workspace.jpg)
+
 ## モバイル版とデスクトップ版
 
 [Android APK、macOS DMG、Windows インストーラーをダウンロード](https://github.com/workhold/doca/releases/latest) · [デスクトップ版ガイド](docs/desktop-client.ja.md)
@@ -59,45 +103,6 @@ docker compose exec doca bash docker/admin.sh bootstrap
 ![複数のタブとサーバー切り替えが表示された Doca デスクトップ版の作業スペース](docs/images/ja/desktop-workspace.jpg)
 
 <p align="center"><sub>Doca 0.3.0 デスクトップ版の作業スペース</sub></p>
-
-## エディターのプレビュー
-
-<details>
-<summary>リッチテキストエディター</summary>
-
-![Doca · リッチテキストエディター](docs/images/ja/rich-text.jpg)
-
-</details>
-
-<details>
-<summary>Markdown エディター</summary>
-
-![Doca · Markdown エディター](docs/images/ja/markdown.jpg)
-
-</details>
-
-<details>
-<summary>スプレッドシート</summary>
-
-![Doca · スプレッドシート](docs/images/ja/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary>スライド</summary>
-
-![Doca · スライド](docs/images/ja/slides.jpg)
-
-</details>
-
-<details>
-<summary>無限キャンバス</summary>
-
-![Doca · 無限キャンバス](docs/images/ja/canvas.jpg)
-
-</details>
-
-日本語の画面とサンプルデータを使い、隔離された Doca 0.3.0 の環境で撮影しました。
 
 ## ソースコードから開発する
 

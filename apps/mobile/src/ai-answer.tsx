@@ -1,6 +1,8 @@
+import { Image } from "expo-image";
 import { Dimensions, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import Markdown from "react-native-markdown-display";
+import Markdown, { renderRules } from "react-native-markdown-display";
 import { openAiHref } from "./ai-open";
+import type { ChatAttachment } from "./ai-attachments";
 import {
   deliveryCards,
   openDeliveryCard,
@@ -15,6 +17,8 @@ import {
 } from "./ai-progress-label";
 import { colors } from "./chrome";
 import { useI18n } from "./locale";
+import { assetImageSource } from "./asset-image";
+import type { Session } from "./session";
 
 type Nav = {
   push: (path: string | { pathname: string; params?: Record<string, string> }) => void;
@@ -105,11 +109,17 @@ export function AnswerBody({
   events,
   operations,
   router,
+  session,
+  onOpenAsset,
+  onOpenFile,
 }: {
   text: string;
   events: TraceEvent[];
   operations: TraceOperation[];
   router: Nav;
+  session: Session | null;
+  onOpenAsset: (file: ChatAttachment) => void;
+  onOpenFile: (file: { id: string; name: string; mime?: string }) => void;
 }) {
   const { t } = useI18n();
   const pieces = splitAnswer(
@@ -118,7 +128,14 @@ export function AnswerBody({
     t("mobile.ai.delivery.document"),
     t("mobile.ai.delivery.viewDocument"),
   );
-  if (!pieces.length) return null;
+  const images = [...new Map(events.flatMap(({ image }) => image ? [[image.assetId, image] as const] : [])).values()];
+  const receipts = images.filter((image) => image.ready && !text.includes(`/assets/${image.assetId}/content`));
+  if (!pieces.length && !receipts.length) return null;
+  const showImage = (id: string, name: string) => session ? (
+    <Pressable key={id} accessibilityRole="button" accessibilityLabel={name} onPress={() => onOpenAsset({ id, filename: name, mime: "image/png", size: 0 })}>
+      <Image source={assetImageSource(session, id)} style={styles.generated} contentFit="contain" accessibilityLabel={name} />
+    </Pressable>
+  ) : null;
   return (
     <View>
       {pieces.map((piece, index) =>
@@ -127,6 +144,13 @@ export function AnswerBody({
             <Markdown
               key={`text-${index}`}
               style={markdown}
+              rules={{ image: (node, children, parent, styles, ...args) => {
+                const src = node.attributes?.src;
+                const sameSite = typeof src === "string" && (src.startsWith("/api/v1/") || (session && src.startsWith(`${session.origin}/api/v1/`)));
+                const id = sameSite ? /\/api\/v1\/assets\/([\da-f-]{36})\/content(?:[?#]|$)/i.exec(src)?.[1] : undefined;
+                const name = id ? images.find((image) => image.assetId === id)?.filename || node.attributes?.alt || t("mobile.ai.delivery.image") : "";
+                return id ? showImage(id, name) : renderRules.image?.(node, children, parent, styles, ...args);
+              } }}
               onLinkPress={(url) => {
                 if (openAiHref(router, url)) return false;
                 return true;
@@ -136,10 +160,13 @@ export function AnswerBody({
             </Markdown>
           ) : null
         ) : (
-          <DeliveryCardView key={piece.card.key} card={piece.card} onPress={() => openDeliveryCard(router, piece.card)} />
+          <DeliveryCardView key={piece.card.key} card={piece.card} onPress={() => {
+            if (piece.card.file) onOpenFile(piece.card.file);
+            else openDeliveryCard(router, piece.card);
+          }} />
         ),
       )}
-
+      {receipts.map((image) => showImage(image.assetId, image.filename))}
     </View>
   );
 }
@@ -257,6 +284,7 @@ function sameHref(left: string, right: string) {
 }
 
 const styles = StyleSheet.create({
+  generated: { width: "100%", aspectRatio: 1.2, borderRadius: 10, marginBottom: 8, backgroundColor: colors.bg },
   card: {
     flexDirection: "row",
     alignItems: "center",

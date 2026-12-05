@@ -1,0 +1,138 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Linking, ScrollView, StyleSheet, View } from "react-native";
+import { Button, Dialog, List, Portal, Text, TextInput } from "react-native-paper";
+import type { AIProgress } from "../../../packages/core/src/modules/ai/progress";
+import { api } from "./api";
+import type { ApprovalOptions, OutgoingTurn } from "./ai-drafts";
+import { colors, LoadingState } from "./chrome";
+import { useI18n } from "./locale";
+import { FormToggle } from "./resource-forms";
+import type { Session } from "./session";
+import { systemErrorMessage } from "./system-errors";
+
+const approvalActions = [
+  ["create", "chat.createActions"],
+  ["modify", "chat.updateActions"],
+  ["delete", "chat.deleteActions"],
+] as const;
+
+export function AiTurnOptions({ session, skills, setSkills, approvals, setApprovals, close }: {
+  session: Session | null;
+  skills: string[];
+  setSkills: (skills: string[]) => void;
+  approvals: ApprovalOptions;
+  setApprovals: (options: ApprovalOptions) => void;
+  close: () => void;
+}) {
+  const { t } = useI18n();
+  const query = useQuery({
+    queryKey: ["ai-skills", session?.origin],
+    enabled: !!session,
+    staleTime: 0,
+    queryFn: ({ signal }) => api<{ personal: { id: string; name: string; enabled: number }[] }>("/ai/skills", { session, signal }),
+  });
+  const available = query.data?.personal.filter(({ enabled }) => enabled) ?? [];
+  return (
+    <Portal>
+      <Dialog visible onDismiss={close} style={styles.dialog}>
+        <Dialog.Title>{t("chat.personalSkills")}</Dialog.Title>
+        <Dialog.ScrollArea>
+          <ScrollView style={{ maxHeight: 328 }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.options}>
+            {query.isPending ? <LoadingState label={t("common.loading")} /> : null}
+            {query.isError ? <Button onPress={() => void query.refetch()}>{t("shell.retry")}</Button> : null}
+            {query.isSuccess && !available.length ? <Text style={styles.hint}>{t("fileManager.noMatches")}</Text> : null}
+            {available.map((skill) => (
+              <FormToggle key={skill.id} label={skill.name} value={skills.includes(skill.id)} onChange={(on) =>
+                setSkills(on ? [...skills, skill.id] : skills.filter((id) => id !== skill.id))
+              } disabled={!skills.includes(skill.id) && skills.length >= 20} />
+            ))}
+            <Text variant="titleSmall" style={styles.heading}>{t("chat.skipApproval")}</Text>
+            {approvalActions.map(([key, label]) => (
+              <FormToggle key={key} label={t(label)} value={!!approvals[key]} onChange={(on) =>
+                setApprovals({ ...approvals, [key]: on })
+              } />
+            ))}
+          </ScrollView>
+        </Dialog.ScrollArea>
+        <Dialog.Actions><Button onPress={close}>{t("dialog.close")}</Button></Dialog.Actions>
+      </Dialog>
+    </Portal>
+  );
+}
+
+export function AiChoice({ question, disabled, answer }: {
+  question: NonNullable<AIProgress["questions"]>[number];
+  disabled: boolean;
+  answer: (answer: string) => void;
+}) {
+  const { t } = useI18n();
+  const [choice, setChoice] = useState("");
+  const [custom, setCustom] = useState("");
+  return (
+    <View style={styles.choice}>
+      <Text variant="titleSmall">{question.title}</Text>
+      <View style={styles.choices}>
+        {question.options.map((option, index) => (
+          <Button key={index} mode={choice === option ? "contained-tonal" : "outlined"} accessibilityState={{ selected: choice === option, disabled }} disabled={disabled}
+            onPress={() => { setChoice(option); setCustom(""); }}>{option}</Button>
+        ))}
+      </View>
+      <TextInput label={t("chat.choiceCustom")} mode="outlined" value={custom} disabled={disabled} maxLength={12000} onChangeText={(value) => { setCustom(value); setChoice(""); }} />
+      <Button mode="contained" disabled={disabled || !(custom.trim() || choice)} onPress={() => {
+        answer(t("chat.choiceReply", { title: question.title, answer: custom.trim() || choice }));
+      }}>{t("login.continue")}</Button>
+    </View>
+  );
+}
+
+export function AiWebSources({ sources }: { sources: AIProgress["sources"] }) {
+  const { t } = useI18n();
+  const links = [...new Map(sources.filter(({ url }) => /^https?:\/\//i.test(url)).map((item) => [item.url, item])).values()];
+  if (!links.length) return null;
+  return (
+    <List.Accordion title={t("chat.webSources", { count: links.length })} titleStyle={styles.linkTitle} style={styles.sources}>
+      {links.map(({ title, url }) => <List.Item key={url} title={title || url} accessibilityRole="link" onPress={() => void Linking.openURL(url).catch(() => undefined)} />)}
+    </List.Accordion>
+  );
+}
+
+export function AiPendingTurns({ turns, retry, dismiss }: {
+  turns: OutgoingTurn[];
+  retry: (id: string) => void;
+  dismiss: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  if (!turns.length) return null;
+  return (
+    <ScrollView style={styles.pending} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+      {turns.map((turn) => (
+        <View key={turn.id} style={styles.pendingRow}>
+          <View style={styles.pendingCopy}>
+            <Text numberOfLines={1} variant="labelLarge">{turn.text}</Text>
+            <Text variant="bodySmall" accessibilityLiveRegion="polite" style={turn.error ? styles.error : styles.hint}>
+              {turn.error ? systemErrorMessage(turn.error, t) : t(turn.status === "sending" ? "chat.sending" : "chat.sendQueued")}
+            </Text>
+          </View>
+          {turn.status === "failed" ? <Button compact onPress={() => retry(turn.id)}>{t("chat.retrySend")}</Button> : null}
+          {turn.status !== "sending" ? <Button compact onPress={() => dismiss(turn.id)}>{t("common.cancel")}</Button> : null}
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  dialog: { backgroundColor: colors.card },
+  options: { gap: 6 },
+  heading: { marginTop: 8 },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  choice: { marginHorizontal: 13, marginBottom: 8, padding: 12, gap: 8, borderRadius: 12, backgroundColor: colors.bg },
+  sources: { backgroundColor: colors.bg, paddingVertical: 0 },
+  linkTitle: { color: colors.accent, fontSize: 14 },
+  hint: { color: colors.secondary },
+  error: { color: colors.danger },
+  pending: { maxHeight: 110, marginHorizontal: 13, marginBottom: 5 },
+  pendingRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, backgroundColor: colors.bg },
+  pendingCopy: { flex: 1 },
+});

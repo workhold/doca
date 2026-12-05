@@ -36,7 +36,7 @@ export default function Home() {
           <Search color={colors.secondary} size={19} />
           <Text numberOfLines={1} style={styles.searchText}>{t("mobile.home.search")}</Text>
         </Pressable>
-        <CreateResourceButton kind="document" />
+        <CreateResourceButton kind="document" compact />
       </View>
       <ResourceList
         params={{

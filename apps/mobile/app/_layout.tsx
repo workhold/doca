@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Platform, StatusBar as NativeStatusBar, View, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from "react-native";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { Button, MD3LightTheme, PaperProvider, Portal, Searchbar, Snackbar } from "react-native-paper";
+import { Button, IconButton, MD3LightTheme, PaperProvider, Portal, Searchbar, Snackbar } from "react-native-paper";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer } from "react-native-drawer-layout";
 import { ArrowLeft, ChevronRight, MessageSquare } from "lucide-react-native";
@@ -21,6 +21,7 @@ import {
 import { AppDrawerContext, useAppDrawer } from "../src/app-drawer";
 import { api } from "../src/api";
 import { availableChatModel, type ChatModelOptions } from "../src/ai-model";
+import { AiSessionActions, type AiSessionRow } from "../src/ai-session-actions";
 import { getAiSession, setAiSession } from "../src/ai-session";
 import { colors, EmptyState, LoadingState } from "../src/chrome";
 import { LocaleProvider, useI18n } from "../src/locale";
@@ -62,8 +63,6 @@ function MobileBrowseRail() {
   );
 }
 
-type AiSession = { id: string; title: string };
-
 function AccountMenu({ close }: { close: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -102,10 +101,12 @@ function SessionMenu({ close }: { close: () => void }) {
   const { t } = useI18n();
   const { newChat, creatingChat } = useAppDrawer();
   const [filter, setFilter] = useState("");
+  const [manage, setManage] = useState<AiSessionRow | null>(null);
   const sessions = useQuery({
     queryKey: ["ai-sessions", session?.origin],
     enabled: !!session,
-    queryFn: ({ signal }) => api<AiSession[]>("/ai/sessions?archived=false", { session, signal }),
+    staleTime: 0,
+    queryFn: ({ signal }) => api<AiSessionRow[]>("/ai/sessions?archived=false", { session, signal }),
   });
   const selected = getAiSession();
   const keyword = filter.trim().toLocaleLowerCase();
@@ -142,12 +143,21 @@ function SessionMenu({ close }: { close: () => void }) {
       {!sessions.isPending && !sessions.isError && !sessions.data?.length ? <EmptyState title={t("mobile.ai.no.sessions")} /> : null}
       {keyword && !visibleSessions?.length ? <EmptyState title={t("fileManager.noMatches")} /> : null}
       {visibleSessions?.map((item) => (
-        <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: selected === item.id }} style={[menuStyles.session, selected === item.id && menuStyles.selectedSession]} onPress={() => openSession(item.id)}>
-          <MessageSquare color={colors.assistantInk} size={17} />
-          <Text style={menuStyles.sessionLabel} numberOfLines={2}>{item.title || t("chat.newChat")}</Text>
-          <ChevronRight color={colors.secondary} size={15} />
-        </Pressable>
+        <View key={item.id} style={[menuStyles.session, selected === item.id && menuStyles.selectedSession]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: selected === item.id, disabled: !!item.restricted }} disabled={item.restricted}
+            style={menuStyles.sessionOpen} onPress={() => openSession(item.id)}>
+            <MessageSquare color={colors.assistantInk} size={17} />
+            <View style={menuStyles.sessionCopy}>
+              <Text style={menuStyles.sessionLabel} numberOfLines={2}>{item.title || t("chat.newChat")}</Text>
+              {item.running || item.awaitingApproval || item.executionFailed || item.source === "browser_assistant" ? (
+                <Text style={menuStyles.sessionStatus} numberOfLines={1}>{t(item.awaitingApproval ? "chat.approvalPending" : item.running ? "chat.running" : item.executionFailed ? "chat.failed" : "chat.source.browserAssistant")}</Text>
+              ) : null}
+            </View>
+          </Pressable>
+          <IconButton style={menuStyles.sessionMore} icon="dots-horizontal" accessibilityLabel={`${t("navigation.more")} · ${item.title || t("chat.newChat")}`} onPress={() => setManage(item)} />
+        </View>
       ))}
+      {manage && session ? <AiSessionActions key={manage.id} item={manage} session={session} close={() => setManage(null)} /> : null}
       <MobileNavigationArea slot="mobile.drawer" close={close} />
     </ScrollView>
   );
@@ -280,6 +290,7 @@ function RootShell() {
               <Stack.Screen name="group-access" options={{ title: t("groups.resourceInvitations") }} />
               <Stack.Screen name="folder/[id]" options={{ title: t("mobile.screen.folder") }} />
               <Stack.Screen name="ai/[id]" options={{ title: t("mobile.screen.conversation") }} />
+              <Stack.Screen name="ai/document" options={{ title: t("chat.writing") }} />
               <Stack.Screen name="account" options={{ title: t("mobile.screen.account") }} />
               <Stack.Screen name="me" options={{ title: t("mobile.me.title") }} />
               <Stack.Screen name="notifications" options={{ title: t("shell.notifications") }} />
@@ -326,9 +337,13 @@ const menuStyles = StyleSheet.create({
   sessionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 },
   sessionTitle: { color: colors.ink, fontSize: 17, fontWeight: "700" },
   search: { backgroundColor: colors.bg, marginBottom: 8 },
-  session: { minHeight: 49, paddingVertical: 6, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 9, borderRadius: 8 },
+  session: { minHeight: 49, flexDirection: "row", alignItems: "center", borderRadius: 8 },
+  sessionOpen: { flex: 1, minHeight: 48, paddingVertical: 6, paddingLeft: 8, flexDirection: "row", alignItems: "center", gap: 9 },
+  sessionCopy: { flex: 1 },
+  sessionMore: { width: 44, height: 48, margin: 0 },
+  sessionStatus: { color: colors.secondary, fontSize: 11 },
   selectedSession: { backgroundColor: colors.assistantSoft },
-  sessionLabel: { color: colors.ink, fontSize: 14, flex: 1 },
+  sessionLabel: { color: colors.ink, fontSize: 14 },
   error: { color: colors.danger, padding: 10 },
 });
 

@@ -8,16 +8,30 @@ import type { Resource } from "./api";
 import { colors } from "./chrome";
 import { useI18n } from "./locale";
 
-export function CreateResourceButton({ kind, libraryId }: { kind: Resource["kind"]; libraryId?: string }) {
+export function CreateResourceButton({ kind, libraryId, compact }: { kind: Resource["kind"]; libraryId?: string; compact?: boolean }) {
   const router = useRouter();
   const { t } = useI18n();
+  const label = t(kind === "library" ? "home.newLibrary" : "home.newDocument");
+  const openForm = () => router.push({ pathname: "/create-resource", params: libraryId ? { kind, libraryId } : { kind } });
+  if (compact) {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={openForm} style={styles.compactTarget}>
+        {({ pressed }) => (
+          <View style={[styles.compactButton, pressed && styles.pressed]}>
+            <Plus size={16} color={colors.onAccent} />
+            <Text style={styles.compactLabel}>{label}</Text>
+          </View>
+        )}
+      </Pressable>
+    );
+  }
   return (
     <FormButton
       mode="contained"
       icon={({ color }) => <Plus size={20} color={color} />}
-      onPress={() => router.push({ pathname: "/create-resource", params: libraryId ? { kind, libraryId } : { kind } })}
+      onPress={openForm}
     >
-      {t(kind === "library" ? "home.newLibrary" : "home.newDocument")}
+      {label}
     </FormButton>
   );
 }
@@ -143,6 +157,9 @@ const styles = StyleSheet.create({
   section: { padding: 16, gap: 12, borderRadius: 16, backgroundColor: colors.card, borderColor: colors.line, borderWidth: StyleSheet.hairlineWidth },
   heading: { color: colors.ink, fontWeight: "700" },
   button: { minHeight: 48 },
+  compactTarget: { minHeight: 48, flexShrink: 1, justifyContent: "center" },
+  compactButton: { minHeight: 34, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 11, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.accent },
+  compactLabel: { flexShrink: 1, color: colors.onAccent, fontSize: 13, fontWeight: "600" },
   choices: { gap: 6 },
   choice: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, backgroundColor: colors.bg, flexDirection: "row", alignItems: "center", gap: 10 },
   selected: { backgroundColor: colors.selected },
