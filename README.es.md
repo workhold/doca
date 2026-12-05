@@ -4,8 +4,11 @@
 
 <h1 align="center">Doca</h1>
 
+<p align="center"><strong>Espacio de trabajo de código abierto y autoalojado para documentos y conocimiento</strong></p>
+
 <p align="center">
-  Doca es un espacio de trabajo de código abierto para gestionar documentos y conocimiento en equipos pequeños o de forma individual. Colabora en tiempo real con texto enriquecido, Markdown, hojas de cálculo, diapositivas y un lienzo infinito. Organiza tus materiales en bibliotecas de conocimiento y conecta tus propios modelos de IA para trabajar con los documentos y archivos a los que tienes acceso.
+  Texto enriquecido · Markdown · Hojas de cálculo · Diapositivas · Lienzo infinito<br>
+  Publicado bajo la <a href="LICENSE">licencia MIT</a>.
 </p>
 
 <p align="center">
@@ -22,14 +25,53 @@
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · Español · <a href="README.ru.md">Русский</a></p>
 
-![Doca · Espacio de trabajo](docs/images/es/workspace.jpg)
+## Cinco editores colaborativos
+
+Edita en equipo en tiempo real, deja comentarios y consulta el historial de versiones. Organiza los documentos en bibliotecas de conocimiento y conecta tus propios modelos de IA para trabajar con el material al que tienes acceso.
+
+<details>
+<summary><strong>Editor de texto enriquecido</strong> · Planes, guías y actas de reuniones</summary>
+
+![Doca · Editor de texto enriquecido](docs/images/es/rich-text.jpg)
+
+</details>
+
+<details>
+<summary><strong>Editor de Markdown</strong> · Notas técnicas y fragmentos de código</summary>
+
+![Doca · Editor de Markdown](docs/images/es/markdown.jpg)
+
+</details>
+
+<details>
+<summary><strong>Hoja de cálculo</strong> · Presupuestos y seguimiento de proyectos</summary>
+
+![Doca · Hoja de cálculo](docs/images/es/spreadsheet.jpg)
+
+</details>
+
+<details>
+<summary><strong>Diapositivas</strong> · Presentaciones e informes de avance</summary>
+
+![Doca · Diapositivas](docs/images/es/slides.jpg)
+
+</details>
+
+<details>
+<summary><strong>Lienzo infinito</strong> · Diagramas de flujo y mapas mentales</summary>
+
+![Doca · Lienzo infinito](docs/images/es/canvas.jpg)
+
+</details>
+
+Capturas de una instalación aislada de Doca 0.3.0 con la interfaz y los documentos de ejemplo en español.
 
 ## Empezar con Docker
 
 Necesitas Docker Engine, Docker Compose y una dirección HTTP(S) para el sitio. Descarga el archivo Compose, configura `DOCA_ORIGIN` y genera una clave maestra de credenciales exclusiva antes de arrancar.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.11/doca-compose-v0.3.11.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.12/doca-compose-v0.3.12.yaml -o compose.yaml
 ```
 
 ```sh
@@ -45,6 +87,8 @@ docker compose exec doca bash docker/admin.sh bootstrap
 
 [Guía de despliegue](https://workhold.github.io/doca/#/es/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
 
+![Doca · Espacio de trabajo](docs/images/es/workspace.jpg)
+
 ## Aplicaciones móvil y de escritorio
 
 [Descargar el APK de Android, el DMG de macOS o el instalador de Windows](https://github.com/workhold/doca/releases/latest) · [Guía de la aplicación de escritorio](docs/desktop-client.es.md)
@@ -59,45 +103,6 @@ docker compose exec doca bash docker/admin.sh bootstrap
 ![Espacio de trabajo de escritorio de Doca con varias pestañas y el selector de servidor](docs/images/es/desktop-workspace.jpg)
 
 <p align="center"><sub>Espacio de trabajo de escritorio de Doca 0.3.0</sub></p>
-
-## Vistas de los editores
-
-<details>
-<summary>Editor de texto enriquecido</summary>
-
-![Doca · Editor de texto enriquecido](docs/images/es/rich-text.jpg)
-
-</details>
-
-<details>
-<summary>Editor de Markdown</summary>
-
-![Doca · Editor de Markdown](docs/images/es/markdown.jpg)
-
-</details>
-
-<details>
-<summary>Hoja de cálculo</summary>
-
-![Doca · Hoja de cálculo](docs/images/es/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary>Diapositivas</summary>
-
-![Doca · Diapositivas](docs/images/es/slides.jpg)
-
-</details>
-
-<details>
-<summary>Lienzo infinito</summary>
-
-![Doca · Lienzo infinito](docs/images/es/canvas.jpg)
-
-</details>
-
-Capturas de una instalación aislada de Doca 0.3.0 con la interfaz y los documentos de ejemplo en español.
 
 ## Desarrollo desde el código fuente
 

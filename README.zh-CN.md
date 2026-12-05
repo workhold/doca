@@ -4,13 +4,15 @@
 
 <h1 align="center">Doca</h1>
 
+<p align="center"><strong>开源、自托管的文档与知识库工作台</strong></p>
+
 <p align="center">
-  面向个人和小团队的开源文档与知识库工作台，支持私有化部署。<br>
-  在线协作编辑富文本、Markdown、表格、幻灯片和画布，并连接自己的 AI 模型。
+  富文本 · Markdown · 在线表格 · 幻灯片 · 无限画布<br>
+  采用 <a href="LICENSE">MIT 开源许可证</a>。
 </p>
 
 <p align="center">
-  <a href="#docker-快速开始"><b>Docker 部署</b></a> ·
+  <a href="#docker-快速开始"><b>用 Docker 自托管</b></a> ·
   <a href="#手机端和桌面端">下载客户端</a> ·
   <a href="https://d.smartdoca.cc">在线体验</a> ·
   <a href="https://workhold.github.io/doca/#/zh-cn/">文档</a>
@@ -23,18 +25,55 @@
 
 <p align="center"><a href="README.md">English</a> · 简体中文 · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.ru.md">Русский</a></p>
 
-![Doca 工作台：最近访问的文档、团队知识库与 AI 助手入口](docs/images/zh-cn/workspace.jpg)
+## 五种协作编辑器
 
-使用 Debian 12 的服务器可查看[原生一键安装向导](docs/deployment.zh-CN.md#linux-原生一键安装)。
+实时共同编辑、评论和查看版本历史。用知识库组织文档，也可以接入自己的 AI 模型处理有权访问的资料。
+
+<details>
+<summary><strong>富文本</strong> · 协作撰写方案、指南与会议纪要</summary>
+
+![Doca 在线文档编辑器：团队协作指南与知识库目录](docs/images/zh-cn/rich-text.jpg)
+
+</details>
+
+<details>
+<summary><strong>Markdown</strong> · 整理技术笔记与代码片段</summary>
+
+![Doca Markdown 编辑器：研发笔记的源码与预览分屏](docs/images/zh-cn/markdown.jpg)
+
+</details>
+
+<details>
+<summary><strong>在线表格</strong> · 管理预算与项目进度</summary>
+
+![Doca 在线表格编辑器中的项目预算](docs/images/zh-cn/spreadsheet.jpg)
+
+</details>
+
+<details>
+<summary><strong>幻灯片</strong> · 制作汇报与演示文稿</summary>
+
+![Doca 幻灯片编辑器中的产品介绍](docs/images/zh-cn/slides.jpg)
+
+</details>
+
+<details>
+<summary><strong>无限画布</strong> · 绘制流程图与思维导图</summary>
+
+![Doca 无限画布：项目流程图、思维导图与行动表格](docs/images/zh-cn/canvas.jpg)
+
+</details>
+
+<p align="center"><sub>编辑器截图来自 Doca 0.3.0 简体中文界面，使用隔离环境中的示例内容。</sub></p>
 
 ## Docker 快速开始
 
-需要 Docker Engine、Docker Compose，以及通过反向代理访问的 HTTP(S) 地址。全新 SQLite/本地存储安装只需一个 YAML，无需 Git、源码、seccomp JSON 或外部初始化脚本。已有部署更换版本前，先阅读[发行要求](https://workhold.github.io/doca/#/zh-cn/releases/0.3.11)，保留原项目名、持久卷、数据库、附件和主密钥。
+用 Docker 在自己的服务器上运行 Doca，文档和文件保存在你管理的存储中。全新单机安装使用 SQLite、本地文件存储和一份 Compose 配置，需要 Docker Engine、Docker Compose 和 HTTP(S) 反向代理。已有部署更换版本前，先阅读[发行要求](https://workhold.github.io/doca/#/zh-cn/releases/0.3.12)，保留原项目名、持久卷、数据库、附件和主密钥。
 
 ```sh
 # 1. 在固定部署目录下载单文件配置
 mkdir doca && cd doca
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.11/doca-compose-v0.3.11.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.12/doca-compose-v0.3.12.yaml -o compose.yaml
 
 # 2. 用 openssl rand -hex 32 生成主密钥
 # 编辑 compose.yaml，填写 DOCA_ORIGIN 和 DOCA_CREDENTIAL_MASTER_KEY
@@ -52,6 +91,8 @@ docker compose exec doca bash docker/admin.sh bootstrap
 密码至少 12 位，没有默认账号。Compose 绑定 `127.0.0.1:39120`，浏览器访问前需要配置 HTTP(S) 反向代理。SQLite、文件、插件和 AI 数据库保存在 `doca_data` 卷。
 
 [完整快速开始](https://workhold.github.io/doca/#/zh-cn/getting-started/quickstart)包含 `.env`、反向代理、健康检查、管理员恢复和数据保留说明。
+
+使用 Debian 12 的服务器可查看[原生一键安装向导](docs/deployment.zh-CN.md#linux-原生一键安装)。
 
 <details>
 <summary>无需访问 GitHub 的部署</summary>
@@ -88,7 +129,8 @@ Doca 桌面客户端（Windows、macOS）连接你部署的 Doca 服务：工作
 
 ## 主要功能
 
-- **在线文档**支持实时协作、评论与版本历史。
+![Doca 工作台：最近访问的文档、团队知识库与 AI 助手入口](docs/images/zh-cn/workspace.jpg)
+
 - **知识库**提供文档目录，支持多人共建知识册、整理来源和人工审阅。
 - **个人 AI 助手**能读取有访问权限的文档和 PDF、Office 附件，生成或编辑图片，并分析网页材料。需要配置模型和服务。
 - **浏览器插件**支持从 Chrome 或 Edge 收录网页与选区，保留正文、来源和图片。可保存到新文档或追加到指定文档，并在侧栏调用 Doca AI 整理网页。
@@ -117,55 +159,6 @@ Doca 提供 Streamable HTTP MCP 服务，让支持 MCP 的客户端发现已授�
 
 </details>
 
-## 编辑器预览
-
-<details>
-<summary>富文本</summary>
-
-用富文本写方案与会议纪要。知识库目录、格式工具、权限和文档历史就在手边。
-
-![Doca 在线文档编辑器：团队协作指南与知识库目录](docs/images/zh-cn/rich-text.jpg)
-
-</details>
-
-<details>
-<summary>Markdown</summary>
-
-写笔记、贴代码、整理结构化内容。
-
-![Doca Markdown 编辑器：研发笔记的源码与预览分屏](docs/images/zh-cn/markdown.jpg)
-
-</details>
-
-<details>
-<summary>在线表格</summary>
-
-管理预算、数据与项目进度。
-
-![Doca 在线表格编辑器中的项目预算](docs/images/zh-cn/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary>幻灯片</summary>
-
-表达想法，展示方案与阶段成果。
-
-![Doca 幻灯片编辑器中的产品介绍](docs/images/zh-cn/slides.jpg)
-
-</details>
-
-<details>
-<summary>无限画布</summary>
-
-把流程、结构与思路放到画板上。
-
-![Doca 无限画布：项目流程图、思维导图与行动表格](docs/images/zh-cn/canvas.jpg)
-
-</details>
-
-<p align="center"><sub>编辑器截图来自 Doca 0.3.0 简体中文界面，使用隔离环境中的示例内容。</sub></p>
-
 ## 文档
 
 [English](https://workhold.github.io/doca/#/en/) · [简体中文](https://workhold.github.io/doca/#/zh-cn/) · [繁體中文](https://workhold.github.io/doca/#/zh-hant/) · [日本語](https://workhold.github.io/doca/#/ja/) · [Français](https://workhold.github.io/doca/#/fr/) · [한국어](https://workhold.github.io/doca/#/ko/) · [Español](https://workhold.github.io/doca/#/es/) · [Русский](https://workhold.github.io/doca/#/ru/)
@@ -175,7 +168,7 @@ Doca 提供 Streamable HTTP MCP 服务，让支持 MCP 的客户端发现已授�
 - [部署与配置](https://workhold.github.io/doca/#/zh-cn/operations/deployment)
 - [插件开发](https://workhold.github.io/doca/#/zh-cn/plugins/plugin-development)
 - [HTTP API](https://workhold.github.io/doca/#/zh-cn/reference/api)，运行中的应用还提供 `/api/openapi.json`。
-- [发行记录](https://workhold.github.io/doca/#/zh-cn/releases/0.3.11)
+- [发行记录](https://workhold.github.io/doca/#/zh-cn/releases/0.3.12)
 - [文档源码](docs/README.zh-CN.md)
 
 预览文档时，执行 `pnpm docs:dev` 并打开 `http://127.0.0.1:39140/#/zh-cn/`。`pnpm docs:check` 校验语言版本和本地链接。GitHub Pages 设置见[文档维护](docs/documentation.zh-CN.md)。

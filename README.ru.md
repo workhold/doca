@@ -4,8 +4,11 @@
 
 <h1 align="center">Doca</h1>
 
+<p align="center"><strong>Рабочее пространство с открытым кодом для документов и знаний на вашем сервере</strong></p>
+
 <p align="center">
-  Doca — рабочее пространство с открытым исходным кодом для документов и базы знаний. Оно подходит для личной работы и небольших команд. Совместно редактируйте форматированный текст, Markdown, таблицы, слайды и бесконечные холсты. Организуйте материалы в библиотеках знаний и подключайте собственные модели ИИ для работы с доступными вам документами и файлами.
+  Форматированный текст · Markdown · Таблицы · Слайды · Бесконечный холст<br>
+  Распространяется по <a href="LICENSE">лицензии MIT</a>.
 </p>
 
 <p align="center">
@@ -22,14 +25,53 @@
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · Русский</p>
 
-![Doca · Рабочее пространство](docs/images/ru/workspace.jpg)
+## Пять редакторов для совместной работы
+
+Редактируйте документы вместе в реальном времени, оставляйте комментарии и просматривайте историю версий. Собирайте материалы в библиотеках знаний и подключайте собственные модели ИИ для работы с доступными вам документами.
+
+<details>
+<summary><strong>Редактор форматированного текста</strong> · Планы, инструкции и протоколы встреч</summary>
+
+![Doca · Редактор форматированного текста](docs/images/ru/rich-text.jpg)
+
+</details>
+
+<details>
+<summary><strong>Редактор Markdown</strong> · Технические заметки и фрагменты кода</summary>
+
+![Doca · Редактор Markdown](docs/images/ru/markdown.jpg)
+
+</details>
+
+<details>
+<summary><strong>Электронная таблица</strong> · Бюджеты и отслеживание проектов</summary>
+
+![Doca · Электронная таблица](docs/images/ru/spreadsheet.jpg)
+
+</details>
+
+<details>
+<summary><strong>Слайды</strong> · Презентации и отчёты о ходе работ</summary>
+
+![Doca · Слайды](docs/images/ru/slides.jpg)
+
+</details>
+
+<details>
+<summary><strong>Бесконечный холст</strong> · Блок-схемы и карты идей</summary>
+
+![Doca · Бесконечный холст](docs/images/ru/canvas.jpg)
+
+</details>
+
+Снимки сделаны в изолированной среде Doca 0.3.0 с русским интерфейсом и демонстрационными документами.
 
 ## Быстрый запуск с Docker
 
 Подготовьте Docker Engine, Docker Compose и адрес сайта по HTTP(S). Скачайте файл Compose, задайте `DOCA_ORIGIN` и сгенерируйте отдельный мастер-ключ учётных данных. Затем запустите сервис.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.11/doca-compose-v0.3.11.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.12/doca-compose-v0.3.12.yaml -o compose.yaml
 ```
 
 ```sh
@@ -45,6 +87,8 @@ docker compose exec doca bash docker/admin.sh bootstrap
 
 [Руководство по развёртыванию](https://workhold.github.io/doca/#/ru/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
 
+![Doca · Рабочее пространство](docs/images/ru/workspace.jpg)
+
 ## Мобильное и настольное приложения
 
 [Скачать APK для Android, DMG для macOS или установщик для Windows](https://github.com/workhold/doca/releases/latest) · [Руководство по настольному приложению](docs/desktop-client.ru.md)
@@ -59,45 +103,6 @@ docker compose exec doca bash docker/admin.sh bootstrap
 ![Рабочая область настольной версии Doca с несколькими вкладками и выбором сервера](docs/images/ru/desktop-workspace.jpg)
 
 <p align="center"><sub>Рабочая область настольной версии Doca 0.3.0</sub></p>
-
-## Снимки экранов редакторов
-
-<details>
-<summary>Редактор форматированного текста</summary>
-
-![Doca · Редактор форматированного текста](docs/images/ru/rich-text.jpg)
-
-</details>
-
-<details>
-<summary>Редактор Markdown</summary>
-
-![Doca · Редактор Markdown](docs/images/ru/markdown.jpg)
-
-</details>
-
-<details>
-<summary>Электронная таблица</summary>
-
-![Doca · Электронная таблица](docs/images/ru/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary>Слайды</summary>
-
-![Doca · Слайды](docs/images/ru/slides.jpg)
-
-</details>
-
-<details>
-<summary>Бесконечный холст</summary>
-
-![Doca · Бесконечный холст](docs/images/ru/canvas.jpg)
-
-</details>
-
-Снимки сделаны в изолированной среде Doca 0.3.0 с русским интерфейсом и демонстрационными документами.
 
 ## Разработка из исходного кода
 

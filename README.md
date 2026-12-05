@@ -4,9 +4,11 @@
 
 <h1 align="center">Doca</h1>
 
+<p align="center"><strong>Open-source, self-hosted workspace for documents and knowledge</strong></p>
+
 <p align="center">
-  An open-source, self-hosted document and knowledge workspace for individuals and small teams.<br>
-  Co-edit rich text, Markdown, spreadsheets, slides, and canvas, with a personal AI assistant.
+  Rich text · Markdown · Spreadsheets · Slides · Infinite canvas<br>
+  Released under the <a href="LICENSE">MIT License</a>.
 </p>
 
 <p align="center">
@@ -23,18 +25,55 @@
 
 <p align="center">English · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.ru.md">Русский</a></p>
 
-![Doca workspace with recent documents, a team knowledge library, and the AI assistant entry](docs/images/en/workspace.jpg)
+## Five collaborative editors
 
-For native Debian 12 setup, see the [interactive Linux installer](docs/deployment.md#native-linux-installation).
+Co-edit in real time, leave comments, and review version history. Organize your documents in knowledge libraries and connect your own AI models to work with the materials you can access.
+
+<details>
+<summary><strong>Rich text</strong> · Plans, guides, and meeting notes</summary>
+
+![Doca rich text editor displaying a team collaboration guide beside the knowledge library tree](docs/images/en/rich-text.jpg)
+
+</details>
+
+<details>
+<summary><strong>Markdown</strong> · Technical notes and code snippets</summary>
+
+![Doca Markdown editor with a development note in source and preview split view](docs/images/en/markdown.jpg)
+
+</details>
+
+<details>
+<summary><strong>Spreadsheets</strong> · Budgets and project tracking</summary>
+
+![Doca spreadsheet editor with a formatted project budget](docs/images/en/spreadsheet.jpg)
+
+</details>
+
+<details>
+<summary><strong>Slides</strong> · Presentations and project updates</summary>
+
+![Doca presentation editor displaying a product introduction](docs/images/en/slides.jpg)
+
+</details>
+
+<details>
+<summary><strong>Infinite canvas</strong> · Flowcharts and mind maps</summary>
+
+![Doca canvas editor showing a project flowchart, mind map, and action table](docs/images/en/canvas.jpg)
+
+</details>
+
+<p align="center"><sub>Editor screenshots captured from Doca 0.3.0 in English with sample content in an isolated local deployment.</sub></p>
 
 ## Quick start with Docker
 
-Requires Docker Engine, Docker Compose, and an HTTP(S) origin served by a reverse proxy. A fresh SQLite/local-storage installation needs only one YAML file: no Git, no source checkout, no seccomp JSON, and no external initialization scripts. Existing installations must read the [release requirements](https://workhold.github.io/doca/#/en/releases/0.3.11) and retain their project name, volumes, databases, attachments and master key.
+Run Doca on your own server with SQLite and local file storage. A fresh installation uses one Compose file and requires Docker Engine, Docker Compose, and an HTTP(S) reverse proxy. Existing installations must read the [release requirements](https://workhold.github.io/doca/#/en/releases/0.3.12) and retain their project name, volumes, databases, attachments and master key.
 
 ```sh
 # 1. Download the standalone configuration into a permanent deployment directory
 mkdir doca && cd doca
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.11/doca-compose-v0.3.11.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.12/doca-compose-v0.3.12.yaml -o compose.yaml
 
 # 2. Generate the master key with openssl rand -hex 32
 # Edit compose.yaml: fill in DOCA_ORIGIN and DOCA_CREDENTIAL_MASTER_KEY
@@ -52,6 +91,8 @@ docker compose exec doca bash docker/admin.sh bootstrap
 The password must be at least 12 characters. There is no default account. Compose binds to `127.0.0.1:39120`; configure an HTTP(S) reverse proxy before browser access. SQLite, files, plugins, and the AI database persist in `doca_data`.
 
 The [complete quick start](https://workhold.github.io/doca/#/en/getting-started/quickstart) includes `.env`, the reverse proxy, health checks, administrator recovery, and data preservation.
+
+For native Debian 12 setup, see the [interactive Linux installer](docs/deployment.md#native-linux-installation).
 
 <details>
 <summary>Offline deployment</summary>
@@ -88,7 +129,8 @@ Current builds are unsigned and not notarized: on macOS, right-click the app and
 
 ## What you can do
 
-- **Online documents and collaboration.** Rich text, Markdown, spreadsheets, slides, and canvas. Realtime collaboration, comments, and history.
+![Doca workspace with recent documents, a team knowledge library, and the AI assistant entry](docs/images/en/workspace.jpg)
+
 - **Knowledge management.** Knowledge libraries with document trees, plus shared knowledge books with workflows, source evidence, and human review.
 - **Personal AI assistant.** Work with authorized documents and files, read PDF/Office attachments, generate or edit images, and analyze webpage material. Requires configured models and services.
 - **Browser extension.** Capture pages or selections in Chrome and Edge with text, source links, and images. Save to a new or existing document and organize webpages with Doca AI in the sidebar.
@@ -117,55 +159,6 @@ Enable MCP in personal settings, create a service, and copy its generated client
 
 </details>
 
-## Editor previews
-
-<details>
-<summary>Rich text</summary>
-
-Rich text for plans and meeting notes, with a library tree, formatting tools, permissions, and document history close at hand.
-
-![Doca rich text editor displaying a team collaboration guide beside the knowledge library tree](docs/images/en/rich-text.jpg)
-
-</details>
-
-<details>
-<summary>Markdown</summary>
-
-Take notes, paste code, and organize structured writing.
-
-![Doca Markdown editor with a development note in source and preview split view](docs/images/en/markdown.jpg)
-
-</details>
-
-<details>
-<summary>Spreadsheets</summary>
-
-Manage budgets, data, and project progress.
-
-![Doca spreadsheet editor with a formatted project budget](docs/images/en/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary>Slides</summary>
-
-Present ideas and project updates.
-
-![Doca presentation editor displaying a product introduction](docs/images/en/slides.jpg)
-
-</details>
-
-<details>
-<summary>Canvas</summary>
-
-Map out a process on an infinite board.
-
-![Doca canvas editor showing a project flowchart, mind map, and action table](docs/images/en/canvas.jpg)
-
-</details>
-
-<p align="center"><sub>Editor screenshots captured from Doca 0.3.0 in English with sample content in an isolated local deployment.</sub></p>
-
 ## Documentation
 
 [English](https://workhold.github.io/doca/#/en/) · [简体中文](https://workhold.github.io/doca/#/zh-cn/) · [繁體中文](https://workhold.github.io/doca/#/zh-hant/) · [日本語](https://workhold.github.io/doca/#/ja/) · [Français](https://workhold.github.io/doca/#/fr/) · [한국어](https://workhold.github.io/doca/#/ko/) · [Español](https://workhold.github.io/doca/#/es/) · [Русский](https://workhold.github.io/doca/#/ru/)
@@ -175,7 +168,7 @@ Map out a process on an infinite board.
 - [Deployment and configuration](https://workhold.github.io/doca/#/en/operations/deployment)
 - [Plugin development](https://workhold.github.io/doca/#/en/plugins/plugin-development)
 - [HTTP API](https://workhold.github.io/doca/#/en/reference/api); the running application also provides `/api/openapi.json`.
-- [Release notes](https://workhold.github.io/doca/#/en/releases/0.3.11)
+- [Release notes](https://workhold.github.io/doca/#/en/releases/0.3.12)
 - [Documentation source](docs/README.md)
 
 For a documentation preview, run `pnpm docs:dev` and open `http://127.0.0.1:39140/#/en/`. `pnpm docs:check` verifies language editions and local links. See the GitHub Pages setup in [documentation maintenance](docs/documentation.md).
