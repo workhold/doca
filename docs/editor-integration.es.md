@@ -14,7 +14,7 @@ Este es el documento de origen de integración para los cinco editores; los subp
 | --- | --- | --- |
 | Texto enriquecido | @smartdoca/slate 0.4.27 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.6 | markdown-editor.tsx |
-| Hoja de cálculo | @smartdoca/sheet 0.2.21 | spreadsheet-editor.tsx |
+| Hoja de cálculo | @smartdoca/sheet 0.2.22 | spreadsheet-editor.tsx |
 | Lienzo | @smartdoca/canvas 0.5.17 | canvas-editor.tsx |
 | Diapositivas | @smartdoca/slides 0.3.0-alpha.6 | presentation-editor.tsx |
 

@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | リッチテキスト | @smartdoca/slate 0.4.27 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.6 | markdown-editor.tsx |
-| スプレッドシート | @smartdoca/sheet 0.2.21 | spreadsheet-editor.tsx |
+| スプレッドシート | @smartdoca/sheet 0.2.22 | spreadsheet-editor.tsx |
 | キャンバス | @smartdoca/canvas 0.5.17 | canvas-editor.tsx |
 | スライド | @smartdoca/slides 0.3.0-alpha.6 | presentation-editor.tsx |
 
