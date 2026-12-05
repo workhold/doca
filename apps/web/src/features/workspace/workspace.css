@@ -1049,6 +1049,8 @@
 .table-row-actions .favorite.enabled { visibility: visible; }
 .table-row-actions .menu { flex-shrink: 0; }
 .document-table-row:has(.menu[open]) { content-visibility: visible; contain: none; position: relative; z-index: 30; }
+/* A row near the bottom of the list has no room below: the menu opens upwards instead of running out of view. */
+.table-row-actions .menu.flip-up > div { top: auto; bottom: 35px; }
 /* Quiet filters shared by public resources, Q&A and shared folders. */
 .home-tabs.resource-filter-tabs {
   border-bottom: 0;

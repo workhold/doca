@@ -2,11 +2,12 @@ import { ResourceAccessTag } from "@web/features/documents/resource-access-tag.j
 import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { CollectionAction } from "@web/features/discovery/collection-action.js";
 import { useI18n } from "@web/shared/i18n.js";
+import { useMenuFlipsUp } from "@web/shared/menu-flip.js";
 import { htmlLang, type MessageKey } from "@doca/i18n";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { Select } from "@web/shared/components/select.js";
 import { DocumentAuthor } from "@web/features/documents/document-author.js";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
   FileText,
@@ -67,6 +68,18 @@ function recentGroup(value?: string | null) {
   if (difference <= 30) return "last30Days";
   return "earlier";
 }
+/** A list row's "…" menu; it opens upwards when the list has no room below the row. */
+function RowMenu({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useMenuFlipsUp(ref);
+  return (
+    <details className="menu" ref={ref}>
+      <summary aria-label={label}><MoreHorizontal size={16}/></summary>
+      <div className="menu-items">{children}</div>
+    </details>
+  );
+}
+
 export function Dashboard({
   section,
   refresh,
@@ -585,13 +598,10 @@ export function Dashboard({
                     <span className="table-row-actions">
                       <DocumentReactionButtons resource={r} size={14} onError={setError} />
                       {r.collected && <small className="collection-badge">{t("workspace.saved")}</small>}
-                      <details className="menu">
-                        <summary aria-label={t("workspace.more")}><MoreHorizontal size={16}/></summary>
-                        <div className="menu-items">
-                          {(r.is_public || r.collected) && <CollectionAction id={r.id} kind={r.kind} collected={!!r.collected} changed={()=>setLocalRefresh(n=>n+1)} onError={setError}/>}
-                          {r.role === "owner" && <button onClick={()=>void mutate(r,"trash")}><Trash2 size={14}/>{t("common.delete")}</button>}
-                        </div>
-                      </details>
+                      <RowMenu label={t("workspace.more")}>
+                        {(r.is_public || r.collected) && <CollectionAction id={r.id} kind={r.kind} collected={!!r.collected} changed={()=>setLocalRefresh(n=>n+1)} onError={setError}/>}
+                        {r.role === "owner" && <button onClick={()=>void mutate(r,"trash")}><Trash2 size={14}/>{t("common.delete")}</button>}
+                      </RowMenu>
                     </span>
                   )}
                 </div>
