@@ -25,6 +25,8 @@
 
 ![Doca 工作台：最近访问的文档、团队知识库与 AI 助手入口](docs/images/zh-cn/workspace.jpg)
 
+使用 Debian 12 的服务器可查看[原生一键安装向导](docs/deployment.zh-CN.md#linux-原生一键安装)。
+
 ## Docker 快速开始
 
 需要 Docker Engine、Docker Compose，以及通过反向代理访问的 HTTP(S) 地址。全新 SQLite/本地存储安装只需一个 YAML，无需 Git、源码、seccomp JSON 或外部初始化脚本。已有部署更换版本前，先阅读[发行要求](https://workhold.github.io/doca/#/zh-cn/releases/0.3.10)，保留原项目名、持久卷、数据库、附件和主密钥。

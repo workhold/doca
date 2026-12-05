@@ -29,6 +29,7 @@ Use an HTTP(S) origin without credentials, subpaths, query, or fragment. A root 
 
 | Entry point | Origin | Database / files | Credential master key |
 | --- | --- | --- | --- |
+| Native Linux installer | Installer choice, default `http://127.0.0.1:39120` | SQLite or PostgreSQL, local disk or S3. Local files and databases live under `/var/lib/doca` | Generated once and stored in `/etc/doca/doca.env` |
 | Repository Compose | Required in `.env` | SQLite `/data/doca.db`; file ID/JSON required in `.env`; `doca_data` mounted at `/data` | Required; use the persistent deployment key |
 | Published image without Compose | Must supply an HTTP(S) origin | Image explicitly supplies SQLite and local storage defaults under `/data`; mount persistent `/data` yourself | Required; use the persistent deployment key |
 | Source development | `http://127.0.0.1:39130` | SQLite `./data/v1/doca.db`; file ID/JSON required, supplied by `.env.example` | Required; replace the public example key |

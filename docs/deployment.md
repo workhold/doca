@@ -4,6 +4,30 @@
 
 The Tauri desktop package includes the Web frontend and connects to a separately deployed host with desktop authorization routes. It has no bundled Node host. Build and verify each OS/architecture package independently. See [desktop client](desktop-client.md).
 
+## Native Linux installation
+
+On a fresh Debian 12 server (amd64 or arm64) with systemd, curl and CA certificates, use this command once the [release](https://github.com/workhold/doca/releases) includes the native installer.
+
+```sh
+curl -fsSL https://github.com/workhold/doca/releases/latest/download/doca-install.sh | sudo bash
+```
+
+The wizard uses the terminal to collect the administrator login and password, the browser-facing site URL, the default site language, the database and file storage. Choose SQLite and local disk for a self-contained site. For PostgreSQL, supply URLs for separate empty main and Webhook databases and, if needed, a separate empty plugin database. For private S3-compatible storage, supply the bucket, region and credentials, with a custom endpoint and path-style addressing when required. See [configuration](configuration.md) and [storage](storage.md).
+
+The installer verifies the selected architecture's archive checksum and installs the PDF and Office dependencies through APT and a dedicated Python environment. It checks Doca at `127.0.0.1:39120`, then enables `doca.service` at boot. For remote access, set the real HTTP(S) origin in the wizard and [configure the reverse proxy](#reverse-proxy) to forward HTTP and WebSocket traffic to that address.
+
+The application lives in `/opt/doca`, configuration in `/etc/doca/doca.env`, and local data in `/var/lib/doca`. Back up the configuration with the database and files. The configuration contains the installation key and any external database or storage credentials.
+
+```sh
+sudo systemctl status doca.service
+sudo journalctl -u doca.service -f
+sudo systemctl restart doca.service
+```
+
+The installer can resume a setup of the same release using its original configuration. For automation with SQLite and local storage, use `--admin-login` and `--admin-password-file` together, with optional `--origin` and `--locale`. When piping the script, pass options as `sudo bash -s -- <options>`. A downloaded `doca-install.sh` also accepts `--archive` with a local archive and its matching adjacent `.sha256` file. APT and the Python package source must remain available.
+
+## Docker deployment
+
 One server can run the image specified by `compose.yaml` on main. A single container uses SQLite and does not need PostgreSQL or Redis. Use those only when you run more than one application replica. See [single instance and horizontal scaling](horizontal-scaling.md).
 
 ## Requirements

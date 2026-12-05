@@ -23,6 +23,41 @@ jobs:
             echo "Skip GitHub Release for $GITHUB_REF_NAME. Official tags look like v1.2.3."
           fi
 
+  native:
+    needs: official
+    if: needs.official.outputs.release == 'true'
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Export the native Linux runtime
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker buildx build --platform "linux/$ARCH" --target native-distribution \
+            --output type=local,dest=artifacts/native-payload .
+          bash scripts/pack-native-release.sh artifacts/native-payload artifacts/native-release "$ARCH"
+      - name: Smoke test the archive on Debian 12
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/qa-native-release.sh "artifacts/native-release/doca-linux-$ARCH-$GITHUB_REF_NAME.tar.gz" "$ARCH" "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-release-${{ matrix.arch }}
+          path: artifacts/native-release/
+          if-no-files-found: error
+
   release:
     needs: official
     if: needs.official.outputs.release == 'true'
@@ -79,6 +114,7 @@ jobs:
             echo "Image-only deployment files and initialization instructions are attached as doca-deploy-${GITHUB_REF_NAME}.tar.gz with a SHA-256 checksum."
             echo "The built plugin SDK and its SHA-256 checksum are also attached for rebuilding plugins against this release's public contract; this does not publish an npm package."
             echo "Transfer this bundle to servers without GitHub access; no source checkout is needed."
+            echo "Native Debian 12 release assets are attached by the Linux build jobs after their smoke tests pass. See the deployment guide for the install command."
             echo "The container image is separate. Pull the matching smartdoca/doca image or transfer it with docker save/load."
             echo
 
@@ -87,3 +123,25 @@ jobs:
             --title "$GITHUB_REF_NAME" \
             --verify-tag \
             --notes-file "$notes"
+
+  native-assets:
+    needs: [release, native]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-release-*
+          path: artifacts/native-release
+      - name: Publish both native bundles and their installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          amd64="artifacts/native-release/native-release-amd64"
+          arm64="artifacts/native-release/native-release-arm64"
+          cmp "$amd64/doca-install.sh" "$arm64/doca-install.sh"
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber \
+            "$amd64/doca-linux-amd64-$GITHUB_REF_NAME.tar.gz" \
+            "$amd64/doca-linux-amd64-$GITHUB_REF_NAME.tar.gz.sha256" \
+            "$arm64/doca-linux-arm64-$GITHUB_REF_NAME.tar.gz" \
+            "$arm64/doca-linux-arm64-$GITHUB_REF_NAME.tar.gz.sha256"
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "$amd64/doca-install.sh"

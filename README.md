@@ -25,6 +25,8 @@
 
 ![Doca workspace with recent documents, a team knowledge library, and the AI assistant entry](docs/images/en/workspace.jpg)
 
+For native Debian 12 setup, see the [interactive Linux installer](docs/deployment.md#native-linux-installation).
+
 ## Quick start with Docker
 
 Requires Docker Engine, Docker Compose, and an HTTP(S) origin served by a reverse proxy. A fresh SQLite/local-storage installation needs only one YAML file: no Git, no source checkout, no seccomp JSON, and no external initialization scripts. Existing installations must read the [release requirements](https://workhold.github.io/doca/#/en/releases/0.3.10) and retain their project name, volumes, databases, attachments and master key.
