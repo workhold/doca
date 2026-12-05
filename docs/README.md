@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Русский](README.ru.md)
 
-Doca is a document and knowledge workspace for individuals and small teams. These guides track current source; follow the [0.3.10 release notes](releases/0.3.10.md) for installation and upgrades. Package contracts identify their own implementation limits.
+Doca is a document and knowledge workspace for individuals and small teams. These guides track current source; follow the [0.3.11 release notes](releases/0.3.11.md) for installation and upgrades. Package contracts identify their own implementation limits.
 
 [Website](https://i.smartdoca.cc) · [Live demo](https://d.smartdoca.cc) · [Plugin marketplace](https://store.smartdoca.cc)
 
@@ -35,6 +35,6 @@ Doca is a document and knowledge workspace for individuals and small teams. Thes
 
 ## Reference and project records
 
-[HTTP API](api.md) · [Database](database.md) · [Plugin SDK contract](plugin-sdk-contract.md) · [Plugin storage contract](plugin-horizontal-scaling.md) · [Collaboration contract](collaboration-sdk-contract.md) · [File exchange](editor-file-exchange-contract.md) · [Release notes](releases/0.3.10.md) · [Documentation maintenance](documentation.md) · [Research and acceptance records](research.md)
+[HTTP API](api.md) · [Database](database.md) · [Plugin SDK contract](plugin-sdk-contract.md) · [Plugin storage contract](plugin-horizontal-scaling.md) · [Collaboration contract](collaboration-sdk-contract.md) · [File exchange](editor-file-exchange-contract.md) · [Release notes](releases/0.3.11.md) · [Documentation maintenance](documentation.md) · [Research and acceptance records](research.md)
 
 The running application provides `/api/openapi.json`. Proposed capabilities are labeled in the relevant contract; a design record does not establish that an API is exported. Research records retain their original language and date.
