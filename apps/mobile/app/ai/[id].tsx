@@ -9,7 +9,7 @@ import { ArrowDown, ArrowUp, AtSign, Check, ChevronDown, FileText, Folder, Globe
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, Clipboard, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Composer, GiftedChat, InputToolbar, type IMessage } from "react-native-gifted-chat";
-import { Button, Dialog, IconButton, Portal, TextInput } from "react-native-paper";
+import { Button, Dialog, IconButton, Portal } from "react-native-paper";
 import EventSource from "react-native-sse";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { applyProgressPatch, type AIProgress, type AIProgressPatch } from "../../../../packages/core/src/modules/ai/progress";
@@ -26,7 +26,7 @@ import { ReferencePicker } from "../../src/ai-reference-picker";
 import { aiPhaseLabel, imageRetryBlocked } from "../../src/ai-progress-label";
 import { AiSessionActions } from "../../src/ai-session-actions";
 import { AiTrace, type TraceOperation } from "../../src/ai-trace";
-import { AiChoice, AiPendingTurns, AiTurnOptions, AiWebSources } from "../../src/ai-turn-controls";
+import { AiChoice, AiPendingTurns, AiQueueEdit, AiTurnOptions, AiWebSources, type QueuedTurnEdit } from "../../src/ai-turn-controls";
 import { assetImageSource } from "../../src/asset-image";
 import type { FileItem, Location } from "../../src/file-browser-data";
 import { systemErrorMessage } from "../../src/system-errors";
@@ -180,7 +180,7 @@ export function Conversation({ sessionId, heading, resourceId, folderContext, on
   const sending = turns.some((turn) => turn.status === "sending");
   const sendPending = useRef<{ controller: AbortController; posted: boolean; cancelled: boolean; done: Promise<void> } | null>(null);
   const stopPending = useRef(false);
-  const [editingTurn, setEditingTurn] = useState<Pick<OutgoingTurn, "id" | "text" | "attachments" | "references" | "folders">>();
+  const [editingTurn, setEditingTurn] = useState<QueuedTurnEdit>();
   const [stopping, setStopping] = useState(false);
   useEffect(() => {
     if (!draftReady) return;
@@ -1149,43 +1149,11 @@ export function Conversation({ sessionId, heading, resourceId, folderContext, on
         <AiSessionActions item={{ ...detail.data.session, running: hasActiveJob }} session={session} preferences close={() => setShowFiles(false)}
           onChange={(action) => { if (action === "delete" && router.canGoBack()) router.back(); }} />
       ) : null}
+      {editingTurn ? (
+        <AiQueueEdit turn={editingTurn} change={setEditingTurn} busy={deciding} error={error}
+          close={() => setEditingTurn(undefined)} save={() => void saveQueuedEdit()} />
+      ) : null}
       <Portal>
-        <Dialog visible={!!editingTurn} onDismiss={() => { if (!deciding) setEditingTurn(undefined); }} style={styles.modelDialog}>
-          <Dialog.Title>{t("chat.queueEdit")}</Dialog.Title>
-          <Dialog.Content>
-            <TextInput mode="outlined" multiline value={editingTurn?.text ?? ""} accessibilityLabel={t("mobile.ai.placeholder")}
-              maxLength={20000} editable={!deciding} onChangeText={(text) => setEditingTurn((current) => current && { ...current, text })} />
-            {editingTurn && (editingTurn.attachments.length || editingTurn.references.length || editingTurn.folders.length) ? (
-              <ScrollView horizontal style={styles.pendingBar} contentContainerStyle={styles.pendingRow} keyboardShouldPersistTaps="handled">
-                {[
-                  ...editingTurn.attachments.map((file) => ({ key: `file:${file.localId}`, name: file.name, remove: () =>
-                    setEditingTurn((current) => current && { ...current, attachments: current.attachments.filter((item) => item.localId !== file.localId) }),
-                  })),
-                  ...editingTurn.references.map((ref) => ({ key: `ref:${ref.resourceId}`, name: ref.label, remove: () =>
-                    setEditingTurn((current) => current && { ...current, references: current.references.filter((item) => item.resourceId !== ref.resourceId) }),
-                  })),
-                  ...editingTurn.folders.map((folder) => ({ key: `folder:${folder.id}`, name: folder.name, remove: () =>
-                    setEditingTurn((current) => current && { ...current, folders: current.folders.filter((item) => item.id !== folder.id) }),
-                  })),
-                ].map(({ key, name, remove }) => (
-                  <View key={key} style={styles.pendingChip}>
-                    <Text numberOfLines={1} style={styles.pendingName}>{name}</Text>
-                    <Pressable disabled={deciding} accessibilityRole="button" accessibilityLabel={`${t("common.delete")} ${name}`}
-                      style={styles.pendingRemove} onPress={remove}>
-                      <X size={16} color={colors.secondary} />
-                    </Pressable>
-                  </View>
-                ))}
-              </ScrollView>
-            ) : null}
-            {error ? <Text style={styles.error}>{systemErrorMessage(error, t)}</Text> : null}
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button disabled={deciding} onPress={() => setEditingTurn(undefined)}>{t("common.cancel")}</Button>
-            <Button mode="contained" loading={deciding} disabled={deciding || !editingTurn?.text.trim()}
-              onPress={() => void saveQueuedEdit()}>{t("aiAdmin.save")}</Button>
-          </Dialog.Actions>
-        </Dialog>
         <Dialog visible={pickingAttachment} onDismiss={() => setPickingAttachment(false)} style={styles.modelDialog}>
           <Dialog.Title>{t("chat.upload")}</Dialog.Title>
           <Dialog.Content>
