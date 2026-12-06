@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import * as FS from "expo-file-system";
 import { Image } from "expo-image";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
@@ -34,18 +33,14 @@ async function loadPreview(session: Session, target: AiPreviewTarget, signal: Ab
   const mime = target.mime || (target.kind === "files/items" ? (await api<{ mime: string }>(`/files/items/${id}/info`, { session, signal })).mime : "");
   if (mime.startsWith("image/")) return { name: target.name, image: base };
   if (!mime.startsWith("text/") && !["application/json", "application/xml"].includes(mime)) return { name: target.name };
-  if (!FS.cacheDirectory) throw new Error("file_read_failed");
-  const temporary = `${FS.cacheDirectory}ai-preview-${id}-${Date.now()}.txt`;
-  try {
-    const result = await FS.downloadAsync(base, temporary, { headers: { Authorization: `Bearer ${session.token}` } });
-    if (result.status !== 200) throw new Error("file_read_failed");
-    signal.throwIfAborted();
-    const info = await FS.getInfoAsync(temporary);
-    const text = info.exists && !info.isDirectory && info.size <= textLimit ? await FS.readAsStringAsync(temporary) : undefined;
-    return { name: target.name, text };
-  } finally {
-    await FS.deleteAsync(temporary, { idempotent: true }).catch(() => undefined);
-  }
+  const response = await fetch(base, {
+    signal,
+    headers: { Authorization: `Bearer ${session.token}`, Range: `bytes=0-${textLimit - 1}` },
+  });
+  if (response.status === 416 && response.headers.get("Content-Range") === "bytes */0") return { name: target.name };
+  if (!response.ok) throw new Error("file_read_failed");
+  if (Number(response.headers.get("Content-Length")) > textLimit) return { name: target.name };
+  return { name: target.name, text: (await response.text()).slice(0, textLimit) };
 }
 
 export function AiPreview({ session, target, close, open, workspace }: {
