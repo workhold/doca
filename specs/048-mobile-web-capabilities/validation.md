@@ -16,10 +16,12 @@
 | AC-006 | Android 15 模拟器的已签名 APK 在文档面板收藏并置顶，返回首页后在两个筛选中找到同一文档。接口读回同一账号的收藏和置顶列表。 |
 | AC-007 | Android 将原文件复制到共享目录，原件保留。通过另一协作者账号读到副本，确认归属目标目录所有者并复用原存储对象。文件接口用例覆盖只读目标拒绝和复制目录到自身或子目录的拒绝结果。 |
 | AC-008 | Android 从通知分别打开工单详情、指定评论和插件指向的知识库页。375 点 Chromium 验证紧凑编辑器中的目标评论、获授权插件通知的 303 跳转，以及同一浏览器换到另一账号后拒绝打开该通知。验证使用隔离测试插件，知识册任务链接由路由测试覆盖。 |
-| AC-009 | 连续两次运行 Expo iOS 预构建得到相同应用委托。用 Xcode 27 的 Release 配置生成 ARM64 模拟器包，解压后在 iOS 27 模拟器安装和启动。运行时打开设置链接显示个人设置，冷启动的登录链接保留原服务器地址。构建在隔离 CocoaPods 目录关闭 fmt 11.0.2 的 `consteval` 分支。EAS 项目当前缺少可用于 iOS 真机内测的签名资料。 |
+| AC-009 | 连续两次运行 Expo iOS 预构建得到相同应用委托。用 Xcode 27 的 Release 配置生成 ARM64 模拟器包，解压后在 iOS 27 模拟器安装和启动。运行时打开设置链接显示个人设置，冷启动的登录链接保留原服务器地址。EAS 项目当前缺少可用于 iOS 真机内测的签名资料。 |
 
 第一轮的手机和仓库类型检查、Web 构建、双平台 Hermes 生产 bundle 和 199 项针对性测试通过，记录保存在 `artifacts/verification/mobile-web-capabilities/`。
 
 第二轮应用代码 `445c7fa8` 的类型检查、Web 构建、SDD 与文档检查通过。配置固定 PDF 渲染器后，全量 Vitest 运行通过 3,780 项，跳过 11 项。Android APK 证书与原版 0.3.13 一致，覆盖安装后保留测试账号会话。Web 静态包与 Linux ARM64 Docker 镜像已生成并校验 SHA-256。镜像用独立数据卷启动，读取 `/health` 和 Web 入口脚本成功。GitHub 的 Application、SDD、文档、桌面及 PostgreSQL 17/18 检查通过。第二轮原始证据保存在 `artifacts/verification/mobile-capability-parity/`。
+
+iOS 模拟器包包含提交 `26aee2eb` 的场景配置。Xcode 27 的 Apple Clang 调用 fmt 11.0.2 的 `consteval` 构造函数时编译失败。在隔离 CocoaPods 目录中使用已验证的 [fmt 编译补丁](../../apps/mobile/patches/fmt-11.0.2-xcode27.patch)，等价复现命令为 `patch -d apps/mobile/ios/Pods/fmt -p1 -i "$PWD/apps/mobile/patches/fmt-11.0.2-xcode27.patch"`。补丁应用在 `pod install` 之后和 `xcodebuild` 之前。
 
 外部身份服务、系统浏览器下载、第三方插件的具体业务操作与已部署实例有待单独验证。调查与记录耗时未单独计量。
