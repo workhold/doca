@@ -2641,6 +2641,7 @@ export const zh = {
   "mobile.me.title": "我的",
   "mobile.me.backends": "切换后端",
   "mobile.me.settings": "个人设置",
+  "mobile.webWorkspace": "Web 工作台",
   "mobile.me.no.shortcuts": "暂无更多入口",
   "mobile.ai.placeholder": "发消息…",
   "mobile.ai.no.sessions": "暂无会话",

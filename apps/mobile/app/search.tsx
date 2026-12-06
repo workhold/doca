@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text } from "react-native-paper";
 import { api, type Resource } from "../src/api";
+import { useAuth } from "../src/auth";
 import { colors } from "../src/chrome";
 import { DocumentRowMetadata } from "../src/document-row-metadata";
 import { useI18n } from "../src/locale";
@@ -36,9 +37,11 @@ function openFile(router: ReturnType<typeof useRouter>, file: FileHit) {
     router.push({ pathname: "/document/[id]", params: { id: location.parentId, title: location.name || file.name } });
     return;
   }
-  const last = [...(location.navigation ?? [])].reverse().find((item) => item.id && item.id !== "root");
-  const rootFolderId = location.sharedRoot?.id ?? location.navigation?.find((item) => item.type === "folder")?.id;
-  const context = rootFolderId ? { rootFolderId } : {};
+  const trail = location.navigation?.filter((item) => item.id && item.id !== "root") ?? [];
+  const last = trail.at(-1);
+  const rootFolderId = location.sharedRoot?.id ?? trail.find((item) => item.type === "folder")?.id;
+  const container = trail.at(-2);
+  const context = { ...(rootFolderId ? { rootFolderId } : {}), ...(container?.type === "folder" && container.id ? { containerId: container.id } : {}) };
   if (last?.id) {
     const parentType = last.type === "system" || last.type === "document" ? last.type : "folder";
     router.push({ pathname: "/folder/[id]", params: { id: last.id, title: last.name || "文件夹", parentType, ...context } });
@@ -51,6 +54,7 @@ export default function SearchScreen() {
   const navigation = useNavigation();
   const router = useRouter();
   const { t } = useI18n();
+  const { session } = useAuth();
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<Mode>("keyword");
   const [keyword, setKeyword] = useState("");
@@ -65,20 +69,18 @@ export default function SearchScreen() {
   }, [draft, mode]);
   const active = mode === "keyword" ? keyword : aiQuery;
   const results = useQuery({
-    queryKey: ["search", mode, active],
-    enabled: mode === "keyword" || !!aiQuery,
-    queryFn: async () => {
+    queryKey: ["search", session?.origin, mode, active],
+    enabled: !!session && (mode === "keyword" || !!aiQuery),
+    queryFn: async ({ signal }) => {
       const documents = await api<SearchPage>(
         `/search/documents?${new URLSearchParams({
           q: active,
           mode,
           scope: active ? "all" : "recent",
-        })}`,
+        })}`, { session, signal },
       );
       if (!active) return { documents: documents.items, files: [] as FileHit[], notice: documents.notice };
-      const [files] = await Promise.all([
-        api<{ items: FileHit[] }>(`/files/search?${new URLSearchParams({ q: active, limit: "30", mode })}`).catch(() => ({ items: [] as FileHit[] })),
-      ]);
+      const files = await api<{ items: FileHit[] }>(`/files/search?${new URLSearchParams({ q: active, limit: "30", mode })}`, { session, signal }).catch(() => ({ items: [] as FileHit[] }));
       return { documents: documents.items, files: files.items, notice: documents.notice };
     },
   });

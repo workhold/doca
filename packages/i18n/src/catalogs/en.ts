@@ -2851,6 +2851,7 @@ export const en = {
   "mobile.me.title": "My account",
   "mobile.me.backends": "Switch server",
   "mobile.me.settings": "Personal settings",
+  "mobile.webWorkspace": "Web workspace",
   "mobile.me.no.shortcuts": "No additional shortcuts",
   "mobile.ai.placeholder": "Send a message…",
   "mobile.ai.no.sessions": "No conversations yet",

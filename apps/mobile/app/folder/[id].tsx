@@ -5,20 +5,19 @@ import { FolderBrowser } from "../../src/folder-browser";
 import { useI18n } from "../../src/locale";
 
 export default function Folder() {
-  const { id, title, parentType, rootFolderId } = useLocalSearchParams<{
+  const { id, title, parentType, rootFolderId, containerId } = useLocalSearchParams<{
     id: string;
     title?: string;
     parentType?: string;
     rootFolderId?: string;
+    containerId?: string;
   }>();
   const { t } = useI18n();
   const type = parentType === "system" || parentType === "document" ? parentType : "folder";
-  return (
+  return type === "system" && id === "system" ? (
     <>
       <Stack.Screen options={{ title: folderTitle({ id, type, name: title || "" }, t) }} />
-      {type === "system" && id === "system"
-        ? <FileCategories system />
-        : <FolderBrowser key={`${type}:${id}`} parentType={type} parentId={id} rootFolderId={rootFolderId} />}
+      <FileCategories system />
     </>
-  );
+  ) : <FolderBrowser key={`${type}:${id}`} parentType={type} parentId={id} rootFolderId={rootFolderId} containerId={containerId} title={title} />;
 }

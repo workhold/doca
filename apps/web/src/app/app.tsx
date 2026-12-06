@@ -30,7 +30,7 @@ import {
 import { pluginRouteScope } from "./plugin-route-scope.js";
 import { useDismissibleDetails } from "@web/shared/dismissible-details.js";
 
-import { navigationTitle, type MessageKey } from "@doca/i18n";
+import { navigationTitle, notificationMessageKey, type MessageKey } from "@doca/i18n";
 import { AIProvider } from "@web/features/ai/ai-context.js";
 import { publishNotificationUnread } from "@web/shared/notification-unread.js";
 import { useI18n } from "@web/shared/i18n.js";
@@ -105,6 +105,7 @@ import { Avatar, Profile, PersonalSettings } from "@web/features/account/profile
 import { CoverDialog, ResourceActionDialog } from "@web/features/documents/uploads.js";
 import type { FileLocation } from "@web/features/files/files.js";
 import { MobileTicketRedeem, postMobileEditor } from "@web/features/mobile/ticket-redeem.js";
+import { OpenNotification } from "@web/features/mobile/open-notification.js";
 import { SubscribeLibraryHost } from "@web/features/knowledge/subscribe-library.js";
 import {
   pluginMessage,
@@ -177,6 +178,9 @@ type ShareInvitation = {
   role: string;
 };
 export function App() {
+  if (location.hash.startsWith("#/m/workspace-auth?")) return <MobileTicketRedeem workspace />;
+  const notification = /^#\/notifications\/open\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(location.hash)?.[1];
+  if (notification) return <OpenNotification id={notification} />;
   return (
     <>
       <UserMentionLinkStyles />
@@ -2348,31 +2352,7 @@ function Notifications() {
           {error && <Feedback message={error} tone="error" />}
           {!data.items.length && <p>{t("shell.noNotifications")}</p>}
           {data.items.map((n) => {
-            const baseDescription = n.description ??
-              (
-                {
-                  "comment.created": t("notify.comment.created"),
-                  "knowledge_book.failed": t("notify.knowledgeBook.failed"),
-                  "knowledge_book.review": t("notify.knowledgeBook.review"),
-                  "knowledge_book.publication": t("notify.knowledgeBook.publication"),
-                  "comment.mentioned": t("notify.comment.mentioned"),
-                  "document.mentioned": t("notify.document.mentioned"),
-                  "favorite.added": t("notify.favorite.added"),
-                  "like.added": t("notify.like.added"),
-                  "resource.permissions_changed": t("notify.resource.permissions_changed"),
-                  "resource.invited": t("notify.resource.invited"),
-                  "access.requested": t("notify.access.requested"),
-                  "access.approved": t("notify.access.approved"),
-                  "access.rejected": t("notify.access.rejected"),
-                  "invitation.accepted": t("notify.invitation.accepted"),
-                  "invitation.rejected": t("notify.invitation.rejected"),
-                  "resource.transferred": t("notify.resource.transferred"),
-                  "ticket.updated": t("notify.ticket.updated"),
-                  "ticket.reminded": t("notify.ticket.reminded"),
-                  "access.cancelled": t("notify.access.cancelled"),
-                  "invitation.cancelled": t("notify.invitation.cancelled"),
-                } as Record<string, string>
-              )[n.type] ?? t("notify.fallback");
+            const baseDescription = n.description ?? t(notificationMessageKey(n.type));
             const grantedRole = n.grantedPermission?.role;
             const roleLabel = ({
               reader: t("role.reader"),

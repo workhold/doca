@@ -18,7 +18,7 @@ import { api, ApiError, uuid, type Resource } from "../../src/api";
 import { AnswerBody, ApprovalCards, type ApprovalItem } from "../../src/ai-answer";
 import { fitsAiAttachments, prepareAiAttachment, type AiAttachmentLimits, type ChatAttachment, type DraftAttachment } from "../../src/ai-attachments";
 import { useAiDraft, type ApprovalOptions, type ChatFolder, type ChatReference, type OutgoingTurn } from "../../src/ai-drafts";
-import { AiFilePicker } from "../../src/ai-file-picker";
+import { DocaFilePicker } from "../../src/doca-file-picker";
 import { availableChatModel, type ChatModelOptions } from "../../src/ai-model";
 import { openDocument } from "../../src/ai-open";
 import { ReferencePicker } from "../../src/ai-reference-picker";
@@ -1075,7 +1075,7 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
           </View>
         )}
       />
-      {pickingDoca ? <AiFilePicker session={session} onFiles={attachDocaFiles} onLocation={attachLocation} close={() => setPickingDoca(false)} /> : null}
+      {pickingDoca ? <DocaFilePicker session={session} onFiles={attachDocaFiles} onLocation={attachLocation} close={() => setPickingDoca(false)} /> : null}
       {pickingTools ? <AiTurnOptions session={session} skills={skillIds} setSkills={setSkillIds} approvals={skipApprovals} setApprovals={setSkipApprovals} close={() => setPickingTools(false)} /> : null}
       {pickingReference ? (
         <ReferencePicker

@@ -47,6 +47,7 @@ function MobileBrowseRail() {
   const hidden = !session
     || pathname === "/login"
     || pathname === "/scan"
+    || pathname === "/web-workspace"
     || pathname.startsWith("/document/")
     || pathname.startsWith("/plugin/")
     || pathname.startsWith("/ai/");
@@ -292,8 +293,10 @@ function RootShell() {
               <Stack.Screen name="ai/[id]" options={{ title: t("mobile.screen.conversation") }} />
               <Stack.Screen name="ai/document" options={{ title: t("chat.writing") }} />
               <Stack.Screen name="account" options={{ title: t("mobile.screen.account") }} />
+              <Stack.Screen name="avatar" options={{ title: t("profile.chooseAvatar") }} />
               <Stack.Screen name="me" options={{ title: t("mobile.me.title") }} />
               <Stack.Screen name="notifications" options={{ title: t("shell.notifications") }} />
+              <Stack.Screen name="web-workspace" options={{ title: t("mobile.webWorkspace") }} />
             </Stack>
           </View>
         </View>

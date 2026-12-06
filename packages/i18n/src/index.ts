@@ -17,6 +17,7 @@ export {
   translate,
 } from "./translate";
 export { interpolate, lookupTemplate, type MessageValues } from "./message-template";
+export { notificationMessageKey } from "./notification-message";
 export {
   bilingualLocale,
   defaultLocale,

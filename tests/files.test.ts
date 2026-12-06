@@ -439,6 +439,34 @@ async function signInFileUser(login: string) {
   cookie = String(response.headers["set-cookie"]).split(";")[0]!;
 }
 
+it("renames a shared folder as its manager without changing ownership or access", async () => {
+  const manager = await fileTestUser("folder-manager");
+  const reader = await fileTestUser("folder-reader");
+  const shared = await request("POST", "/files/folders", { name: "Team files", parentId: "shared" });
+  expect(shared.statusCode, shared.body).toBe(200);
+  const folder = shared.json();
+  const child = await request("POST", "/files/folders", { name: "Child", parentId: folder.id });
+  expect(child.statusCode, child.body).toBe(200);
+  const path = `/files/folders/${folder.id}`;
+  for (const [user, role] of [[manager, "admin"], [reader, "reader"]] as const) {
+    const grant = await request("PUT", `${path}/shares`, { userId: user.id, role });
+    expect(grant.statusCode, grant.body).toBe(200);
+  }
+
+  await signInFileUser("folder-manager");
+  expect((await request("PATCH", path, { name: "Stale name", version: folder.version + 1 })).statusCode).toBe(409);
+  const renamed = await request("PATCH", path, { name: "Renamed team files", version: folder.version });
+  expect(renamed.statusCode, renamed.body).toBe(200);
+  const current = await db.selectFrom("file_folders").selectAll().where("id", "=", folder.id).executeTakeFirstOrThrow();
+  expect(current).toMatchObject({ name: "Renamed team files", owner_id: folder.owner_id, parent_id: "shared", version: folder.version + 1 });
+  expect(await db.selectFrom("file_folders").selectAll().where("id", "=", child.json().id).executeTakeFirstOrThrow()).toMatchObject({ owner_id: folder.owner_id, parent_id: folder.id });
+
+  await signInFileUser("folder-reader");
+  expect((await request("PATCH", path, { name: "Reader name", version: current.version })).statusCode).toBe(403);
+  const listed = await request("GET", "/files/shared-folders");
+  expect(listed.json().items).toEqual(expect.arrayContaining([expect.objectContaining({ id: folder.id, name: current.name, role: "reader" })]));
+});
+
 it("enforces folder link limits, supports custom and unlimited values, and does not count direct members", async () => {
   const bob = await fileTestUser("bob"), charlie = await fileTestUser("charlie"), ownerCookie = cookie;
   const folder = (await request("POST", "/files/folders", { name: "限额资料", parentId: "shared" })).json();
@@ -502,6 +530,50 @@ it("records direct folder grants as completed invitation tickets and notifies th
   expect(notice.items).toEqual(expect.arrayContaining([expect.objectContaining({ ticket_id: invitation.json().ticketId, type: "resource.permissions_changed", title: folder.name })]));
 });
 
+it("copies a file into a shared folder for its owner and readers", async () => {
+  const manager = await fileTestUser("copy-manager");
+  const reader = await fileTestUser("copy-reader");
+  const shared = await request("POST", "/files/folders", {
+    name: "Destination",
+    parentId: "shared",
+  });
+  expect(shared.statusCode, shared.body).toBe(200);
+  const folder = shared.json();
+  for (const [user, role] of [[manager, "admin"], [reader, "reader"]] as const) {
+    const grant = await request("PUT", `/files/folders/${folder.id}/shares`, {
+      userId: user.id,
+      role,
+    });
+    expect(grant.statusCode, grant.body).toBe(200);
+  }
+
+  await signInFileUser("copy-manager");
+  const content = Buffer.from("the original content");
+  const upload = await request("POST", "/files/items?filename=original.txt", content, "application/octet-stream");
+  expect(upload.statusCode, upload.body).toBe(200);
+  const original = upload.json();
+  const destination = { parentType: "folder", parentId: folder.id };
+  const result = await request("POST", `/files/items/${original.id}/copy`, destination);
+  expect(result.statusCode, result.body).toBe(200);
+  const copied = result.json();
+  expect(copied.id).not.toBe(original.id);
+  expect(copied).toMatchObject({
+    owner_id: folder.owner_id,
+    parent_id: folder.id,
+    name: original.name,
+    storage_object_id: original.storage_object_id,
+  });
+  expect((await request("GET", "/files?parentType=system&parentId=root")).json().files)
+    .toEqual(expect.arrayContaining([expect.objectContaining({ id: original.id })]));
+
+  await signInFileUser("copy-reader");
+  const listed = await request("GET", `/files?parentType=folder&parentId=${folder.id}`);
+  expect(listed.statusCode, listed.body).toBe(200);
+  expect(listed.json().files).toEqual([expect.objectContaining({ id: copied.id })]);
+  expect((await request("GET", `/files/items/${copied.id}/content`)).rawPayload).toEqual(content);
+  expect((await request("POST", `/files/items/${copied.id}/copy`, destination)).statusCode).toBe(403);
+});
+
 it("recursively copies folders into a shared destination without duplicating storage", async () => {
   const source = await request("POST", "/files/folders", {
     name: "待共享资料",
@@ -522,9 +594,15 @@ it("recursively copies folders into a shared destination without duplicating sto
     parentId: "shared",
   });
 
+  const sourcePath = `/files/folders/${source.json().id}/copy`;
+  for (const parentId of [source.json().id, child.json().id]) {
+    expect((await request("POST", sourcePath, { parentId })).statusCode).toBe(400);
+  }
+  expect((await request("GET", `/files?parentType=folder&parentId=${child.json().id}`)).json().folders).toEqual([]);
+
   const copied = await request(
     "POST",
-    `/files/folders/${source.json().id}/copy`,
+    sourcePath,
     { parentId: shared.json().id },
   );
   expect(copied.statusCode, copied.body).toBe(200);

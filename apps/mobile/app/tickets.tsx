@@ -1,7 +1,7 @@
 import { htmlLang, type MessageKey } from "@doca/i18n";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { Clipboard, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "react-native-paper";
 import { api, isAccessDenied } from "../src/api";
@@ -65,7 +65,7 @@ function TicketList({ resourceKind, resourceId }: { resourceKind: PermissionKind
   if (resource) params.set("resourceKind", resource);
   if (scope) params.set("resourceId", scope);
   if (type) params.set("kind", type);
-  if (states.length) params.set("status", states.join(","));
+  if (states.length && !mine) params.set("status", states.join(","));
   if (mine) params.set("onlyMine", "true");
   const query = useInfiniteQuery({
     queryKey: ["tickets", session?.origin, params.toString()],
@@ -75,19 +75,26 @@ function TicketList({ resourceKind, resourceId }: { resourceKind: PermissionKind
     queryFn: ({ pageParam, signal }) => api<{ items: Ticket[]; nextOffset: number | null }>(`/tickets?${params}&offset=${pageParam}`, { session, signal }),
     getNextPageParam: (page) => page.nextOffset ?? undefined,
   });
-  const refresh = usePull(query.refetch);
+  const { refetch } = query;
+  useFocusEffect(useCallback(() => {
+    if (session) void refetch({ cancelRefetch: false });
+  }, [refetch, session]));
+  const refresh = usePull(refetch);
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   if (!session) return <EmptyState title={t("role.none")} />;
   return (
     <ResourceForm refresh={refresh}>
-      <FormButton mode="outlined" onPress={() => setFilters(!filters)}>{t("search.filters")}</FormButton>
+      <View style={styles.actions}>
+        <FormButton mode={mine ? "outlined" : "contained-tonal"} accessibilityState={{ selected: !mine }} onPress={() => setMine(false)}>{t("ticket.all")}</FormButton>
+        <FormButton mode={mine ? "contained-tonal" : "outlined"} accessibilityState={{ selected: mine }} onPress={() => setMine(true)}>{t("ticket.mine")}</FormButton>
+        <FormButton icon="filter-variant" accessibilityState={{ expanded: filters }} onPress={() => setFilters(!filters)}>{t("search.filters")}</FormButton>
+      </View>
       {scope ? <FormButton onPress={() => setScope(undefined)}>{t("ticket.clearResource")}</FormButton> : null}
       {filters ? (
         <FormSection title={t("search.filterTitle")}>
           {!scope ? <FormChoices value={resource} choices={[{ value: "", label: t("ticket.allResources") }, ...Object.entries(resourceLabels).map(([value, label]) => ({ value, label: t(label) }))]} onChange={setResource} /> : null}
           <FormChoices value={type} choices={[{ value: "", label: t("ticket.allTypes") }, ...Object.entries(kindLabels).map(([value, label]) => ({ value, label: t(label) }))]} onChange={setType} />
-          {statusFilters.map((state) => <FormToggle key={state} label={t(stateLabels[state])} value={states.includes(state)} onChange={(enabled) => setStates((values) => enabled ? [...values, state] : values.filter((item) => item !== state))} />)}
-          <FormToggle label={t("ticket.mine")} value={mine} onChange={setMine} />
+          {!mine ? statusFilters.map((state) => <FormToggle key={state} label={t(stateLabels[state])} value={states.includes(state)} onChange={(enabled) => setStates((values) => enabled ? [...values, state] : values.filter((item) => item !== state))} />) : null}
         </FormSection>
       ) : null}
       {query.isPending ? <LoadingState label={t("ticket.loading")} /> : null}
@@ -95,7 +102,11 @@ function TicketList({ resourceKind, resourceId }: { resourceKind: PermissionKind
       {query.isError ? <FormButton onPress={() => void query.refetch()}>{t("shell.retry")}</FormButton> : null}
       {!items.length && query.isSuccess ? <EmptyState title={t("ticket.empty")} /> : null}
       {items.map((ticket) => (
-        <FormRow key={ticket.id} label={ticket.resource?.title ?? t("ticket.resource")} detail={`${t(kindLabels[ticket.kind])} · ${t(stateLabels[ticket.status])} · ${new Date(ticket.createdAt).toLocaleDateString(htmlLang(locale))}`} onPress={() => router.push({ pathname: "/tickets", params: { ticketId: ticket.id } })} />
+        <FormRow key={ticket.id} label={ticket.resource?.title ?? t("ticket.resource")} detail={[
+          t(kindLabels[ticket.kind]), t(stateLabels[ticket.status]),
+          ticket.role ? roleText(t, ticket.role) : null,
+          new Date(ticket.createdAt).toLocaleDateString(htmlLang(locale)),
+        ].filter(Boolean).join(" · ")} onPress={() => router.push({ pathname: "/tickets", params: { ticketId: ticket.id } })} />
       ))}
       {query.hasNextPage ? <FormButton disabled={query.isFetchingNextPage} loading={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()}>{t("navigation.more")}</FormButton> : null}
     </ResourceForm>
@@ -130,6 +141,10 @@ function TicketDetail({ id }: { id: string }) {
     return <ResourceForm><FormFeedback error={query.error} /><FormButton onPress={() => void query.refetch()}>{t("shell.retry")}</FormButton></ResourceForm>;
   }
   const steps = ticket.operation.grantMode === "direct" ? [t("ticket.submitted"), t("ticket.directGrant"), t("ticket.grantedRole")] : ticket.steps;
+  const name = (person: Person | null) => person ? [person.display_name, person.public_id ? `@${person.public_id}` : null].filter(Boolean).join(" · ") : t("ticket.identityHidden");
+  const operation = ticket.operation;
+  const scopeLabel = t(operation.includeDescendants ? "role.scope.descendants" : "role.scope.node");
+  const currentStep = ticket.status === "pending" ? steps[1] : ticket.status === "completed" ? steps[2] : t("ticket.ended");
 
   return (
     <ResourceForm>
@@ -148,10 +163,16 @@ function TicketDetail({ id }: { id: string }) {
           <FormButton onPress={() => void query.refetch()}>{t("admin.refresh")}</FormButton>
         </View>
         {copyStatus === "copied" ? <FormFeedback notice={t("ticket.copied")} /> : copyStatus === "manual" ? <Text selectable>{link}</Text> : null}
-        <FormRow label={t("ticket.initiator")} detail={ticket.initiator?.display_name ?? t("ticket.identityHidden")} />
-        <FormRow label={t(ticket.kind === "invitation" ? "ticket.invitee" : "ticket.applicant")} detail={ticket.subject?.display_name ?? t("ticket.identityHidden")} />
+        <FormRow label={t("ticket.col.step")} detail={currentStep} />
+        <FormRow label={t("ticket.initiator")} detail={name(ticket.initiator)} />
+        <FormRow label={t(ticket.kind === "invitation" ? "ticket.invitee" : "ticket.applicant")} detail={name(ticket.subject)} />
         <Text style={styles.muted}>{ticket.processorsHidden ? t("ticket.handlersHidden") : ticket.processors.length ? ticket.processors.map((person) => person.display_name).join(" · ") : t("ticket.noHandler")}</Text>
         {ticket.role ? <FormRow label={t("ticket.requestedRole")} detail={roleText(t, ticket.role)} /> : null}
+        {operation.role && (ticket.status === "completed" || ticket.kind === "invitation") ? (
+          <FormRow label={t(ticket.status === "completed" ? "ticket.grantedRole" : "ticket.inviteScope")} detail={`${roleText(t, operation.role)} · ${scopeLabel}`} />
+        ) : null}
+        <FormRow label={t("ticket.resourceKind")} detail={t(resourceLabels[ticket.resourceKind])} />
+        <FormRow label={t("ticket.col.created")} detail={fmt(ticket.createdAt)} />
         {ticket.expiresAt ? <FormRow label={t("ticket.expires")} detail={fmt(ticket.expiresAt)} /> : null}
         {ticket.message ? <FormRow label={t(ticket.kind === "invitation" ? "ticket.inviteNote" : "ticket.requestNote")} detail={ticket.message} /> : null}
         <FormFeedback error={query.error} />
