@@ -337,5 +337,5 @@ const styles = StyleSheet.create({
   stepHeader: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 4 },
   section: { padding: 8, gap: 4, backgroundColor: colors.bg, borderRadius: 8 },
   stepText: { color: colors.ink, fontSize: 13, lineHeight: 18 },
-  stepDetail: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  stepDetail: { color: colors.secondary, fontSize: 12, marginTop: 2 },
 });

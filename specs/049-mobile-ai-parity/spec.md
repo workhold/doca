@@ -1,7 +1,7 @@
 # 手机 AI 交互与工具调用对齐
 
 **Level**: full
-**Status**: accepted
+**Status**: implemented
 **Created**: 2026-12-06
 **Decision**: 用户要求对齐手机与 Web 的 AI 交互和工具调用展示，并发布 GitHub Release 与 Docker Hub 镜像。手机首次为 AI 草稿和待发送消息创建独立的持久记录，按 full 记录。
 

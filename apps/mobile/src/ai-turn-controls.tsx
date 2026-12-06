@@ -118,11 +118,11 @@ export function AiPendingTurns({ turns, retry, dismiss, edit, promote, busy }: {
               {turn.error ? systemErrorMessage(turn.error, t) : t(turn.status === "sending" ? "chat.sending" : "chat.sendQueued")}
             </Text>
           </View>
-          {turn.status === "failed" ? <IconButton icon="refresh" accessibilityLabel={t("chat.retrySend")} disabled={busy} onPress={() => retry(turn.id)} /> : null}
+          {turn.status === "failed" ? <IconButton style={styles.queueAction} icon="refresh" accessibilityLabel={t("chat.retrySend")} disabled={busy} onPress={() => retry(turn.id)} /> : null}
           {turn.status !== "sending" ? <>
-            <IconButton icon="arrow-up" accessibilityLabel={t("chat.queueSendNow")} disabled={busy} onPress={() => promote(turn.id)} />
-            <IconButton icon="pencil-outline" accessibilityLabel={t("chat.queueEdit")} disabled={busy || !!turn.retryOf} onPress={() => edit(turn)} />
-            <IconButton icon="close" accessibilityLabel={t("chat.queueWithdraw")} disabled={busy} onPress={() => dismiss(turn.id)} />
+            <IconButton style={styles.queueAction} icon="arrow-up" accessibilityLabel={t("chat.queueSendNow")} disabled={busy} onPress={() => promote(turn.id)} />
+            <IconButton style={styles.queueAction} icon="pencil-outline" accessibilityLabel={t("chat.queueEdit")} disabled={busy || !!turn.retryOf} onPress={() => edit(turn)} />
+            <IconButton style={styles.queueAction} icon="close" accessibilityLabel={t("chat.queueWithdraw")} disabled={busy} onPress={() => dismiss(turn.id)} />
           </> : null}
         </View>
       ))}
@@ -194,6 +194,7 @@ const styles = StyleSheet.create({
   pending: { maxHeight: 110, marginHorizontal: 13, marginBottom: 5 },
   pendingRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, backgroundColor: colors.bg },
   pendingCopy: { flex: 1 },
+  queueAction: { width: 44, height: 44, margin: 0 },
   editPage: { flex: 1, backgroundColor: colors.card },
   editLayout: { flex: 1 },
   editHeader: { padding: 16 },
