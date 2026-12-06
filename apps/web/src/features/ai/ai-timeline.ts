@@ -1,37 +1,7 @@
-import { decodeSystemError } from "@doca/i18n";
-
-/** Only explicit structured reasons disable retry; historical display text is opaque. */
-export function imageRetryBlocked(error: string) {
-  return ["image_result_uncertain", "image_save_failed", "image_save_failed_retry_blocked"]
-    .includes(decodeSystemError(error)?.code ?? "");
-}
+export { completionPresentation, imageRetryBlocked } from "@core/modules/ai/progress-label.js";
 
 type Message = { id: string; role: string; createdAt?: string };
 type Job = { id: string; status: string; created_at?: string };
-type CompletionProgress = {
-  questions?: unknown[];
-  pendingAccess?: unknown;
-  plan?: { mode?: string };
-  review?: { verdict?: string };
-};
-
-export type CompletionPresentation =
-  "done" | "waiting-choice" | "waiting-access" | "waiting-input";
-
-/** Derive presentation from structured state, never from localized phase text. */
-export function completionPresentation(
-  progress?: CompletionProgress | null,
-): CompletionPresentation {
-  if (progress?.questions?.length) return "waiting-choice";
-  if (progress?.pendingAccess) return "waiting-access";
-  if (
-    progress?.plan?.mode === "clarify" ||
-    progress?.review?.verdict === "needs_user"
-  )
-    return "waiting-input";
-  return "done";
-}
-
 // Pair turns by persistent job IDs, never by prompt text or completion order.
 export function aiTimeline<M extends Message, J extends Job>(
   messages: M[],

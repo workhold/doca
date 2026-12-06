@@ -1,3 +1,4 @@
+import { notificationMessageKey } from "@doca/i18n";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Redirect, Stack, useFocusEffect, useRouter } from "expo-router";
 import { Bell, ChevronRight } from "lucide-react-native";
@@ -7,34 +8,17 @@ import { Button, Text } from "react-native-paper";
 import { api } from "../src/api";
 import { useAuth } from "../src/auth";
 import { colors, EmptyState, LoadingState } from "../src/chrome";
-import { parseDocumentLink } from "../src/document-link";
 import { useI18n } from "../src/locale";
-import { idPattern } from "../src/permissions/api";
+import { mobileNotificationTarget, type NoticeReference } from "../src/notification-target";
 import type { Session } from "../src/session";
 
-type Notice = {
-  id: string;
+type Notice = NoticeReference & {
   title: string | null;
   description?: string;
   actorName?: string | null;
-  href?: string;
-  resource_id: string | null;
-  ticket_id?: string | null;
   read_at: string | null;
-  type: string;
 };
 type NoticePage = { items: Notice[]; unread: number; nextOffset: number | null };
-
-function documentTarget(item: Notice) {
-  if (item.href || item.ticket_id || item.type === "resource.invited" || item.type.startsWith("access.")) return null;
-  return item.resource_id;
-}
-
-function ticketTarget(item: Notice, origin: string) {
-  if (item.ticket_id && idPattern.test(item.ticket_id)) return item.ticket_id;
-  const link = item.href ? parseDocumentLink(item.href, origin) : null;
-  return link?.type === "ticket" ? link.id : null;
-}
 
 export default function Notifications() {
   const { ready, session } = useAuth();
@@ -70,13 +54,21 @@ function NoticeList({ session }: { session: Session }) {
 
   function openNotice(item: Notice) {
     if (!focused.current) return;
-    const ticketId = ticketTarget(item, session.origin);
-    if (ticketId) {
-      router.push({ pathname: "/tickets", params: { ticketId } });
-      return;
+    const target = mobileNotificationTarget(item, session.origin);
+    switch (target?.kind) {
+      case "ticket":
+        router.push({ pathname: "/tickets", params: target.id ? { ticketId: target.id } : {} });
+        break;
+      case "document":
+        router.push({
+          pathname: "/document/[id]",
+          params: { id: target.id, title: item.title ?? "", ...(target.find ? { find: target.find } : {}) },
+        });
+        break;
+      case "workspace":
+        router.push({ pathname: "/web-workspace", params: { path: target.path } });
+        break;
     }
-    const id = documentTarget(item);
-    if (id) router.push({ pathname: "/document/[id]", params: { id, title: item.title ?? "" } });
   }
 
   async function mark(item?: Notice) {
@@ -131,8 +123,8 @@ function NoticeList({ session }: { session: Session }) {
           <Button loading={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()}>{t("navigation.more")}</Button>
         ) : null}
         renderItem={({ item }) => {
-          const linked = !!(documentTarget(item) || ticketTarget(item, session.origin));
-          const description = item.description || item.actorName;
+          const linked = !!mobileNotificationTarget(item, session.origin);
+          const description = item.description ?? [item.actorName, t(notificationMessageKey(item.type))].filter(Boolean).join(" · ");
           return (
             <Pressable
               accessibilityRole={linked || !item.read_at ? "button" : undefined}
@@ -142,7 +134,7 @@ function NoticeList({ session }: { session: Session }) {
             >
               <Bell size={19} color={item.read_at ? colors.secondary : colors.accent} />
               <View style={styles.copy}>
-                <Text style={styles.title}>{item.title || t("notify.fallback")}</Text>
+                <Text style={styles.title}>{item.title || t(item.ticket_id ? "shell.ticket" : "shell.unnamed")}</Text>
                 {description && description !== item.title ? <Text style={styles.muted}>{description}</Text> : null}
               </View>
               {linked ? <ChevronRight size={17} color={colors.secondary} /> : null}

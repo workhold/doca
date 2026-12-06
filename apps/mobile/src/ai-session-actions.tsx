@@ -55,7 +55,7 @@ export function AiSessionActions({ item, session, close, onChange, preferences }
       }
       if (action === "delete") {
         await api(path, { method: "DELETE", session });
-        forgetAiDraft(session, item.id);
+        void forgetAiDraft(session, item.id).catch(() => undefined);
       } else {
         await api(path, {
           method: "PATCH", session,
@@ -94,6 +94,10 @@ export function AiSessionActions({ item, session, close, onChange, preferences }
                     close();
                     router.push({ pathname: "/folder/[id]", params: { id: `ai-session:${item.id}`, parentType: "system", title: item.title } });
                   }}>{t("chat.sessionFiles")}</Button>
+                  <Button disabled={busy} onPress={() => {
+                    close();
+                    router.push({ pathname: "/web-workspace", params: { path: `/ai?${new URLSearchParams({ session: item.id })}` } });
+                  }}>{t("mobile.webWorkspace")}</Button>
                 </>
               ) : null}
               <Button disabled={busy} onPress={() => void run(item.archived ? "restore" : "archive")}>{t(item.archived ? "chat.restore" : "chat.archive")}</Button>

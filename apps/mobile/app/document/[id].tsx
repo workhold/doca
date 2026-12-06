@@ -76,7 +76,15 @@ export default function Document() {
           }
         }}
       />
-      {panel && <DocumentPanel id={id} close={() => setPanel(false)} />}
+      {panel && <DocumentPanel
+        id={id}
+        close={() => setPanel(false)}
+        onRename={setHeading}
+        openWorkspace={() => {
+          setPanel(false);
+          router.push({ pathname: "/web-workspace", params: { path: `/r/${id}` } });
+        }}
+      />}
     </SafeAreaView>
   );
 }

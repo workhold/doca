@@ -1,6 +1,6 @@
 import type { MessageKey } from "@doca/i18n";
 import { useRouter } from "expo-router";
-import { Search } from "lucide-react-native";
+import { ClipboardList, Search } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
@@ -14,6 +14,7 @@ const filters = [
   { scope: "recent", label: "home.tab.recent", sort: "visited_at" },
   { scope: "owned", label: "home.mine", sort: "updated_at" },
   { scope: "favorites", label: "home.tab.favorites", sort: "updated_at" },
+  { scope: "pins", label: "nav.pinnedDocs", sort: "updated_at" },
   { scope: "shared", label: "home.tab.shared", sort: "updated_at" },
   { scope: "favorites", label: "home.tab.libraries", sort: "updated_at" },
 ] as const satisfies readonly { scope: string; label: MessageKey; sort: string }[];
@@ -37,6 +38,14 @@ export default function Home() {
           <Text numberOfLines={1} style={styles.searchText}>{t("mobile.home.search")}</Text>
         </Pressable>
         <CreateResourceButton kind="document" compact />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("nav.tickets")}
+          style={({ pressed }) => [styles.tickets, pressed && styles.pressed]}
+          onPress={() => router.push("/tickets")}
+        >
+          <ClipboardList color={colors.accent} size={20} />
+        </Pressable>
       </View>
       <ResourceList
         params={{
@@ -45,7 +54,7 @@ export default function Home() {
           sort: filter.sort,
           order: "desc",
         }}
-        empty={t(filter.scope === "recent" ? "home.emptyRecent" : "home.empty")}
+        empty={t(filter.scope === "recent" ? "home.emptyRecent" : filter.scope === "pins" ? "nav.pinnedEmpty" : "home.empty")}
         header={
           <ScrollView
             horizontal
@@ -82,6 +91,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.72 },
   searchText: { color: colors.secondary, flex: 1, fontSize: 15 },
+  tickets: { width: 48, minHeight: 48, alignItems: "center", justifyContent: "center", backgroundColor: colors.card, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   filters: { paddingHorizontal: 16, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   filter: { minHeight: 48, borderBottomWidth: 2, borderBottomColor: "transparent", paddingHorizontal: 8, justifyContent: "center" },
   selected: { borderBottomColor: colors.accent },

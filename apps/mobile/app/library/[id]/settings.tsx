@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import * as FileSystem from "expo-file-system";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -16,7 +15,7 @@ import { useI18n } from "../../../src/locale";
 import { accessRoute } from "../../../src/permissions/api";
 import { FormButton, FormFeedback, FormSection, ResourceForm } from "../../../src/resource-forms";
 import type { Session } from "../../../src/session";
-import { apiErrorMessage } from "../../../src/system-errors";
+import { uploadImageAsset } from "../../../src/upload-image-asset";
 
 type CoverDraft = { uri: string; filename: string; assetId?: string };
 type Change =
@@ -64,7 +63,7 @@ function SettingsForm({ library, session }: { library: LibraryResource; session:
       }
       let assetId = change.cover?.assetId ?? null;
       if (change.cover && !assetId) {
-        assetId = await uploadCover(session, library.id, change.cover, t("fileManager.uploadFailed"));
+        assetId = await uploadImageAsset(session, change.cover, { purpose: "cover", resourceId: library.id }, t("fileManager.uploadFailed"));
         setCoverDraft({ ...change.cover, assetId });
       }
       return api(`${resourcePath}/cover`, { session, method: "PUT", body: { assetId, version: change.version } });
@@ -162,19 +161,6 @@ function SettingsForm({ library, session }: { library: LibraryResource; session:
       </FormSection>
     </ResourceForm>
   );
-}
-
-async function uploadCover(session: Session, id: string, draft: CoverDraft, fallback: string) {
-  const params = new URLSearchParams({ purpose: "cover", resourceId: id, filename: draft.filename });
-  const result = await FileSystem.uploadAsync(`${session.origin}/api/v1/assets?${params}`, draft.uri, {
-    httpMethod: "POST",
-    uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-    headers: { authorization: `Bearer ${session.token}`, "content-type": "application/octet-stream" },
-  });
-  let body: { id?: string; message?: string } = {};
-  try { body = JSON.parse(result.body); } catch { /* The connection may return a non-JSON response. */ }
-  if (result.status >= 200 && result.status < 300 && body.id) return body.id;
-  throw new ApiError(result.status, body.message ? apiErrorMessage(body.message) : fallback);
 }
 
 const styles = StyleSheet.create({

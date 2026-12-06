@@ -3,7 +3,7 @@
     "name": "Doca",
     "slug": "zhangxiaojia",
     "scheme": "doca",
-    "version": "0.3.13",
+    "version": "0.3.14",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "app.doca.mobile",
-      "versionCode": 12,
+      "versionCode": 13,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -37,6 +37,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-ios-window-scene.cjs",
       "expo-secure-store",
       "expo-web-browser",
       [

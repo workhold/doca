@@ -28,7 +28,11 @@ The mobile AI assistant can use local attachments, Doca files and folders, docum
 
 Open **Sharing and permissions** using the document shield, library settings, or the shared folder header. A subfolder leads to the shared root's permissions. The native panel uses the same APIs as Web for visibility, individual and group invitations, member roles and sources, sharing links, and access requests. Open related tickets from the panel, all tickets from the account page, or an individual ticket from a notification. Group owners and administrators handle invitations sent to their groups under **Resource invitations** on the account page. [Permission controls](permission-inheritance.md#shared-permission-components)
 
-Files opens separate personal, shared, and system folders. Tap a file to preview it or open its actions menu to download, rename, move, or send it to trash as permitted. The add button creates a folder or uploads a file in the current location. A move changes the containing folder. AI files and document attachments in system folders are available for browsing and download.
+Files opens separate personal, shared, and system folders. Tap a file to preview it or open its actions menu to download, rename, move, copy, or send it to trash as permitted. In **Copy to…**, select a writable destination. AI files and document attachments in system folders are available for browsing and download.
+
+Open the document's **More** menu to favorite or pin it, or select **Rename** if you can edit it. Home has **Favorites** and **Pinned** lists for the active account. The file preview and writable folder toolbar also offer **Rename**. Renaming a folder keeps its current parent and owner. Open **Tickets** on Home or in the account menu, then select **Waiting on me** to see pending requests and invitations you can act on. Notifications open the matching ticket, document, comment, knowledge book task, or plugin page. In **Profile**, choose an avatar from the photo library, Doca files, or the shared presets when the site allows editing it.
+
+**Web workspace** under **My account** or **More** opens the current site's compact Web interface with the App account. Site pages under **More** use the same workspace for knowledge books, public resources, groups, trash, and administration. A document's **More** menu opens that document in the compact workspace. Use **Open in browser** in the workspace header for operations that require a system browser. [Mobile and Web capabilities](../specs/048-mobile-web-capabilities/spec.md)
 
 ## Sharing and permissions
 

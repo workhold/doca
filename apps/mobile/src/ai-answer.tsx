@@ -1,6 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Dimensions, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Markdown, { renderRules } from "react-native-markdown-display";
+import { Button } from "react-native-paper";
 import { openAiHref } from "./ai-open";
 import type { ChatAttachment } from "./ai-attachments";
 import {
@@ -18,6 +20,7 @@ import {
 import { colors } from "./chrome";
 import { useI18n } from "./locale";
 import { assetImageSource } from "./asset-image";
+import { api } from "./api";
 import type { Session } from "./session";
 
 type Nav = {
@@ -129,13 +132,7 @@ export function AnswerBody({
     t("mobile.ai.delivery.viewDocument"),
   );
   const images = [...new Map(events.flatMap(({ image }) => image ? [[image.assetId, image] as const] : [])).values()];
-  const receipts = images.filter((image) => image.ready && !text.includes(`/assets/${image.assetId}/content`));
-  if (!pieces.length && !receipts.length) return null;
-  const showImage = (id: string, name: string) => session ? (
-    <Pressable key={id} accessibilityRole="button" accessibilityLabel={name} onPress={() => onOpenAsset({ id, filename: name, mime: "image/png", size: 0 })}>
-      <Image source={assetImageSource(session, id)} style={styles.generated} contentFit="contain" accessibilityLabel={name} />
-    </Pressable>
-  ) : null;
+  if (!pieces.length && !images.length) return null;
   return (
     <View>
       {pieces.map((piece, index) =>
@@ -148,8 +145,11 @@ export function AnswerBody({
                 const src = node.attributes?.src;
                 const sameSite = typeof src === "string" && (src.startsWith("/api/v1/") || (session && src.startsWith(`${session.origin}/api/v1/`)));
                 const id = sameSite ? /\/api\/v1\/assets\/([\da-f-]{36})\/content(?:[?#]|$)/i.exec(src)?.[1] : undefined;
-                const name = id ? images.find((image) => image.assetId === id)?.filename || node.attributes?.alt || t("mobile.ai.delivery.image") : "";
-                return id ? showImage(id, name) : renderRules.image?.(node, children, parent, styles, ...args);
+                if (!id || !session) return renderRules.image?.(node, children, parent, styles, ...args);
+                const receipt = images.find((image) => image.assetId === id);
+                return receipt
+                  ? <GeneratedImage key={node.key} session={session} receipt={receipt} open={onOpenAsset} />
+                  : <AssetImage key={node.key} session={session} id={id} name={node.attributes?.alt || t("mobile.ai.delivery.image")} open={onOpenAsset} />;
               } }}
               onLinkPress={(url) => {
                 if (openAiHref(router, url)) return false;
@@ -166,7 +166,45 @@ export function AnswerBody({
           }} />
         ),
       )}
-      {receipts.map((image) => showImage(image.assetId, image.filename))}
+      {session ? images.filter((image) => !text.includes(`/assets/${image.assetId}/content`)).map((image) => (
+        <GeneratedImage key={image.assetId} session={session} receipt={image} open={onOpenAsset} />
+      )) : null}
+    </View>
+  );
+}
+
+type OpenImage = (file: ChatAttachment) => void;
+
+function AssetImage({ session, id, name, open }: { session: Session; id: string; name: string; open: OpenImage }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={() => open({ id, filename: name, mime: "image/png", size: 0 })}>
+      <Image source={assetImageSource(session, id)} style={styles.generated} contentFit="contain" accessibilityLabel={name} />
+    </Pressable>
+  );
+}
+
+function GeneratedImage({ session, receipt, open }: {
+  session: Session; receipt: NonNullable<TraceEvent["image"]>; open: OpenImage;
+}) {
+  const { t } = useI18n();
+  const status = useQuery({
+    queryKey: ["ai-image-status", session.origin, session.token, receipt.assetId],
+    queryFn: ({ signal }) => api<{ ready: boolean; pending: boolean }>(`/ai/images/${receipt.assetId}/status`, { session, signal }),
+    enabled: false,
+  });
+  const ready = receipt.ready || status.data?.ready;
+  const validation = receipt.validation?.state;
+  const label = validation === "passed" ? "chat.imageValidationPassed"
+    : validation === "rejected" ? "chat.imageValidationFailed"
+    : validation === "pending" ? "chat.imageAwaitingValidation" : "chat.imageValidationUnrecorded";
+  return (
+    <View style={styles.imageReceipt}>
+      <Text style={ready ? styles.approvalDetail : styles.approvalTitle}>{t(ready ? label : "chat.imageReview")}</Text>
+      {receipt.validation?.evidence ? <Text selectable style={styles.approvalDetail}>{receipt.validation.evidence}</Text> : null}
+      {ready ? <AssetImage session={session} id={receipt.assetId} name={receipt.filename} open={open} /> : (
+        <Button compact loading={status.isFetching} disabled={status.isFetching} onPress={() => void status.refetch()}>{t("workspace.refresh")}</Button>
+      )}
+      {status.isError ? <Text style={styles.approvalDetail}>{t("fileManager.readFailed")}</Text> : null}
     </View>
   );
 }
@@ -301,6 +339,7 @@ const styles = StyleSheet.create({
   eyebrow: { color: colors.muted, fontSize: 12 },
   cardTitle: { color: colors.ink, fontSize: 16, fontWeight: "600", lineHeight: 22 },
   arrow: { color: colors.accent, fontSize: 13, fontWeight: "600" },
+  imageReceipt: { gap: 4, marginVertical: 6 },
   approvals: { gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
   approval: {
     backgroundColor: "#fff",

@@ -1,16 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Button, Text } from "react-native-paper";
+import { Button, Text, TextInput } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api } from "./api";
-import { colors } from "./chrome";
+import { ranks, type Role } from "../../../packages/core/src/modules/access/roles";
+import { api, ApiError, isAccessDenied, type Resource } from "./api";
+import { useAuth } from "./auth";
+import { colors, LoadingState } from "./chrome";
 import { relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { useAccessOverview } from "./permissions/api";
+import { refreshResources } from "./library-data";
+import { FormButton, FormFeedback, ResourceForm } from "./resource-forms";
+import type { Session } from "./session";
 
 type Tab = "info" | "history";
 type InfoTab = "stats" | "visits" | "audit";
+type DocumentDetail = { resource: Resource; favorite: boolean; pinned: boolean };
 type Stats = {
   title: string;
   createdAt: string;
@@ -34,6 +40,16 @@ type VersionPreview = {
   surface?: unknown;
 };
 const widthLabel: Record<string, string> = { a4: "A4", a3: "A3", fluid: "全宽" };
+
+function documentDetailOptions(session: Session | null, id: string) {
+  return queryOptions({
+    queryKey: ["document-detail", session?.origin, id, session?.token],
+    enabled: !!session,
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: ({ signal }) => api<DocumentDetail>(`/resources/${encodeURIComponent(id)}`, { session, signal }),
+  });
+}
 
 function eventLabel(action: string) {
   const labels: Record<string, string> = {
@@ -62,23 +78,45 @@ function eventLabel(action: string) {
   return labels[action] ?? action;
 }
 
-export function DocumentPanel({ id, close }: { id: string; close: () => void }) {
+export function DocumentPanel({ id, close, onRename, openWorkspace }: {
+  id: string;
+  close: () => void;
+  onRename: (title: string) => void;
+  openWorkspace: () => void;
+}) {
   const insets = useSafeAreaInsets();
+  const { session } = useAuth();
   const { t } = useI18n();
+  const [renaming, setRenaming] = useState(false);
   const [tab, setTab] = useState<Tab>("info");
   const [infoTab, setInfoTab] = useState<InfoTab>("stats");
   const [preview, setPreview] = useState<VersionPreview | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const client = useQueryClient();
+  const detailOptions = documentDetailOptions(session, id);
+  const detail = useQuery(detailOptions);
+  const document = detail.data;
+  const reaction = useMutation({
+    mutationFn: (body: { kind: "favorite" | "pin"; enabled: boolean }) =>
+      api(`/resources/${encodeURIComponent(id)}/reaction`, { session, method: "PUT", body }),
+    onSuccess: (_, { kind, enabled }) => {
+      client.setQueryData(detailOptions.queryKey, (current) => current && {
+        ...current, [kind === "pin" ? "pinned" : "favorite"]: enabled,
+      });
+      if (session) void refreshResources(client, session.origin);
+    },
+    onError: (error) => isAccessDenied(error) ? detail.refetch() : undefined,
+  });
   const access = useAccessOverview({ kind: "document", id });
   const rank = access.data?.type === "resource" ? access.data.data.rank : 0;
   const info = useQuery({
-    queryKey: ["document-info", id, infoTab],
+    queryKey: ["document-info", session?.origin, id, infoTab],
     enabled: tab === "info" && (infoTab === "stats" || rank >= 4),
     queryFn: () => api<Stats | RecordPage>(`/resources/${id}/info?tab=${infoTab}`),
   });
   const history = useQuery({
-    queryKey: ["document-versions", id],
+    queryKey: ["document-versions", session?.origin, id],
     enabled: tab === "history",
     queryFn: () => api<RecordPage>(`/resources/${id}/versions`),
   });
@@ -130,17 +168,28 @@ export function DocumentPanel({ id, close }: { id: string; close: () => void }) 
   const records = infoTab === "stats" ? undefined : (info.data as RecordPage | undefined);
   const previewText = preview?.markdown || preview?.text || "";
 
+  const back = () => renaming ? setRenaming(false) : close();
+
   return (
-    <Modal animationType="slide" onRequestClose={close}>
+    <Modal animationType="slide" onRequestClose={back}>
       <View style={[styles.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.header}>
-          <Text style={styles.title}>{t("mobile.screen.document")}</Text>
-          <Button onPress={close}>{t("dialog.close")}</Button>
+          <Text accessibilityRole="header" style={styles.title}>{t(renaming ? "shell.rename" : "mobile.screen.document")}</Text>
+          <Button onPress={back}>{t(renaming ? "common.cancel" : "dialog.close")}</Button>
+        </View>
+        {renaming ? (
+          <DocumentRename id={id} saved={(title) => { onRename(title); close(); }} />
+        ) : <>
+        <View style={styles.tabs}>
+          {rank >= ranks.editor && !isAccessDenied(access.error) ? (
+            <FormButton mode="outlined" icon="pencil" accessibilityLabel={t("shell.rename")} onPress={() => setRenaming(true)}>{t("shell.rename")}</FormButton>
+          ) : null}
+          <FormButton icon="web" accessibilityLabel={t("mobile.webWorkspace")} onPress={openWorkspace}>{t("mobile.webWorkspace")}</FormButton>
         </View>
         <View style={styles.tabs}>
           {(
             [
-              ["info", "信息"],
+              ["info", t("doc.info")],
               ["history", t("doc.history")],
             ] as const
           ).map(([key, label]) => (
@@ -151,6 +200,26 @@ export function DocumentPanel({ id, close }: { id: string; close: () => void }) 
         </View>
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         <ScrollView contentContainerStyle={styles.body}>
+          {document && !isAccessDenied(detail.error) ? (
+            <View style={styles.tabs}>
+              <FormButton
+                icon={document.favorite ? "star" : "star-outline"}
+                accessibilityLabel={t(document.favorite ? "doc.unfavorite" : "doc.favorite")}
+                accessibilityState={{ selected: document.favorite }}
+                disabled={reaction.isPending}
+                onPress={() => reaction.mutate({ kind: "favorite", enabled: !document.favorite })}
+              >{t(document.favorite ? "doc.unfavorite" : "doc.favorite")}</FormButton>
+              <FormButton
+                icon={document.pinned ? "pin-off-outline" : "pin-outline"}
+                accessibilityLabel={t(document.pinned ? "nav.unpin" : "nav.pin")}
+                accessibilityState={{ selected: document.pinned }}
+                disabled={reaction.isPending}
+                onPress={() => reaction.mutate({ kind: "pin", enabled: !document.pinned })}
+              >{t(document.pinned ? "nav.unpin" : "nav.pin")}</FormButton>
+            </View>
+          ) : null}
+          <FormFeedback error={reaction.error ?? detail.error} />
+          {detail.isError ? <FormButton onPress={() => void detail.refetch()}>{t("shell.retry")}</FormButton> : null}
           {tab === "info" ? (
             <>
               <View style={styles.tabs}>
@@ -241,8 +310,58 @@ export function DocumentPanel({ id, close }: { id: string; close: () => void }) 
             )
           ) : null}
         </ScrollView>
+        </>}
       </View>
     </Modal>
+  );
+}
+
+function DocumentRename({ id, saved }: { id: string; saved: (title: string) => void }) {
+  const { session } = useAuth();
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const [draft, setDraft] = useState<string>();
+  const path = `/resources/${encodeURIComponent(id)}`;
+  const query = useQuery(documentDetailOptions(session, id));
+  const save = useMutation({
+    mutationFn: ({ title, version }: { title: string; version: number }) =>
+      api(path, { session, method: "PATCH", body: { title, version } }),
+    onSuccess: (_, { title }) => {
+      if (!session) return;
+      saved(title);
+      void refreshResources(client, session.origin, query.data?.resource.library_id ?? undefined);
+      for (const area of ["document-info", "access", "files", "search", "tickets"]) {
+        void client.invalidateQueries({ queryKey: [area, session.origin] });
+      }
+    },
+    onError: (error) => error instanceof ApiError && [403, 404, 409].includes(error.status) ? query.refetch() : undefined,
+  });
+  if (query.isPending) return <LoadingState label={t("common.loading")} />;
+  const resource = query.data?.resource;
+  const value = draft ?? resource?.title ?? "";
+  const title = value.trim();
+  const allowed = resource?.kind === "document" && ranks[resource.role as Role] >= ranks.editor && !isAccessDenied(query.error);
+  const disabled = !allowed || query.isFetching || query.isError || save.isPending || !title || title === resource.title;
+  const submit = () => { if (!disabled) save.mutate({ title, version: resource.version }); };
+  return (
+    <ResourceForm>
+      {allowed ? <TextInput
+        mode="outlined"
+        label={t("shell.name")}
+        accessibilityLabel={t("shell.name")}
+        value={value}
+        maxLength={160}
+        autoFocus
+        selectTextOnFocus
+        editable={!save.isPending}
+        returnKeyType="done"
+        onChangeText={setDraft}
+        onSubmitEditing={submit}
+      /> : null}
+      {allowed ? <FormButton mode="contained" loading={save.isPending} disabled={disabled} onPress={submit}>{t("common.confirm")}</FormButton> : null}
+      <FormFeedback error={save.error ?? query.error} notice={!allowed && !query.error ? t("role.none") : undefined} />
+      {query.isError ? <FormButton onPress={() => void query.refetch()}>{t("shell.retry")}</FormButton> : null}
+    </ResourceForm>
   );
 }
 

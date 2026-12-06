@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Linking, ScrollView, StyleSheet, View } from "react-native";
-import { Button, Dialog, List, Portal, Text, TextInput } from "react-native-paper";
+import { KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Button, Dialog, IconButton, List, Portal, Text, TextInput } from "react-native-paper";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type { AIProgress } from "../../../packages/core/src/modules/ai/progress";
 import { api } from "./api";
 import type { ApprovalOptions, OutgoingTurn } from "./ai-drafts";
@@ -97,10 +98,13 @@ export function AiWebSources({ sources }: { sources: AIProgress["sources"] }) {
   );
 }
 
-export function AiPendingTurns({ turns, retry, dismiss }: {
+export function AiPendingTurns({ turns, retry, dismiss, edit, promote, busy }: {
   turns: OutgoingTurn[];
   retry: (id: string) => void;
   dismiss: (id: string) => void;
+  edit: (turn: OutgoingTurn) => void;
+  promote: (id: string) => void;
+  busy: boolean;
 }) {
   const { t } = useI18n();
   if (!turns.length) return null;
@@ -114,11 +118,66 @@ export function AiPendingTurns({ turns, retry, dismiss }: {
               {turn.error ? systemErrorMessage(turn.error, t) : t(turn.status === "sending" ? "chat.sending" : "chat.sendQueued")}
             </Text>
           </View>
-          {turn.status === "failed" ? <Button compact onPress={() => retry(turn.id)}>{t("chat.retrySend")}</Button> : null}
-          {turn.status !== "sending" ? <Button compact onPress={() => dismiss(turn.id)}>{t("common.cancel")}</Button> : null}
+          {turn.status === "failed" ? <IconButton style={styles.queueAction} icon="refresh" accessibilityLabel={t("chat.retrySend")} disabled={busy} onPress={() => retry(turn.id)} /> : null}
+          {turn.status !== "sending" ? <>
+            <IconButton style={styles.queueAction} icon="arrow-up" accessibilityLabel={t("chat.queueSendNow")} disabled={busy} onPress={() => promote(turn.id)} />
+            <IconButton style={styles.queueAction} icon="pencil-outline" accessibilityLabel={t("chat.queueEdit")} disabled={busy || !!turn.retryOf} onPress={() => edit(turn)} />
+            <IconButton style={styles.queueAction} icon="close" accessibilityLabel={t("chat.queueWithdraw")} disabled={busy} onPress={() => dismiss(turn.id)} />
+          </> : null}
         </View>
       ))}
     </ScrollView>
+  );
+}
+
+export type QueuedTurnEdit = Pick<OutgoingTurn, "id" | "text" | "attachments" | "references" | "folders">;
+
+export function AiQueueEdit({ turn, change, busy, error, close, save }: {
+  turn: QueuedTurnEdit;
+  change: (value: QueuedTurnEdit) => void;
+  busy: boolean;
+  error: string;
+  close: () => void;
+  save: () => void;
+}) {
+  const { t } = useI18n();
+  const inputs = [
+    ...turn.attachments.map((file) => ({ key: `file:${file.localId}`, name: file.name, remove: () =>
+      change({ ...turn, attachments: turn.attachments.filter((entry) => entry.localId !== file.localId) }),
+    })),
+    ...turn.references.map((ref) => ({ key: `ref:${ref.resourceId}`, name: ref.label, remove: () =>
+      change({ ...turn, references: turn.references.filter((entry) => entry.resourceId !== ref.resourceId) }),
+    })),
+    ...turn.folders.map((folder) => ({ key: `folder:${folder.id}`, name: folder.name, remove: () =>
+      change({ ...turn, folders: turn.folders.filter((entry) => entry.id !== folder.id) }),
+    })),
+  ];
+  return (
+    <Modal visible animationType="slide" onRequestClose={() => { if (!busy) close(); }}>
+      <SafeAreaView style={styles.editPage}>
+        <KeyboardAvoidingView style={styles.editLayout} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <View style={styles.editHeader}>
+            <Text variant="titleLarge" accessibilityRole="header">{t("chat.queueEdit")}</Text>
+          </View>
+          <ScrollView contentContainerStyle={styles.editContent} keyboardShouldPersistTaps="handled">
+            <TextInput mode="outlined" multiline style={styles.editField} value={turn.text}
+              accessibilityLabel={t("chat.queueEdit")} maxLength={20000} editable={!busy}
+              onChangeText={(text) => change({ ...turn, text })} />
+            {inputs.map(({ key, name, remove }) => (
+              <View key={key} style={styles.editSource}>
+                <Text style={styles.pendingCopy} numberOfLines={2}>{name}</Text>
+                <IconButton icon="close" accessibilityLabel={`${t("common.delete")} ${name}`} disabled={busy} onPress={remove} />
+              </View>
+            ))}
+            {error ? <Text accessibilityRole="alert" style={styles.error}>{systemErrorMessage(error, t)}</Text> : null}
+          </ScrollView>
+          <View style={styles.editActions}>
+            <Button disabled={busy} onPress={close}>{t("common.cancel")}</Button>
+            <Button mode="contained" loading={busy} disabled={busy || !turn.text.trim()} onPress={save}>{t("aiAdmin.save")}</Button>
+          </View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Modal>
   );
 }
 
@@ -135,4 +194,12 @@ const styles = StyleSheet.create({
   pending: { maxHeight: 110, marginHorizontal: 13, marginBottom: 5 },
   pendingRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, backgroundColor: colors.bg },
   pendingCopy: { flex: 1 },
+  queueAction: { width: 44, height: 44, margin: 0 },
+  editPage: { flex: 1, backgroundColor: colors.card },
+  editLayout: { flex: 1 },
+  editHeader: { padding: 16 },
+  editContent: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
+  editField: { height: 160 },
+  editSource: { flexDirection: "row", alignItems: "center", paddingLeft: 8, backgroundColor: colors.bg, borderRadius: 8 },
+  editActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end", padding: 16 },
 });

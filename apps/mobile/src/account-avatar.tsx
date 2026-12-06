@@ -10,10 +10,11 @@ import { useAuth } from "./auth";
 import { colors } from "./chrome";
 import type { Session } from "./session";
 
-type Profile = {
+export type Profile = {
   profileName: string;
   avatarUrl?: string;
-  editable?: { displayName: boolean };
+  editable: { displayName: boolean; avatar: boolean };
+  fields: { displayName: { enabled: boolean; required: boolean }; avatar: { enabled: boolean } };
   preferences: { avatar: string; avatar_asset_id: string | null; version: number };
   user: { public_id?: string; display_name: string };
 };
@@ -28,20 +29,21 @@ export function useAccountProfile() {
 }
 
 export function AccountAvatar({
-  profile, session, size,
+  profile, session, size, preview,
 }: {
   profile?: Profile;
   session: Session | null;
   size: number;
+  preview?: { uri: string; headers?: Record<string, string> } | { preset: string };
 }) {
   const [failedUri, setFailedUri] = useState<string>();
   const external = profile?.avatarUrl;
   const assetId = profile?.preferences.avatar_asset_id;
-  const source = external && /^https?:\/\//.test(external)
+  const source = preview ? ("uri" in preview ? preview : undefined) : external && /^https?:\/\//.test(external)
     ? { uri: external }
     : session && assetId ? assetImageSource(session, assetId) : undefined;
   const name = profile?.user.display_name || session?.name || "";
-  const avatar = profile?.preferences.avatar;
+  const avatar = preview && "preset" in preview ? preview.preset : profile?.preferences.avatar;
   const glyph = (avatar && Object.hasOwn(avatars, avatar) ? avatars[avatar] : undefined)
     ?? Array.from(name)[0];
   return (

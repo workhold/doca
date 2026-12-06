@@ -144,6 +144,15 @@ export default function AISettings() {
     }
   }
 
+  async function saveSkill(skill: Skill) {
+    const { id, name, description, content, formats, enabled, revision } = skill;
+    await api(`/ai/skills/${id}`, {
+      method: "PUT", session,
+      body: { name, description, content, formats: formatsOf(formats), enabled: !!enabled, revision },
+    });
+    await skills.refetch();
+  }
+
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.body}>
       <View style={styles.tabs}>
@@ -320,9 +329,10 @@ export default function AISettings() {
               <Text style={styles.muted}>{skill.description}</Text>
             </View>
           ))}
-          <Text style={styles.heading}>个人 Skill</Text>
+          <Text style={styles.heading}>{t("chat.managePersonalSkills")}</Text>
           <Button
             mode="contained-tonal"
+            disabled={busy || !!draft}
             onPress={() =>
               setDraft({
                 id: uuid(),
@@ -335,25 +345,26 @@ export default function AISettings() {
               })
             }
           >
-            新建 Skill
+            {t("aiAdmin.addSkill")}
           </Button>
           {skills.data.personal.map((skill) => (
             <View key={skill.id} style={styles.card}>
               <Text style={styles.rowTitle}>{skill.name}</Text>
               <Text style={styles.muted}>{skill.description}</Text>
               <View style={styles.switchRow}>
-                <Text style={styles.muted}>
-                  {skill.enabled ? "已启用" : "已停用"}
-                </Text>
+                <Switch accessibilityLabel={`${t("aiAdmin.enabled")} · ${skill.name}`} value={!!skill.enabled}
+                  disabled={busy || !!draft} onValueChange={(enabled) => void run(() => saveSkill({ ...skill, enabled }))} />
+                <Button disabled={busy || !!draft} onPress={() => setDraft(skill)}>{t("doc.mode.edit")}</Button>
                 <Button
+                  disabled={busy || !!draft}
                   onPress={() =>
                     void run(async () => {
-                      await api(`/ai/skills/${skill.id}`, { method: "DELETE" });
+                      await api(`/ai/skills/${skill.id}`, { method: "DELETE", session });
                       await skills.refetch();
                     })
                   }
                 >
-                  删除
+                  {t("common.delete")}
                 </Button>
               </View>
             </View>
@@ -362,13 +373,13 @@ export default function AISettings() {
             <>
               <TextInput
                 mode="outlined"
-                label="名称"
+                label={t("aiAdmin.skillName")}
                 value={draft.name}
                 onChangeText={(name) => setDraft({ ...draft, name })}
               />
               <TextInput
                 mode="outlined"
-                label="适用场景"
+                label={t("aiAdmin.skillPurpose")}
                 value={draft.description}
                 onChangeText={(description) =>
                   setDraft({ ...draft, description })
@@ -376,32 +387,25 @@ export default function AISettings() {
               />
               <TextInput
                 mode="outlined"
-                label="内容"
+                label={t("aiAdmin.skillInstructions")}
                 multiline
                 value={draft.content}
                 onChangeText={(content) => setDraft({ ...draft, content })}
               />
+              <Button disabled={busy} onPress={() => setDraft(null)}>{t("common.cancel")}</Button>
               <Button
                 mode="contained"
                 buttonColor={colors.accent}
                 loading={busy}
+                disabled={busy || !draft.name.trim() || !draft.content.trim()}
                 onPress={() =>
                   void run(async () => {
-                    const { id, ...body } = draft;
-                    await api(`/ai/skills/${id}`, {
-                      method: "PUT",
-                      body: {
-                        ...body,
-                        formats: formatsOf(body.formats),
-                        enabled: !!body.enabled,
-                      },
-                    });
+                    await saveSkill(draft);
                     setDraft(null);
-                    await skills.refetch();
                   })
                 }
               >
-                保存
+                {t("aiAdmin.save")}
               </Button>
             </>
           ) : null}

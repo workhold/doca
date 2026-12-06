@@ -12,13 +12,14 @@ import { FileBrowserRow } from "./file-browser-row";
 import { useI18n } from "./locale";
 import type { Session } from "./session";
 
-export function FileMoveDialog({
-  target, session, onClose, onMoved,
+export function FileDestinationDialog({
+  target, operation, session, onClose, onSaved,
 }: {
   target: FileRow;
+  operation: "move" | "copy";
   session: Session;
   onClose: () => void;
-  onMoved: () => void;
+  onSaved: () => void;
 }) {
   const { t } = useI18n();
   const client = useQueryClient();
@@ -28,6 +29,7 @@ export function FileMoveDialog({
   const [error, setError] = useState("");
   const submitting = useRef(false);
   const current = trail.at(-1);
+  const copying = operation === "copy";
   const atSharedRoot = current?.type === "system" && current.id === "shared";
   const options = folderPageOptions(session, current?.type, current?.id);
   const page = useQuery(options);
@@ -43,7 +45,7 @@ export function FileMoveDialog({
       ] satisfies Location[];
   const directoryError = page.error ?? (atSharedRoot ? shares.error : null);
   const childrenLoading = !!current && (page.isPending || (atSharedRoot && shares.isPending));
-  const sourceParent = page.data?.[target.kind === "folder" ? "folders" : "files"]
+  const sourceParent = !copying && page.data?.[target.kind === "folder" ? "folders" : "files"]
     .some((entry) => entry.id === target.id);
 
   function changeTrail(next: Location[]) {
@@ -51,7 +53,7 @@ export function FileMoveDialog({
     setTrail(next);
   }
 
-  async function move() {
+  async function save() {
     if (!current || !page.data || sourceParent || submitting.current) return;
     submitting.current = true;
     setBusy(true);
@@ -59,19 +61,23 @@ export function FileMoveDialog({
     try {
       const destination = await client.fetchQuery({ ...options, staleTime: 0 });
       const entries = [...destination.folders.filter((folder) => !folder.virtual), ...destination.files];
-      if (entries.some((entry) => entry.id === target.id)) {
+      if (!copying && entries.some((entry) => entry.id === target.id)) {
         throw new Error(t("mobile.files.sameFolder"));
       }
       if (entries.some((entry) => entry.name === target.name)) {
         throw new Error(t("fileManager.nameExists", { name: target.name }));
       }
-      const body = target.kind === "folder"
-        ? { parentId: current.id === "root" ? null : current.id, version: target.version }
-        : { parentType: current.type, parentId: current.id, version: target.version };
-      await api(fileRowPath(target), { method: "PATCH", body, session });
-      onMoved();
+      const destinationBody = target.kind === "folder"
+        ? { parentId: current.id === "root" ? null : current.id }
+        : { parentType: current.type, parentId: current.id };
+      await api(`${fileRowPath(target)}${copying ? "/copy" : ""}`, {
+        method: copying ? "POST" : "PATCH",
+        body: copying ? destinationBody : { ...destinationBody, version: target.version },
+        session,
+      });
+      onSaved();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t("fileManager.moveFailed"));
+      setError(reason instanceof Error ? reason.message : t(copying ? "fileManager.copyFailed" : "fileManager.moveFailed"));
       if (reason instanceof ApiError && reason.status === 409) {
         void client.invalidateQueries({ queryKey: ["files", session.origin] });
       }
@@ -92,7 +98,7 @@ export function FileMoveDialog({
       <View accessibilityViewIsModal style={[styles.page, { paddingTop: insets.top, paddingBottom: Math.max(12, insets.bottom) }]}>
         <View style={styles.header}>
           <View style={styles.heading}>
-            <Text variant="titleLarge" accessibilityRole="header">{t("fileManager.moveToDialog")}</Text>
+            <Text variant="titleLarge" accessibilityRole="header">{t(copying ? "fileManager.copyToDialog" : "fileManager.moveToDialog")}</Text>
             <Text style={styles.detail} numberOfLines={2}>{target.name}</Text>
           </View>
           <Button disabled={busy} onPress={onClose}>{t("common.cancel")}</Button>
@@ -147,9 +153,9 @@ export function FileMoveDialog({
             disabled={!current || !page.data || !!directoryError || !!sourceParent || busy}
             loading={busy}
             contentStyle={styles.moveButton}
-            onPress={() => void move()}
+            onPress={() => void save()}
           >
-            {t("mobile.files.moveHere")}
+            {t(copying ? "fileManager.copyHere" : "mobile.files.moveHere")}
           </Button>
         </View>
       </View>

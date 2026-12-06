@@ -1762,34 +1762,36 @@ export function registerFiles(
     },
     async (req) => {
       const actor = auth(req);
-      const source = await readableItem(db, actor, req.params.id);
       const parent: Parent = {
         type: req.body.parentType ?? "system",
         id: req.body.parentId ?? "root",
       };
-      await parentOwner(db, actor, parent);
-      const now = new Date().toISOString();
-      const row: Schema["file_items"] = {
-        id: randomUUID(),
-        owner_id: actor.id,
-        parent_type: parent.type,
-        parent_id: parent.id,
-        storage_object_id: source.storage_object_id,
-        name: req.body.name ? cleanName(req.body.name) : source.name,
-        mime: source.mime,
-        size: source.size,
-        metadata: source.metadata,
-        ai_description_override: source.ai_description_override,
-        locked: parent.type === "document" ? 1 : 0,
-        version: 1,
-        created_at: now,
-        updated_at: now,
-        deleted_at: null,
-        delete_batch: null,
-      };
-      await db.insertInto("file_items").values(row).execute();
-      await enqueueFileSearch(db, row.id);
-      return { ...row, preview_url: `/api/v1/files/items/${row.id}/content` };
+      return transact(db, async (tx) => {
+        const source = await readableItem(tx, actor, req.params.id);
+        const destinationOwner = await parentOwner(tx, actor, parent);
+        const now = new Date().toISOString();
+        const row: Schema["file_items"] = {
+          id: randomUUID(),
+          owner_id: parent.type === "folder" ? destinationOwner : actor.id,
+          parent_type: parent.type,
+          parent_id: parent.id,
+          storage_object_id: source.storage_object_id,
+          name: req.body.name ? cleanName(req.body.name) : source.name,
+          mime: source.mime,
+          size: source.size,
+          metadata: source.metadata,
+          ai_description_override: source.ai_description_override,
+          locked: parent.type === "document" ? 1 : 0,
+          version: 1,
+          created_at: now,
+          updated_at: now,
+          deleted_at: null,
+          delete_batch: null,
+        };
+        await tx.insertInto("file_items").values(row).execute();
+        await enqueueFileSearch(tx, row.id);
+        return { ...row, preview_url: `/api/v1/files/items/${row.id}/content` };
+      });
     },
   );
 
@@ -1957,10 +1959,20 @@ export function registerFiles(
         const folder = access.folder;
         if (folder.version !== req.body.version)
           fail(409, "文件夹已变化，请刷新后重试");
-        const parentId =
-          req.body.parentId === undefined
-            ? folder.parent_id
-            : req.body.parentId;
+        const parentId = req.body.parentId;
+        if (parentId === undefined) {
+          await tx
+            .updateTable("file_folders")
+            .set({
+              name: req.body.name ? cleanName(req.body.name) : folder.name,
+              version: folder.version + 1,
+              updated_at: new Date().toISOString(),
+            })
+            .where("id", "=", folder.id)
+            .where("version", "=", folder.version)
+            .executeTakeFirstOrThrow();
+          return;
+        }
         if (parentId === folder.id) fail(400, "不能把文件夹移动到自己里面");
         let nextOwnerId = folder.owner_id;
         if (parentId && parentId !== "shared") {
@@ -2049,16 +2061,11 @@ export function registerFiles(
     },
     async (req) => {
       const actor = auth(req);
-      const source = (await folderAccess(db, actor, req.params.id, 1)).folder;
       const targetParentId = req.body.parentId ?? null;
-      const targetOwnerId = targetParentId
-        ? targetParentId === "shared"
-          ? actor.id
-          : (await folderAccess(db, actor, targetParentId, 3)).folder.owner_id
-        : actor.id;
       const now = new Date().toISOString();
       const copyBranch = async (
         tx: DB,
+        targetOwnerId: string,
         folder: Schema["file_folders"],
         parentId: string | null,
         name = folder.name,
@@ -2109,17 +2116,31 @@ export function registerFiles(
           .where("parent_id", "=", folder.id)
           .where("deleted_at", "is", null)
           .execute();
-        for (const child of children) await copyBranch(tx, child, id);
+        for (const child of children) await copyBranch(tx, targetOwnerId, child, id);
         return id;
       };
-      const id = await transact(db, (tx) =>
-        copyBranch(
+      const id = await transact(db, async (tx) => {
+        const source = (await folderAccess(tx, actor, req.params.id, 1)).folder;
+        const target = targetParentId && targetParentId !== "shared"
+          ? (await folderAccess(tx, actor, targetParentId, 3)).folder
+          : null;
+        const visited = new Set<string>();
+        let ancestorId: string | null = target?.id ?? null;
+        while (ancestorId) {
+          if (ancestorId === source.id) fail(400, "不能把文件夹复制到自己或子文件夹");
+          if (visited.has(ancestorId)) fail(409, "文件夹层级存在循环");
+          visited.add(ancestorId);
+          const ancestor = await tx.selectFrom("file_folders").select("parent_id").where("id", "=", ancestorId).executeTakeFirst();
+          ancestorId = ancestor?.parent_id ?? null;
+        }
+        return copyBranch(
           tx,
+          target?.owner_id ?? actor.id,
           source,
           targetParentId,
           req.body.name ? cleanName(req.body.name) : source.name,
-        ),
-      );
+        );
+      });
       return { id };
     },
   );

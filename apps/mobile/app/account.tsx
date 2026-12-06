@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigation } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -11,10 +11,12 @@ import {
 } from "react-native";
 import { Text } from "react-native-paper";
 import { avatars } from "../../../packages/core/src/modules/identity/avatar-choices";
-import { useAccountProfile } from "../src/account-avatar";
+import { AccountAvatar, useAccountProfile } from "../src/account-avatar";
 import { ApiError, api } from "../src/api";
 import { useAuth } from "../src/auth";
 import { colors } from "../src/chrome";
+import { useI18n } from "../src/locale";
+import { FormButton } from "../src/resource-forms";
 import { loadSession, saveSession } from "../src/session";
 
 type AccountInfo = {
@@ -77,8 +79,10 @@ async function accountCall<T>(
 
 export default function Account() {
   const navigation = useNavigation();
+  const router = useRouter();
   const client = useQueryClient();
   const { session, refresh, signOut } = useAuth();
+  const { t } = useI18n();
   const flow = useRef("");
   const [name, setName] = useState("");
   const [nameReady, setNameReady] = useState(false);
@@ -95,8 +99,8 @@ export default function Account() {
   const [busy, setBusy] = useState(false);
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: "个人信息" });
-  }, [navigation]);
+    navigation.setOptions({ title: t("account.profile") });
+  }, [navigation, t]);
 
   const me = useAccountProfile();
   const account = useQuery({
@@ -277,28 +281,31 @@ export default function Account() {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.section}>个人资料</Text>
+      <Text style={styles.section}>{t("profile.details")}</Text>
       <View style={styles.card}>
-        <Text style={styles.label}>昵称</Text>
+        <View style={styles.profileAvatar}>
+          <AccountAvatar profile={me.data} session={session} size={56} />
+          {me.data?.fields.avatar.enabled && me.data.editable.avatar ? (
+            <FormButton mode="outlined" icon="camera" accessibilityLabel={t("profile.chooseAvatar")} disabled={busy} onPress={() => router.push("/avatar")}>{t("profile.chooseAvatar")}</FormButton>
+          ) : null}
+        </View>
+        <Text style={styles.label}>{t("login.nickname")}</Text>
         <TextInput
           value={name}
           onChangeText={setName}
-          editable={me.data?.editable?.displayName !== false && !busy}
+          editable={!!me.data?.editable.displayName && !busy}
           maxLength={160}
-          placeholder="昵称"
+          accessibilityLabel={t("login.nickname")}
+          placeholder={t("login.nickname")}
           placeholderTextColor={colors.muted}
           style={styles.input}
         />
         <Text style={styles.note}>
           用户标识：@{me.data?.user.public_id || "…"}
         </Text>
-        <Pressable
-          style={styles.button}
-          disabled={busy || !name.trim()}
-          onPress={() => void run(saveName)}
-        >
-          <Text style={styles.buttonText}>保存昵称</Text>
-        </Pressable>
+        {me.data?.editable.displayName ? (
+          <FormButton mode="contained" disabled={busy || (!name.trim() && me.data.fields.displayName.required) || name.trim() === me.data.profileName} onPress={() => void run(saveName)}>{t("common.confirm")}</FormButton>
+        ) : null}
       </View>
 
       <Text style={styles.section}>已绑定</Text>
@@ -548,6 +555,7 @@ export default function Account() {
 }
 
 const styles = StyleSheet.create({
+  profileAvatar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 12 },
   page: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, paddingBottom: 48 },
   section: {

@@ -1,6 +1,6 @@
 import { localeLabel } from "@doca/i18n";
 import { Redirect, Stack, useRouter } from "expo-router";
-import { Bell, ChevronRight, ClipboardList, Ellipsis, Languages, LogOut, ScanLine, Server, Settings, UserRound, Users } from "lucide-react-native";
+import { Bell, ChevronRight, ClipboardList, Ellipsis, Globe, Languages, LogOut, ScanLine, Server, Settings, UserRound, Users } from "lucide-react-native";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 import { AccountAvatar, useAccountProfile } from "../src/account-avatar";
@@ -57,13 +57,14 @@ export default function MyAccount() {
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={styles.page} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: t("mobile.me.title") }} />
       <View style={styles.panel}>
-        <View style={styles.identity}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("account.profile")} style={({ pressed }) => [styles.identity, pressed && styles.pressed]} onPress={() => router.push("/account")}>
           <AccountAvatar profile={profile} session={session} size={48} />
           <View style={styles.rowCopy}>
             <Text style={styles.name}>{profile?.profileName || session.name}</Text>
-            <Text selectable style={styles.detail}>{session.origin}</Text>
+            <Text style={styles.detail}>{session.origin}</Text>
           </View>
-        </View>
+          <ChevronRight color={colors.secondary} size={16} />
+        </Pressable>
         <View style={styles.line} />
         <MenuRow
           label={t("mobile.me.backends")}
@@ -86,7 +87,7 @@ export default function MyAccount() {
         />
       </View>
       <View style={styles.panel}>
-        <MenuRow label={t("account.profile")} Icon={UserRound} onPress={() => router.push("/account")} />
+        <MenuRow label={t("mobile.webWorkspace")} Icon={Globe} onPress={() => router.push("/web-workspace")} />
         <View style={styles.line} />
         <MenuRow label={t("mobile.me.settings")} Icon={Settings} onPress={() => router.push("/settings")} />
         <View style={styles.line} />
