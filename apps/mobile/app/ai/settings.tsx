@@ -329,7 +329,7 @@ export default function AISettings() {
               <Text style={styles.muted}>{skill.description}</Text>
             </View>
           ))}
-          <Text style={styles.heading}>{t("chat.personalSkills")}</Text>
+          <Text style={styles.heading}>{t("chat.managePersonalSkills")}</Text>
           <Button
             mode="contained-tonal"
             disabled={busy || !!draft}

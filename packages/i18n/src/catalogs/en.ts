@@ -2208,6 +2208,7 @@ export const en = {
   "chat.stopAll": "Stop the current task and queued messages",
   "chat.placeholder": "Send a message, or drop files here…",
   "chat.documentPlaceholder": "Describe your idea, or drop files here…",
+  "chat.managePersonalSkills": "Personal skills",
   "chat.personalSkills": "Personal skills used for this turn",
   "chat.noModelHelp":
     "No models available. An administrator needs to configure models, enable AI for your level, and set up credits.",

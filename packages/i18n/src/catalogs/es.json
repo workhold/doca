@@ -2099,6 +2099,7 @@
   "chat.stopAll": "Detener la tarea actual y los mensajes en cola",
   "chat.placeholder": "Envía un mensaje, o descarga archivos aquí…",
   "chat.documentPlaceholder": "Descríbeme tu idea, o pega archivos aquí…",
+  "chat.managePersonalSkills": "Habilidades personales",
   "chat.personalSkills": "Habilidades personales utilizadas para este giro",
   "chat.noModelHelp": "No hay modelos disponibles. Un administrador necesita configurar los modelos, activar la IA para su nivel y establecer los créditos.",
   "chat.addFiles": "Añadir archivos o carpetas",

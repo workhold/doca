@@ -2051,6 +2051,7 @@ export const zh = {
   "chat.stopAll": "停止当前任务和待发送",
   "chat.placeholder": "发消息，或把文件拖到这里…",
   "chat.documentPlaceholder": "描述想法，或把文件拖到这里…",
+  "chat.managePersonalSkills": "个人 Skill",
   "chat.personalSkills": "本次使用的个人 Skill",
   "chat.noModelHelp":
     "暂无可用模型。管理员需配置模型、开启对应等级的 AI 能力并设置积分。",

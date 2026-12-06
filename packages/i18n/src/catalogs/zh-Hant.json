@@ -2099,6 +2099,7 @@
   "chat.stopAll": "停止當前任務和待傳送",
   "chat.placeholder": "發訊息，或把檔案拖到這裡…",
   "chat.documentPlaceholder": "描述想法，或把檔案拖到這裡…",
+  "chat.managePersonalSkills": "個人 Skill",
   "chat.personalSkills": "本次使用的個人 Skill",
   "chat.noModelHelp": "暫無可用模型。管理員需配置模型、開啟對應等級的 AI 能力並設定積分。",
   "chat.addFiles": "新增檔案或資料夾",

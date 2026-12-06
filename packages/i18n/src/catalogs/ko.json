@@ -2099,6 +2099,7 @@
   "chat.stopAll": "현재 작업을 중단하고 대기 중인 메시지들을 처리하세요.",
   "chat.placeholder": "메시지를 보내거나 파일을 여기에 올려주세요…",
   "chat.documentPlaceholder": "당신의 아이디어를 설명해 주거나 파일을 여기에 올려주세요…",
+  "chat.managePersonalSkills": "개인 스킬",
   "chat.personalSkills": "이 턴에 사용된 개인 기술",
   "chat.noModelHelp": "모델이 사용 가능하지 않습니다. 관리자는 모델을 설정하고, 사용자 레벨에 AI를 활성화하며, 크레딧을 설정해야 합니다.",
   "chat.addFiles": "파일이나 폴더를 추가하세요.",

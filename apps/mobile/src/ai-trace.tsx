@@ -115,7 +115,7 @@ export function deliveryCards(
       (result.name || result.title)
     ) {
       add({
-        key: `op-folder:${operation.id}`,
+        key: `folder:${result.id ?? operation.id}`,
         kind: result.shared ? "shared_folder" : "folder",
         eyebrow: result.shared
           ? t("mobile.ai.delivery.sharedFolder")
@@ -127,7 +127,7 @@ export function deliveryCards(
     }
     if (result.kind === "file_item" && (result.name || result.title)) {
       add({
-        key: `op-file:${operation.id}`,
+        key: `file:${result.id ?? operation.id}`,
         kind: result.mime?.startsWith("image/") ? "image" : "file",
         eyebrow: result.mime?.startsWith("image/")
           ? t("mobile.ai.delivery.image")
@@ -141,7 +141,7 @@ export function deliveryCards(
     const id = result.id || result.resourceId;
     if (!id || !result.title) continue;
     add({
-      key: `op:${operation.id}`,
+      key: `${result.kind === "library" ? "library" : "doc"}:${id}`,
       kind: result.kind === "library" ? "library" : "document",
       eyebrow:
         result.kind === "library"
