@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
-import { Button, Dialog, List, Portal, Text, TextInput } from "react-native-paper";
+import { Button, Dialog, IconButton, List, Portal, Text, TextInput } from "react-native-paper";
 import type { AIProgress } from "../../../packages/core/src/modules/ai/progress";
 import { api } from "./api";
 import type { ApprovalOptions, OutgoingTurn } from "./ai-drafts";
@@ -97,10 +97,13 @@ export function AiWebSources({ sources }: { sources: AIProgress["sources"] }) {
   );
 }
 
-export function AiPendingTurns({ turns, retry, dismiss }: {
+export function AiPendingTurns({ turns, retry, dismiss, edit, promote, busy }: {
   turns: OutgoingTurn[];
   retry: (id: string) => void;
   dismiss: (id: string) => void;
+  edit: (turn: OutgoingTurn) => void;
+  promote: (id: string) => void;
+  busy: boolean;
 }) {
   const { t } = useI18n();
   if (!turns.length) return null;
@@ -114,8 +117,12 @@ export function AiPendingTurns({ turns, retry, dismiss }: {
               {turn.error ? systemErrorMessage(turn.error, t) : t(turn.status === "sending" ? "chat.sending" : "chat.sendQueued")}
             </Text>
           </View>
-          {turn.status === "failed" ? <Button compact onPress={() => retry(turn.id)}>{t("chat.retrySend")}</Button> : null}
-          {turn.status !== "sending" ? <Button compact onPress={() => dismiss(turn.id)}>{t("common.cancel")}</Button> : null}
+          {turn.status === "failed" ? <IconButton icon="refresh" accessibilityLabel={t("chat.retrySend")} disabled={busy} onPress={() => retry(turn.id)} /> : null}
+          {turn.status !== "sending" ? <>
+            <IconButton icon="arrow-up" accessibilityLabel={t("chat.queueSendNow")} disabled={busy} onPress={() => promote(turn.id)} />
+            <IconButton icon="pencil-outline" accessibilityLabel={t("chat.queueEdit")} disabled={busy || !!turn.retryOf} onPress={() => edit(turn)} />
+            <IconButton icon="close" accessibilityLabel={t("chat.queueWithdraw")} disabled={busy} onPress={() => dismiss(turn.id)} />
+          </> : null}
         </View>
       ))}
     </ScrollView>

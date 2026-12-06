@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import type { MessageKey, MessageValues } from "@doca/i18n";
+import { htmlLang, type MessageKey, type MessageValues } from "@doca/i18n";
+import type { AIProgress } from "../../../packages/core/src/modules/ai/progress";
 import { openAiHref, openDocument } from "./ai-open";
 import {
   aiEventDetail,
   aiEventLabel,
+  aiApprovalTitle,
+  aiApprovalDetail,
+  aiPhaseLabel,
+  completionPresentation,
   type MobileAIProgressEvent,
 } from "./ai-progress-label";
 import { colors } from "./chrome";
@@ -14,6 +19,10 @@ type Nav = {
   push: (
     path: string | { pathname: string; params?: Record<string, string> },
   ) => void;
+};
+const taskStatus: Readonly<Partial<Record<string, MessageKey>>> = {
+  queued: "chat.queued", failed: "chat.taskFailed", cancelled: "chat.stopped",
+  interrupted: "chat.interrupted", awaiting_approval: "chat.waitApproval",
 };
 
 export type TraceEvent = MobileAIProgressEvent;
@@ -125,6 +134,7 @@ export function deliveryCards(
           : t("mobile.ai.delivery.file"),
         title: result.name || result.title || t("mobile.ai.delivery.file"),
         href: result.href,
+        file: result.id ? { id: result.id, name: result.name || result.title || t("mobile.ai.delivery.file"), mime: result.mime } : undefined,
       });
       continue;
     }
@@ -149,13 +159,17 @@ export function AiTrace({
   events,
   reasoning,
   answer,
+  progress,
+  status,
 }: {
   router: Nav;
   events: TraceEvent[];
   reasoning?: string;
   answer?: string;
+  progress?: Partial<AIProgress>;
+  status?: string;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const steps = events.filter(
     (event) => event.kind === "tool" || event.kind === "status",
   );
@@ -168,8 +182,16 @@ export function AiTrace({
           : [],
       )
       .join("\n");
-  const running = steps.some((step) => step.status === "loading");
-  const hasAnswer = !!answer?.trim();
+  const running = status === "running" || status === "queued";
+  const finished = completionPresentation(progress);
+  const statusKey = status ? taskStatus[status] : undefined;
+  const statusText = status === "completed" ? {
+    done: t("chat.completed"), "waiting-choice": t("chat.waitingChoice"),
+    "waiting-access": t("chat.waitingAccess"), "waiting-input": t("chat.waitingInput"),
+  }[finished] : status === "running" || status === "awaiting_dependency" ? aiPhaseLabel(progress, t) : statusKey ? t(statusKey) : undefined;
+  const decisions = progress?.approvals?.filter((approval) => approval.state !== "pending") ?? [];
+  const hasDetails = !!(steps.length || progress?.plan || progress?.review || decisions.length);
+  const hasAnswer = !!answer?.trim() && !running;
   const [stepsOpen, setStepsOpen] = useState(!hasAnswer);
   const [thoughtOpen, setThoughtOpen] = useState(!hasAnswer);
   const previous = useRef(hasAnswer);
@@ -182,11 +204,14 @@ export function AiTrace({
   }, [hasAnswer]);
   const open = stepsOpen;
   const thoughtVisible = thoughtOpen;
-  if (!steps.length && !thought) return null;
+  if (!hasDetails && !thought && !statusText) return null;
   return (
     <View style={styles.wrap}>
+      {statusText ? <Text style={styles.stepText} accessibilityLiveRegion="polite">{statusText}</Text> : null}
       {thought ? (
         <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: thoughtVisible }}
           onPress={() => setThoughtOpen((value) => !value)}
           style={styles.chain}
         >
@@ -203,27 +228,30 @@ export function AiTrace({
       {thought && thoughtVisible ? (
         <Text style={styles.thought}>{thought}</Text>
       ) : null}
-      {steps.length ? (
+      {hasDetails ? (
         <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
           onPress={() => setStepsOpen((value) => !value)}
           style={styles.chain}
         >
           <Text style={styles.chainTitle}>
-            {running
-              ? t("mobile.ai.executing")
-              : t("mobile.ai.executedSteps", { count: steps.length })}
+            {running ? t("mobile.ai.executing") : steps.length ? t("mobile.ai.executedSteps", { count: steps.length }) : t("chat.plan")}
           </Text>
           <Text style={styles.chainToggle}>
             {open ? t("mobile.ai.collapse") : t("mobile.ai.expand")}
           </Text>
         </Pressable>
       ) : null}
-      {open
-        ? steps.map((step) => (
+      {open ? steps.map((step) => {
+        const when = new Date(step.at);
+        const halted = step.status === "loading" && !running;
+        return (
             <Pressable
               key={step.id}
               style={styles.step}
               disabled={!step.resourceId}
+              accessibilityRole={step.resourceId ? "link" : undefined}
               onPress={() => openDocument(router, step.resourceId)}
             >
               <Text
@@ -232,14 +260,17 @@ export function AiTrace({
                   step.status === "error" && styles.markError,
                 ]}
               >
-                {step.status === "loading"
+                {halted ? "–" : step.status === "loading"
                   ? "…"
                   : step.status === "error"
                     ? "!"
                     : "✓"}
               </Text>
               <View style={styles.stepCopy}>
-                <Text style={styles.stepText}>{aiEventLabel(step, t)}</Text>
+                <View style={styles.stepHeader}>
+                  <Text style={styles.stepText}>{aiEventLabel(step, t)}</Text>
+                  {Number.isFinite(when.getTime()) ? <Text style={styles.stepDetail}>{when.toLocaleTimeString(htmlLang(locale), { hour: "2-digit", minute: "2-digit" })}</Text> : null}
+                </View>
                 {aiEventDetail(step, t) ? (
                   <Text style={styles.stepDetail}>
                     {aiEventDetail(step, t)}
@@ -247,8 +278,26 @@ export function AiTrace({
                 ) : null}
               </View>
             </Pressable>
-          ))
-        : null}
+          );
+      }) : null}
+      {open && progress?.plan ? <View style={styles.section}>
+        <Text style={styles.stepText}>{progress.plan.goal}</Text>
+        {progress.plan.steps.map((step, index) => <Text key={index} style={styles.stepDetail}>{index + 1}. {step}</Text>)}
+        {progress.plan.criteria.length ? <Text style={styles.stepText}>{t("chat.criteria")}</Text> : null}
+        {progress.plan.criteria.map((criterion, index) => <Text key={index} style={styles.stepDetail}>• {criterion}</Text>)}
+      </View> : null}
+      {open && progress?.review ? <View style={styles.section}>
+        <Text style={styles.stepText}>{t(progress.review.verdict === "pass" ? "ai.progress.event.reviewPassed" : "ai.progress.event.reviewNeedsAction")}</Text>
+        <Text style={styles.stepDetail}>{progress.review.summary}</Text>
+        {progress.review.checks?.map((check, index) => <View key={index}>
+          <Text style={styles.stepText}>{check.passed ? "✓" : "!"} {check.requirement}</Text>
+          <Text style={styles.stepDetail}>{check.evidence}</Text>
+        </View>)}
+      </View> : null}
+      {open ? decisions.map((approval) => <View key={approval.id} style={styles.section}>
+        <Text style={styles.stepText}>{t(approval.state === "approved" ? "chat.approved" : "ticket.rejected")} · {aiApprovalTitle(approval, t)}</Text>
+        <Text style={styles.stepDetail}>{aiApprovalDetail(approval, t)}</Text>
+      </View>) : null}
     </View>
   );
 }
@@ -285,6 +334,8 @@ const styles = StyleSheet.create({
   mark: { width: 16, color: colors.accent, fontSize: 13 },
   markError: { color: colors.danger },
   stepCopy: { flex: 1 },
+  stepHeader: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 4 },
+  section: { padding: 8, gap: 4, backgroundColor: colors.bg, borderRadius: 8 },
   stepText: { color: colors.ink, fontSize: 13, lineHeight: 18 },
   stepDetail: { color: colors.muted, fontSize: 12, marginTop: 2 },
 });

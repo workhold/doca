@@ -1,29 +1,31 @@
-import { decodeSystemError } from "@doca/i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { ArrowDown, ArrowUp, AtSign, Check, ChevronDown, FileText, Folder, Globe, Plus, SlidersHorizontal, Sparkles, Square, X } from "lucide-react-native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Clipboard, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { AppState, Clipboard, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Composer, GiftedChat, InputToolbar, type IMessage } from "react-native-gifted-chat";
-import { Button, Dialog, IconButton, Portal } from "react-native-paper";
+import { Button, Dialog, IconButton, Portal, TextInput } from "react-native-paper";
 import EventSource from "react-native-sse";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { AIProgress } from "../../../../packages/core/src/modules/ai/progress";
+import { applyProgressPatch, type AIProgress, type AIProgressPatch } from "../../../../packages/core/src/modules/ai/progress";
 import { api, ApiError, uuid, type Resource } from "../../src/api";
 import { AnswerBody, ApprovalCards, type ApprovalItem } from "../../src/ai-answer";
 import { fitsAiAttachments, prepareAiAttachment, type AiAttachmentLimits, type ChatAttachment, type DraftAttachment } from "../../src/ai-attachments";
 import { useAiDraft, type ApprovalOptions, type ChatFolder, type ChatReference, type OutgoingTurn } from "../../src/ai-drafts";
+import { moveTurnToFront, verifyAcceptedTurn, type AiFolderContext } from "../../src/ai-draft-data";
 import { DocaFilePicker } from "../../src/doca-file-picker";
 import { availableChatModel, type ChatModelOptions } from "../../src/ai-model";
 import { openDocument } from "../../src/ai-open";
+import { AiPreview, type AiPreviewTarget } from "../../src/ai-preview";
 import { ReferencePicker } from "../../src/ai-reference-picker";
+import { aiPhaseLabel, imageRetryBlocked } from "../../src/ai-progress-label";
 import { AiSessionActions } from "../../src/ai-session-actions";
-import { AiTrace, type TraceEvent, type TraceOperation } from "../../src/ai-trace";
+import { AiTrace, type TraceOperation } from "../../src/ai-trace";
 import { AiChoice, AiPendingTurns, AiTurnOptions, AiWebSources } from "../../src/ai-turn-controls";
 import { assetImageSource } from "../../src/asset-image";
 import type { FileItem, Location } from "../../src/file-browser-data";
@@ -49,15 +51,10 @@ type Job = {
   id: string;
   status: string;
   created_at?: string;
+  updated_at?: string;
+  model_id?: string | null;
   error?: string | null;
-  progress?: {
-    text?: string;
-    reasoning?: string;
-    events?: TraceEvent[];
-    approvals?: ApprovalItem[];
-    questions?: AIProgress["questions"];
-    sources?: AIProgress["sources"];
-  };
+  progress?: AIProgress;
 };
 type Detail = {
   session: { id: string; title: string; model_id: string | null; archived: number };
@@ -72,18 +69,13 @@ type JobEvent = {
   status: string;
   error?: string | null;
   created_at?: string;
-  progress?: Job["progress"] & {
-    appendText?: boolean;
-    appendReasoning?: boolean;
-    eventOffset?: number;
-  };
+  progress?: AIProgressPatch;
 };
 
 const activeStatus = new Set(["queued", "running", "awaiting_approval", "awaiting_dependency"]);
 const doneStatus = new Set(["completed", "failed", "cancelled", "interrupted"]);
 
 const retryStatus = new Set(["failed", "interrupted", "cancelled"]);
-const blockedImageRetries = new Set(["image_result_uncertain", "image_save_failed", "image_save_failed_retry_blocked"]);
 
 function toMessages(rows: ApiMessage[]): ChatMessage[] {
   return [...rows]
@@ -102,32 +94,23 @@ function toMessages(rows: ApiMessage[]): ChatMessage[] {
     }));
 }
 
-function merge(server: ChatMessage[], live: Map<string, string>, traced: Set<string>): ChatMessage[] {
+function merge(server: ChatMessage[], live: Map<string, string>, traced: Set<string>, dates: Map<string, string>): ChatMessage[] {
   const extras: ChatMessage[] = [];
   const ids = new Set([...live.keys(), ...traced]);
   for (const jobId of ids) {
     const text = live.get(jobId) ?? "";
-    const sample = text.slice(0, Math.min(24, text.length));
-    const present = !!sample && server.some((item) => item.user._id === "ai" && item.text.includes(sample));
     const saved = server.some((item) => linkedJob(item._id) === jobId);
-    if (!present && !saved && (text || traced.has(jobId))) {
+    if (!saved && (text || traced.has(jobId))) {
+      const date = dates.get(jobId) ?? server.find((item) => item._id === jobId)?.createdAt;
       extras.push({
         _id: `live:${jobId}`,
         text,
-        createdAt: new Date(),
+        createdAt: date ? new Date(new Date(date).getTime() + 1) : new Date(),
         user: { _id: "ai", name: "Doca" },
       });
     }
   }
-  return [...extras, ...server];
-}
-
-function tracesFrom(jobs: Job[]) {
-  const next: Record<string, TraceEvent[]> = {};
-  for (const job of jobs) {
-    if (job.progress?.events?.length) next[job.id] = job.progress.events;
-  }
-  return next;
+  return [...extras, ...server].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
 function linkedJob(id: string | number) {
@@ -142,10 +125,11 @@ const prompts = [
   ["chat.draft", "chat.draftPrompt"],
   ["chat.research", "chat.researchPrompt"],
 ] as const;
-export function Conversation({ sessionId, heading, resourceId, onNew, onHistory, inTabs = false }: {
+export function Conversation({ sessionId, heading, resourceId, folderContext, onNew, onHistory, inTabs = false }: {
   sessionId?: string;
   heading?: string;
   resourceId?: string;
+  folderContext?: AiFolderContext;
   onNew?: () => void;
   onHistory?: () => void;
   inTabs?: boolean;
@@ -162,12 +146,23 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
   const [contentWidth, setContentWidth] = useState(width);
   const { session } = useAuth();
   const [launch, setLaunch] = useState<ReturnType<typeof consumeAssistantDraft>>(null);
-  const { draft, read: readDraft, update: updateDraft } = useAiDraft(session, id);
+  const { draft, ready: draftReady, error: draftError, read: readDraft, update: updateDraft, flush: flushDraft, retry: retryDraft } = useAiDraft(session, id);
   const { text: composerText, references, attachments: pending, folders, turns } = draft;
   const setComposerText = (value: string) => updateDraft((current) => ({ ...current, text: value }));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [history, setHistory] = useState<Detail[]>([]);
-  const olderMessages = useMemo(() => history.flatMap((page) => toMessages(page.messages)), [history]);
+  const olderMessages = useMemo(() => history.flatMap((page) => merge(toMessages(page.messages), new Map(),
+    new Set(page.jobs.map((job) => job.id)), new Map(page.jobs.flatMap((job) => job.created_at ? [[job.id, job.created_at]] : [])))), [history]);
+  const shownMessages = useMemo(() => {
+    const combined = [...messages, ...olderMessages];
+    const savedReplies = new Set(combined.filter((message) => String(message._id).endsWith("-answer")).map((message) => linkedJob(message._id)));
+    const byId = new Map<string | number, ChatMessage>();
+    for (const message of combined) {
+      const replaced = String(message._id).startsWith("live:") && savedReplies.has(linkedJob(message._id));
+      if (!replaced && !byId.has(message._id)) byId.set(message._id, message);
+    }
+    return [...byId.values()];
+  }, [messages, olderMessages]);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [pickingAttachment, setPickingAttachment] = useState(false);
   const [pickingDoca, setPickingDoca] = useState(false);
@@ -175,6 +170,7 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
   const [pickingModel, setPickingModel] = useState(false);
   const [pickingTools, setPickingTools] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
+  const [preview, setPreview] = useState<AiPreviewTarget>();
   const [copied, setCopied] = useState<string | number>();
   const [skillIds, setSkillIds] = useState<string[]>([]);
   const [skipApprovals, setSkipApprovals] = useState<ApprovalOptions>({});
@@ -182,9 +178,12 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
   const [changingModel, setChangingModel] = useState(false);
   const [webChoice, setWebChoice] = useState<boolean | null>(null);
   const sending = turns.some((turn) => turn.status === "sending");
-  const sendPending = useRef<AbortController | null>(null);
+  const sendPending = useRef<{ controller: AbortController; posted: boolean; cancelled: boolean; done: Promise<void> } | null>(null);
+  const stopPending = useRef(false);
+  const [editingTurn, setEditingTurn] = useState<Pick<OutgoingTurn, "id" | "text" | "attachments" | "references" | "folders">>();
   const [stopping, setStopping] = useState(false);
   useEffect(() => {
+    if (!draftReady) return;
     const prefill = consumeAssistantDraft(session, params.launch, id);
     if (!prefill) return;
     setLaunch(prefill);
@@ -195,9 +194,7 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
         uploaded: { ...file, extractStatus: file.mime.startsWith("image/") ? "ready" : "pending" },
       })),
     }));
-  }, [params.launch, id, session, updateDraft]);
-  const [traces, setTraces] = useState<Record<string, TraceEvent[]>>({});
-  const [reasoning, setReasoning] = useState<Record<string, string>>({});
+  }, [params.launch, id, session, updateDraft, draftReady]);
   const [typing, setTyping] = useState(false);
   const [error, setError] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -205,12 +202,11 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
   const [recoveringSince, setRecoveringSince] = useState<number | null>(null);
   const [accessLost, setAccessLost] = useState(false);
   const buffers = useRef(new Map<string, string>());
-  const reasons = useRef(new Map<string, string>());
-  const tracesRef = useRef<Record<string, TraceEvent[]>>({});
+  const dates = useRef(new Map<string, string>());
+  const progressByJob = useRef(new Map<string, AIProgress>());
   const watch = useRef(new Set<string>());
   const source = useRef<EventSource<"job" | "revoked"> | null>(null);
   const alive = useRef(true);
-  const seeded = useRef(false);
 
   const detail = useQuery({
     queryKey: ["ai-session", session?.origin, id],
@@ -225,13 +221,14 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
     queryFn: ({ signal }) => api<Options>("/ai/options", { session, signal }),
   });
   const refetch = detail.refetch;
-  useEffect(() => {
-    if (detail.data?.jobs) setJobs(detail.data.jobs);
-  }, [detail.data]);
-  const rememberTraces = useCallback((next: Record<string, TraceEvent[]>) => {
-    tracesRef.current = next;
-    setTraces(next);
-  }, []);
+  useFocusEffect(useCallback(() => {
+    if (!session || !id) return;
+    void refetch({ cancelRefetch: false });
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refetch({ cancelRefetch: false });
+    });
+    return () => listener.remove();
+  }, [id, refetch, session]));
   const currentModel = availableChatModel(options.data, chosenModel, launch?.modelId, detail.data?.session.model_id);
   const modelId = currentModel?.id ?? "";
   const webSearchAvailable = !!options.data?.webSearchAvailable;
@@ -272,11 +269,14 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
   }, [closeStream, refetch]);
 
   const applySnapshot = useCallback((snapshot: Detail) => {
+    setJobs(snapshot.jobs);
     const tracked = new Set(watch.current);
     const liveJobs = snapshot.jobs.filter((job) => activeStatus.has(job.status));
+    progressByJob.current.clear();
     for (const job of liveJobs) watch.current.add(job.id);
     for (const job of snapshot.jobs) {
-      if (job.progress?.reasoning) reasons.current.set(job.id, job.progress.reasoning);
+      if (job.created_at) dates.current.set(job.id, job.created_at);
+      if (job.progress) progressByJob.current.set(job.id, job.progress);
       if (watch.current.has(job.id) && job.progress?.text !== undefined) buffers.current.set(job.id, job.progress.text);
       if (doneStatus.has(job.status) && watch.current.delete(job.id) && job.error) setError(job.error);
     }
@@ -285,19 +285,14 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
     for (const message of next) {
       if (message.user._id === "ai") buffers.current.delete(linkedJob(message._id));
     }
-    const nextTraces = tracesFrom(snapshot.jobs);
-    rememberTraces(nextTraces);
-    setReasoning(Object.fromEntries(reasons.current));
     setMessages((current) => {
       const unsaved = current.filter((message) =>
         message.user._id === "me" && tracked.has(String(message._id)) && !savedIds.has(message._id),
       );
-      return merge([...unsaved, ...next], buffers.current, new Set([
-        ...Object.keys(nextTraces), ...snapshot.jobs.filter((job) => retryStatus.has(job.status) || job.progress?.questions?.length).map((job) => job.id),
-      ]));
+      return merge([...unsaved, ...next], buffers.current, new Set(snapshot.jobs.map((job) => job.id)), dates.current);
     });
     setTyping(liveJobs.some((job) => job.status !== "awaiting_dependency" && !buffers.current.get(job.id)));
-  }, [rememberTraces]);
+  }, []);
 
   const settle = useCallback(async (stream: EventSource<"job" | "revoked">) => {
     const result = await refetch();
@@ -331,41 +326,22 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
         if (!activeStatus.has(data.status)) return;
         watch.current.add(data.id);
       }
-      const patch = data.progress;
-      if (patch && typeof patch.reasoning === "string" && patch.reasoning) {
-        const previousReason = reasons.current.get(data.id) ?? "";
-        reasons.current.set(data.id, patch.appendReasoning ? previousReason + patch.reasoning : patch.reasoning);
-        setReasoning(Object.fromEntries(reasons.current));
+      if (data.created_at) dates.current.set(data.id, data.created_at);
+      const previousProgress = progressByJob.current.get(data.id);
+      const progress = data.progress ? applyProgressPatch(previousProgress, data.progress) : previousProgress;
+      if (progress) {
+        progressByJob.current.set(data.id, progress);
+        buffers.current.set(data.id, progress.text);
       }
-      if (patch?.events) {
-        const previous = tracesRef.current[data.id] ?? [];
-        rememberTraces({
-          ...tracesRef.current,
-          [data.id]: [...previous.slice(0, patch.eventOffset ?? 0), ...patch.events],
-        });
-      }
-      const traced = new Set(Object.keys(tracesRef.current));
-      if (retryStatus.has(data.status) || patch?.questions?.length) traced.add(data.id);
-      if (patch && typeof patch.text === "string") {
-        const previousText = buffers.current.get(data.id) ?? "";
-        buffers.current.set(data.id, patch.appendText ? previousText + patch.text : patch.text);
-        setMessages((current) =>
-          merge(
-            current.filter((item) => !String(item._id).startsWith("live:")),
-            buffers.current,
-            traced,
-          ),
-        );
-        setTyping(data.status !== "awaiting_dependency" && !buffers.current.get(data.id));
-      } else if (traced.has(data.id) || patch?.approvals) {
-        setMessages((current) =>
-          merge(
-            current.filter((item) => !String(item._id).startsWith("live:")),
-            buffers.current,
-            traced,
-          ),
-        );
-      }
+      setTyping(activeStatus.has(data.status) && data.status !== "awaiting_dependency" && !progress?.text);
+      setMessages((current) => {
+        const traced = new Set(current.flatMap((item) => String(item._id).startsWith("live:") ? [linkedJob(item._id)] : []));
+        traced.add(data.id);
+        return merge(
+          current.filter((item) => !String(item._id).startsWith("live:")),
+          buffers.current, traced, dates.current,
+        ).map((item) => linkedJob(item._id) === data.id ? { ...item, revision: Date.now() } : item);
+      });
       setJobs((current) => {
         const previous = current.find((job) => job.id === data.id);
         const next: Job = {
@@ -373,18 +349,10 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
           status: data.status,
           created_at: data.created_at ?? previous?.created_at,
           error: data.error,
-          progress: {
-            ...previous?.progress,
-            approvals: patch && "approvals" in patch ? patch.approvals : previous?.progress?.approvals,
-            questions: patch && "questions" in patch ? patch.questions : previous?.progress?.questions,
-            sources: patch && "sources" in patch ? patch.sources : previous?.progress?.sources,
-          },
+          progress,
         };
         return [next, ...current.filter((job) => job.id !== data.id)];
       });
-      setMessages((current) =>
-        current.map((item) => (linkedJob(item._id) === data.id ? { ...item, revision: Date.now() } : item)),
-      );
       if (doneStatus.has(data.status)) {
         watch.current.delete(data.id);
         if (data.error) setError(data.error);
@@ -409,23 +377,23 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
       }
       recoverReply();
     });
-  }, [id, recoverReply, rememberTraces, session, settle, stopStream, t]);
+  }, [id, recoverReply, session, settle, stopStream, t]);
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      sendPending.current?.abort();
+      const pendingSend = sendPending.current;
+      if (pendingSend && !pendingSend.posted) pendingSend.controller.abort();
       closeStream();
     };
   }, [closeStream]);
 
   useEffect(() => {
-    if (!detail.data || seeded.current) return;
-    seeded.current = true;
+    if (!detail.isSuccess || source.current || recoveringSince !== null || accessLost) return;
     applySnapshot(detail.data);
     if (watch.current.size) startStream();
-  }, [applySnapshot, detail.data, startStream]);
+  }, [accessLost, applySnapshot, detail.data, detail.isSuccess, recoveringSince, startStream]);
 
   useEffect(() => {
     if (recoveringSince === null) return;
@@ -438,8 +406,12 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
     if (detail.isSuccess && detail.dataUpdatedAt >= recoveringSince) {
       applySnapshot(detail.data);
       if (!watch.current.size) stopStream();
+      else {
+        const reconnect = setTimeout(startStream, 2000);
+        return () => clearTimeout(reconnect);
+      }
     }
-  }, [applySnapshot, detail.data, detail.dataUpdatedAt, detail.error, detail.isSuccess, recoveringSince, stopStream]);
+  }, [applySnapshot, detail.data, detail.dataUpdatedAt, detail.error, detail.isSuccess, recoveringSince, startStream, stopStream]);
 
   async function fileByteSize(uri: string, reported?: number | null) {
     if (reported && reported > 0) return reported;
@@ -595,18 +567,36 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
     }
   }
 
-  async function stopJobs() {
-    if (!session || stopping) return;
+  async function stopJobs(promote?: string) {
+    if (!session || stopPending.current || !draftReady) return;
+    stopPending.current = true;
     setStopping(true);
     setError("");
+    const inflight = sendPending.current;
+    if (inflight) {
+      inflight.cancelled = true;
+      if (!inflight.posted) inflight.controller.abort();
+    }
+    updateDraft((draft) => {
+      if (!promote) return { ...draft, turns: [] };
+      const kept = inflight ? draft.turns.filter((item) => item.status !== "sending") : draft.turns;
+      return moveTurnToFront({ ...draft, turns: kept }, promote);
+    });
     try {
-      await Promise.all(jobs.filter((job) => activeStatus.has(job.status)).map((job) =>
-        api(`/ai/jobs/${job.id}/cancel`, { method: "POST", session }),
-      ));
+      const stopped = await Promise.allSettled([
+        flushDraft(),
+        inflight?.done,
+        ...jobs.filter((job) => activeStatus.has(job.status)).map((job) =>
+          api(`/ai/jobs/${job.id}/cancel`, { method: "POST", session }),
+        ),
+      ]);
       await refetch();
+      const failure = stopped.find((result) => result.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t("common.failed"));
     } finally {
+      stopPending.current = false;
       setStopping(false);
     }
   }
@@ -628,16 +618,28 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
   }
 
   function openAttachment(file: ChatAttachment) {
-    return shareFile({ id: file.id, name: file.filename, mime: file.mime }, "assets");
+    setPreview({ kind: "assets", id: file.id, name: file.filename, mime: file.mime });
+  }
+
+  function openWebAssistant() {
+    setPreview(undefined);
+    router.push({ pathname: "/web-workspace", params: { path: `/ai?${new URLSearchParams({ session: id })}` } });
+  }
+
+  function openPreviewTarget() {
+    if (!preview) return;
+    setPreview(undefined);
+    if (preview.kind === "reference") openDocument(router, preview.id);
+    else void shareFile(preview, preview.kind);
   }
 
   function addTurn(input: string, useDraft = true, retryOf?: string) {
-    if (!session || !modelId || !id || archived || accessLost) return;
+    if (!session || !modelId || !id || archived || accessLost || !draftReady || stopPending.current) return;
     const text = input.trim() || (useDraft && pending.length ? t("chat.analyzeAttachments")
       : useDraft && folders.length ? t("chat.processFolders") : "");
     if (!text) return;
     const turn: OutgoingTurn = {
-      id: uuid(), text, modelId, webSearch, skillIds, skipApprovals, currentResourceId: resourceId, retryOf,
+      id: uuid(), text, modelId, webSearch, skillIds, skipApprovals, currentResourceId: resourceId, currentFolder: folderContext, retryOf,
       attachments: useDraft ? pending : [], folders: useDraft ? folders : [], references: useDraft ? references : [],
       status: "waiting",
     };
@@ -659,26 +661,30 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
   }, [updateDraft]);
 
   const submitTurn = useCallback(async (turn: OutgoingTurn) => {
-    if (!session || sendPending.current || readDraft().turns[0]?.status !== "waiting") return;
+    const head = readDraft().turns[0];
+    if (!session || sendPending.current || stopPending.current || head?.id !== turn.id || head.status !== "waiting") return;
     const controller = new AbortController();
     const { signal } = controller;
-    sendPending.current = controller;
+    let finish!: () => void;
+    const send = { controller, posted: false, cancelled: false, done: new Promise<void>((resolve) => { finish = resolve; }) };
+    sendPending.current = send;
     updateTurn(turn.id, (current) => ({ ...current, status: "sending", error: undefined }));
     setError("");
     try {
+      await flushDraft();
+      if (signal.aborted) return;
       const snapshot = await api<Detail>(`/ai/sessions/${id}?pendingId=${turn.id}`, { session, signal });
       if (signal.aborted) return;
-      if (snapshot.jobs.some((job) => job.id === turn.id)) {
-        updateTurn(turn.id, () => null);
-        setJobs(snapshot.jobs);
+      const existing = snapshot.jobs.find((job) => job.id === turn.id);
+      const active = snapshot.jobs.some((job) => activeStatus.has(job.status));
+      if (existing || active) {
         applySnapshot(snapshot);
-        if (watch.current.size && !source.current) startStream();
-        return;
-      }
-      if (snapshot.jobs.some((job) => activeStatus.has(job.status))) {
-        setJobs(snapshot.jobs);
-        applySnapshot(snapshot);
-        if (!source.current) startStream();
+        if (!source.current && watch.current.size) startStream();
+        if (existing) {
+          const outcome = verifyAcceptedTurn(turn, existing, snapshot.messages.find(({ id, role }) => id === turn.id && role === "user"));
+          if (outcome === "accepted") updateTurn(turn.id, () => null);
+          else if (outcome === "conflict" || !active) throw new Error(t("chat.pendingConflict"));
+        }
         return;
       }
       if (snapshot.session.archived) throw new Error(t("chat.archivedReadOnly"));
@@ -690,15 +696,22 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
           }));
         }));
       }
+      await flushDraft();
       if (signal.aborted) return;
+      send.posted = true;
       const result = await api<{ id: string; status: string }>(`/ai/sessions/${id}/messages`, {
         session, signal,
         body: {
           id: turn.id, text: turn.text, modelId: turn.modelId, scope: "all", currentResourceId: turn.currentResourceId,
+          currentFolder: turn.currentFolder,
           references: turn.references, attachments: attachments.map((file) => file.id), files: turn.folders,
           skillIds: turn.skillIds, webSearch: turn.webSearch, skipApprovals: turn.skipApprovals, retryOf: turn.retryOf,
         },
       });
+      if (send.cancelled) {
+        if (activeStatus.has(result.status)) await api(`/ai/jobs/${result.id}/cancel`, { method: "POST", session });
+        return;
+      }
       updateTurn(turn.id, () => null);
       if (signal.aborted) return;
       if (result.id === turn.id && !turn.retryOf) {
@@ -719,19 +732,29 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
       void client.invalidateQueries({ queryKey: ["ai-sessions", session.origin] });
       void client.invalidateQueries({ queryKey: ["files", session.origin, "system", `ai-session:${id}`] });
     } catch (reason) {
-      if (!signal.aborted) updateTurn(turn.id, (current) => ({
+      if (send.cancelled && send.posted) {
+        try {
+          const latest = await api<Detail>(`/ai/sessions/${id}?pendingId=${turn.id}`, { session });
+          if (latest.jobs.some((job) => job.id === turn.id && activeStatus.has(job.status))) {
+            await api(`/ai/jobs/${turn.id}/cancel`, { method: "POST", session });
+          }
+        } catch (checkError) {
+          if (alive.current) setError(checkError instanceof Error ? checkError.message : t("common.failed"));
+        }
+      } else if (!signal.aborted) updateTurn(turn.id, (current) => ({
         ...current, status: "failed", error: reason instanceof Error ? reason.message : t("chat.sendFailed"),
       }));
     } finally {
-      if (sendPending.current === controller) sendPending.current = null;
       updateTurn(turn.id, (current) => current.status === "sending" ? { ...current, status: "waiting" } : current);
+      if (sendPending.current === send) sendPending.current = null;
+      finish();
     }
-  }, [applySnapshot, client, id, readDraft, refetch, session, startStream, t, updateTurn]);
+  }, [applySnapshot, client, flushDraft, id, readDraft, refetch, session, startStream, t, updateTurn]);
 
   useEffect(() => {
     const next = turns[0];
-    if (detail.data && !archived && !accessLost && !hasActiveJob && !stopping && next?.status === "waiting") void submitTurn(next);
-  }, [accessLost, archived, detail.data, hasActiveJob, stopping, submitTurn, turns]);
+    if (draftReady && !draftError && detail.data && !archived && !accessLost && !hasActiveJob && !stopping && !editingTurn && next?.status === "waiting") void submitTurn(next);
+  }, [accessLost, archived, detail.data, draftReady, draftError, editingTurn, hasActiveJob, stopping, submitTurn, turns]);
 
   async function loadEarlier() {
     if (!session || loadingEarlier || !(history.at(-1)?.hasMore ?? detail.data?.hasMore)) return;
@@ -747,19 +770,41 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
     }
   }
 
+  async function saveQueuedEdit() {
+    if (!editingTurn?.text.trim() || !session || deciding) return;
+    setDeciding(true);
+    setError("");
+    try {
+      const snapshot = await api<Detail>(`/ai/sessions/${id}?pendingId=${editingTurn.id}`, { session });
+      if (snapshot.jobs.some((job) => job.id === editingTurn.id)) {
+        if (!source.current) applySnapshot(snapshot);
+        throw new Error(t("chat.pendingConflict"));
+      }
+      updateTurn(editingTurn.id, (turn) => ({
+        ...turn, ...editingTurn, id: uuid(), text: editingTurn.text.trim(), status: "waiting", error: undefined,
+      }));
+      await flushDraft();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("common.failed"));
+    } finally {
+      if (!readDraft().turns.some((turn) => turn.id === editingTurn.id)) setEditingTurn(undefined);
+      setDeciding(false);
+    }
+  }
+
   async function decide(jobId: string, approvalId: string, approved: boolean) {
     if (!session || deciding) return;
     setDeciding(true);
     setError("");
     try {
-      await api(`/ai/jobs/${jobId}/approval`, { session, body: { approvalId, approved } });
+      const result = await api<{ status: string }>(`/ai/jobs/${jobId}/approval`, { session, body: { approvalId, approved } });
       setJobs((current) =>
         current.map((job) =>
           job.id === jobId
             ? {
                 ...job,
-                status: approved ? "queued" : "cancelled",
-                progress: {
+                status: result.status,
+                progress: job.progress && {
                   ...job.progress,
                   approvals: job.progress?.approvals?.map((item) =>
                     item.id === approvalId ? { ...item, state: approved ? "approved" : "rejected" } : item,
@@ -788,16 +833,11 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
       </View>
     );
   }
-  const canCompose = !!currentModel && !archived && !accessLost;
-  const canSend = canCompose && !changingModel && !!(composerText.trim() || pending.length || folders.length);
-  const showStop = hasActiveJob && !canSend;
+  const canCompose = !!currentModel && draftReady && !archived && !accessLost;
+  const canSend = canCompose && !draftError && !stopping && !changingModel && !!(composerText.trim() || pending.length || folders.length);
+  const canStop = (hasActiveJob || sending || turns.length > 0) && draftReady && !accessLost;
+  const showStop = canStop && !canSend;
   const actionDisabled = showStop ? stopping : !canSend;
-  const messageIds = new Set<string | number>();
-  const shownMessages = [...messages, ...olderMessages].filter((message) => {
-    if (messageIds.has(message._id)) return false;
-    messageIds.add(message._id);
-    return true;
-  });
   const latestQuestionJob = jobs.find((job) => job.progress?.questions?.length && !shownMessages.some((message) =>
     message.user._id === "me" && message._id !== job.id && job.created_at && new Date(message.createdAt).getTime() > Date.parse(job.created_at),
   ));
@@ -811,8 +851,9 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
     setShowFiles(false);
     router.push({ pathname: "/folder/[id]", params: { id: `ai-session:${id}`, title: detail.data?.session.title || t("chat.sessionFiles"), parentType: "system" } });
   };
-  const status = typing ? t("chat.thinking")
-    : jobs.some((job) => job.status === "awaiting_dependency") ? t("ai.progress.phase.waitingBackground") : "";
+  const activeJob = jobs.find((job) => activeStatus.has(job.status));
+  const status = activeJob?.progress?.phase ? aiPhaseLabel(activeJob.progress, t)
+    : activeJob?.status === "awaiting_dependency" ? t("ai.progress.phase.waitingBackground") : typing ? t("chat.thinking") : "";
   const connectionError = recoveringSince !== null && detail.isError ? t("shell.offline") : "";
 
   return (
@@ -852,7 +893,7 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
           const jobId = linkedJob(message?._id ?? "");
           const oldPage = jobId ? history.find((page) => page.jobs.some((job) => job.id === jobId)) : undefined;
           const job = jobId ? jobs.find((entry) => entry.id === jobId) ?? oldPage?.jobs.find((entry) => entry.id === jobId) : undefined;
-          const events = jobId ? traces[jobId] ?? job?.progress?.events ?? [] : [];
+          const events = job?.progress?.events ?? [];
           const operations = jobId
             ? (detail.data?.operations ?? []).filter((item) => item.job_id === jobId).concat((oldPage?.operations ?? [])
               .filter((item) => item.job_id === jobId && !detail.data?.operations?.some(({ id }) => id === item.id)))
@@ -863,20 +904,28 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
                 <AiTrace
                   router={router}
                   events={events}
-                  reasoning={jobId ? reasoning[jobId] || message?.reasoning : message?.reasoning}
+                  reasoning={job?.progress?.reasoning || message?.reasoning}
                   answer={text}
+                  progress={job?.progress}
+                  status={job?.status}
                 />
                 <AnswerBody text={text} events={events} operations={operations} router={router} session={session}
-                  onOpenAsset={(file) => void openAttachment(file)} onOpenFile={(file) => void shareFile(file, "files/items")} />
+                  onOpenAsset={openAttachment} onOpenFile={(file) => setPreview({ kind: "files/items", ...file })} />
                 {job?.progress?.sources?.length ? <AiWebSources sources={job.progress.sources} /> : null}
+                {job?.progress?.pendingAccess && job.progress.phase === "waiting_access" ? (
+                  <Button compact onPress={() => router.push("/tickets")}>{t("nav.tickets")}</Button>
+                ) : null}
                 {job && retryStatus.has(job.status) ? (
                   <View style={styles.replyActions}>
                     <Text style={styles.jobError}>{job.error ? systemErrorMessage(job.error, t) : t(job.status === "cancelled" ? "chat.stopped" : "chat.failed")}</Text>
-                    {!blockedImageRetries.has(decodeSystemError(job.error ?? "")?.code ?? "") ? (
+                    {!imageRetryBlocked(job.error ?? "") ? (
                       <Button disabled={!canCompose || hasActiveJob || turns.length > 0} onPress={() => addTurn(t("chat.retryOriginal"), false, job.id)}>{t("chat.retry")}</Button>
                     ) : null}
                   </View>
                 ) : null}
+                {job && activeStatus.has(job.status) ? <Button compact disabled={stopping} onPress={() => {
+                  if (session) void api(`/ai/jobs/${job.id}/cancel`, { method: "POST", session }).then(() => refetch(), (reason: Error) => setError(reason.message));
+                }}>{t("chat.stop")}</Button> : null}
                 {text && job?.status !== "running" ? <Button compact onPress={() => {
                   try { Clipboard.setString(text); setCopied(message?._id); }
                   catch { setError(t("common.failed")); }
@@ -902,7 +951,7 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
                   key={reference.resourceId}
                   accessibilityRole="link"
                   style={styles.sentReference}
-                  onPress={() => openDocument(router, reference.resourceId)}
+                  onPress={() => setPreview({ kind: "reference", id: reference.resourceId, name: reference.label })}
                 >
                   <FileText color={colors.accent} size={15} />
                   <Text numberOfLines={2} style={styles.sentReferenceLabel}>@{reference.label}</Text>
@@ -939,8 +988,18 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
                 )) : null}
               </ScrollView>
             ) : null}
-            <AiPendingTurns turns={turns} retry={(turnId) => updateTurn(turnId, (turn) => ({ ...turn, status: "waiting", error: undefined }))}
-              dismiss={(turnId) => updateTurn(turnId, () => null)} />
+            {draftError ? <View style={styles.draftWarning}>
+              <Text accessibilityLiveRegion="polite" style={styles.error}>{t("chat.draftSaveFailed")}</Text>
+              <Button onPress={retryDraft}>{t("shell.retry")}</Button>
+            </View> : null}
+            <AiPendingTurns turns={turns} busy={stopping || sending || !!draftError || archived || accessLost}
+              retry={(turnId) => updateTurn(turnId, (turn) => ({ ...turn, status: "waiting", error: undefined }))}
+              edit={({ id, text, attachments, references, folders }) => {
+                Keyboard.dismiss();
+                setError("");
+                setEditingTurn({ id, text, attachments, references, folders });
+              }}
+              promote={(turnId) => void stopJobs(turnId)} dismiss={(turnId) => updateTurn(turnId, () => null)} />
             {error || connectionError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error ? systemErrorMessage(error, t) : connectionError}</Text> : null}
             {!error && options.isError ? (
               <Button onPress={() => void options.refetch()}>{t("shell.retry")}</Button>
@@ -1008,7 +1067,7 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
             onTextChanged={setComposerText}
             textInputStyle={styles.composer}
             placeholderTextColor={colors.muted}
-            textInputProps={{ ...props.textInputProps, editable: !archived && !accessLost, accessibilityLabel: t("mobile.ai.placeholder") }}
+            textInputProps={{ ...props.textInputProps, editable: draftReady && !archived && !accessLost, accessibilityLabel: t("mobile.ai.placeholder") }}
           />
         )}
         renderSend={() => <></>}
@@ -1050,15 +1109,15 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
                 <ChevronDown color={colors.secondary} size={14} />
               </View>
             </Pressable>
-            {hasActiveJob && canSend ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={t("chat.stop")} accessibilityState={{ disabled: stopping }} disabled={stopping}
+            {canStop && canSend ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={t("chat.stopAll")} accessibilityState={{ disabled: stopping }} disabled={stopping}
                 style={styles.tool} onPress={() => void stopJobs()}>
                 <Square color={colors.assistantInk} fill={colors.assistantInk} size={13} />
               </Pressable>
             ) : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t(showStop ? "chat.stop" : "common.send")}
+              accessibilityLabel={t(showStop ? "chat.stopAll" : "common.send")}
               style={styles.sendWrap}
               accessibilityState={{ disabled: actionDisabled, busy: sending || stopping }}
               disabled={actionDisabled}
@@ -1091,6 +1150,42 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
           onChange={(action) => { if (action === "delete" && router.canGoBack()) router.back(); }} />
       ) : null}
       <Portal>
+        <Dialog visible={!!editingTurn} onDismiss={() => { if (!deciding) setEditingTurn(undefined); }} style={styles.modelDialog}>
+          <Dialog.Title>{t("chat.queueEdit")}</Dialog.Title>
+          <Dialog.Content>
+            <TextInput mode="outlined" multiline value={editingTurn?.text ?? ""} accessibilityLabel={t("mobile.ai.placeholder")}
+              maxLength={20000} editable={!deciding} onChangeText={(text) => setEditingTurn((current) => current && { ...current, text })} />
+            {editingTurn && (editingTurn.attachments.length || editingTurn.references.length || editingTurn.folders.length) ? (
+              <ScrollView horizontal style={styles.pendingBar} contentContainerStyle={styles.pendingRow} keyboardShouldPersistTaps="handled">
+                {[
+                  ...editingTurn.attachments.map((file) => ({ key: `file:${file.localId}`, name: file.name, remove: () =>
+                    setEditingTurn((current) => current && { ...current, attachments: current.attachments.filter((item) => item.localId !== file.localId) }),
+                  })),
+                  ...editingTurn.references.map((ref) => ({ key: `ref:${ref.resourceId}`, name: ref.label, remove: () =>
+                    setEditingTurn((current) => current && { ...current, references: current.references.filter((item) => item.resourceId !== ref.resourceId) }),
+                  })),
+                  ...editingTurn.folders.map((folder) => ({ key: `folder:${folder.id}`, name: folder.name, remove: () =>
+                    setEditingTurn((current) => current && { ...current, folders: current.folders.filter((item) => item.id !== folder.id) }),
+                  })),
+                ].map(({ key, name, remove }) => (
+                  <View key={key} style={styles.pendingChip}>
+                    <Text numberOfLines={1} style={styles.pendingName}>{name}</Text>
+                    <Pressable disabled={deciding} accessibilityRole="button" accessibilityLabel={`${t("common.delete")} ${name}`}
+                      style={styles.pendingRemove} onPress={remove}>
+                      <X size={16} color={colors.secondary} />
+                    </Pressable>
+                  </View>
+                ))}
+              </ScrollView>
+            ) : null}
+            {error ? <Text style={styles.error}>{systemErrorMessage(error, t)}</Text> : null}
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button disabled={deciding} onPress={() => setEditingTurn(undefined)}>{t("common.cancel")}</Button>
+            <Button mode="contained" loading={deciding} disabled={deciding || !editingTurn?.text.trim()}
+              onPress={() => void saveQueuedEdit()}>{t("aiAdmin.save")}</Button>
+          </Dialog.Actions>
+        </Dialog>
         <Dialog visible={pickingAttachment} onDismiss={() => setPickingAttachment(false)} style={styles.modelDialog}>
           <Dialog.Title>{t("chat.upload")}</Dialog.Title>
           <Dialog.Content>
@@ -1135,6 +1230,8 @@ export function Conversation({ sessionId, heading, resourceId, onNew, onHistory,
           </Dialog.Actions>
         </Dialog>
       </Portal>
+      {preview && session ? <AiPreview key={`${preview.kind}:${preview.id}`} target={preview} session={session}
+        close={() => setPreview(undefined)} open={openPreviewTarget} workspace={openWebAssistant} /> : null}
     </View>
   );
 }
@@ -1178,6 +1275,7 @@ function MessageFiles({
 }
 
 const styles = StyleSheet.create({
+  draftWarning: { flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
   page: { flex: 1, backgroundColor: colors.card, overflow: "hidden" },
   status: { margin: 24, color: colors.muted },
   assistant: { paddingHorizontal: 7, paddingVertical: 10 },
@@ -1294,7 +1392,9 @@ const styles = StyleSheet.create({
 });
 
 export default function ConversationRoute() {
-  const { id, resourceId } = useLocalSearchParams<{ id: string; resourceId?: string }>();
+  const { id, resourceId, folderId, folderType } = useLocalSearchParams<{ id: string; resourceId?: string; folderId?: string; folderType?: string }>();
   const { session } = useAuth();
-  return <Conversation key={`${session?.origin}:${session?.token}:${id}`} resourceId={resourceId} />;
+  const folderContext: AiFolderContext | undefined = folderId && (folderType === "folder" || folderType === "system" || folderType === "document")
+    ? { id: folderId, type: folderType } : undefined;
+  return <Conversation key={`${session?.origin}:${session?.token}:${id}`} resourceId={resourceId} folderContext={folderContext} />;
 }

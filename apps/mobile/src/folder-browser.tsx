@@ -12,6 +12,7 @@ import { Button, Dialog, IconButton, List, Portal, Searchbar, Snackbar, Text, Te
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { api, ApiError, isAccessDenied } from "./api";
+import { availableChatModel, type ChatModelOptions } from "./ai-model";
 import { useAuth } from "./auth";
 import { EmptyState, LoadingState, colors } from "./chrome";
 import { fileRowPath, folderPageOptions, folderTitle, sharedFolderRole, sharedFolderScope, sharedFoldersOptions, writableRoot, type FileItem, type FileRow, type ParentType, type SharedFolder } from "./file-browser-data";
@@ -344,7 +345,19 @@ export function FolderBrowser({
 
   return (
     <View style={styles.page}>
-      <Stack.Screen options={{ title: folderTitle({ id: parentId, type: parentType, name: current?.name ?? title ?? "" }, t) }} />
+      <Stack.Screen options={{
+        title: folderTitle({ id: parentId, type: parentType, name: current?.name ?? title ?? "" }, t),
+        headerRight: session && query.data ? () => (
+          <IconButton icon="creation" accessibilityLabel={t("nav.assistant")} disabled={busy} onPress={() => void run(async () => {
+            const model = availableChatModel(await api<ChatModelOptions>("/ai/options", { session }));
+            if (!model) throw new Error(t("chat.noModel"));
+            const name = folderTitle({ id: parentId, type: parentType, name: current?.name ?? title ?? "" }, t);
+            const chat = await api<{ id: string }>("/ai/sessions", { session, body: { title: name.slice(0, 100), modelId: model.id } });
+            await client.invalidateQueries({ queryKey: ["ai-sessions", session.origin] });
+            router.push({ pathname: "/ai/[id]", params: { id: chat.id, folderId: parentId, folderType: parentType, title: name } });
+          })} />
+        ) : undefined,
+      }} />
       <View style={styles.toolbar}>
         <Searchbar
           value={filter}

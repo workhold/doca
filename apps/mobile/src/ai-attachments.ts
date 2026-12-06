@@ -47,6 +47,8 @@ async function upload(file: DraftAttachment, session: Session, signal: AbortSign
     });
   }
   if (!file.uri) throw new Error("upload_body_invalid");
+  const localFile = await FileSystem.getInfoAsync(file.uri);
+  if (!localFile.exists || localFile.isDirectory) throw new Error("upload_body_invalid");
   const task = FileSystem.createUploadTask(
     `${session.origin}/api/v1/assets?purpose=ai_attachment&filename=${encodeURIComponent(file.name)}`,
     file.uri,
