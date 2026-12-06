@@ -598,10 +598,13 @@ export function Dashboard({
                     <span className="table-row-actions">
                       <DocumentReactionButtons resource={r} size={14} onError={setError} />
                       {r.collected && <small className="collection-badge">{t("workspace.saved")}</small>}
-                      <RowMenu label={t("workspace.more")}>
-                        {(r.is_public || r.collected) && <CollectionAction id={r.id} kind={r.kind} collected={!!r.collected} changed={()=>setLocalRefresh(n=>n+1)} onError={setError}/>}
-                        {r.role === "owner" && <button onClick={()=>void mutate(r,"trash")}><Trash2 size={14}/>{t("common.delete")}</button>}
-                      </RowMenu>
+                      {/* Rows with nothing to show get no "…" at all: opening it would only draw an empty 170px box. */}
+                      {(r.is_public || r.collected || r.role === "owner") && (
+                        <RowMenu label={t("workspace.more")}>
+                          {(r.is_public || r.collected) && <CollectionAction id={r.id} kind={r.kind} collected={!!r.collected} changed={()=>setLocalRefresh(n=>n+1)} onError={setError}/>}
+                          {r.role === "owner" && <button onClick={()=>void mutate(r,"trash")}><Trash2 size={14}/>{t("common.delete")}</button>}
+                        </RowMenu>
+                      )}
                     </span>
                   )}
                 </div>
