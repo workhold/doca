@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.14",
+        "0.3.14 · Document list menu fixes",
+        "0.3.14 · 文档列表菜单修复",
+        true
+      ],
+      [
         "releases/0.3.13",
         "0.3.13 · Spreadsheet editing fixes",
         "0.3.13 · 电子表格交互修复",
