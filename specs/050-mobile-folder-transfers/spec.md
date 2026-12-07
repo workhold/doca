@@ -1,7 +1,7 @@
 # 手机端文件夹批量上传和下载
 
 **Level**: full
-**Status**: implemented
+**Status**: verified
 **Created**: 2026-12-07
 **Decision**: 用户要求手机端支持文件夹里的批量上传、下载及保存。Doca 新增仅供自身 App 调用的 Expo 模块，连接 iOS 文件导出和 Android 目录写入，按原生架构边界记录。
 
