@@ -6,9 +6,9 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { Button, Dialog, IconButton, List, Portal, Searchbar, Snackbar, Text, TextInput } from "react-native-paper";
+import { Button, Dialog, IconButton, List, Portal, ProgressBar, Searchbar, Snackbar, Text, TextInput } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { api, ApiError, isAccessDenied } from "./api";
@@ -18,12 +18,13 @@ import { EmptyState, LoadingState, colors } from "./chrome";
 import { fileRowPath, folderPageOptions, folderTitle, sharedFolderRole, sharedFolderScope, sharedFoldersOptions, writableRoot, type FileItem, type FileRow, type ParentType, type SharedFolder } from "./file-browser-data";
 import { FileBrowserRow } from "./file-browser-row";
 import { FileDestinationDialog } from "./file-destination-dialog";
+import type { TransferProgress } from "./file-transfer-data";
+import { clearPickedUploadFiles, saveFolderFiles, uploadFolderFiles } from "./file-transfers";
 import { fileSize, relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
 import { SharedFolderAccess } from "./shared-folder-access";
 import { accessRoute } from "./permissions/api";
-import { apiErrorMessage } from "./system-errors";
 import type { Session } from "./session";
 
 type Preview = { file: FileItem } & (
@@ -116,6 +117,16 @@ export function FolderBrowser({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
+  const transferScope = useRef<AbortController | null>(null);
+  const [selection, setSelection] = useState<Set<string> | null>(null);
+  const [transfer, setTransfer] = useState<TransferProgress & { kind: "upload" | "download" }>();
+  const [transferReport, setTransferReport] = useState<{ summary: string; failures: { name: string; message: string }[] }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    transferScope.current = controller;
+    setSelection(null);
+    return () => controller.abort();
+  }, [session?.origin, session?.token, parentType, parentId]);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const sharedRoot = parentType === "system" && parentId === "shared";
@@ -224,37 +235,63 @@ export function FolderBrowser({
     await invalidateFolders();
   }
 
-  async function upload(uri: string, filename: string) {
-    if (!session) return;
-    const params = new URLSearchParams({ parentType, parentId, filename });
-    const result = await FileSystem.uploadAsync(`${session.origin}/api/v1/files/items?${params}`, uri, {
-      httpMethod: "POST",
-      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/octet-stream" },
-    });
-    if (result.status < 200 || result.status >= 300) {
-      let message = t("fileManager.uploadFailed");
-      try {
-        const body = JSON.parse(result.body) as { message?: string };
-        if (body.message) message = apiErrorMessage(body.message);
-      } catch { /* Keep the upload failure label if no JSON error is available. */ }
-      throw new ApiError(result.status, message);
+  async function transferFiles(
+    batch: { kind: "upload"; files: { uri: string; name: string }[] } | { kind: "download"; files: FileItem[] },
+    signal: AbortSignal,
+  ) {
+    const uploading = batch.kind === "upload";
+    const failureMessage = t(uploading ? "fileManager.uploadFailed" : "doc.downloadFailed");
+    try {
+      if (!session || signal.aborted || !batch.files.length) return;
+      const options = {
+        session, signal, failureMessage,
+        progress: (value: TransferProgress) => setTransfer({ ...value, kind: batch.kind }),
+      };
+      const result = batch.kind === "upload"
+        ? await uploadFolderFiles(batch.files, { parentType, parentId }, {
+          ...options, sizeLimitMessage: t("mobile.files.uploadSizeLimit"),
+        })
+        : await saveFolderFiles(batch.files, options);
+      if (uploading || result?.failures.some(({ reason }) => reason instanceof ApiError && isAccessDenied(reason))) {
+        await invalidateFolders();
+      }
+      if (!result || signal.aborted) return;
+      const total = batch.files.length;
+      const summary = t(uploading ? "mobile.files.uploaded" : "mobile.files.saved", { count: result.count, total });
+      if (result.count === total) {
+        if (!uploading) setSelection(null);
+        setNotice(summary);
+      } else {
+        setTransferReport({
+          summary,
+          failures: result.failures.map(({ name, reason }) => ({
+            name, message: reason instanceof ApiError ? reason.message : failureMessage,
+          })),
+        });
+      }
+    } finally {
+      setTransfer(undefined);
+      if (batch.kind === "upload") await clearPickedUploadFiles(batch.files);
     }
-    await invalidateFolders();
-    setNotice(t("fileManager.uploadComplete"));
   }
 
   function pickDocument() {
+    const signal = transferScope.current?.signal;
     showDialog(null);
+    if (!signal) return;
     void run(async () => {
-      const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
-      const asset = picked.assets?.[0];
-      if (!picked.canceled && asset) await upload(asset.uri, asset.name || t("shell.unnamed"));
+      const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true });
+      if (!picked.canceled) {
+        const files = picked.assets.map(({ uri, name }) => ({ uri, name: name || t("shell.unnamed") }));
+        await transferFiles({ kind: "upload", files }, signal);
+      }
     });
   }
 
   function pickImage(source: "library" | "camera") {
+    const signal = transferScope.current?.signal;
     showDialog(null);
+    if (!signal) return;
     void run(async () => {
       const camera = source === "camera";
       const permission = camera
@@ -264,11 +301,15 @@ export function FolderBrowser({
         setNotice(t(camera ? "mobile.files.camera.permission" : "mobile.files.album.permission"));
         return;
       }
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1 };
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ["images"], quality: 1, ...(!camera ? { allowsMultipleSelection: true } : {}),
+      };
       const picked = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-      const asset = picked.assets?.[0];
-      if (!picked.canceled && asset) {
-        await upload(asset.uri, asset.fileName || `${t("mobile.ai.delivery.image")}-${Date.now()}.jpg`);
+      if (!picked.canceled) {
+        const files = picked.assets.map(({ uri, fileName }, index) => ({
+          uri, name: fileName || `${t("mobile.ai.delivery.image")}-${Date.now()}-${index + 1}.jpg`,
+        }));
+        await transferFiles({ kind: "upload", files }, signal);
       }
     });
   }
@@ -337,6 +378,22 @@ export function FolderBrowser({
     const title = item.kind === "folder" ? folderTitle(item, t) : item.name;
     return title.toLocaleLowerCase().includes(keyword);
   }) : rows;
+  const visibleFiles = visible.filter((item) => item.kind === "file");
+  const selectedFiles = (query.data?.files ?? []).filter((item) => selection?.has(item.id));
+  const canDownload = !!query.data && !isAccessDenied(query.error);
+  const selecting = selection !== null;
+  const toggleSelected = (id: string) => setSelection((current) => {
+    if (!current) return current;
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+  const downloadSelection = () => {
+    const signal = transferScope.current?.signal;
+    if (!signal || !canDownload) return;
+    void run(() => transferFiles({ kind: "download", files: selectedFiles }, signal));
+  };
   const createLabel = t(sharedRoot ? "fileManager.newSharedFolder" : "fileManager.newFolder");
   const actionTarget = dialog?.kind === "actions" ? dialog.target : null;
   const editingName = dialog?.kind === "create" || dialog?.kind === "rename";
@@ -368,10 +425,15 @@ export function FolderBrowser({
           style={styles.search}
           inputStyle={styles.searchInput}
         />
-        {current && canRename(current) ? (
+        {selecting || (canDownload && visibleFiles.length > 0) ? (
+          <IconButton icon={selecting ? "close" : "checkbox-multiple-marked-outline"} style={styles.add}
+            accessibilityLabel={t(selecting ? "common.cancel" : "mobile.files.selectFiles")}
+            disabled={busy} onPress={() => setSelection(selecting ? null : new Set())} />
+        ) : null}
+        {!selecting && current && canRename(current) ? (
           <IconButton icon="pencil" style={styles.add} accessibilityLabel={t("shell.rename")} disabled={busy} onPress={() => showDialog({ kind: "rename", target: current })} />
         ) : null}
-        {writable ? (
+        {!selecting && writable ? (
           <IconButton
             icon="plus"
             mode="contained"
@@ -385,11 +447,36 @@ export function FolderBrowser({
           />
         ) : null}
       </View>
+      {selecting ? (
+        <View style={styles.selectionBar}>
+          <Text style={styles.selectionCount} accessibilityLiveRegion="polite">
+            {t("fileManager.selectedCount", { count: selectedFiles.length })}
+          </Text>
+          <Button compact disabled={busy || !canDownload || !visibleFiles.some(({ id }) => !selection.has(id))}
+            onPress={() => setSelection((current) => current && new Set([...current, ...visibleFiles.map(({ id }) => id)]))}>
+            {t("common.selectAll")}
+          </Button>
+          <Button mode="contained" icon="download" loading={busy} disabled={busy || !canDownload || !selectedFiles.length}
+            onPress={downloadSelection}>{t("mobile.files.saveToFolder")}</Button>
+        </View>
+      ) : null}
+      {transfer ? (
+        <View style={styles.transfer}>
+          <Text accessibilityLiveRegion="polite">
+            {t(transfer.kind === "upload" ? "mobile.files.uploadProgress" : "mobile.files.downloadProgress", {
+              current: transfer.processed + 1, total: transfer.total,
+            })}
+          </Text>
+          <Text numberOfLines={1} style={styles.transferName}>{transfer.name}</Text>
+          <ProgressBar progress={transfer.processed / transfer.total} color={colors.accent} />
+        </View>
+      ) : null}
       {parentType === "folder" && share && query.data ? (
         <SharedFolderAccess folder={share} inherited={parentId !== share.id} />
       ) : null}
       <FlashList
         data={visible}
+        extraData={selection}
         keyExtractor={(item) => `${item.kind}:${item.id}`}
         estimatedItemSize={63}
         keyboardShouldPersistTaps="handled"
@@ -422,13 +509,34 @@ export function FolderBrowser({
               icon={!folder && item.mime.startsWith("image/") && session
                 ? <FileThumb key={item.id} item={item} session={session} />
                 : <List.Icon icon={folder ? "folder" : fileIcon(item.mime)} color={folder ? colors.accent : colors.secondary} />}
-              onOpen={() => open(item)}
-              onMenu={!folder || !item.virtual ? () => showDialog({ kind: "actions", target: item }) : undefined}
-              disabled={busy}
+              onOpen={() => { if (selecting && !folder) toggleSelected(item.id); else open(item); }}
+              onMenu={!selecting && (!folder || !item.virtual) ? () => showDialog({ kind: "actions", target: item }) : undefined}
+              selected={selecting && !folder ? selection.has(item.id) : undefined}
+              disabled={busy || (selecting && folder)}
             />
           );
         }}
       />
+      {transferReport ? (
+        <Portal>
+          <Dialog visible onDismiss={() => setTransferReport(undefined)} style={styles.dialog}>
+            <Dialog.Title>{transferReport.summary}</Dialog.Title>
+            {transferReport.failures.length ? (
+              <Dialog.ScrollArea>
+                <ScrollView style={styles.failures} contentContainerStyle={styles.actions}>
+                  {transferReport.failures.map(({ name, message }, index) => (
+                    <View key={index}>
+                      <Text variant="labelLarge">{name}</Text>
+                      <Text style={styles.problemText}>{message}</Text>
+                    </View>
+                  ))}
+                </ScrollView>
+              </Dialog.ScrollArea>
+            ) : null}
+            <Dialog.Actions><Button onPress={() => setTransferReport(undefined)}>{t("dialog.close")}</Button></Dialog.Actions>
+          </Dialog>
+        </Portal>
+      ) : null}
       <Portal>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "height" : undefined} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
           <Dialog visible={!!dialog} onDismiss={() => { if (!working.current) showDialog(null); }} style={styles.dialog}>
@@ -589,6 +697,11 @@ const styles = StyleSheet.create({
   search: { flex: 1, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: 12 },
   searchInput: { minHeight: 46, fontSize: 15 },
   add: { width: 48, height: 48, margin: 0, borderRadius: 12 },
+  selectionBar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingBottom: 8 },
+  selectionCount: { flexGrow: 1, color: colors.secondary },
+  transfer: { gap: 4, paddingHorizontal: 16, paddingBottom: 12 },
+  transferName: { color: colors.secondary },
+  failures: { maxHeight: 280 },
   problem: { paddingHorizontal: 14, alignItems: "center", flexDirection: "row", gap: 8 },
   problemText: { flexShrink: 1, color: colors.danger },
   dialog: { backgroundColor: colors.card },
