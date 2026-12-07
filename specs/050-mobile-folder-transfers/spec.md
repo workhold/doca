@@ -1,13 +1,13 @@
 # 手机端文件夹批量上传和下载
 
 **Level**: full
-**Status**: accepted
+**Status**: implemented
 **Created**: 2026-12-07
 **Decision**: 用户要求手机端支持文件夹里的批量上传、下载及保存。Doca 新增仅供自身 App 调用的 Expo 模块，连接 iOS 文件导出和 Android 目录写入，按原生架构边界记录。
 
 ## Scope
 
-在 Doca 0.3.14 源码的原生文件夹列表中，支持从系统文件选择器或相册选取多个文件并上传到当前可写目录，支持多选目录中的文件并保存到手机的系统目录。沿用 [手机工作台](../../docs/document-experience.zh-CN.md#手机工作台) 和 [文件存储与上传](../../docs/storage.zh-CN.md) 的接口。
+在原生文件夹列表中，支持从系统文件选择器或相册选取多个文件并上传到当前可写目录，支持多选目录中的文件并保存到手机的系统目录。沿用 [手机工作台](../../docs/document-experience.zh-CN.md#手机工作台) 和 [文件存储与上传](../../docs/storage.zh-CN.md) 的接口。本功能随 [Doca 0.3.15](../../docs/releases/0.3.15.zh-CN.md) 交付，对应 GitHub Release 安装包和 Docker Hub 服务端镜像。
 
 ## Acceptance
 
