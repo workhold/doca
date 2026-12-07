@@ -2871,6 +2871,7 @@ export const en = {
   "mobile.files.selectFiles": "Select files",
   "mobile.files.saveToFolder": "Save to folder",
   "mobile.files.uploaded": "Uploaded {count}/{total}",
+  "mobile.files.uploadSizeLimit": "This file exceeds the upload size limit.",
   "mobile.files.saved": "Saved {count}/{total}",
   "mobile.files.uploadProgress": "Uploading file {current} of {total}",
   "mobile.files.downloadProgress": "Downloading file {current} of {total}",

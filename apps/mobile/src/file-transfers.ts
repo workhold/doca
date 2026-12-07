@@ -38,7 +38,7 @@ async function runNetworkTask<Result>(
 export async function uploadFolderFiles(
   files: readonly UploadFile[],
   destination: { parentType: ParentType; parentId: string },
-  { session, signal, progress, failureMessage }: TransferOptions,
+  { session, signal, progress, failureMessage, sizeLimitMessage }: TransferOptions & { sizeLimitMessage: string },
 ): Promise<TransferReport> {
   const { completed, failures } = await transferFileBatch(files, async (file) => {
     const params = new URLSearchParams({ ...destination, filename: file.name });
@@ -51,6 +51,7 @@ export async function uploadFolderFiles(
     const result = await runNetworkTask(task, () => task.uploadAsync(), signal);
     if (!result) throw new Error(failureMessage);
     if (result.status >= 200 && result.status < 300) return;
+    if (result.status === 413) throw new ApiError(result.status, sizeLimitMessage);
     let message = failureMessage;
     try {
       const body = JSON.parse(result.body) as { message?: string };
@@ -59,6 +60,15 @@ export async function uploadFolderFiles(
     throw new ApiError(result.status, message);
   }, progress, signal);
   return { count: completed.length, failures };
+}
+
+export async function clearPickedUploadFiles(files: readonly UploadFile[]) {
+  if (!FS.cacheDirectory) return;
+  const documentCache = `${FS.cacheDirectory}DocumentPicker/`;
+  const photoCache = `${FS.cacheDirectory}ImagePicker/`;
+  await Promise.allSettled(files
+    .filter(({ uri }) => uri.startsWith(documentCache) || uri.startsWith(photoCache))
+    .map(({ uri }) => FS.deleteAsync(uri, { idempotent: true })));
 }
 
 export async function saveFolderFiles(

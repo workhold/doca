@@ -19,7 +19,7 @@ import { fileRowPath, folderPageOptions, folderTitle, sharedFolderRole, sharedFo
 import { FileBrowserRow } from "./file-browser-row";
 import { FileDestinationDialog } from "./file-destination-dialog";
 import type { TransferProgress } from "./file-transfer-data";
-import { saveFolderFiles, uploadFolderFiles } from "./file-transfers";
+import { clearPickedUploadFiles, saveFolderFiles, uploadFolderFiles } from "./file-transfers";
 import { fileSize, relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { usePull } from "./query-cache";
@@ -239,16 +239,18 @@ export function FolderBrowser({
     batch: { kind: "upload"; files: { uri: string; name: string }[] } | { kind: "download"; files: FileItem[] },
     signal: AbortSignal,
   ) {
-    if (!session || signal.aborted || !batch.files.length) return;
     const uploading = batch.kind === "upload";
     const failureMessage = t(uploading ? "fileManager.uploadFailed" : "doc.downloadFailed");
-    const options = {
-      session, signal, failureMessage,
-      progress: (value: TransferProgress) => setTransfer({ ...value, kind: batch.kind }),
-    };
     try {
+      if (!session || signal.aborted || !batch.files.length) return;
+      const options = {
+        session, signal, failureMessage,
+        progress: (value: TransferProgress) => setTransfer({ ...value, kind: batch.kind }),
+      };
       const result = batch.kind === "upload"
-        ? await uploadFolderFiles(batch.files, { parentType, parentId }, options)
+        ? await uploadFolderFiles(batch.files, { parentType, parentId }, {
+          ...options, sizeLimitMessage: t("mobile.files.uploadSizeLimit"),
+        })
         : await saveFolderFiles(batch.files, options);
       if (uploading || result?.failures.some(({ reason }) => reason instanceof ApiError && isAccessDenied(reason))) {
         await invalidateFolders();
@@ -269,6 +271,7 @@ export function FolderBrowser({
       }
     } finally {
       setTransfer(undefined);
+      if (batch.kind === "upload") await clearPickedUploadFiles(batch.files);
     }
   }
 

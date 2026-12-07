@@ -2661,6 +2661,7 @@ export const zh = {
   "mobile.files.selectFiles": "选择文件",
   "mobile.files.saveToFolder": "保存到文件夹",
   "mobile.files.uploaded": "已上传 {count}/{total} 个文件",
+  "mobile.files.uploadSizeLimit": "文件超过上传大小限制。",
   "mobile.files.saved": "已保存 {count}/{total} 个文件",
   "mobile.files.uploadProgress": "正在上传第 {current}/{total} 个文件",
   "mobile.files.downloadProgress": "正在下载第 {current}/{total} 个文件",

@@ -2658,6 +2658,7 @@
   "mobile.files.selectFiles": "파일 선택",
   "mobile.files.saveToFolder": "폴더에 저장",
   "mobile.files.uploaded": "{total}개 중 {count}개 업로드 완료",
+  "mobile.files.uploadSizeLimit": "파일 크기가 업로드 제한을 초과했습니다.",
   "mobile.files.saved": "{total}개 중 {count}개 저장 완료",
   "mobile.files.uploadProgress": "파일 업로드 중 {current}/{total}",
   "mobile.files.downloadProgress": "파일 다운로드 중 {current}/{total}",

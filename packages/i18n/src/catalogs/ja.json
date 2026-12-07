@@ -2658,6 +2658,7 @@
   "mobile.files.selectFiles": "ファイルを選択",
   "mobile.files.saveToFolder": "フォルダに保存",
   "mobile.files.uploaded": "アップロード済み {count}/{total} 件",
+  "mobile.files.uploadSizeLimit": "ファイルのサイズがアップロード上限を超えています。",
   "mobile.files.saved": "保存済み {count}/{total} 件",
   "mobile.files.uploadProgress": "ファイルをアップロード中 {current}/{total}",
   "mobile.files.downloadProgress": "ファイルをダウンロード中 {current}/{total}",

@@ -2658,6 +2658,7 @@
   "mobile.files.selectFiles": "Sélectionner des fichiers",
   "mobile.files.saveToFolder": "Enregistrer dans un dossier",
   "mobile.files.uploaded": "Téléversement terminé pour {count}/{total}",
+  "mobile.files.uploadSizeLimit": "Ce fichier dépasse la taille maximale autorisée.",
   "mobile.files.saved": "Enregistrement terminé pour {count}/{total}",
   "mobile.files.uploadProgress": "Téléversement du fichier {current}/{total}",
   "mobile.files.downloadProgress": "Téléchargement du fichier {current}/{total}",

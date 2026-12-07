@@ -2658,6 +2658,7 @@
   "mobile.files.selectFiles": "選擇檔案",
   "mobile.files.saveToFolder": "儲存到資料夾",
   "mobile.files.uploaded": "已上傳 {count}/{total} 個檔案",
+  "mobile.files.uploadSizeLimit": "檔案超過上傳大小限制。",
   "mobile.files.saved": "已儲存 {count}/{total} 個檔案",
   "mobile.files.uploadProgress": "正在上傳第 {current}/{total} 個檔案",
   "mobile.files.downloadProgress": "正在下載第 {current}/{total} 個檔案",

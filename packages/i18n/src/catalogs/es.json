@@ -2658,6 +2658,7 @@
   "mobile.files.selectFiles": "Seleccionar archivos",
   "mobile.files.saveToFolder": "Guardar en una carpeta",
   "mobile.files.uploaded": "Subidos {count}/{total}",
+  "mobile.files.uploadSizeLimit": "Este archivo supera el límite de tamaño de subida.",
   "mobile.files.saved": "Guardados {count}/{total}",
   "mobile.files.uploadProgress": "Subiendo el archivo {current} de {total}",
   "mobile.files.downloadProgress": "Descargando el archivo {current} de {total}",
