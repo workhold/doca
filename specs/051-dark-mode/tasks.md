@@ -10,4 +10,4 @@
 - [x] T006 Update current contracts and record isolated verification. AC-001, AC-002, AC-003, AC-004.
 - [x] T007 Check dark UI across local pages and compare light snapshots against 0.3.15. AC-005.
 - [x] T008 Publish and verify the editor archives and install them from npm using the exact Doca lockfile. AC-005.
-- [ ] T009 Publish the tested host to GitHub Releases and Docker Hub. AC-005.
+- [x] T009 Publish the tested host to GitHub Releases and Docker Hub. AC-005.
