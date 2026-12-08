@@ -14,9 +14,9 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #e1e5eb;
+  border: 1px solid light-dark(#e1e5eb, var(--doca-dark-subtle, #30343b));
   border-radius: 16px;
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   box-shadow: 0 25px 70px rgba(17, 25, 40, 0.28);
 }
 .document-file-preview > header {
@@ -26,12 +26,12 @@
   justify-content: space-between;
   gap: 12px;
   padding: 0 14px 0 18px;
-  border-bottom: 1px solid #edf0f3;
+  border-bottom: 1px solid light-dark(#edf0f3, var(--doca-dark-subtle, #30343b));
 }
 .document-file-preview > header strong {
   min-width: 0;
   overflow: hidden;
-  color: #303743;
+  color: light-dark(#303743, var(--doca-dark-text, #f0f1f3));
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -57,7 +57,7 @@
   align-content: center;
   gap: 8px;
   height: 100%;
-  color: #8f959e;
+  color: light-dark(#8f959e, var(--doca-dark-muted, #a3aab7));
   text-align: center;
 }
 .sheet-attachment-preview {

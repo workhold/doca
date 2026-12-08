@@ -2826,6 +2826,8 @@ export const en = {
   "settings.intro": "These preferences apply only to you.",
   "settings.appearance": "Appearance and browsing",
   "settings.themeGroup": "Theme",
+  "settings.theme.dark": "Dark",
+  "settings.theme.darkHint": "Dark background with light text",
   "settings.theme.light": "Light",
   "settings.theme.lightHint": "Clear and focused on the content",
   "settings.theme.soft": "Soft gray",

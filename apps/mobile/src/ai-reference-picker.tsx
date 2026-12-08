@@ -1,10 +1,11 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { Check, FileText } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Dialog, Portal, Text, TextInput } from "react-native-paper";
 import { api, type Resource } from "./api";
-import { colors, EmptyState, LoadingState } from "./chrome";
+import { EmptyState, LoadingState } from "./chrome";
 import { useI18n } from "./locale";
 import type { Session } from "./session";
 
@@ -21,6 +22,8 @@ export function ReferencePicker({
   onSelect: (item: Resource) => void;
   onDismiss: () => void;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { t } = useI18n();
   const [input, setInput] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -88,10 +91,10 @@ export function ReferencePicker({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   dialog: { backgroundColor: colors.card },
   results: { paddingHorizontal: 18 },
   row: { minHeight: 50, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 10 },
   title: { color: colors.ink, flex: 1, minWidth: 0 },
   error: { color: colors.danger, paddingTop: 10 },
-});
+}));

@@ -1,8 +1,9 @@
+import { createThemedStyles } from "../theme";
 import { useState } from "react";
 import { Alert, Clipboard, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "react-native-paper";
 import { useAuth } from "../auth";
-import { colors, LoadingState } from "../chrome";
+import { LoadingState } from "../chrome";
 import { useI18n } from "../locale";
 import { FormButton, FormChoices, FormFeedback, FormRow, FormSection, FormToggle } from "../resource-forms";
 import { accessPath, memberRoles, roleText, useAccessQuery, useAccessWrite, type PermissionTarget, type Person, type ResourceOverview } from "./api";
@@ -43,6 +44,7 @@ function limit(input: string) {
 function LinkFields({ maximum, expires, onMaximum, onExpires, busy }: {
   maximum: string; expires: string; onMaximum: (value: string) => void; onExpires: (value: string) => void; busy: boolean;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   return (
     <>
@@ -90,6 +92,7 @@ export function ResourceLinks({ target, data }: { target: PermissionTarget; data
 }
 
 function ResourceLinkForm({ target, data, links }: { target: PermissionTarget; data: ResourceOverview; links: ResourceLinksResponse }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const roles = memberRoles(target.kind, data.isOwner);
   const [initial] = useState(() => links.items.find((item) => item.enabled && !item.expired && roles.includes(item.role)));
@@ -179,6 +182,7 @@ export function FolderLinks({ target }: { target: PermissionTarget }) {
 }
 
 function FolderLinkForm({ target, link }: { target: PermissionTarget; link: FolderLink }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const copy = useCopyShareLink();
   const write = useAccessWrite<FolderLink>("folder");
@@ -227,8 +231,8 @@ function FolderLinkForm({ target, link }: { target: PermissionTarget; link: Fold
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   record: { gap: 8, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   muted: { color: colors.secondary },
-});
+}));

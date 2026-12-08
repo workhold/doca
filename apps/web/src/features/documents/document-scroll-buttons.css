@@ -21,8 +21,8 @@
   padding: 0;
   border: 0;
   border-radius: 8px;
-  color: #646a73;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
   background: transparent;
 }
-.document-scroll-buttons > button:hover { background: #f0f4ff; color: #3370ff; }
-.document-scroll-buttons > button:focus-visible { outline: 2px solid #3370ff; outline-offset: 1px; }
+.document-scroll-buttons > button:hover { background: light-dark(#f0f4ff, var(--doca-dark-hover, #2a2e35)); color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff)); }
+.document-scroll-buttons > button:focus-visible { outline: 2px solid light-dark(#3370ff, var(--doca-dark-blue-line, #556f9c)); outline-offset: 1px; }

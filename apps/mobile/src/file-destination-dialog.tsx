@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { FlashList } from "@shopify/flash-list";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Folder } from "lucide-react-native";
@@ -6,7 +7,7 @@ import { Modal, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "./api";
-import { colors, EmptyState, LoadingState } from "./chrome";
+import { EmptyState, LoadingState } from "./chrome";
 import { fileRowPath, folderPageOptions, sharedFoldersOptions, type FileRow, type Location } from "./file-browser-data";
 import { FileBrowserRow } from "./file-browser-row";
 import { useI18n } from "./locale";
@@ -21,6 +22,8 @@ export function FileDestinationDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { t } = useI18n();
   const client = useQueryClient();
   const insets = useSafeAreaInsets();
@@ -163,7 +166,7 @@ export function FileDestinationDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   header: { minHeight: 65, flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, gap: 8, backgroundColor: colors.card },
   heading: { flex: 1, gap: 2 },
@@ -175,4 +178,4 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: 16, paddingTop: 10, gap: 8 },
   moveButton: { minHeight: 44 },
   error: { color: colors.danger },
-});
+}));

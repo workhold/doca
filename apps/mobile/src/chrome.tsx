@@ -1,32 +1,16 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
 
-export const colors = {
-  bg: "#f7f8fa",
-  ink: "#1f2329",
-  muted: "#8f959e",
-  secondary: "#646a73",
-  line: "#dee0e3",
-  lineSoft: "#eff0f1",
-  card: "#ffffff",
-  accent: "#3370ff",
-  accentPressed: "#245bdb",
-  selected: "#e1eaff",
-  danger: "#f54a45",
-  onAccent: "#ffffff",
-  assistant: "#7859b8",
-  assistantInk: "#5f429a",
-  assistantSoft: "#f4f0ff",
-  assistantLine: "#ddd3f3",
-  userBubble: "#eaf3ff",
-};
-
 export function Card({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return <View style={styles.card}>{children}</View>;
 }
 
 export function EmptyState({ title, detail }: { title: string; detail?: string }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   return (
     <View style={styles.empty}>
       <Text variant="titleMedium" style={{ color: colors.ink, textAlign: "center" }}>
@@ -42,6 +26,7 @@ export function EmptyState({ title, detail }: { title: string; detail?: string }
 }
 
 export function LoadingState({ label = "正在加载…" }: { label?: string }) {
+  const styles = useStyles();
   return (
     <Text variant="bodyLarge" style={styles.loading}>
       {label}
@@ -49,7 +34,7 @@ export function LoadingState({ label = "正在加载…" }: { label?: string }) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => ({
   card: {
     marginHorizontal: 16,
     marginTop: 8,
@@ -62,4 +47,4 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", marginTop: 72, paddingHorizontal: 32, gap: 8 },
   detail: { color: colors.muted, textAlign: "center" },
   loading: { margin: 24, color: colors.muted },
-});
+}));

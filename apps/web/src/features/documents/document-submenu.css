@@ -62,6 +62,6 @@
   flex: 1;
 }
 .document-more-menu .document-submenu-panel > button[aria-pressed="true"] {
-  color: #245bdb;
-  background: #edf2ff;
+  color: light-dark(#245bdb, var(--doca-dark-blue, #9db3ff));
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
 }

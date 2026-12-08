@@ -1,9 +1,10 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronRight, FileText, Folder as FolderIcon } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button, Dialog, Portal, Text } from "react-native-paper";
-import { colors, EmptyState, LoadingState } from "./chrome";
+import { EmptyState, LoadingState } from "./chrome";
 import { folderPageOptions, folderTitle, sharedFoldersOptions, type FileItem, type Location } from "./file-browser-data";
 import { useI18n } from "./locale";
 import type { Session } from "./session";
@@ -22,6 +23,8 @@ export function DocaFilePicker({ session, onFiles, onLocation, accept, single, c
   single?: boolean;
   close: () => void;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { t } = useI18n();
   const { height } = useWindowDimensions();
   const [path, setPath] = useState<Location[]>([]);
@@ -104,10 +107,10 @@ export function DocaFilePicker({ session, onFiles, onLocation, accept, single, c
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   dialog: { backgroundColor: colors.card },
   row: { minHeight: 48, flexDirection: "row", alignItems: "center", paddingVertical: 5, gap: 10 },
   label: { flex: 1, color: colors.ink },
   actions: { flexWrap: "wrap" },
   error: { color: colors.danger },
-});
+}));

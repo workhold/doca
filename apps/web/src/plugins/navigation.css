@@ -54,11 +54,11 @@
 .sidebar .navigation-more>summary::-webkit-details-marker{display:none}
 .sidebar .configured-navigation a svg{flex-shrink:0}
 .sidebar .nav-web-left a{color:var(--text-secondary)}
-.sidebar .nav-web-left a.active{background:#fff;color:var(--selected-text);font-weight:600;box-shadow:inset 0 0 0 1px var(--line),0 1px 3px #26304b05}
+.sidebar .nav-web-left a.active{background:light-dark(#fff, var(--doca-dark-surface, #1b1d20));color:var(--selected-text);font-weight:600;box-shadow:inset 0 0 0 1px var(--line),0 1px 3px #26304b05}
 .sidebar .nav-web-left a[data-entry-id="doca.trash"]{margin-top:8px;padding-top:19px;border-top:1px solid var(--line,#dee0e3);border-radius:0}
 .sidebar .nav-web-left a[data-entry-id="doca.ai"]{color:var(--assistant-text);font-weight:600}
 .sidebar .nav-web-left a[data-entry-id="doca.ai"]:hover{background:var(--assistant-surface)}
-.sidebar .nav-web-left a[data-entry-id="doca.ai"].active{color:var(--assistant-text);background:#fff}
+.sidebar .nav-web-left a[data-entry-id="doca.ai"].active{color:var(--assistant-text);background:light-dark(#fff, var(--doca-dark-surface, #1b1d20))}
 @media(max-width:1200px){
   .app-shell:not(.navigation-expanded)>.sidebar .configured-navigation:not(.nav-web-leftMore) a>span:not(.plugin-store-icon),
   .app-shell:not(.navigation-expanded)>.sidebar .navigation-more>summary>span{display:none}

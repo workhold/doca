@@ -1,3 +1,4 @@
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
@@ -85,6 +86,7 @@ export default function PresentationDocument({
   loadMoreComments?: () => Promise<void>;
 }) {
   const { locale, t } = useI18n();
+  const colorMode = useEditorColorMode();
   const attachmentPreview = useAttachmentPreview();
   const id = detail.resource.id;
   const [highlightedComment, highlightComment] = useCommentHighlight(id, detail.comments);
@@ -366,7 +368,7 @@ export default function PresentationDocument({
             void sync.exportRecovery().catch((e) => setError(e.message))
           }
           render={() => (
-            <PresentationWorkspace
+            <PresentationWorkspace colorMode={colorMode}
               locale={locale}
               ref={onReady}
               document={model.doc}

@@ -2617,6 +2617,8 @@ export const zh = {
   "settings.intro": "只影响你的使用偏好，不改变本站其他用户的设置。",
   "settings.appearance": "外观与浏览",
   "settings.themeGroup": "页面色调",
+  "settings.theme.dark": "深色",
+  "settings.theme.darkHint": "黑色背景和浅色文字",
   "settings.theme.light": "清爽浅色",
   "settings.theme.lightHint": "清晰简洁，专注内容",
   "settings.theme.soft": "柔和灰色",

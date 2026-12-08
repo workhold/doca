@@ -2615,6 +2615,8 @@
   "settings.intro": "이 선호도는 오직 당신에게만 적용됩니다.",
   "settings.appearance": "외관과 브라우징",
   "settings.themeGroup": "테마",
+  "settings.theme.dark": "다크",
+  "settings.theme.darkHint": "검은 배경과 밝은 글자",
   "settings.theme.light": "빛",
   "settings.theme.lightHint": "내용에 집중하고 명확함",
   "settings.theme.soft": "부드러운 회색",

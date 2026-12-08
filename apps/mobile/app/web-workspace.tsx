@@ -1,3 +1,4 @@
+import { createThemedStyles, useWebViewAppearance } from "../src/theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -8,7 +9,7 @@ import { WebView } from "react-native-webview";
 import { mobileWorkspacePath } from "../../../packages/core/src/modules/mobile/workspace-path";
 import { api } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors, EmptyState, LoadingState } from "../src/chrome";
+import { EmptyState, LoadingState } from "../src/chrome";
 import { useI18n } from "../src/locale";
 import { FormButton, FormFeedback, ResourceForm } from "../src/resource-forms";
 import type { Session } from "../src/session";
@@ -35,6 +36,8 @@ export default function WebWorkspace() {
 }
 
 function WorkspaceView({ base, session, target }: { base: URL; session: Session; target: string }) {
+  const styles = useStyles();
+  const webViewAppearance = useWebViewAppearance();
   const { t } = useI18n();
   const client = useQueryClient();
   const webview = useRef<WebView>(null);
@@ -111,7 +114,9 @@ function WorkspaceView({ base, session, target }: { base: URL; session: Session;
         <WebView
           key={query.data.ticket}
           ref={webview}
+          style={styles.webview}
           source={{ uri: source.href }}
+          injectedJavaScriptBeforeContentLoaded={webViewAppearance}
           incognito={Platform.OS === "ios"}
           cacheEnabled={false}
           sharedCookiesEnabled={false}
@@ -149,9 +154,10 @@ function WorkspaceView({ base, session, target }: { base: URL; session: Session;
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   page: { flex: 1, backgroundColor: colors.card },
+  webview: { backgroundColor: viewColor("#ffffff", "bg") },
   actions: { flexDirection: "row", alignItems: "center" },
   action: { width: 48, height: 48, margin: 0 },
   notice: { padding: 12 },
-});
+}));

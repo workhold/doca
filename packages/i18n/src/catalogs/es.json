@@ -2615,6 +2615,8 @@
   "settings.intro": "Estas preferencias se aplican solo a usted.",
   "settings.appearance": "Apariencia y navegación",
   "settings.themeGroup": "Tema",
+  "settings.theme.dark": "Oscuro",
+  "settings.theme.darkHint": "Fondo negro y texto claro",
   "settings.theme.light": "Luz",
   "settings.theme.lightHint": "Claro y enfocado en el contenido",
   "settings.theme.soft": "Gris suave",

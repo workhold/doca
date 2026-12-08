@@ -44,6 +44,11 @@ export type RealtimeClusterEvent =
       userIds?: string[];
     }
   | {
+      type: "preferences.changed";
+      originInstanceId: string;
+      userId: string;
+    }
+  | {
       type: "rooms.changed";
       originInstanceId: string;
       rooms: string[];

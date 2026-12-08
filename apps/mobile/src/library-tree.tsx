@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
@@ -8,7 +9,7 @@ import { Button, Dialog, List, Portal, Text } from "react-native-paper";
 import Animated from "react-native-reanimated";
 import { api } from "./api";
 import { useAuth } from "./auth";
-import { EmptyState, LoadingState, colors } from "./chrome";
+import { EmptyState, LoadingState } from "./chrome";
 import { DocumentRowMetadata } from "./document-row-metadata";
 import { relativeTime } from "./format";
 import { refreshResources } from "./library-data";
@@ -22,6 +23,8 @@ type Target = { item: TreeDocument; placement: Placement };
 const placementLabels = { before: "tree.placeBefore", inside: "tree.placeInside", after: "tree.placeAfter" } as const;
 
 export function LibraryTree({ libraryId, canArrange, refreshLibrary }: { libraryId: string; canArrange: boolean; refreshLibrary: () => Promise<unknown> }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const client = useQueryClient();
   const { session } = useAuth();
@@ -239,7 +242,7 @@ export function LibraryTree({ libraryId, canArrange, refreshLibrary }: { library
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.card },
   list: { flex: 1 },
   listContent: { paddingBottom: treeBottomPadding },
@@ -267,4 +270,4 @@ const styles = StyleSheet.create({
   error: { color: colors.danger },
   pickBar: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, backgroundColor: colors.selected },
   pickCopy: { flex: 1, color: colors.ink },
-});
+}));

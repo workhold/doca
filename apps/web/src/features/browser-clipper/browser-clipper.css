@@ -4,6 +4,9 @@
   padding: 38px 42px 70px;
   color: var(--text-color, #1f2937);
 }
+[data-theme="dark"] .clipper-settings {
+  color: var(--doca-dark-text, #f0f1f3);
+}
 .clipper-page-header {
   display: flex;
   align-items: flex-start;
@@ -19,15 +22,15 @@
 .clipper-page-header p {
   font-size: 14px;
   line-height: 1.8;
-  color: #7b8595;
+  color: light-dark(#7b8595, var(--doca-dark-muted, #a3aab7));
   margin: 0;
   max-width: 700px;
 }
 .clipper-page-icon {
   padding: 13px;
   border-radius: 14px;
-  color: #3370ff;
-  background: #edf3ff;
+  color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
+  background: light-dark(#edf3ff, var(--doca-dark-blue-bg, #263653));
   flex: none;
 }
 .clipper-section {
@@ -55,8 +58,8 @@
 .clipper-empty {
   padding: 48px 24px;
   text-align: center;
-  color: #8791a1;
-  border: 1px dashed #dce3ef;
+  color: light-dark(#8791a1, var(--doca-dark-muted, #a3aab7));
+  border: 1px dashed light-dark(#dce3ef, var(--doca-dark-subtle, #30343b));
   border-radius: 12px;
   line-height: 1.8;
 }
@@ -65,12 +68,12 @@
   align-items: flex-start;
   gap: 16px;
   padding: 23px 0;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid light-dark(#edf0f5, var(--doca-dark-subtle, #30343b));
   animation: clipper-appear 0.18s ease-out;
 }
 .clipper-row-icon {
-  background: #f4f7fc;
-  color: #6980a3;
+  background: light-dark(#f4f7fc, var(--doca-dark-surface, #1b1d20));
+  color: light-dark(#6980a3, var(--doca-dark-blue, #9db3ff));
   padding: 10px;
   border-radius: 10px;
   flex: none;
@@ -84,12 +87,12 @@
 }
 .clipper-row-body p {
   font-size: 13px;
-  color: #7b8699;
+  color: light-dark(#7b8699, var(--doca-dark-blue, #9db3ff));
   margin: 9px 0 5px;
 }
 .clipper-row-body small {
   font-size: 12px;
-  color: #94a0b1;
+  color: light-dark(#94a0b1, var(--doca-dark-muted, #a3aab7));
 }
 .clipper-tag {
   display: inline-block;
@@ -97,13 +100,13 @@
   padding: 3px 7px;
   margin-left: 10px;
   border-radius: 5px;
-  background: #eff4ff;
-  color: #4a73bd;
+  background: light-dark(#eff4ff, var(--doca-dark-blue-bg, #263653));
+  color: light-dark(#4a73bd, var(--doca-dark-blue, #9db3ff));
   vertical-align: middle;
 }
 .clipper-tag.muted {
-  background: #f2f3f6;
-  color: #99a0aa;
+  background: light-dark(#f2f3f6, var(--doca-dark-raised, #22252a));
+  color: light-dark(#99a0aa, var(--doca-dark-muted, #a3aab7));
 }
 .is-revoked .clipper-row-body {
   opacity: 0.65;
@@ -118,14 +121,14 @@
   font-size: 12px;
   border: 0;
   background: transparent;
-  color: #4173cf;
+  color: light-dark(#4173cf, var(--doca-dark-blue, #9db3ff));
   padding: 0;
 }
 .clipper-settings .clipper-danger-link {
   font-size: 12px;
   border: 0;
   background: transparent;
-  color: #be6464;
+  color: light-dark(#be6464, var(--doca-dark-red, #ff9a99));
   padding: 5px;
 }
 .clipper-revoke-all {
@@ -137,23 +140,23 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  background: #f7f9fc;
-  border: 1px solid #e8edf4;
+  background: light-dark(#f7f9fc, var(--doca-dark-surface, #1b1d20));
+  border: 1px solid light-dark(#e8edf4, var(--doca-dark-subtle, #30343b));
   border-radius: 10px;
   padding: 17px 19px;
-  color: #7887a0;
+  color: light-dark(#7887a0, var(--doca-dark-blue, #9db3ff));
   margin: 12px 0;
 }
 .clipper-install svg {
   flex: none;
-  color: #6986b1;
+  color: light-dark(#6986b1, var(--doca-dark-blue, #9db3ff));
   margin-top: 3px;
 }
 .clipper-install p {
   margin: 0;
   font-size: 13px;
   line-height: 1.9;
-  color: #65748a;
+  color: light-dark(#65748a, var(--doca-dark-blue, #9db3ff));
 }
 .clipper-install small {
   font-size: 12px;
@@ -166,20 +169,20 @@
   padding-top: 42px;
 }
 .clipper-ai > svg {
-  color: #7093d8;
+  color: light-dark(#7093d8, var(--doca-dark-blue, #9db3ff));
   margin-bottom: 16px;
 }
 .clipper-ai p {
   line-height: 1.95;
-  color: #748096;
+  color: light-dark(#748096, var(--doca-dark-blue, #9db3ff));
   font-size: 14px;
 }
 .clipper-ai blockquote {
-  border-left: 3px solid #a8bfe8;
+  border-left: 3px solid light-dark(#a8bfe8, var(--doca-dark-blue-line, #556f9c));
   margin: 22px 0;
   padding: 12px 20px;
-  background: #f8faff;
-  color: #526b91;
+  background: light-dark(#f8faff, var(--doca-dark-surface, #1b1d20));
+  color: light-dark(#526b91, var(--doca-dark-blue, #9db3ff));
   line-height: 1.9;
 }
 .clipper-form {
@@ -195,7 +198,7 @@
 }
 .clipper-form input:not([type="checkbox"]),
 .clipper-form textarea {
-  border: 1px solid #dce2ec;
+  border: 1px solid light-dark(#dce2ec, var(--doca-dark-subtle, #30343b));
   border-radius: 7px;
   padding: 10px 12px;
   font: inherit;
@@ -204,13 +207,13 @@
 }
 .clipper-form input:focus,
 .clipper-form textarea:focus {
-  border-color: #7199e9;
+  border-color: light-dark(#7199e9, var(--doca-dark-blue-line, #556f9c));
   box-shadow: 0 0 0 3px #3370ff0d;
 }
 .clipper-form small {
   font-size: 12px;
   line-height: 1.8;
-  color: #8c97a8;
+  color: light-dark(#8c97a8, var(--doca-dark-muted, #a3aab7));
 }
 .clipper-form .clipper-toggle {
   flex-direction: row;
@@ -218,7 +221,7 @@
   gap: 9px;
 }
 .clipper-toggle input {
-  accent-color: #3370ff;
+  accent-color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
 }
 .clipper-form footer,
 .clipper-dialog-actions {
@@ -248,7 +251,7 @@
 .clipper-danger {
   background: #c84e4e;
   color: #fff;
-  border: 1px solid #c84e4e;
+  border: 1px solid light-dark(#c84e4e, var(--doca-dark-red-line, #865254));
   border-radius: 6px;
   padding: 8px 15px;
 }
@@ -306,21 +309,21 @@
   width: fit-content;
   max-width: 100%;
   padding: 4px;
-  border: 1px solid #e5e8ee;
+  border: 1px solid light-dark(#e5e8ee, var(--doca-dark-subtle, #30343b));
   border-radius: 9px;
-  background: #f7f8fa;
+  background: light-dark(#f7f8fa, var(--doca-dark-surface, #1b1d20));
 }
 .clipper-settings .platform-settings-tabs button {
   border: 0;
   background: transparent;
-  color: #667085;
+  color: light-dark(#667085, var(--doca-dark-blue, #9db3ff));
   padding: 8px 14px;
   border-radius: 6px;
   white-space: nowrap;
 }
 .clipper-settings .platform-settings-tabs button.active {
-  color: #2459ce;
-  background: #edf3ff;
+  color: light-dark(#2459ce, var(--doca-dark-blue, #9db3ff));
+  background: light-dark(#edf3ff, var(--doca-dark-blue-bg, #263653));
   font-weight: 600;
   box-shadow: 0 1px 2px #1f23290d;
 }
@@ -332,15 +335,15 @@
   flex-wrap: wrap;
   padding: 22px 24px;
   margin-bottom: 24px;
-  background: #f4f0ff;
-  border: 1px solid #e6ddf5;
+  background: light-dark(#f4f0ff, var(--doca-dark-surface, #1b1d20));
+  border: 1px solid light-dark(#e6ddf5, var(--doca-dark-subtle, #30343b));
   border-radius: 14px;
 }
 .clipper-package-filename {
   display: block;
   margin-top: 5px;
   font-size: 12px;
-  color: #7b8595;
+  color: light-dark(#7b8595, var(--doca-dark-muted, #a3aab7));
   overflow-wrap: anywhere;
 }
 .clipper-download > div {
@@ -349,10 +352,10 @@
 }
 .clipper-download strong {
   font-size: 16px;
-  color: #655084;
+  color: light-dark(#655084, var(--doca-dark-purple, #c2a8ff));
 }
 .clipper-download p {
-  color: #9685a8;
+  color: light-dark(#9685a8, var(--doca-dark-purple, #c2a8ff));
   font-size: 12px;
   margin: 7px 0 0;
 }
@@ -360,7 +363,7 @@
   padding: 11px 16px;
   background: #7051be;
   color: #fff;
-  border: 1px solid #7051be;
+  border: 1px solid light-dark(#7051be, var(--doca-dark-purple-line, #6a548f));
   border-radius: 8px;
 }
 .clipper-download .primary:hover {
@@ -369,7 +372,7 @@
 .clipper-download .clipper-rules-link {
   border: 0;
   background: transparent;
-  color: #7051be;
+  color: light-dark(#7051be, var(--doca-dark-purple, #c2a8ff));
   padding: 8px 0;
   font-size: 12px;
 }
@@ -385,7 +388,7 @@
 
 .clipper-destination-error {
   margin: 0;
-  color: #b24441;
+  color: light-dark(#b24441, var(--doca-dark-red, #ff9a99));
   font-size: 13px;
   line-height: 1.6;
 }

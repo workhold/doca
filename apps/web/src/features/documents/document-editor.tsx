@@ -1,3 +1,4 @@
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import type { MessageKey } from "@doca/i18n";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
@@ -215,6 +216,7 @@ function RichDocument({
   const id = detail.resource.id;
   const [highlightedComment, highlightComment] = useCommentHighlight(id, detail.comments);
   const { locale, t } = useI18n();
+  const colorMode = useEditorColorMode();
   const [pageWidth, setPageWidth] = useDocumentPageWidth(
     detail.resource,
     canEditPageWidth(detail.resource),
@@ -1103,7 +1105,7 @@ function RichDocument({
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
               }}
               render={() => (
-                <RichTextEditor
+                <RichTextEditor colorMode={colorMode}
                   locale={locale}
                   formulaRenderer={renderKatex}
                   onChange={selectionChanged}

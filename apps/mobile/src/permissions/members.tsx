@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../theme";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -5,7 +6,7 @@ import { Alert, StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { colors, EmptyState, LoadingState } from "../chrome";
+import { EmptyState, LoadingState } from "../chrome";
 import { useI18n } from "../locale";
 import { FormButton, FormChoices, FormFeedback, FormRow, FormSection, FormToggle } from "../resource-forms";
 import { accessPath, accessRoute, idPattern, memberRoles, roleText, useAccessQuery, useAccessWrite, type AccessOverview, type AccessWrite, type FolderMember, type GroupGrant, type GroupGrants, type PermissionTarget, type Person, type ResourceMember, type ResourceOverview, type ResourceSource } from "./api";
@@ -32,6 +33,7 @@ export function GrantFields({ roles, role, onRole, descendants, onDescendants, b
 }
 
 export function AccessMembers({ target, overview }: { target: PermissionTarget; overview: AccessOverview }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const router = useRouter();
   const groups = useAccessQuery<GroupGrants>(target, "group-grants");
@@ -70,6 +72,7 @@ export function AccessMembers({ target, overview }: { target: PermissionTarget; 
 }
 
 export function AccessMember({ target, overview, subject }: { target: PermissionTarget; overview: AccessOverview; subject?: string }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const member = overview.data.members.find((item) => memberId(item) === subject);
   const [roleDraft, setRole] = useState<string>();
@@ -133,6 +136,7 @@ export function AccessMember({ target, overview, subject }: { target: Permission
 }
 
 function ResourceGrantSource({ source, target, data, member }: { source: ResourceSource; target: PermissionTarget; data: ResourceOverview; member: ResourceMember }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [roleDraft, setRole] = useState<string>();
@@ -193,6 +197,7 @@ export function AccessGroup({ target, overview, subject }: { target: PermissionT
 }
 
 function GroupDetails({ target, overview, group, revision, removed }: { target: PermissionTarget; overview: AccessOverview; group: GroupGrant; revision: number; removed: () => void }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const { session } = useAuth();
   const [roleDraft, setRole] = useState<string>();
@@ -247,7 +252,7 @@ function GroupDetails({ target, overview, group, revision, removed }: { target: 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   source: { gap: 8 },
   muted: { color: colors.secondary },
-});
+}));

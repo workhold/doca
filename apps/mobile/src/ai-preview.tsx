@@ -1,10 +1,11 @@
+import { createThemedStyles } from "./theme";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "./api";
-import { colors, LoadingState } from "./chrome";
+import { LoadingState } from "./chrome";
 import { useI18n } from "./locale";
 import type { Session } from "./session";
 
@@ -50,6 +51,7 @@ export function AiPreview({ session, target, close, open, workspace }: {
   open: () => void;
   workspace: () => void;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const query = useQuery({
     queryKey: ["ai-preview", session.origin, session.token, target.kind, target.id],
@@ -85,11 +87,11 @@ export function AiPreview({ session, target, close, open, workspace }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.card },
   header: { flexDirection: "row", alignItems: "center", gap: 8, padding: 16 },
   title: { flex: 1, color: colors.ink },
   empty: { padding: 16, gap: 8 },
   image: { flex: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, padding: 16, marginTop: "auto" },
-});
+}));

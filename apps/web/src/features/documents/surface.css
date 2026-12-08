@@ -75,9 +75,9 @@
   color: var(--accent);
 }
 .ppt-comment-action {
-  color: #b87800;
-  background: #fff8df;
-  border: 1px solid #f3d889;
+  color: light-dark(#b87800, var(--doca-dark-amber, #f7c47a));
+  background: light-dark(#fff8df, var(--doca-dark-amber-bg, #453723));
+  border: 1px solid light-dark(#f3d889, var(--doca-dark-amber-line, #846943));
   width: 36px;
   height: 36px;
   display: inline-flex;
@@ -93,7 +93,7 @@
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border: 1px solid #e4e7ed;
+  border: 1px solid light-dark(#e4e7ed, var(--doca-dark-subtle, #30343b));
   background: var(--surface, #fff);
   border-radius: 10px;
   box-shadow: 0 2px 8px #1f232908;
@@ -107,7 +107,7 @@
   left: -4px;
   height: 16px;
   width: 1px;
-  background: #e9edf2;
+  background: light-dark(#e9edf2, var(--doca-dark-raised, #22252a));
 }
 .region-comments-drawer {
   position: relative;
@@ -274,8 +274,8 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
   align-items: center;
 }
 .sheet-comment-icon {
-  color: #b77900;
-  background: #fff3cc;
+  color: light-dark(#b77900, var(--doca-dark-amber, #f7c47a));
+  background: light-dark(#fff3cc, var(--doca-dark-amber-bg, #453723));
   border-radius: 4px;
   box-shadow: 0 0 0 5px #fff3cc;
 }
@@ -284,7 +284,7 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
   flex-direction: column;
   gap: 6px;
   padding: 10px;
-  background: #fffae8;
+  background: light-dark(#fffae8, var(--doca-dark-amber-bg, #453723));
 }
 .comment-candidates button {
   text-align: left;
@@ -313,14 +313,14 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
   box-sizing: border-box;
   border-radius: 5px;
   font: 12px/18px sans-serif;
-  color: #2456c5;
-  background: #eaf0ff;
-  border: 1px solid #b8cdfa;
+  color: light-dark(#2456c5, var(--doca-dark-blue, #9db3ff));
+  background: light-dark(#eaf0ff, var(--doca-dark-blue-bg, #263653));
+  border: 1px solid light-dark(#b8cdfa, var(--doca-dark-blue-line, #556f9c));
   pointer-events: none;
 }
 .type-icon.canvas,
 .document-type-icon.type-canvas {
-  color: #cb7b13;
+  color: light-dark(#cb7b13, var(--doca-dark-amber, #f7c47a));
 }
 @keyframes region-slide-in {
   from {
@@ -341,10 +341,10 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
   left: 16px;
   z-index: 20;
   padding: 6px 12px;
-  border: 1px solid #f3cf75;
+  border: 1px solid light-dark(#f3cf75, var(--doca-dark-amber-line, #846943));
   border-radius: 6px;
-  background: #fff8df;
-  color: #8a5c00;
+  background: light-dark(#fff8df, var(--doca-dark-amber-bg, #453723));
+  color: light-dark(#8a5c00, var(--doca-dark-amber, #f7c47a));
 }
 .doca-canvas .selection-actions .icon-button {
   /* Reset host button padding: it otherwise squeezes an 18px SVG to 6px. */
@@ -354,13 +354,13 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
   width: 36px;
   height: 34px;
   margin-left: 8px;
-  color: #a66b00;
-  background: #fff3cc;
+  color: light-dark(#a66b00, var(--doca-dark-amber, #f7c47a));
+  background: light-dark(#fff3cc, var(--doca-dark-amber-bg, #453723));
   box-shadow: -5px 0 0 -4px #dce1e8;
 }
 .doca-canvas .selection-actions .icon-button:has(.canvas-comment-icon):hover {
-  color: #805200;
-  background: #ffe7a0;
+  color: light-dark(#805200, var(--doca-dark-amber, #f7c47a));
+  background: light-dark(#ffe7a0, var(--doca-dark-amber-bg, #453723));
 }
 .doca-canvas .canvas-comment-icon {
   width: 20px;
@@ -371,10 +371,10 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid #e1bc67;
+  border: 1px solid light-dark(#e1bc67, var(--doca-dark-amber-line, #846943));
   border-radius: 7px;
-  color: #a66b00;
-  background: #fff9e8;
+  color: light-dark(#a66b00, var(--doca-dark-amber, #f7c47a));
+  background: light-dark(#fff9e8, var(--doca-dark-amber-bg, #453723));
   font-size: 0;
   gap: 0;
   box-shadow: 0 2px 5px #00000014;
@@ -388,7 +388,7 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
 }
 .doca-canvas .anchor-decorations [data-active="true"] .anchor-decoration-box {
   background: #ffc94c30;
-  border: 1px dashed #d49a21;
+  border: 1px dashed light-dark(#d49a21, var(--doca-dark-amber-line, #846943));
   box-shadow: none;
 }
 .canvas-comment-visibility {
@@ -407,13 +407,13 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
   .anchor-decorations
   [data-active="true"]
   .anchor-decoration-marker {
-  color: #805200;
-  background: #ffe7a0;
-  outline: 2px solid #f5cf74;
+  color: light-dark(#805200, var(--doca-dark-amber, #f7c47a));
+  background: light-dark(#ffe7a0, var(--doca-dark-amber-bg, #453723));
+  outline: 2px solid light-dark(#f5cf74, var(--doca-dark-amber-line, #846943));
 }
 .import-file-panel {
   padding: 4px 8px;
-  color: #667080;
+  color: light-dark(#667080, var(--doca-dark-secondary, #c2c7d1));
   white-space: normal;
 }
 .import-file-panel small {
@@ -434,15 +434,15 @@ html[data-editor-shell="mobile"] .ai-document-main:has(> .document-comment-dock)
   width: 24px;
   height: 28px;
   flex: none;
-  color: #626b78;
+  color: light-dark(#626b78, var(--doca-dark-secondary, #c2c7d1));
   background: none;
 }
 .exmd-selection-toolbar {
   /* The SDK portals to body with an inline z-index. Stay below host dialogs. */
   z-index: 30 !important;
-  border: 1px solid #dee0e3;
+  border: 1px solid light-dark(#dee0e3, var(--doca-dark-line, #3b4048));
   border-radius: 8px;
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   box-shadow: 0 4px 16px #1f232918;
 }
 /* Opening navigation must not leave an actionable selection toolbar over it. */
@@ -487,18 +487,18 @@ body:has(.modal-shade) > .exmd-selection-toolbar {
   border-radius: 5px;
   box-shadow: none;
   background: transparent;
-  color: #a66d00;
+  color: light-dark(#a66d00, var(--doca-dark-amber, #f7c47a));
   font: 500 16px/1 system-ui, sans-serif;
   cursor: pointer;
 }
 :is(.exmd-selection-toolbar, .selection-comment-floating) button[aria-label="引用给 AI"] {
-  color: #7859b8 !important;
+  color: light-dark(#7859b8, var(--doca-dark-purple, #c2a8ff)) !important;
 }
 :is(.exmd-selection-toolbar, .selection-comment-floating) button:hover:not(:disabled) {
-  background: #f3f4f6 !important;
+  background: light-dark(#f3f4f6, var(--doca-dark-hover, #2a2e35)) !important;
 }
 :is(.exmd-selection-toolbar, .selection-comment-floating) button:focus-visible {
-  outline: 2px solid #3370ff;
+  outline: 2px solid light-dark(#3370ff, var(--doca-dark-blue-line, #556f9c));
   outline-offset: -2px;
 }
 :is(.exmd-selection-toolbar, .selection-comment-floating) button:disabled {
@@ -517,9 +517,9 @@ body:has(.modal-shade) > .exmd-selection-toolbar {
   height: 32px;
   display: grid;
   place-items: center;
-  color: #ad7700;
-  background: #fffbeb;
-  border: 1px solid #f0d787;
+  color: light-dark(#ad7700, var(--doca-dark-amber, #f7c47a));
+  background: light-dark(#fffbeb, var(--doca-dark-amber-bg, #453723));
+  border: 1px solid light-dark(#f0d787, var(--doca-dark-amber-line, #846943));
   border-radius: 7px;
   box-shadow: 0 3px 12px #0002;
 }
@@ -535,8 +535,8 @@ body:has(.modal-shade) > .exmd-selection-toolbar {
   width: 340px;
   max-height: 420px;
   padding: 16px;
-  background: white;
-  border: 1px solid #ddd;
+  background: light-dark(white, var(--doca-dark-surface, #1b1d20));
+  border: 1px solid light-dark(#ddd, var(--doca-dark-line, #3b4048));
   border-radius: 12px;
   box-shadow: 0 12px 40px #0002;
 }
@@ -545,7 +545,7 @@ body:has(.modal-shade) > .exmd-selection-toolbar {
 }
 .sheet-user-picker small {
   display: block;
-  color: #87909c;
+  color: light-dark(#87909c, var(--doca-dark-muted, #a3aab7));
   margin: 6px 0;
 }
 .sheet-user-picker > div {
@@ -559,22 +559,22 @@ body:has(.modal-shade) > .exmd-selection-toolbar {
   width: 100%;
   padding: 8px;
   border: 0;
-  background: white;
+  background: light-dark(white, var(--doca-dark-surface, #1b1d20));
 }
 .sheet-user-picker button:hover {
-  background: #edf3ff;
+  background: light-dark(#edf3ff, var(--doca-dark-blue-bg, #263653));
 }
 .ppt-comment-action-group {
   display: inline-flex;
   align-items: center;
   margin-left: 8px;
   padding-left: 10px;
-  border-left: 1px solid #dce0e5;
+  border-left: 1px solid light-dark(#dce0e5, var(--doca-dark-line, #3b4048));
 }
 .eppt-workspace .ppt-comment-action {
-  color: #a66b00;
-  background: #fff7dc;
-  border-color: #efd27f;
+  color: light-dark(#a66b00, var(--doca-dark-amber, #f7c47a));
+  background: light-dark(#fff7dc, var(--doca-dark-amber-bg, #453723));
+  border-color: light-dark(#efd27f, var(--doca-dark-amber-line, #846943));
 }
 .app-shell:has(.presentation-document.is-presenting) > .workspace > .topbar {
   visibility: hidden;
@@ -617,14 +617,14 @@ body:has(.modal-shade) > .exmd-selection-toolbar {
   border-radius: 5px;
   background: transparent !important;
   box-shadow: none;
-  color: #a66d00 !important;
+  color: light-dark(#a66d00, var(--doca-dark-amber, #f7c47a)) !important;
   font-size: 12px;
 }
 .sheet-document .uos-office-toolbar .uos-toolbar-host-actions button:has(.lucide-sparkles) {
-  color: #7859b8 !important;
+  color: light-dark(#7859b8, var(--doca-dark-purple, #c2a8ff)) !important;
 }
 .sheet-document .uos-office-toolbar .uos-toolbar-host-actions button:hover:not(:disabled) {
-  background: #eeedf4 !important;
+  background: light-dark(#eeedf4, var(--doca-dark-hover, #2a2e35)) !important;
 }
 .sheet-document .uos-office-toolbar .uos-toolbar-host-actions button > span {
   display: inline-flex;
@@ -640,7 +640,7 @@ body:has(.sheet-document.is-reading) .uos-office-popover,
 }
 .sheet-document.is-reading .uos-office-toolbar {
   padding: 4px 12px;
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
 }
 .sheet-document.is-reading .uos-office-toolbar .uos-office-groups {
   height: 32px;
@@ -673,10 +673,10 @@ body:has(.sheet-document.is-reading) .uos-office-popover,
   white-space: nowrap;
 }
 .sheet-document.is-reading .uos-toolbar-host-actions button[aria-label="引用给 AI"] {
-  color: #7859b8 !important;
+  color: light-dark(#7859b8, var(--doca-dark-purple, #c2a8ff)) !important;
 }
 .sheet-document.is-reading .uos-toolbar-host-actions button:hover:not(:disabled) {
-  background: #f3f4f6 !important;
+  background: light-dark(#f3f4f6, var(--doca-dark-hover, #2a2e35)) !important;
 }
 .sheet-document.is-reading .uos-toolbar-host-actions button svg {
   width: 16px;

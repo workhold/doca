@@ -64,7 +64,7 @@ export interface Resource {
 export interface Preferences {
   avatar_asset_id?: string | null;
   avatar: string;
-  theme: "light" | "soft";
+  theme: import("@core/shared/appearance.js").Appearance;
   density: "comfortable" | "compact";
   default_sort: string;
   sort_order: string;

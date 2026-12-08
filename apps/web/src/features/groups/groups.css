@@ -45,8 +45,8 @@
   border-radius: 14px;
   align-items: center;
   justify-content: center;
-  background: #edf2ff;
-  color: #4e6fbd;
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
+  color: light-dark(#4e6fbd, var(--doca-dark-blue, #9db3ff));
   overflow: hidden;
 }
 .group-avatar img {
@@ -88,7 +88,7 @@
   animation: group-enter 0.2s ease-out;
 }
 .group-card:hover {
-  border-color: #b5c6ec;
+  border-color: light-dark(#b5c6ec, var(--doca-dark-blue-line, #556f9c));
   box-shadow: 0 5px 18px #243c6d0b;
   transform: translateY(-2px);
 }
@@ -130,7 +130,7 @@
   padding: 60px 24px;
 }
 .groups-empty > svg {
-  color: #aab6cd;
+  color: light-dark(#aab6cd, var(--doca-dark-blue, #9db3ff));
 }
 .groups-empty h2 {
   font-size: 17px;
@@ -223,7 +223,7 @@
 }
 .group-role-owner,
 .group-role-admin {
-  color: #5273b6;
+  color: light-dark(#5273b6, var(--doca-dark-blue, #9db3ff));
 }
 .group-member-actions {
   display: flex;
@@ -280,7 +280,7 @@
 }
 .group-upload {
   cursor: pointer;
-  color: #456fbd;
+  color: light-dark(#456fbd, var(--doca-dark-blue, #9db3ff));
   font-size: 13px;
 }
 .group-upload input {
@@ -300,9 +300,9 @@
   margin: 20px 0;
 }
 .group-invite-tabs button.active {
-  background: #edf2ff;
-  border-color: #aabfe8;
-  color: #456fbd;
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
+  border-color: light-dark(#aabfe8, var(--doca-dark-blue-line, #556f9c));
+  color: light-dark(#456fbd, var(--doca-dark-blue, #9db3ff));
 }
 .group-link p {
   color: var(--text-secondary);

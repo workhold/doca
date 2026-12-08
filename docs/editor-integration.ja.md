@@ -12,11 +12,11 @@
 
 | フォーマット | パッケージのインストール | ホストエントリ |
 | --- | --- | --- |
-| リッチテキスト | @smartdoca/slate 0.4.27 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.6 | markdown-editor.tsx |
-| スプレッドシート | @smartdoca/sheet 0.2.22 | spreadsheet-editor.tsx |
-| キャンバス | @smartdoca/canvas 0.5.17 | canvas-editor.tsx |
-| スライド | @smartdoca/slides 0.3.0-alpha.6 | presentation-editor.tsx |
+| リッチテキスト | @smartdoca/slate 0.4.29 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
+| スプレッドシート | @smartdoca/sheet 0.2.23 | spreadsheet-editor.tsx |
+| キャンバス | @smartdoca/canvas 0.5.19 | canvas-editor.tsx |
+| スライド | @smartdoca/slides 0.3.0-alpha.7 | presentation-editor.tsx |
 
 記録はここにあります [文書の特徴](../apps/web/src/features/documents)パッケージにはモデル、編集コマンド、元に戻す機能、レンダリング、選択範囲、変換機能があります。ホストにはアイデンティティ、ACL、アップロード/ダウンロード、参照情報、ユーザーカード、ナビゲーション、コメント、共同編集機能が含まれます。ロケールの更新は、コンテンツを翻訳したりエディターを再構築したりすることなく、Chromeを更新します。
 

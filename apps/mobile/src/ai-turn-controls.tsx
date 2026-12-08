@@ -1,3 +1,4 @@
+import { createThemedStyles } from "./theme";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
@@ -6,7 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { AIProgress } from "../../../packages/core/src/modules/ai/progress";
 import { api } from "./api";
 import type { ApprovalOptions, OutgoingTurn } from "./ai-drafts";
-import { colors, LoadingState } from "./chrome";
+import { LoadingState } from "./chrome";
 import { useI18n } from "./locale";
 import { FormToggle } from "./resource-forms";
 import type { Session } from "./session";
@@ -26,6 +27,7 @@ export function AiTurnOptions({ session, skills, setSkills, approvals, setApprov
   setApprovals: (options: ApprovalOptions) => void;
   close: () => void;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const query = useQuery({
     queryKey: ["ai-skills", session?.origin],
@@ -67,6 +69,7 @@ export function AiChoice({ question, disabled, answer }: {
   disabled: boolean;
   answer: (answer: string) => void;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const [choice, setChoice] = useState("");
   const [custom, setCustom] = useState("");
@@ -88,6 +91,7 @@ export function AiChoice({ question, disabled, answer }: {
 }
 
 export function AiWebSources({ sources }: { sources: AIProgress["sources"] }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const links = [...new Map(sources.filter(({ url }) => /^https?:\/\//i.test(url)).map((item) => [item.url, item])).values()];
   if (!links.length) return null;
@@ -106,6 +110,7 @@ export function AiPendingTurns({ turns, retry, dismiss, edit, promote, busy }: {
   promote: (id: string) => void;
   busy: boolean;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   if (!turns.length) return null;
   return (
@@ -140,6 +145,7 @@ export function AiQueueEdit({ turn, change, busy, error, close, save }: {
   close: () => void;
   save: () => void;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const inputs = [
     ...turn.attachments.map((file) => ({ key: `file:${file.localId}`, name: file.name, remove: () =>
@@ -181,7 +187,7 @@ export function AiQueueEdit({ turn, change, busy, error, close, save }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   dialog: { backgroundColor: colors.card },
   options: { gap: 6 },
   heading: { marginTop: 8 },
@@ -202,4 +208,4 @@ const styles = StyleSheet.create({
   editField: { height: 160 },
   editSource: { flexDirection: "row", alignItems: "center", paddingLeft: 8, backgroundColor: colors.bg, borderRadius: 8 },
   editActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end", padding: 16 },
-});
+}));

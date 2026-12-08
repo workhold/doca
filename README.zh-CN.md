@@ -68,12 +68,12 @@
 
 ## Docker 快速开始
 
-用 Docker 在自己的服务器上运行 Doca，文档和文件保存在你管理的存储中。全新单机安装使用 SQLite、本地文件存储和一份 Compose 配置，需要 Docker Engine、Docker Compose 和 HTTP(S) 反向代理。已有部署更换版本前，先阅读[发行要求](https://workhold.github.io/doca/#/zh-cn/releases/0.3.15)，保留原项目名、持久卷、数据库、附件和主密钥。
+用 Docker 在自己的服务器上运行 Doca，文档和文件保存在你管理的存储中。全新单机安装使用 SQLite、本地文件存储和一份 Compose 配置，需要 Docker Engine、Docker Compose 和 HTTP(S) 反向代理。已有部署更换版本前，先阅读[发行要求](https://workhold.github.io/doca/#/zh-cn/releases/0.3.16)，保留原项目名、持久卷、数据库、附件和主密钥。
 
 ```sh
 # 1. 在固定部署目录下载单文件配置
 mkdir doca && cd doca
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.15/doca-compose-v0.3.15.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.16/doca-compose-v0.3.16.yaml -o compose.yaml
 
 # 2. 用 openssl rand -hex 32 生成主密钥
 # 编辑 compose.yaml，填写 DOCA_ORIGIN 和 DOCA_CREDENTIAL_MASTER_KEY
@@ -178,7 +178,7 @@ Doca 的官方 DeepSeek Harness（DSH）插件把 Doca 带进 DSH 的对话：�
 - [部署与配置](https://workhold.github.io/doca/#/zh-cn/operations/deployment)
 - [插件开发](https://workhold.github.io/doca/#/zh-cn/plugins/plugin-development)
 - [HTTP API](https://workhold.github.io/doca/#/zh-cn/reference/api)，运行中的应用还提供 `/api/openapi.json`。
-- [发行记录](https://workhold.github.io/doca/#/zh-cn/releases/0.3.15)
+- [发行记录](https://workhold.github.io/doca/#/zh-cn/releases/0.3.16)
 - [文档源码](docs/README.zh-CN.md)
 
 预览文档时，执行 `pnpm docs:dev` 并打开 `http://127.0.0.1:39140/#/zh-cn/`。`pnpm docs:check` 校验语言版本和本地链接。GitHub Pages 设置见[文档维护](docs/documentation.zh-CN.md)。

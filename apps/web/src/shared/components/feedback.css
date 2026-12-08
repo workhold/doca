@@ -79,20 +79,20 @@ p[role="alert"],
   overflow-wrap: anywhere;
 }
 .warning {
-  color: #8c6000;
-  background: #fff8e6;
-  border: 1px solid #f0d48a;
+  color: light-dark(#8c6000, var(--doca-dark-amber, #f7c47a));
+  background: light-dark(#fff8e6, var(--doca-dark-amber-bg, #453723));
+  border: 1px solid light-dark(#f0d48a, var(--doca-dark-amber-line, #846943));
 }
 .error,
 p[role="alert"] {
-  color: #b82d35;
-  background: #fff0f0;
-  border: 1px solid #f3c3c6;
+  color: light-dark(#b82d35, var(--doca-dark-red, #ff9a99));
+  background: light-dark(#fff0f0, var(--doca-dark-surface, #1b1d20));
+  border: 1px solid light-dark(#f3c3c6, var(--doca-dark-red-line, #865254));
 }
 .auth-feedback {
-  color: #245bca;
-  background: #edf3ff;
-  border: 1px solid #c7d8ff;
+  color: light-dark(#245bca, var(--doca-dark-blue, #9db3ff));
+  background: light-dark(#edf3ff, var(--doca-dark-blue-bg, #263653));
+  border: 1px solid light-dark(#c7d8ff, var(--doca-dark-blue-line, #556f9c));
 }
 .auth-feedback:empty {
   display: none;

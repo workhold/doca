@@ -1,10 +1,11 @@
+import { createThemedStyles, useMobileColors } from "../../src/theme";
 import type { MessageKey } from "@doca/i18n";
 import { useRouter } from "expo-router";
 import { ClipboardList, Search } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
-import { colors } from "../../src/chrome";
+
 import { useI18n } from "../../src/locale";
 import { MobileNavigationArea } from "../../src/plugins/navigation";
 import { CreateResourceButton } from "../../src/resource-forms";
@@ -20,6 +21,8 @@ const filters = [
 ] as const satisfies readonly { scope: string; label: MessageKey; sort: string }[];
 
 export default function Home() {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const { t } = useI18n();
   const [selected, setSelected] = useState<MessageKey>("home.tab.recent");
@@ -80,7 +83,7 @@ export default function Home() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginHorizontal: 18, marginTop: 10, marginBottom: 5 },
   search: {
@@ -97,4 +100,4 @@ const styles = StyleSheet.create({
   selected: { borderBottomColor: colors.accent },
   filterText: { color: colors.secondary, fontSize: 13 },
   selectedText: { color: colors.accent, fontWeight: "700" },
-});
+}));

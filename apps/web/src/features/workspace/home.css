@@ -33,7 +33,7 @@
   align-items: start;
 }
 .workspace-panel {
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   border: 1px solid var(--line-soft);
   border-radius: 12px;
   overflow: hidden;
@@ -58,7 +58,7 @@
   border-bottom: 1px solid var(--line-soft);
 }
 .workspace-recent > div > svg {
-  color: #8b91a1;
+  color: light-dark(#8b91a1, var(--doca-dark-muted, #a3aab7));
   flex-shrink: 0;
 }
 .workspace-recent a:not(.icon) {
@@ -146,7 +146,7 @@
 }
 .collection-action.is-collected,
 .collection-badge {
-  color: #8072ba;
+  color: light-dark(#8072ba, var(--doca-dark-blue, #9db3ff));
 }
 .collection-badge {
   font-size: 11px;
@@ -192,7 +192,7 @@
   gap: 4px;
   min-width: 0;
   max-width: 100%;
-  color: #8072ba;
+  color: light-dark(#8072ba, var(--doca-dark-blue, #9db3ff));
 }
 .workspace-recent-source svg { flex-shrink: 0; }
 .workspace-recent-source span {
@@ -200,8 +200,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.workspace-glyph-assistant { --glyph-ink: #7762bf; }
-.workspace-glyph-folder { --glyph-ink: #ab7a21; }
-.workspace-glyph-file { --glyph-ink: #6084a8; }
+.workspace-glyph-assistant { --glyph-ink: light-dark(#7762bf, var(--doca-dark-purple, #c2a8ff)); }
+.workspace-glyph-folder { --glyph-ink: light-dark(#ab7a21, var(--doca-dark-amber, #f7c47a)); }
+.workspace-glyph-file { --glyph-ink: light-dark(#6084a8, var(--doca-dark-blue, #9db3ff)); }
 
-.workspace-glyph-plugin { --glyph-ink: #6084a8; }
+.workspace-glyph-plugin { --glyph-ink: light-dark(#6084a8, var(--doca-dark-blue, #9db3ff)); }

@@ -23,7 +23,7 @@
 .sidebar .document-tree {
   padding: 0 0 20px;
   scrollbar-width: thin;
-  scrollbar-color: #c5c9cf transparent;
+  scrollbar-color: light-dark(#c5c9cf, var(--doca-dark-line, #3b4048)) transparent;
 }
 .sidebar .document-tree .tree-row-arranging {
   display: inline-flex;
@@ -70,7 +70,7 @@
   background: var(--selected);
 }
 .sidebar.library-sidebar {
-  --selected: #dfe6fa;
+  --selected: light-dark(#dfe6fa, var(--doca-dark-blue-bg, #263653));
   --selected-text: var(--brand);
 }
 .sidebar .document-tree .tree-row .tree-link {
@@ -187,7 +187,7 @@
   color: inherit;
 }
 .sidebar .document-tree .tree-row :is(.hover-add, .tree-more):hover {
-  background: #d6d9de;
+  background: light-dark(#d6d9de, var(--doca-dark-hover, #2a2e35));
 }
 .sidebar .document-tree .tree-link:focus-visible,
 .sidebar .document-tree .tree-toggle:focus-visible,
@@ -197,7 +197,7 @@
   outline-offset: -2px;
 }
 .sidebar .document-tree .tree-row.drop-inside {
-  background: #e7efff;
+  background: light-dark(#e7efff, var(--doca-dark-blue-bg, #263653));
   box-shadow: inset 0 0 0 2px #3370ff;
 }
 @media (hover: none) {

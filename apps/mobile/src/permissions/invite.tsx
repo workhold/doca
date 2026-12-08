@@ -1,3 +1,4 @@
+import { useMobileColors } from "../theme";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -5,7 +6,7 @@ import { Keyboard } from "react-native";
 import { Text, TextInput } from "react-native-paper";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { colors } from "../chrome";
+
 import { useI18n } from "../locale";
 import { FormButton, FormChoices, FormFeedback, FormRow, FormSection } from "../resource-forms";
 import { accessPath, memberRoles, useAccessQuery, useAccessWrite, type AccessOverview, type AccessWrite, type GroupGrants, type PermissionTarget, type Person } from "./api";
@@ -15,6 +16,7 @@ type Recipient = { id: string; label: string; detail?: string };
 type GroupDirectory = { items: { id: string; name: string; ownerName: string }[]; mode: "member" | "related" | "all"; nextCursor: string | null };
 
 export function AccessInvite({ target, overview }: { target: PermissionTarget; overview: AccessOverview }) {
+  const colors = useMobileColors();
   const { session } = useAuth();
   const { t } = useI18n();
   const router = useRouter();

@@ -52,8 +52,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   border-radius: 8px;
-  background: #fff;
-  color: #9f1239;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
+  color: light-dark(#9f1239, var(--doca-dark-red, #ff9a99));
   font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 @media (max-width: 640px) {

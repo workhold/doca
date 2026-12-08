@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { Archive, FileText, FolderOpen, FolderSymlink, Sparkles } from "lucide-react-native";
@@ -5,7 +6,7 @@ import { Fragment } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 import { useAuth } from "./auth";
-import { colors } from "./chrome";
+
 import { sharedFolderRole, sharedFolderScope, sharedFoldersOptions } from "./file-browser-data";
 import { FileBrowserRow } from "./file-browser-row";
 import { useI18n } from "./locale";
@@ -23,6 +24,8 @@ const systemCategories = [
 ] as const;
 
 export function FileCategories({ system = false }: { system?: boolean }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const { t } = useI18n();
   const { session } = useAuth();
@@ -72,10 +75,10 @@ export function FileCategories({ system = false }: { system?: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   content: { paddingTop: 10 },
   shared: { marginLeft: 24 },
   problem: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12 },
   problemText: { flex: 1, color: colors.secondary },
-});
+}));

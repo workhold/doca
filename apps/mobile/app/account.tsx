@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "../src/theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigation, useRouter } from "expo-router";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import { avatars } from "../../../packages/core/src/modules/identity/avatar-choi
 import { AccountAvatar, useAccountProfile } from "../src/account-avatar";
 import { ApiError, api } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors } from "../src/chrome";
+
 import { useI18n } from "../src/locale";
 import { FormButton } from "../src/resource-forms";
 import { loadSession, saveSession } from "../src/session";
@@ -78,6 +79,8 @@ async function accountCall<T>(
 }
 
 export default function Account() {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const navigation = useNavigation();
   const router = useRouter();
   const client = useQueryClient();
@@ -554,7 +557,7 @@ export default function Account() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   profileAvatar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 12 },
   page: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, paddingBottom: 48 },
@@ -582,13 +585,13 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 12,
     color: colors.ink,
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
   },
   button: {
     height: 40,
     marginTop: 10,
     borderRadius: 8,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.action,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -604,4 +607,4 @@ const styles = StyleSheet.create({
   choiceText: { color: colors.secondary, fontSize: 13 },
   choiceTextOn: { color: colors.accent, fontSize: 13, fontWeight: "600" },
   message: { color: colors.ink, fontSize: 13, marginTop: 16, lineHeight: 20 },
-});
+}));

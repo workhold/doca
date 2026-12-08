@@ -1,3 +1,4 @@
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useCanvasRichExtensions } from "./canvas-rich-extensions.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
@@ -118,6 +119,7 @@ export default function CanvasDocument({
   loadMoreComments?: () => Promise<void>;
 }) {
   const { locale, t } = useI18n();
+  const colorMode = useEditorColorMode();
   const ai = useAI();
   const richTextExtensions = useCanvasRichExtensions();
   const aiRef = useRef(ai);
@@ -433,7 +435,7 @@ export default function CanvasDocument({
             setHandle(null);
           }}
           render={() => (
-            <CanvasEditor
+            <CanvasEditor colorMode={colorMode}
               locale={locale}
               viewPreferences={viewPreferences.value}
               onViewPreferencesChange={viewPreferences.onChange}

@@ -2,9 +2,9 @@
   width: calc(100% - 64px);
   margin: 32px auto;
   padding: 24px;
-  border: 1px solid #e4e7ed;
+  border: 1px solid light-dark(#e4e7ed, var(--doca-dark-subtle, #30343b));
   border-radius: 12px;
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
 }
 .mcp-settings {
   max-width: 1100px;
@@ -34,7 +34,7 @@
 .mcp-form p,
 .mcp-examples p,
 .mcp-footnote {
-  color: #646a73;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
   line-height: 1.65;
   margin: 6px 0 12px;
 }
@@ -51,7 +51,7 @@
 .mcp-master {
   margin: 22px 0;
   padding: 16px;
-  border: 1px solid #dee0e3;
+  border: 1px solid light-dark(#dee0e3, var(--doca-dark-line, #3b4048));
   border-radius: 8px;
   display: flex;
   justify-content: space-between;
@@ -60,14 +60,14 @@
 .mcp-master small {
   display: block;
   margin-top: 6px;
-  color: #646a73;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
 }
 .mcp-list {
   margin-top: 24px;
 }
 .mcp-service {
   padding: 20px 0;
-  border-top: 1px solid #e4e7ed;
+  border-top: 1px solid light-dark(#e4e7ed, var(--doca-dark-subtle, #30343b));
 }
 .mcp-service h3 {
   margin: 0;
@@ -83,35 +83,35 @@
   font-weight: 400;
   padding: 3px 8px;
   border-radius: 4px;
-  background: #f2f3f5;
-  color: #646a73;
+  background: light-dark(#f2f3f5, var(--doca-dark-raised, #22252a));
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
 }
 .mcp-status.active {
-  background: #e8f7ed;
-  color: #267c42;
+  background: light-dark(#e8f7ed, var(--doca-dark-raised, #22252a));
+  color: light-dark(#267c42, var(--doca-dark-green, #7bd3a5));
 }
 .mcp-service details > summary {
   width: fit-content;
   cursor: pointer;
-  color: #3370ff;
+  color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
   padding: 6px 0;
 }
 .mcp-service details[open] > .mcp-examples {
   animation: mcp-reveal 0.16s ease-out;
 }
 .mcp-danger {
-  color: #c43c3c;
+  color: light-dark(#c43c3c, var(--doca-dark-red, #ff9a99));
 }
 .mcp-empty {
   padding: 48px 20px;
   text-align: center;
-  color: #646a73;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
 }
 .mcp-empty > svg {
   margin: auto;
 }
 .mcp-empty h3 {
-  color: #1f2329;
+  color: light-dark(#1f2329, var(--doca-dark-text, #f0f1f3));
   font-size: 17px;
 }
 .mcp-dialog {
@@ -146,7 +146,7 @@
 }
 .mcp-grants fieldset {
   min-width: 0;
-  border: 1px solid #dee0e3;
+  border: 1px solid light-dark(#dee0e3, var(--doca-dark-line, #3b4048));
   border-radius: 6px;
   padding: 10px;
 }
@@ -175,7 +175,7 @@
   display: block;
   font-size: 12px;
   line-height: 1.5;
-  color: #646a73;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
   margin-top: 4px;
   max-height: 4.5em;
   overflow: hidden;
@@ -184,7 +184,7 @@
   justify-content: flex-end;
 }
 .mcp-code {
-  border: 1px solid #e4e7ed;
+  border: 1px solid light-dark(#e4e7ed, var(--doca-dark-subtle, #30343b));
   border-radius: 6px;
   margin: 14px 0;
   overflow: hidden;
@@ -192,7 +192,7 @@
 .mcp-code > div {
   justify-content: space-between;
   padding: 8px 12px;
-  background: #f7f8fa;
+  background: light-dark(#f7f8fa, var(--doca-dark-surface, #1b1d20));
   font-size: 13px;
 }
 .mcp-code pre {
@@ -202,8 +202,8 @@
   padding: 14px;
   font-size: 12px;
   line-height: 1.7;
-  background: #fcfcfd;
-  color: #343a45;
+  background: light-dark(#fcfcfd, var(--doca-dark-surface, #1b1d20));
+  color: light-dark(#343a45, var(--doca-dark-text, #f0f1f3));
 }
 .mcp-examples > label {
   display: grid;
@@ -226,7 +226,7 @@
   display: flex;
   gap: 10px;
   padding: 14px;
-  background: #f2f5fc;
+  background: light-dark(#f2f5fc, var(--doca-dark-surface, #1b1d20));
   border-radius: 6px;
   align-items: flex-start;
 }

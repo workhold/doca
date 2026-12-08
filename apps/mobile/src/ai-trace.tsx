@@ -1,3 +1,4 @@
+import { createThemedStyles } from "./theme";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { htmlLang, type MessageKey, type MessageValues } from "@doca/i18n";
@@ -12,7 +13,7 @@ import {
   completionPresentation,
   type MobileAIProgressEvent,
 } from "./ai-progress-label";
-import { colors } from "./chrome";
+
 import { useI18n } from "./locale";
 
 type Nav = {
@@ -169,6 +170,7 @@ export function AiTrace({
   progress?: Partial<AIProgress>;
   status?: string;
 }) {
+  const styles = useStyles();
   const { locale, t } = useI18n();
   const steps = events.filter(
     (event) => event.kind === "tool" || event.kind === "status",
@@ -314,13 +316,13 @@ export function openDeliveryCard(router: Nav, card: DeliveryCard) {
   openDocument(router, card.documentId);
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   wrap: { marginBottom: 8, gap: 6 },
   chain: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
@@ -338,4 +340,4 @@ const styles = StyleSheet.create({
   section: { padding: 8, gap: 4, backgroundColor: colors.bg, borderRadius: 8 },
   stepText: { color: colors.ink, fontSize: 13, lineHeight: 18 },
   stepDetail: { color: colors.secondary, fontSize: 12, marginTop: 2 },
-});
+}));

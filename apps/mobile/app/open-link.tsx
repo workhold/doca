@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../src/theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -6,7 +7,7 @@ import { Button, Text, TextInput } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors } from "../src/chrome";
+
 import { parseDocumentLink } from "../src/document-link";
 import { useI18n } from "../src/locale";
 import { refreshAccess, roleText } from "../src/permissions/api";
@@ -16,6 +17,7 @@ type SharePreview = (SharedResource & { title?: string } | { id: string; name: s
 type Share = { kind: "resource" | "folder"; token: string };
 
 export default function OpenLink() {
+  const styles = useStyles();
   const router = useRouter();
   const { share, folderShare } = useLocalSearchParams<{ share?: string; folderShare?: string }>();
   const { session } = useAuth();
@@ -116,10 +118,10 @@ export default function OpenLink() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: 20, paddingTop: 18, gap: 12 },
   button: { minHeight: 48 },
   hint: { color: colors.secondary },
   error: { color: colors.danger },
-});
+}));

@@ -42,8 +42,8 @@
   font-size: 12px;
 }
 .search-status-badge.is-active {
-  color: #16845b;
-  background: #edf8f1;
+  color: light-dark(#16845b, var(--doca-dark-green, #7bd3a5));
+  background: light-dark(#edf8f1, var(--doca-dark-hover, #2a2e35));
 }
 .search-settings-layout form {
   display: grid;
@@ -159,10 +159,10 @@
 .search-sync-error {
   margin-top: 16px;
   padding: 12px 14px;
-  border: 1px solid #f3b8b8;
+  border: 1px solid light-dark(#f3b8b8, var(--doca-dark-red-line, #865254));
   border-radius: 8px;
-  background: #fff5f5;
-  color: #b42318;
+  background: light-dark(#fff5f5, var(--doca-dark-surface, #1b1d20));
+  color: light-dark(#b42318, var(--doca-dark-red, #ff9a99));
 }
 .search-sync-error strong,
 .search-sync-error p,
@@ -187,7 +187,7 @@
 .search-sync-diagnostics {
   margin-top: 10px;
   padding: 8px 10px;
-  border-top: 1px solid #f3b8b8;
+  border-top: 1px solid light-dark(#f3b8b8, var(--doca-dark-red-line, #865254));
 }
 .search-sync-diagnostics summary {
   cursor: pointer;
@@ -205,7 +205,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.7);
+  background: light-dark(rgba(255, 255, 255, 0.7), color-mix(in srgb, var(--doca-dark-surface, #1b1d20) 70%, transparent));
   color: inherit;
   font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
 }

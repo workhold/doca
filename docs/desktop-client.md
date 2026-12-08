@@ -4,6 +4,10 @@
 
 The desktop client in `apps/desktop` uses Tauri 2. It packages the Doca Web frontend and a connection manager styled to match the Web application, and connects to remote Doca hosts that you deploy. Several backends can stay connected at once, and each workspace window binds to one backend account. The package contains no Node executable, business host or local database runtime. A host must run 0.2.37 or newer to support the desktop authorization routes described below.
 
+## Account appearance
+
+Choose the workspace appearance under **Personal settings → Appearance**. The active workspace tab updates the tab bar, and the connection manager and maintenance windows take the appearance of the workspace that opened them. Changes to the signed-in account’s preference apply without reopening the desktop workspace.
+
 ## Install and connect
 
 Download the macOS (DMG) or Windows (NSIS/MSI) installer from the [Doca Desktop 0.3.8 release](https://github.com/workhold/doca/releases/tag/desktop-v0.3.8). Current builds are unsigned and lack notarization. On macOS, right-click the app and choose **Open** the first time. Windows may show a SmartScreen prompt.

@@ -2615,6 +2615,8 @@
   "settings.intro": "これらの好みはあなたにのみ適用されます。",
   "settings.appearance": "外見と閲覧",
   "settings.themeGroup": "テーマ",
+  "settings.theme.dark": "ダーク",
+  "settings.theme.darkHint": "黒い背景と明るい文字",
   "settings.theme.light": "光",
   "settings.theme.lightHint": "内容が明確で集中しています",
   "settings.theme.soft": "柔らかい灰色",

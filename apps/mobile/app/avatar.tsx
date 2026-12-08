@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../src/theme";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as FileSystem from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
@@ -10,7 +11,7 @@ import { avatars } from "../../../packages/core/src/modules/identity/avatar-choi
 import { AccountAvatar, useAccountProfile, type Profile } from "../src/account-avatar";
 import { api, ApiError, isAccessDenied } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors, LoadingState } from "../src/chrome";
+import { LoadingState } from "../src/chrome";
 import { DocaFilePicker } from "../src/doca-file-picker";
 import type { FileItem } from "../src/file-browser-data";
 import { useI18n } from "../src/locale";
@@ -55,6 +56,7 @@ export default function AvatarSettings() {
 }
 
 function AvatarForm({ session, profile }: { session: Session; profile: Profile }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const client = useQueryClient();
   const [draft, setDraft] = useState<AvatarDraft>();
@@ -197,7 +199,7 @@ function AvatarForm({ session, profile }: { session: Session; profile: Profile }
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1 },
   preview: { alignItems: "center", paddingVertical: 8 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -207,4 +209,4 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.65 },
   footer: { backgroundColor: colors.card, borderTopColor: colors.line, borderTopWidth: StyleSheet.hairlineWidth },
   footerContent: { alignSelf: "center", width: "100%", maxWidth: 600, gap: 8, paddingVertical: 8, paddingHorizontal: 16 },
-});
+}));

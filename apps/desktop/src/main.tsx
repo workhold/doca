@@ -35,6 +35,7 @@ type Profiles = {
   endpoints: Endpoint[];
   workspaceOpen: boolean;
   managerLocale: Locale | null;
+  managerDark: boolean;
 };
 
 const localeStorageKey = "doca.locale";
@@ -100,8 +101,10 @@ function App() {
     endpoints: [],
     workspaceOpen: false,
     managerLocale: null,
+    managerDark: false,
   });
   const [locale, setLocale] = useState(initialLocale);
+  const [dark, setDark] = useState(false);
   const localeChanged = useRef(false);
   const [name, setName] = useState("");
   const [origin, setOrigin] = useState("");
@@ -136,6 +139,10 @@ function App() {
     document.title = createDesktopTranslator(locale)("desktop.workspaceTitle");
   }, [locale]);
 
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+
   useEffect(() => {
     let stopped = false;
     const stops: (() => void)[] = [];
@@ -155,11 +162,13 @@ function App() {
       }),
     );
     // The manager may still be mounting when a restored workspace opens it.
-    void localeListener
+    const appearanceListener = keep(listen<boolean>("desktop-appearance", ({ payload }) => setDark(payload)));
+    void Promise.all([localeListener, appearanceListener])
       .then(reload)
-      .then(({ managerLocale }) => {
+      .then(({ managerLocale, managerDark }) => {
         if (!stopped && !localeChanged.current && isLocale(managerLocale))
           setLocale(managerLocale);
+        if (!stopped) setDark(managerDark);
       })
       .catch(loadFailed);
     keep(
@@ -507,6 +516,7 @@ const panelLocale = parameters.get("locale");
 createRoot(document.getElementById("root")!).render(
   panel === "cache" || panel === "updates"
     ? <Maintenance panel={panel} initialLocale={isLocale(panelLocale) ? panelLocale : initialLocale()}
+        initialDark={parameters.get("appearance") === "dark"}
         version={parameters.get("version") ?? "—"} />
     : <App />,
 );

@@ -21,7 +21,7 @@ export function useRichTextPdfProjection(options: Options) {
     // must describe the same layout, not the on-screen shell's narrowed one.
     const pageWidthAttribute = pageWidth ?? shell?.dataset.pageWidth;
     if (pageWidthAttribute) mount.dataset.pageWidth = pageWidthAttribute;
-    mount.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;pointer-events:none`;
+    mount.style.cssText = `position:fixed;left:-10000px;color-scheme:light;top:0;width:${width}px;pointer-events:none`;
     mount.setAttribute("aria-hidden", "true");
     document.body.append(mount);
     let rejectReady: (reason: unknown) => void = () => {};
@@ -50,7 +50,7 @@ export function useRichTextPdfProjection(options: Options) {
     }
   }
   const view = projection ? createPortal(
-    <div className="editor-content"><RichTextEditor mode="readonly" initialValue={projection.value} resources={options.resources} plugins={options.plugins} locale={options.locale} formulaRenderer={options.formulaRenderer} onReady={projection.ready} /></div>,
+    <div className="editor-content"><RichTextEditor colorMode="light" mode="readonly" initialValue={projection.value} resources={options.resources} plugins={options.plugins} locale={options.locale} formulaRenderer={options.formulaRenderer} onReady={projection.ready} /></div>,
     projection.mount,
   ) : null;
   return { exportPdf, view };

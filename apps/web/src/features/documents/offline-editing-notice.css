@@ -3,9 +3,9 @@
   align-items: center;
   gap: 8px;
   padding: 7px 16px;
-  border-block-end: 1px solid #f5dfaf;
-  background: #fff8e8;
-  color: #704509;
+  border-block-end: 1px solid light-dark(#f5dfaf, var(--doca-dark-amber-line, #846943));
+  background: light-dark(#fff8e8, var(--doca-dark-amber-bg, #453723));
+  color: light-dark(#704509, var(--doca-dark-amber, #f7c47a));
   font-size: 13px;
 }
 

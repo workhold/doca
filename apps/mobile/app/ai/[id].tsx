@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "../../src/theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
@@ -33,7 +34,7 @@ import { systemErrorMessage } from "../../src/system-errors";
 import { useI18n } from "../../src/locale";
 import { useAuth } from "../../src/auth";
 import { consumeAssistantDraft } from "../../src/ai-launch";
-import { colors } from "../../src/chrome";
+
 import { fileSize } from "../../src/format";
 
 type ApiMessage = {
@@ -134,6 +135,8 @@ export function Conversation({ sessionId, heading, resourceId, folderContext, on
   onHistory?: () => void;
   inTabs?: boolean;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { t } = useI18n();
   const params = useLocalSearchParams<{ id: string; title?: string; launch?: string }>();
   const id = sessionId || (typeof params.id === "string" ? params.id : "");
@@ -1213,6 +1216,7 @@ function MessageFiles({
   session: { origin: string; token: string } | null;
   onOpen: (file: ChatAttachment) => void;
 }) {
+  const styles = useStyles();
   if (!files?.length) return null;
   return (
     <View style={styles.fileList}>
@@ -1242,7 +1246,7 @@ function MessageFiles({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   draftWarning: { flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
   page: { flex: 1, backgroundColor: colors.card, overflow: "hidden" },
   status: { margin: 24, color: colors.muted },
@@ -1267,8 +1271,8 @@ const styles = StyleSheet.create({
   },
   sentReferenceLabel: { color: colors.accent, flexShrink: 1, fontSize: 12 },
   fileList: { gap: 8, marginBottom: 8 },
-  userImage: { width: 180, height: 120, borderRadius: 12, backgroundColor: "#fff" },
-  fileChip: { maxWidth: 220, backgroundColor: "#fff", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  userImage: { width: 180, height: 120, borderRadius: 12, backgroundColor: viewColor("#fff", "card") },
+  fileChip: { maxWidth: 220, backgroundColor: viewColor("#fff", "card"), borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
   fileName: { color: colors.ink, fontSize: 14 },
   fileMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
   pendingBar: { height: 49, flexGrow: 0, marginTop: 6 },
@@ -1357,7 +1361,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   sendIdle: { opacity: 0.43 },
-});
+}));
 
 export default function ConversationRoute() {
   const { id, resourceId, folderId, folderType } = useLocalSearchParams<{ id: string; resourceId?: string; folderId?: string; folderType?: string }>();

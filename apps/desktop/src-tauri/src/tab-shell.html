@@ -61,6 +61,19 @@
     .link-dialog-actions button[type="submit"] { color: white; background: #465fce; border-color: transparent; }
     .link-dialog-actions button[type="submit"]:hover:not(:disabled) { background: #354db3; }
     .link-dialog-actions button[type="submit"]:focus-visible { outline-offset: 2px; }
+    :root[data-theme="dark"] { color-scheme: dark; color: #f0f1f3; background: #141517; }
+    :root[data-theme="dark"] .chrome { background: #1b1d20; border-color: #3b4048; }
+    :root[data-theme="dark"] .tab { color: #c2c7d1; background: #22252a; }
+    :root[data-theme="dark"] :is(.tab.active, .tab.dragging) { color: #f0f1f3; background: #121314; border-color: #3b4048; }
+    :root[data-theme="dark"] :is(.tab.dragging .tab-select, .tab-menu button, .tab-close, .tool) { color: #c2c7d1; }
+    :root[data-theme="dark"] :is(.tab-close:hover, .tool:hover, .tool[aria-expanded="true"], .tab-menu button:hover:not(:disabled), .tab-menu button:focus-visible:not(:disabled), .link-dialog-actions button:hover:not(:disabled)) { color: #f0f1f3; background: #2a2e35; }
+    :root[data-theme="dark"] :is(.tab-menu, .link-feedback, .link-dialog, .link-dialog input, .link-dialog-actions button:not([type="submit"])) { background: #22252a; border-color: #3b4048; }
+    :root[data-theme="dark"] :is(.content, .page, .toolbar-tooltip) { background: #121314; }
+    :root[data-theme="dark"] .skip { color: #9db3ff; background: #22252a; }
+    :root[data-theme="dark"] :is(.status, .tab-menu .hint) { color: #a3aab7; }
+    :root[data-theme="dark"] .status.error { color: #ff9a99; background: #44292d; border-color: #865254; }
+    :root[data-theme="dark"] .link-dialog-error { color: #ff9a99; }
+    :root[data-theme="dark"] :is(button, input, .skip):focus-visible { outline-color: #9db3ff; }
     @media (max-width: 520px) { .tab { width: 140px; min-width: 108px; } }
   </style>
 </head>
@@ -150,6 +163,7 @@
       let suppressTabClick = false;
       let suppressUpdates = false;
       let locale;
+      let appearance;
       let statusKey = "desktop.tabs.restoring";
       let linkFeedbackKey;
       let linkFeedbackTimer;
@@ -205,7 +219,14 @@
         const active = frames.get(current?.activeTab);
         let next;
         try {
-          next = languageCode(active?.contentDocument?.documentElement.lang)
+          const root = active?.contentDocument?.documentElement;
+          const theme = root?.dataset.theme;
+          if (theme && theme !== appearance) {
+            appearance = theme;
+            document.documentElement.dataset.theme = theme;
+            void request("/_doca/appearance", { method: "POST", headers: { "X-Doca-Appearance": theme } }).catch(() => {});
+          }
+          next = languageCode(root?.lang)
             ?? languageCode(localStorage.getItem("doca.locale"));
         } catch { /* The system locale also works without access to the active page or storage. */ }
         next ??= systemLocale;
@@ -481,7 +502,7 @@
             }, true);
             const titleNode = frame.contentDocument.querySelector("title");
             if (titleNode) new MutationObserver(() => queueUpdate(tab.id)).observe(titleNode, { childList: true, characterData: true, subtree: true });
-            new MutationObserver(syncLocale).observe(frame.contentDocument.documentElement, { attributeFilter: ["lang"] });
+            new MutationObserver(syncLocale).observe(frame.contentDocument.documentElement, { attributeFilter: ["lang", "data-theme"] });
             syncLocale();
             queueUpdate(tab.id);
           } catch { /* A non-Doca navigation cannot update the saved route. */ }
@@ -675,7 +696,7 @@
       }
       async function openDesktopPanel(path, errorKey) {
         syncLocale();
-        try { await request(path, { method: "POST", headers: { "Accept-Language": locale } }); }
+        try { await request(path, { method: "POST", headers: { "Accept-Language": locale, "X-Doca-Appearance": appearance ?? "light" } }); }
         catch (error) { showError(errorKey, error); }
       }
       function openSettingsMenu(focusLast = false) {

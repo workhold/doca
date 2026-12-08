@@ -289,6 +289,12 @@ export function Profile({
     </section>
   );
 }
+const appearanceLabels = {
+  light: ["settings.theme.light", "settings.theme.lightHint"],
+  soft: ["settings.theme.soft", "settings.theme.softHint"],
+  dark: ["settings.theme.dark", "settings.theme.darkHint"],
+} as const;
+
 export function PersonalSettings({
   me,
   saved,
@@ -297,16 +303,17 @@ export function PersonalSettings({
   saved: () => Promise<void>;
 }) {
   const { locale, setLocale, t } = useI18n();
-  const [p, setP] = useState(me.preferences),
+  const [pending, setPending] = useState<Me["preferences"]>(),
     [tone, setTone] = useState<FeedbackTone>("success"),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const p = pending ?? me.preferences;
   async function update(next: typeof p) {
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
-    setP(next);
+    setPending(next);
     setMessage("");
     try {
       await api("/me/preferences", "PUT", {
@@ -316,20 +323,17 @@ export function PersonalSettings({
         defaultSort: next.default_sort,
         sortOrder: next.sort_order,
       });
-      setP((await api<Me>("/me")).preferences);
       await saved();
       setTone("success");
       setMessage(t("settings.saved"));
     } catch (e) {
-      setP(p);
       setTone("error");
       setMessage((e as Error).message);
-      try {
-        setP((await api<Me>("/me")).preferences);
-      } catch {}
+      await saved().catch(() => {});
     } finally {
       saving.current = false;
       setBusy(false);
+      setPending(undefined);
     }
   }
   return (
@@ -363,7 +367,7 @@ export function PersonalSettings({
           role="group"
           aria-label={t("settings.themeGroup")}
         >
-          {(["light", "soft"] as const).map((theme) => (
+          {(Object.keys(appearanceLabels) as Array<keyof typeof appearanceLabels>).map((theme) => (
             <button
               type="button"
               key={theme}
@@ -376,20 +380,8 @@ export function PersonalSettings({
                 <i />
                 <span />
               </span>
-              <strong>
-                {t(
-                  theme === "light"
-                    ? "settings.theme.light"
-                    : "settings.theme.soft",
-                )}
-              </strong>
-              <small>
-                {t(
-                  theme === "light"
-                    ? "settings.theme.lightHint"
-                    : "settings.theme.softHint",
-                )}
-              </small>
+              <strong>{t(appearanceLabels[theme][0])}</strong>
+              <small>{t(appearanceLabels[theme][1])}</small>
             </button>
           ))}
         </div>

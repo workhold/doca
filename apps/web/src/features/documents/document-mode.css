@@ -6,7 +6,7 @@
   height: 34px;
   flex: none;
   margin: 0;
-  color: #646a73;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
   font-size: 13px;
   white-space: nowrap;
 }

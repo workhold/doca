@@ -2615,6 +2615,8 @@
   "settings.intro": "隻影響你的使用偏好，不改變本站其他使用者的設定。",
   "settings.appearance": "外觀與瀏覽",
   "settings.themeGroup": "頁面色調",
+  "settings.theme.dark": "深色",
+  "settings.theme.darkHint": "黑色背景和淺色文字",
   "settings.theme.light": "清爽淺色",
   "settings.theme.lightHint": "清晰簡潔，專注內容",
   "settings.theme.soft": "柔和灰色",

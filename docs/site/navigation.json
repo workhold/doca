@@ -317,6 +317,11 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.16",
+        "0.3.16 · Account and document dark mode",
+        "0.3.16 · 账号和文档深色模式"
+      ],
+      [
         "releases/0.3.15",
         "0.3.15 · Batch file transfers on mobile",
         "0.3.15 · 手机文件批量上传和下载",

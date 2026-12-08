@@ -1,3 +1,4 @@
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import type { MessageKey } from "@doca/i18n";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
@@ -112,6 +113,7 @@ export default function MarkdownDocument({
   loadMoreComments?: () => Promise<void>;
 }) {
   const { locale, t } = useI18n();
+  const colorMode = useEditorColorMode();
   const attachmentPreview = useAttachmentPreview();
   const id = detail.resource.id;
   const [highlightedComment, highlightComment] = useCommentHighlight(id, detail.comments);
@@ -701,7 +703,7 @@ export default function MarkdownDocument({
         )}
         <div className="doca-markdown markdown-sdk-container">
           {session && (
-            <CollaborativeMarkdownEditor
+            <CollaborativeMarkdownEditor colorMode={colorMode}
               locale={locale}
               ref={handle}
               roomId={id}

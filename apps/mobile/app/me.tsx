@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "../src/theme";
 import { localeLabel } from "@doca/i18n";
 import { Redirect, Stack, useRouter } from "expo-router";
 import { Bell, ChevronRight, ClipboardList, Ellipsis, Globe, Languages, LogOut, ScanLine, Server, Settings, UserRound, Users } from "lucide-react-native";
@@ -5,7 +6,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 import { AccountAvatar, useAccountProfile } from "../src/account-avatar";
 import { useAuth } from "../src/auth";
-import { colors, LoadingState } from "../src/chrome";
+import { LoadingState } from "../src/chrome";
 import { useI18n } from "../src/locale";
 
 function MenuRow({
@@ -19,6 +20,8 @@ function MenuRow({
   Icon: typeof UserRound;
   onPress: () => void;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   return (
     <Pressable
       accessibilityRole="button"
@@ -36,6 +39,8 @@ function MenuRow({
 }
 
 export default function MyAccount() {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const { ready, session, signOut } = useAuth();
   const { t, locale } = useI18n();
@@ -102,7 +107,7 @@ export default function MyAccount() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 18, paddingBottom: 28, gap: 13 },
   panel: {
@@ -118,4 +123,4 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 15, fontWeight: "600", color: colors.ink },
   detail: { color: colors.secondary, fontSize: 12 },
   pressed: { opacity: 0.65 },
-});
+}));

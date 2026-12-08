@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createDesktopTranslator, htmlLang, isLocale, type Locale } from "@doca/i18n/desktop";
@@ -170,12 +170,14 @@ function CheckForUpdates({ current, revision, t }: { current: string; revision: 
   );
 }
 
-export function Maintenance({ panel, initialLocale, version }: {
+export function Maintenance({ panel, initialLocale, initialDark, version }: {
   panel: "cache" | "updates";
   initialLocale: Locale;
+  initialDark: boolean;
   version: string;
 }) {
   const [locale, setLocale] = useState(initialLocale);
+  const [dark, setDark] = useState(initialDark);
   const [revision, setRevision] = useState(0);
   const t = createDesktopTranslator(locale);
   const heading = t(panel === "cache" ? "desktop.settings.cache" : "desktop.settings.updates");
@@ -185,12 +187,17 @@ export function Maintenance({ panel, initialLocale, version }: {
     document.title = heading;
   }, [heading, locale]);
 
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+
   useEffect(() => {
     const event = listen<Locale | null>("desktop-maintenance-open", ({ payload }) => {
       if (isLocale(payload)) setLocale(payload);
       if (panel === "updates") setRevision((value) => value + 1);
     });
-    return () => { void event.then((stop) => stop()).catch(console.error); };
+    const appearance = listen<boolean>("desktop-appearance", ({ payload }) => setDark(payload));
+    return () => { void Promise.all([event, appearance]).then((stops) => stops.forEach((stop) => stop())).catch(console.error); };
   }, [panel]);
 
   return (

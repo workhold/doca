@@ -51,6 +51,8 @@ pub async fn show_panel(
     app: &AppHandle,
     panel: Panel,
     locale: Option<&'static str>,
+    generation: uuid::Uuid,
+    dark: bool,
 ) -> Result<(), String> {
     let maintenance = app.state::<Maintenance>();
     let _opening = maintenance.opening.lock().await;
@@ -59,10 +61,11 @@ pub async fn show_panel(
         window
     } else {
         let url = format!(
-            "index.html?panel={}&locale={}&version={}",
+            "index.html?panel={}&locale={}&version={}&appearance={}",
             panel.key(),
             locale.unwrap_or_default(),
             app.package_info().version,
+            if dark { "dark" } else { "light" },
         );
         WebviewWindowBuilder::new(app, panel.label(), WebviewUrl::App(url.into()))
             .title("Doca")
@@ -75,6 +78,12 @@ pub async fn show_panel(
             .build()
             .map_err(|error| error.to_string())?
     };
+    app.state::<crate::AppState>()
+        .panel_appearance
+        .lock()
+        .await
+        .insert(panel.label(), (generation, dark));
+    crate::apply_window_appearance(&window, dark);
     window.show().map_err(|error| error.to_string())?;
     window.unminimize().map_err(|error| error.to_string())?;
     window.set_focus().map_err(|error| error.to_string())

@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../src/theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -8,13 +9,14 @@ import { availableChatModel, type ChatModelOptions } from "../../src/ai-model";
 import type { AiSessionRow } from "../../src/ai-session-actions";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { colors, LoadingState } from "../../src/chrome";
+import { LoadingState } from "../../src/chrome";
 import { useI18n } from "../../src/locale";
 import { ResourceForm } from "../../src/resource-forms";
 
 type DocumentSession = AiSessionRow & { resource_ids: string; updated_at: string };
 
 export default function DocumentAssistant() {
+  const styles = useStyles();
   const { resourceId } = useLocalSearchParams<{ resourceId: string }>();
   const client = useQueryClient();
   const { session } = useAuth();
@@ -105,8 +107,8 @@ export default function DocumentAssistant() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.card },
   history: { height: 280 },
   error: { color: colors.danger, padding: 8 },
-});
+}));
