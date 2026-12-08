@@ -1,77 +1,34 @@
-<p align="center">
-  <a href="https://i.smartdoca.cc"><img src="docs/images/doca-logo.svg" alt="Doca" width="64" height="64"></a>
-</p>
-
 <h1 align="center">Doca</h1>
 
-<p align="center"><strong>セルフホストできるオープンソースのドキュメント・ナレッジ管理ワークスペース</strong></p>
+<p align="center"><strong>セルフホストできるドキュメント・ナレッジ管理ワークスペース</strong></p>
+
+<p align="center">自分のサーバーに Doca を導入し、管理するストレージにドキュメントやファイルを保存できます。Doca は <a href="LICENSE"><strong>MIT ライセンス</strong></a>で公開しています。</p>
 
 <p align="center">
-  リッチテキスト · Markdown · スプレッドシート · スライド · 無限キャンバス<br>
-  <a href="LICENSE">MIT ライセンス</a>で公開しています。
-</p>
-
-<p align="center">
-  <a href="#docker-で始める"><b>Docker で始める</b></a> ·
-  <a href="#モバイル版とデスクトップ版">アプリをダウンロード</a> ·
+  <a href="#docker-で始める"><strong>Docker でセルフホスト</strong></a> ·
+  <a href="#5-つの共同編集エディター">エディターを見る</a> ·
   <a href="https://d.smartdoca.cc">デモ</a> ·
   <a href="https://workhold.github.io/doca/#/ja/">ドキュメント</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/workhold/doca/releases/latest"><img src="https://img.shields.io/github/v/release/workhold/doca?style=flat-square&amp;color=3370ff" alt="最新リリース"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3370ff?style=flat-square" alt="MIT ライセンス"></a>
-</p>
-
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · 日本語 · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.ru.md">Русский</a></p>
 
-## 5 つの共同編集エディター
+<p align="center">
+  <img src="docs/images/ja/connected-clients.webp" width="1280" alt="Web 版、デスクトップ版、モバイル版、DeepSeek Harness プラグインが同じセルフホスト型 Doca サーバーに接続">
+</p>
 
-リアルタイムで共同編集し、コメントや変更履歴を活用できます。ナレッジライブラリで資料を整理し、自分の AI モデルを接続してアクセス権のある資料を使えます。
-
-<details>
-<summary><strong>リッチテキストエディター</strong> · 計画書、ガイド、議事録</summary>
-
-![Doca · リッチテキストエディター](docs/images/ja/rich-text.jpg)
-
-</details>
-
-<details>
-<summary><strong>Markdown エディター</strong> · 技術メモとコードスニペット</summary>
-
-![Doca · Markdown エディター](docs/images/ja/markdown.jpg)
-
-</details>
-
-<details>
-<summary><strong>スプレッドシート</strong> · 予算と進捗の管理</summary>
-
-![Doca · スプレッドシート](docs/images/ja/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary><strong>スライド</strong> · 提案と進捗報告</summary>
-
-![Doca · スライド](docs/images/ja/slides.jpg)
-
-</details>
-
-<details>
-<summary><strong>無限キャンバス</strong> · フローチャートとマインドマップ</summary>
-
-![Doca · 無限キャンバス](docs/images/ja/canvas.jpg)
-
-</details>
-
-日本語の画面とサンプルデータを使い、隔離された Doca 0.3.0 の環境で撮影しました。
+<p align="center">
+  同じ Doca アカウントで、Web 版、デスクトップ版、モバイル版、DeepSeek Harness から同じサイトのドキュメントやファイルにアクセスできます。<br>
+  <a href="#モバイル版とデスクトップ版">デスクトップ版とモバイル版をダウンロード</a> ·
+  <a href="integrations/dsh-doca/README.md">DSH プラグインをインストール</a>
+</p>
 
 ## Docker で始める
 
 Docker Engine、Docker Compose、サイトを公開する HTTP(S) の URL を用意します。Compose ファイルをダウンロードし、`DOCA_ORIGIN` と専用に生成した資格情報用のマスターキーを設定してから起動します。
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.17/doca-compose-v0.3.17.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.18/doca-compose-v0.3.18.yaml -o compose.yaml
 ```
 
 ```sh
@@ -88,6 +45,20 @@ docker compose exec doca bash docker/admin.sh bootstrap
 [デプロイガイド](https://workhold.github.io/doca/#/ja/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
 
 ![Doca · ワークスペース](docs/images/ja/workspace.jpg)
+
+## 5 つの共同編集エディター
+
+リアルタイムで共同編集し、コメントや変更履歴を活用できます。ナレッジライブラリで資料を整理し、自分の AI モデルを接続してアクセス権のある資料を使えます。
+
+| エディター | 画面プレビュー |
+| --- | --- |
+| **リッチテキストエディター**<br>計画書、ガイド、議事録 | <a href="docs/images/ja/rich-text.jpg"><img src="docs/images/ja/rich-text.jpg" width="360" alt="Doca · リッチテキストエディター"></a> |
+| **Markdown エディター**<br>技術メモとコードスニペット | <a href="docs/images/ja/markdown.jpg"><img src="docs/images/ja/markdown.jpg" width="360" alt="Doca · Markdown エディター"></a> |
+| **スプレッドシート**<br>予算と進捗の管理 | <a href="docs/images/ja/spreadsheet.jpg"><img src="docs/images/ja/spreadsheet.jpg" width="360" alt="Doca · スプレッドシート"></a> |
+| **スライド**<br>提案と進捗報告 | <a href="docs/images/ja/slides.jpg"><img src="docs/images/ja/slides.jpg" width="360" alt="Doca · スライド"></a> |
+| **無限キャンバス**<br>フローチャートとマインドマップ | <a href="docs/images/ja/canvas.jpg"><img src="docs/images/ja/canvas.jpg" width="360" alt="Doca · 無限キャンバス"></a> |
+
+日本語の画面とサンプルデータを使い、隔離された Doca 0.3.0 の環境で撮影しました。
 
 ## モバイル版とデスクトップ版
 
@@ -117,4 +88,4 @@ pnpm dev
 
 本体のライセンスは MIT です。プラグインは各作者が管理しています。 [MIT](LICENSE)
 
-[プラグインストア](https://store.smartdoca.cc)
+[公式サイト（中国語）](https://i.smartdoca.cc) · [プラグインストア](https://store.smartdoca.cc)

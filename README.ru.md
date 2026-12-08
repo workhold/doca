@@ -1,77 +1,34 @@
-<p align="center">
-  <a href="https://i.smartdoca.cc"><img src="docs/images/doca-logo.svg" alt="Doca" width="64" height="64"></a>
-</p>
-
 <h1 align="center">Doca</h1>
 
-<p align="center"><strong>Рабочее пространство с открытым кодом для документов и знаний на вашем сервере</strong></p>
+<p align="center"><strong>Рабочее пространство для документов и знаний на вашем сервере</strong></p>
+
+<p align="center">Разверните Doca на своём сервере и храните документы и файлы в хранилище, которым управляете сами. Исходный код Doca открыт и распространяется по <a href="LICENSE"><strong>лицензии MIT</strong></a>.</p>
 
 <p align="center">
-  Форматированный текст · Markdown · Таблицы · Слайды · Бесконечный холст<br>
-  Распространяется по <a href="LICENSE">лицензии MIT</a>.
-</p>
-
-<p align="center">
-  <a href="#быстрый-запуск-с-docker"><b>Установка через Docker</b></a> ·
-  <a href="#мобильное-и-настольное-приложения">Скачать приложения</a> ·
+  <a href="#быстрый-запуск-с-docker"><strong>Развернуть через Docker</strong></a> ·
+  <a href="#пять-редакторов-для-совместной-работы">Посмотреть редакторы</a> ·
   <a href="https://d.smartdoca.cc">Демо</a> ·
   <a href="https://workhold.github.io/doca/#/ru/">Документация</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/workhold/doca/releases/latest"><img src="https://img.shields.io/github/v/release/workhold/doca?style=flat-square&amp;color=3370ff" alt="Последний выпуск"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3370ff?style=flat-square" alt="Лицензия MIT"></a>
-</p>
-
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · Русский</p>
 
-## Пять редакторов для совместной работы
+<p align="center">
+  <img src="docs/images/ru/connected-clients.webp" width="1280" alt="Веб-версия, настольное и мобильное приложения и плагин DeepSeek Harness подключаются к одному серверу Doca">
+</p>
 
-Редактируйте документы вместе в реальном времени, оставляйте комментарии и просматривайте историю версий. Собирайте материалы в библиотеках знаний и подключайте собственные модели ИИ для работы с доступными вам документами.
-
-<details>
-<summary><strong>Редактор форматированного текста</strong> · Планы, инструкции и протоколы встреч</summary>
-
-![Doca · Редактор форматированного текста](docs/images/ru/rich-text.jpg)
-
-</details>
-
-<details>
-<summary><strong>Редактор Markdown</strong> · Технические заметки и фрагменты кода</summary>
-
-![Doca · Редактор Markdown](docs/images/ru/markdown.jpg)
-
-</details>
-
-<details>
-<summary><strong>Электронная таблица</strong> · Бюджеты и отслеживание проектов</summary>
-
-![Doca · Электронная таблица](docs/images/ru/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary><strong>Слайды</strong> · Презентации и отчёты о ходе работ</summary>
-
-![Doca · Слайды](docs/images/ru/slides.jpg)
-
-</details>
-
-<details>
-<summary><strong>Бесконечный холст</strong> · Блок-схемы и карты идей</summary>
-
-![Doca · Бесконечный холст](docs/images/ru/canvas.jpg)
-
-</details>
-
-Снимки сделаны в изолированной среде Doca 0.3.0 с русским интерфейсом и демонстрационными документами.
+<p align="center">
+  Одна учётная запись Doca даёт доступ к тем же документам и файлам из браузера, настольного или мобильного приложения и DeepSeek Harness.<br>
+  <a href="#мобильное-и-настольное-приложения">Скачать приложения для компьютера и телефона</a> ·
+  <a href="integrations/dsh-doca/README.md">Установить плагин DSH</a>
+</p>
 
 ## Быстрый запуск с Docker
 
 Подготовьте Docker Engine, Docker Compose и адрес сайта по HTTP(S). Скачайте файл Compose, задайте `DOCA_ORIGIN` и сгенерируйте отдельный мастер-ключ учётных данных. Затем запустите сервис.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.17/doca-compose-v0.3.17.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.18/doca-compose-v0.3.18.yaml -o compose.yaml
 ```
 
 ```sh
@@ -88,6 +45,20 @@ docker compose exec doca bash docker/admin.sh bootstrap
 [Руководство по развёртыванию](https://workhold.github.io/doca/#/ru/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
 
 ![Doca · Рабочее пространство](docs/images/ru/workspace.jpg)
+
+## Пять редакторов для совместной работы
+
+Редактируйте документы вместе в реальном времени, оставляйте комментарии и просматривайте историю версий. Собирайте материалы в библиотеках знаний и подключайте собственные модели ИИ для работы с доступными вам документами.
+
+| Редактор | Снимок экрана |
+| --- | --- |
+| **Редактор форматированного текста**<br>Планы, инструкции и протоколы встреч | <a href="docs/images/ru/rich-text.jpg"><img src="docs/images/ru/rich-text.jpg" width="360" alt="Doca · Редактор форматированного текста"></a> |
+| **Редактор Markdown**<br>Технические заметки и фрагменты кода | <a href="docs/images/ru/markdown.jpg"><img src="docs/images/ru/markdown.jpg" width="360" alt="Doca · Редактор Markdown"></a> |
+| **Электронная таблица**<br>Бюджеты и отслеживание проектов | <a href="docs/images/ru/spreadsheet.jpg"><img src="docs/images/ru/spreadsheet.jpg" width="360" alt="Doca · Электронная таблица"></a> |
+| **Слайды**<br>Презентации и отчёты о ходе работ | <a href="docs/images/ru/slides.jpg"><img src="docs/images/ru/slides.jpg" width="360" alt="Doca · Слайды"></a> |
+| **Бесконечный холст**<br>Блок-схемы и карты идей | <a href="docs/images/ru/canvas.jpg"><img src="docs/images/ru/canvas.jpg" width="360" alt="Doca · Бесконечный холст"></a> |
+
+Снимки сделаны в изолированной среде Doca 0.3.0 с русским интерфейсом и демонстрационными документами.
 
 ## Мобильное и настольное приложения
 
@@ -117,4 +88,4 @@ pnpm dev
 
 Приложение распространяется по лицензии MIT. Плагины поддерживают их авторы. [MIT](LICENSE)
 
-[Каталог плагинов](https://store.smartdoca.cc)
+[Официальный сайт на китайском](https://i.smartdoca.cc) · [Каталог плагинов](https://store.smartdoca.cc)

@@ -1,77 +1,34 @@
-<p align="center">
-  <a href="https://i.smartdoca.cc"><img src="docs/images/doca-logo.svg" alt="Doca" width="64" height="64"></a>
-</p>
-
 <h1 align="center">Doca</h1>
 
-<p align="center"><strong>직접 호스팅하는 오픈 소스 문서 및 지식 관리 작업 공간</strong></p>
+<p align="center"><strong>직접 호스팅하는 문서 및 지식 관리 작업 공간</strong></p>
+
+<p align="center">자체 서버에 Doca를 배포하고 직접 관리하는 저장소에 문서와 파일을 보관하세요. Doca는 <a href="LICENSE"><strong>MIT 라이선스</strong></a>로 공개된 오픈 소스입니다.</p>
 
 <p align="center">
-  서식 있는 텍스트 · Markdown · 스프레드시트 · 슬라이드 · 무한 캔버스<br>
-  <a href="LICENSE">MIT 라이선스</a>로 배포됩니다.
-</p>
-
-<p align="center">
-  <a href="#docker로-시작하기"><b>Docker로 설치</b></a> ·
-  <a href="#모바일-앱과-데스크톱-앱">앱 다운로드</a> ·
+  <a href="#docker로-시작하기"><strong>Docker로 직접 호스팅</strong></a> ·
+  <a href="#다섯-가지-공동-편집기">편집기 살펴보기</a> ·
   <a href="https://d.smartdoca.cc">데모</a> ·
   <a href="https://workhold.github.io/doca/#/ko/">문서</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/workhold/doca/releases/latest"><img src="https://img.shields.io/github/v/release/workhold/doca?style=flat-square&amp;color=3370ff" alt="최신 릴리스"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3370ff?style=flat-square" alt="MIT 라이선스"></a>
-</p>
-
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · 한국어 · <a href="README.es.md">Español</a> · <a href="README.ru.md">Русский</a></p>
 
-## 다섯 가지 공동 편집기
+<p align="center">
+  <img src="docs/images/ko/connected-clients.webp" width="1280" alt="웹, 데스크톱, 모바일, DeepSeek Harness 플러그인이 하나의 자체 호스팅 Doca 서버에 연결됨">
+</p>
 
-실시간으로 공동 편집하고 댓글과 변경 내역을 확인할 수 있습니다. 지식 라이브러리로 문서를 정리하고 자체 AI 모델을 연결해 접근 권한이 있는 자료를 활용하세요.
-
-<details>
-<summary><strong>서식 있는 텍스트 편집기</strong> · 계획서, 안내서, 회의록</summary>
-
-![Doca · 서식 있는 텍스트 편집기](docs/images/ko/rich-text.jpg)
-
-</details>
-
-<details>
-<summary><strong>Markdown 편집기</strong> · 기술 노트와 코드 조각</summary>
-
-![Doca · Markdown 편집기](docs/images/ko/markdown.jpg)
-
-</details>
-
-<details>
-<summary><strong>스프레드시트</strong> · 예산과 프로젝트 진행 상황 관리</summary>
-
-![Doca · 스프레드시트](docs/images/ko/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary><strong>슬라이드</strong> · 발표와 프로젝트 보고</summary>
-
-![Doca · 슬라이드](docs/images/ko/slides.jpg)
-
-</details>
-
-<details>
-<summary><strong>무한 캔버스</strong> · 순서도와 마인드맵</summary>
-
-![Doca · 무한 캔버스](docs/images/ko/canvas.jpg)
-
-</details>
-
-별도 테스트 환경의 Doca 0.3.0에서 한국어 인터페이스와 예제 데이터를 사용해 캡처했습니다.
+<p align="center">
+  같은 Doca 계정으로 웹, 데스크톱, 모바일, DeepSeek Harness에서 동일한 사이트의 문서와 파일에 접근할 수 있습니다.<br>
+  <a href="#모바일-앱과-데스크톱-앱">데스크톱 및 모바일 앱 다운로드</a> ·
+  <a href="integrations/dsh-doca/README.md">DSH 플러그인 설치</a>
+</p>
 
 ## Docker로 시작하기
 
 Docker Engine, Docker Compose 및 사이트의 HTTP(S) 주소를 준비합니다. Compose 파일을 내려받고 `DOCA_ORIGIN`과 새로 생성한 자격 증명용 마스터 키를 설정한 뒤 실행합니다.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.17/doca-compose-v0.3.17.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.18/doca-compose-v0.3.18.yaml -o compose.yaml
 ```
 
 ```sh
@@ -88,6 +45,20 @@ docker compose exec doca bash docker/admin.sh bootstrap
 [배포 가이드](https://workhold.github.io/doca/#/ko/operations/deployment) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca)
 
 ![Doca · 작업 공간](docs/images/ko/workspace.jpg)
+
+## 다섯 가지 공동 편집기
+
+실시간으로 공동 편집하고 댓글과 변경 내역을 확인할 수 있습니다. 지식 라이브러리로 문서를 정리하고 자체 AI 모델을 연결해 접근 권한이 있는 자료를 활용하세요.
+
+| 편집기 | 미리 보기 |
+| --- | --- |
+| **서식 있는 텍스트 편집기**<br>계획서, 안내서, 회의록 | <a href="docs/images/ko/rich-text.jpg"><img src="docs/images/ko/rich-text.jpg" width="360" alt="Doca · 서식 있는 텍스트 편집기"></a> |
+| **Markdown 편집기**<br>기술 노트와 코드 조각 | <a href="docs/images/ko/markdown.jpg"><img src="docs/images/ko/markdown.jpg" width="360" alt="Doca · Markdown 편집기"></a> |
+| **스프레드시트**<br>예산과 프로젝트 진행 상황 관리 | <a href="docs/images/ko/spreadsheet.jpg"><img src="docs/images/ko/spreadsheet.jpg" width="360" alt="Doca · 스프레드시트"></a> |
+| **슬라이드**<br>발표와 프로젝트 보고 | <a href="docs/images/ko/slides.jpg"><img src="docs/images/ko/slides.jpg" width="360" alt="Doca · 슬라이드"></a> |
+| **무한 캔버스**<br>순서도와 마인드맵 | <a href="docs/images/ko/canvas.jpg"><img src="docs/images/ko/canvas.jpg" width="360" alt="Doca · 무한 캔버스"></a> |
+
+별도 테스트 환경의 Doca 0.3.0에서 한국어 인터페이스와 예제 데이터를 사용해 캡처했습니다.
 
 ## 모바일 앱과 데스크톱 앱
 
@@ -117,4 +88,4 @@ pnpm dev
 
 본체는 MIT 라이선스로 배포됩니다. 플러그인은 각 제작자가 관리합니다. [MIT](LICENSE)
 
-[플러그인 스토어](https://store.smartdoca.cc)
+[공식 웹사이트(중국어)](https://i.smartdoca.cc) · [플러그인 스토어](https://store.smartdoca.cc)
