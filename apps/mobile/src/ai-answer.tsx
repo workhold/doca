@@ -362,6 +362,6 @@ const useStyles = createThemedStyles((colors, viewColor) => ({
   approvalActions: { flexDirection: "row", gap: 8 },
   reject: { flex: 1, height: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: viewColor("#f2f3f5", "raised") },
   rejectText: { color: colors.ink, fontWeight: "600" },
-  approve: { flex: 1, height: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent },
-  approveText: { color: "#fff", fontWeight: "600" },
+  approve: { flex: 1, height: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: colors.action },
+  approveText: { color: colors.onAccent, fontWeight: "600" },
 }));

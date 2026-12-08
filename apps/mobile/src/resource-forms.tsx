@@ -170,7 +170,7 @@ const useStyles = createThemedStyles((colors) => ({
   heading: { color: colors.ink, fontWeight: "700" },
   button: { minHeight: 48 },
   compactTarget: { minHeight: 48, flexShrink: 1, justifyContent: "center" },
-  compactButton: { minHeight: 34, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 11, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.accent },
+  compactButton: { minHeight: 34, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 11, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.action },
   compactLabel: { flexShrink: 1, color: colors.onAccent, fontSize: 13, fontWeight: "600" },
   choices: { gap: 6 },
   choice: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, backgroundColor: colors.bg, flexDirection: "row", alignItems: "center", gap: 10 },
