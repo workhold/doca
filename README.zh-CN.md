@@ -1,74 +1,31 @@
-<p align="center">
-  <a href="https://i.smartdoca.cc"><img src="docs/images/doca-logo.svg" alt="Doca" width="64" height="64"></a>
-</p>
-
 <h1 align="center">Doca</h1>
 
-<p align="center"><strong>开源、自托管的文档与知识库工作台</strong></p>
+<p align="center"><strong>可自托管的文档与知识库工作台</strong></p>
+
+<p align="center">在自己的服务器上运行 Doca，将文档和文件存入你管理的存储。采用 <a href="LICENSE"><strong>MIT 开源许可证</strong></a>。</p>
 
 <p align="center">
-  富文本 · Markdown · 在线表格 · 幻灯片 · 无限画布<br>
-  采用 <a href="LICENSE">MIT 开源许可证</a>。
-</p>
-
-<p align="center">
-  <a href="#docker-快速开始"><b>用 Docker 自托管</b></a> ·
-  <a href="#手机端和桌面端">下载客户端</a> ·
+  <a href="#docker-快速开始"><strong>用 Docker 自托管</strong></a> ·
+  <a href="#五种协作编辑器">查看五种编辑器</a> ·
   <a href="https://d.smartdoca.cc">在线体验</a> ·
   <a href="https://workhold.github.io/doca/#/zh-cn/">文档</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/workhold/doca/releases/latest"><img src="https://img.shields.io/github/v/release/workhold/doca?style=flat-square&amp;color=3370ff" alt="最新发行版"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3370ff?style=flat-square" alt="MIT 开源许可证"></a>
-</p>
-
 <p align="center"><a href="README.md">English</a> · 简体中文 · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.ru.md">Русский</a></p>
 
-## 五种协作编辑器
+<p align="center">
+  <img src="docs/images/zh-cn/connected-clients.webp" width="1280" alt="Web 端、桌面版、手机端与 DeepSeek Harness 插件连接同一套自托管 Doca 服务">
+</p>
 
-实时共同编辑、评论和查看版本历史。用知识库组织文档，也可以接入自己的 AI 模型处理有权访问的资料。
-
-<details>
-<summary><strong>富文本</strong> · 协作撰写方案、指南与会议纪要</summary>
-
-![Doca 在线文档编辑器：团队协作指南与知识库目录](docs/images/zh-cn/rich-text.jpg)
-
-</details>
-
-<details>
-<summary><strong>Markdown</strong> · 整理技术笔记与代码片段</summary>
-
-![Doca Markdown 编辑器：研发笔记的源码与预览分屏](docs/images/zh-cn/markdown.jpg)
-
-</details>
-
-<details>
-<summary><strong>在线表格</strong> · 管理预算与项目进度</summary>
-
-![Doca 在线表格编辑器中的项目预算](docs/images/zh-cn/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary><strong>幻灯片</strong> · 制作汇报与演示文稿</summary>
-
-![Doca 幻灯片编辑器中的产品介绍](docs/images/zh-cn/slides.jpg)
-
-</details>
-
-<details>
-<summary><strong>无限画布</strong> · 绘制流程图与思维导图</summary>
-
-![Doca 无限画布：项目流程图、思维导图与行动表格](docs/images/zh-cn/canvas.jpg)
-
-</details>
-
-<p align="center"><sub>编辑器截图来自 Doca 0.3.0 简体中文界面，使用隔离环境中的示例内容。</sub></p>
+<p align="center">
+  Web 端、桌面版、手机端和 DeepSeek Harness 都能接入你的 Doca 站点，按账号权限访问文档和文件。<br>
+  <a href="#手机端和桌面端">下载桌面版和手机端</a> ·
+  <a href="integrations/dsh-doca/README.zh-CN.md">安装 DSH 插件</a>
+</p>
 
 ## Docker 快速开始
 
-用 Docker 在自己的服务器上运行 Doca，文档和文件保存在你管理的存储中。全新单机安装使用 SQLite、本地文件存储和一份 Compose 配置，需要 Docker Engine、Docker Compose 和 HTTP(S) 反向代理。已有部署更换版本前，先阅读[发行要求](https://workhold.github.io/doca/#/zh-cn/releases/0.3.17)，保留原项目名、持久卷、数据库、附件和主密钥。
+全新单机安装使用 SQLite、本地文件存储和一份 Compose 配置，需要 Docker Engine、Docker Compose 和 HTTP(S) 反向代理。已有部署更换版本前，先阅读[发行要求](https://workhold.github.io/doca/#/zh-cn/releases/0.3.17)，保留原项目名、持久卷、数据库、附件和主密钥。
 
 ```sh
 # 1. 在固定部署目录下载单文件配置
@@ -102,6 +59,20 @@ docker compose exec doca bash docker/admin.sh bootstrap
 </details>
 
 [![Deploy on RepoCloud](https://d16t0pc4846x52.cloudfront.net/deploylobe.svg)](https://repocloud.io/details/Doca/)
+
+## 五种协作编辑器
+
+实时共同编辑、评论和查看版本历史。用知识库组织文档，也可以接入自己的 AI 模型处理有权访问的资料。
+
+| 编辑器 | 界面预览 |
+| --- | --- |
+| **富文本**<br>协作撰写方案、指南与会议纪要 | <a href="docs/images/zh-cn/rich-text.jpg"><img src="docs/images/zh-cn/rich-text.jpg" width="360" alt="Doca 在线文档编辑器：团队协作指南与知识库目录"></a> |
+| **Markdown**<br>整理技术笔记与代码片段 | <a href="docs/images/zh-cn/markdown.jpg"><img src="docs/images/zh-cn/markdown.jpg" width="360" alt="Doca Markdown 编辑器：研发笔记的源码与预览分屏"></a> |
+| **在线表格**<br>管理预算与项目进度 | <a href="docs/images/zh-cn/spreadsheet.jpg"><img src="docs/images/zh-cn/spreadsheet.jpg" width="360" alt="Doca 在线表格编辑器中的项目预算"></a> |
+| **幻灯片**<br>制作汇报与演示文稿 | <a href="docs/images/zh-cn/slides.jpg"><img src="docs/images/zh-cn/slides.jpg" width="360" alt="Doca 幻灯片编辑器中的产品介绍"></a> |
+| **无限画布**<br>绘制流程图与思维导图 | <a href="docs/images/zh-cn/canvas.jpg"><img src="docs/images/zh-cn/canvas.jpg" width="360" alt="Doca 无限画布：项目流程图、思维导图与行动表格"></a> |
+
+<p align="center"><sub>编辑器截图来自 Doca 0.3.0 简体中文界面，使用隔离环境中的示例内容。</sub></p>
 
 ## 手机端和桌面端
 

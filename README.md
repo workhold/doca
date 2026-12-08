@@ -1,74 +1,31 @@
-<p align="center">
-  <a href="https://i.smartdoca.cc"><img src="docs/images/doca-logo.svg" alt="Doca" width="64" height="64"></a>
-</p>
-
 <h1 align="center">Doca</h1>
 
-<p align="center"><strong>Open-source, self-hosted workspace for documents and knowledge</strong></p>
+<p align="center"><strong>Self-hosted workspace for documents and knowledge</strong></p>
+
+<p align="center">Run Doca on your own server and keep documents and files in storage you manage. Doca is open source under the <a href="LICENSE"><strong>MIT License</strong></a>.</p>
 
 <p align="center">
-  Rich text · Markdown · Spreadsheets · Slides · Infinite canvas<br>
-  Released under the <a href="LICENSE">MIT License</a>.
-</p>
-
-<p align="center">
-  <a href="#quick-start-with-docker"><b>Self-host with Docker</b></a> ·
-  <a href="#mobile-and-desktop-apps">Download apps</a> ·
+  <a href="#quick-start-with-docker"><strong>Self-host with Docker</strong></a> ·
+  <a href="#five-collaborative-editors">Explore the editors</a> ·
   <a href="https://d.smartdoca.cc">Live demo</a> ·
   <a href="https://workhold.github.io/doca/#/en/">Documentation</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/workhold/doca/releases/latest"><img src="https://img.shields.io/github/v/release/workhold/doca?style=flat-square&amp;color=3370ff" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3370ff?style=flat-square" alt="MIT license"></a>
-</p>
-
 <p align="center">English · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.ru.md">Русский</a></p>
 
-## Five collaborative editors
+<p align="center">
+  <img src="docs/images/en/connected-clients.webp" width="1280" alt="Web, desktop, mobile, and the DeepSeek Harness plugin connect to one self-hosted Doca server">
+</p>
 
-Co-edit in real time, leave comments, and review version history. Organize your documents in knowledge libraries and connect your own AI models to work with the materials you can access.
-
-<details>
-<summary><strong>Rich text</strong> · Plans, guides, and meeting notes</summary>
-
-![Doca rich text editor displaying a team collaboration guide beside the knowledge library tree](docs/images/en/rich-text.jpg)
-
-</details>
-
-<details>
-<summary><strong>Markdown</strong> · Technical notes and code snippets</summary>
-
-![Doca Markdown editor with a development note in source and preview split view](docs/images/en/markdown.jpg)
-
-</details>
-
-<details>
-<summary><strong>Spreadsheets</strong> · Budgets and project tracking</summary>
-
-![Doca spreadsheet editor with a formatted project budget](docs/images/en/spreadsheet.jpg)
-
-</details>
-
-<details>
-<summary><strong>Slides</strong> · Presentations and project updates</summary>
-
-![Doca presentation editor displaying a product introduction](docs/images/en/slides.jpg)
-
-</details>
-
-<details>
-<summary><strong>Infinite canvas</strong> · Flowcharts and mind maps</summary>
-
-![Doca canvas editor showing a project flowchart, mind map, and action table](docs/images/en/canvas.jpg)
-
-</details>
-
-<p align="center"><sub>Editor screenshots captured from Doca 0.3.0 in English with sample content in an isolated local deployment.</sub></p>
+<p align="center">
+  Access the same documents and files from your browser, desktop app, phone, or DeepSeek Harness with your Doca account.<br>
+  <a href="#mobile-and-desktop-apps">Download desktop and mobile apps</a> ·
+  <a href="integrations/dsh-doca/README.md">Install the DSH plugin</a>
+</p>
 
 ## Quick start with Docker
 
-Run Doca on your own server with SQLite and local file storage. A fresh installation uses one Compose file and requires Docker Engine, Docker Compose, and an HTTP(S) reverse proxy. Existing installations must read the [release requirements](https://workhold.github.io/doca/#/en/releases/0.3.17) and retain their project name, volumes, databases, attachments and master key.
+A fresh installation uses one Compose file, SQLite, and local file storage. It requires Docker Engine, Docker Compose, and an HTTP(S) reverse proxy. Existing installations must read the [release requirements](https://workhold.github.io/doca/#/en/releases/0.3.17) and retain their project name, volumes, databases, attachments and master key.
 
 ```sh
 # 1. Download the standalone configuration into a permanent deployment directory
@@ -102,6 +59,20 @@ For servers without GitHub access, [transfer deployment files](https://workhold.
 </details>
 
 [![Deploy on RepoCloud](https://d16t0pc4846x52.cloudfront.net/deploylobe.svg)](https://repocloud.io/details/Doca/)
+
+## Five collaborative editors
+
+Co-edit in real time, leave comments, and review version history. Organize your documents in knowledge libraries and connect your own AI models to work with the materials you can access.
+
+| Editor | Screenshot |
+| --- | --- |
+| **Rich text**<br>Plans, guides, and meeting notes | <a href="docs/images/en/rich-text.jpg"><img src="docs/images/en/rich-text.jpg" width="360" alt="Doca rich text editor displaying a team collaboration guide beside the knowledge library tree"></a> |
+| **Markdown**<br>Technical notes and code snippets | <a href="docs/images/en/markdown.jpg"><img src="docs/images/en/markdown.jpg" width="360" alt="Doca Markdown editor with a development note in source and preview split view"></a> |
+| **Spreadsheets**<br>Budgets and project tracking | <a href="docs/images/en/spreadsheet.jpg"><img src="docs/images/en/spreadsheet.jpg" width="360" alt="Doca spreadsheet editor with a formatted project budget"></a> |
+| **Slides**<br>Presentations and project updates | <a href="docs/images/en/slides.jpg"><img src="docs/images/en/slides.jpg" width="360" alt="Doca presentation editor displaying a product introduction"></a> |
+| **Infinite canvas**<br>Flowcharts and mind maps | <a href="docs/images/en/canvas.jpg"><img src="docs/images/en/canvas.jpg" width="360" alt="Doca canvas editor showing a project flowchart, mind map, and action table"></a> |
+
+<p align="center"><sub>Editor screenshots captured from Doca 0.3.0 in English with sample content in an isolated local deployment.</sub></p>
 
 ## Mobile and desktop apps
 
