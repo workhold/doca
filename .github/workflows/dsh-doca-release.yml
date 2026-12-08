@@ -1,10 +1,14 @@
-name: DSH plugin dev release
+name: DSH plugin release
 
-# Development builds of @smartdoca/dsh-doca as GitHub release tarballs. Push a
-# tag dsh-doca-v<version> matching integrations/dsh-doca/package.json and the
-# workflow packs the built plugin into a prerelease with a copyable
-# `dsh plugin add <url>` line and its SHA-256. Users install the prebuilt
-# tarball; no build step runs on their machine and npm is not involved.
+# Releases of @smartdoca/dsh-doca as GitHub release tarballs. Push a tag
+# dsh-doca-v<version> matching integrations/dsh-doca/package.json and the
+# workflow packs the built plugin and publishes it with a copyable install
+# address and its SHA-256. A pre-release version such as 0.1.0-dev.66 becomes a
+# GitHub prerelease; a version without a pre-release suffix such as 0.1.0
+# becomes a regular release. Neither becomes the repository's latest release:
+# that stays on the Doca application release, which the READMEs' download
+# links and version badge point to. Users install the prebuilt tarball; no
+# build step runs on their machine and npm is not involved.
 on:
   push:
     tags:
@@ -20,7 +24,7 @@ concurrency:
 
 jobs:
   release:
-    name: Pack and publish the dev tarball
+    name: Pack and publish the plugin tarball
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -58,7 +62,7 @@ jobs:
       - name: Checksum
         working-directory: artifacts/verification/dsh-doca-release
         run: sha256sum "${{ steps.version.outputs.tarball }}" > "${{ steps.version.outputs.tarball }}.sha256"
-      - name: Create the prerelease
+      - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -66,7 +70,9 @@ jobs:
         run: |
           tag="dsh-doca-v$VERSION"
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$TARBALL"
-          body="Development build of the DeepSeek Harness plugin. Not a stable release; the plugin updates by removing and reinstalling.
+          if [[ "$VERSION" == *-* ]]; then
+            title="DSH plugin $VERSION (dev)"
+            body="Development build of the DeepSeek Harness plugin. Not a stable release; the plugin updates by removing and reinstalling.
 
           Install from the DSH plugin manager (or \`dsh plugin add\`):
 
@@ -75,5 +81,27 @@ jobs:
           \`\`\`
 
           SHA-256: see $TARBALL.sha256."
-          gh release create "$tag" "artifacts/verification/dsh-doca-release/$TARBALL" "artifacts/verification/dsh-doca-release/$TARBALL.sha256" \
-            --title "DSH plugin $VERSION (dev)" --notes "$body" --prerelease
+            # A prerelease is never the latest release.
+            flags=(--prerelease)
+          else
+            title="DSH plugin $VERSION"
+            body="Stable release of the DeepSeek Harness plugin for Doca (@smartdoca/dsh-doca $VERSION).
+
+          Requires DeepSeek Harness 0.2.2-rc.2 or later and below 0.3.0, and a Doca account with personal MCP enabled.
+
+          In DeepSeek Harness open Plugins → Add plugin, paste this address and install:
+
+          \`\`\`
+          $url
+          \`\`\`
+
+          To upgrade from a development build, add this address the same way; if DSH reports the plugin as already installed, remove it and add it again. Saved sites are kept.
+
+          SHA-256: see $TARBALL.sha256. Requirements and known limits: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/integrations/dsh-doca/README.md"
+            # --latest=false keeps the repository's latest release on the Doca application.
+            flags=(--latest=false)
+          fi
+          gh release create "$tag" \
+            "artifacts/verification/dsh-doca-release/$TARBALL" \
+            "artifacts/verification/dsh-doca-release/$TARBALL.sha256" \
+            --title "$title" --notes "$body" "${flags[@]}"
