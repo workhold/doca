@@ -135,6 +135,7 @@ Current builds are unsigned and not notarized: on macOS, right-click the app and
 - **Personal AI assistant.** Work with authorized documents and files, read PDF/Office attachments, generate or edit images, and analyze webpage material. Requires configured models and services.
 - **Browser extension.** Capture pages or selections in Chrome and Edge with text, source links, and images. Save to a new or existing document and organize webpages with Doca AI in the sidebar.
 - **MCP services.** Connect external AI clients such as Codex to authorized Doca tools and SKILLs, using personal services or company integrations acting as a named user.
+- **DeepSeek Harness plugin.** Let a DSH conversation use your authorized Doca tools to read, search and edit documents and exchange files, confirming structural changes first, and open the Doca site without leaving DSH.
 - **Files and sharing.** Personal files, shared folders, invitations, permission controls, share links, search, notifications, and trash. Local or S3-compatible file storage.
 - **Accounts and languages.** Use Doca in several languages. Sign in with a password, phone verification code, OIDC, Google, GitHub, WeChat QR, or QQ. External login and SMS require service configuration.
 - **Self-hosting and extensions.** Docker deployment. Use SQLite for one server, or shared PostgreSQL, Redis, and file storage for multiple replicas. Business plugins use the public `@smartdoca/plugin-sdk`.
@@ -159,12 +160,21 @@ Enable MCP in personal settings, create a service, and copy its generated client
 
 </details>
 
+<details>
+<summary>Use Doca inside DeepSeek Harness</summary>
+
+The official DeepSeek Harness (DSH) plugin brings Doca into a DSH conversation. The model reads, searches and edits documents you can access and exchanges files with the site; operations that create, move or delete ask for your confirmation first. Switch between saved Doca sites, and open the site itself in the main column or the right sidebar of DSH.
+
+The plugin ships as a release tarball: in DSH, open Plugins → Add plugin and paste the install address from its release page. It needs DeepSeek Harness 0.2.2-rc.2 or later (below 0.3.0) and a Doca account with personal MCP enabled. See [DeepSeek Harness plugin](integrations/dsh-doca/README.md).
+
+</details>
+
 ## Documentation
 
 [English](https://workhold.github.io/doca/#/en/) · [简体中文](https://workhold.github.io/doca/#/zh-cn/) · [繁體中文](https://workhold.github.io/doca/#/zh-hant/) · [日本語](https://workhold.github.io/doca/#/ja/) · [Français](https://workhold.github.io/doca/#/fr/) · [한국어](https://workhold.github.io/doca/#/ko/) · [Español](https://workhold.github.io/doca/#/es/) · [Русский](https://workhold.github.io/doca/#/ru/)
 
 - [User guide](https://workhold.github.io/doca/#/en/getting-started/user-guide)
-- [Browser assistant](docs/browser-assistant.md) · [MCP services](docs/mcp.md) · [Desktop client](docs/desktop-client.md)
+- [Browser assistant](docs/browser-assistant.md) · [MCP services](docs/mcp.md) · [Desktop client](docs/desktop-client.md) · [DeepSeek Harness plugin](integrations/dsh-doca/README.md)
 - [Deployment and configuration](https://workhold.github.io/doca/#/en/operations/deployment)
 - [Plugin development](https://workhold.github.io/doca/#/en/plugins/plugin-development)
 - [HTTP API](https://workhold.github.io/doca/#/en/reference/api); the running application also provides `/api/openapi.json`.

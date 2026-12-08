@@ -135,6 +135,7 @@ Doca 桌面客户端（Windows、macOS）连接你部署的 Doca 服务：工作
 - **个人 AI 助手**能读取有访问权限的文档和 PDF、Office 附件，生成或编辑图片，并分析网页材料。需要配置模型和服务。
 - **浏览器插件**支持从 Chrome 或 Edge 收录网页与选区，保留正文、来源和图片。可保存到新文档或追加到指定文档，并在侧栏调用 Doca AI 整理网页。
 - **MCP 服务**让 Codex 等外部 AI 使用已授权的 Doca 工具和 SKILL，支持个人接入和管理员代用户集成。
+- **DeepSeek Harness 插件**让 DSH 的对话使用你已授权的 Doca 工具：阅读、搜索和编辑文档、与站点交换文件，结构性变更先确认；还能不离开 DSH 就打开 Doca 站点。
 - **文件与分享**支持个人文件、共享文件夹、邀请、权限控制、分享链接、搜索、通知和回收站。文件可存储在本地或兼容 S3 的服务。
 - **多语言和多种登录方式**，支持密码、手机验证码、OIDC、Google、GitHub、微信扫码和 QQ 登录。外部登录和短信需配置对应服务。
 - **私有化部署与扩展**支持 Docker 和单机 SQLite，多副本可共享 PostgreSQL、Redis 和文件存储。业务插件通过公开的 `@smartdoca/plugin-sdk` 开发。
@@ -159,12 +160,21 @@ Doca 提供 Streamable HTTP MCP 服务，让支持 MCP 的客户端发现已授�
 
 </details>
 
+<details>
+<summary>在 DeepSeek Harness 里使用 Doca</summary>
+
+Doca 的官方 DeepSeek Harness（DSH）插件把 Doca 带进 DSH 的对话：模型可以阅读、搜索和编辑你有权访问的文档、与站点交换文件，创建、移动和删除前先让你确认。保存的多个 Doca 站点可以在插件里切换，站点本身也能在 DSH 的中间主列或右侧栏里打开。
+
+插件以发行包的形式提供：在 DSH 的「插件 → 添加插件」里粘贴它发行页上的安装地址。需要 DeepSeek Harness 0.2.2-rc.2 及以上（低于 0.3.0），以及开启了个人 MCP 的 Doca 账号。详见[DeepSeek Harness 插件](integrations/dsh-doca/README.zh-CN.md)。
+
+</details>
+
 ## 文档
 
 [English](https://workhold.github.io/doca/#/en/) · [简体中文](https://workhold.github.io/doca/#/zh-cn/) · [繁體中文](https://workhold.github.io/doca/#/zh-hant/) · [日本語](https://workhold.github.io/doca/#/ja/) · [Français](https://workhold.github.io/doca/#/fr/) · [한국어](https://workhold.github.io/doca/#/ko/) · [Español](https://workhold.github.io/doca/#/es/) · [Русский](https://workhold.github.io/doca/#/ru/)
 
 - [使用指南](https://workhold.github.io/doca/#/zh-cn/getting-started/user-guide)
-- [浏览器助手](docs/browser-assistant.zh-CN.md) · [MCP 服务](docs/mcp.zh-CN.md) · [桌面客户端](docs/desktop-client.zh-CN.md)
+- [浏览器助手](docs/browser-assistant.zh-CN.md) · [MCP 服务](docs/mcp.zh-CN.md) · [桌面客户端](docs/desktop-client.zh-CN.md) · [DeepSeek Harness 插件](integrations/dsh-doca/README.zh-CN.md)
 - [部署与配置](https://workhold.github.io/doca/#/zh-cn/operations/deployment)
 - [插件开发](https://workhold.github.io/doca/#/zh-cn/plugins/plugin-development)
 - [HTTP API](https://workhold.github.io/doca/#/zh-cn/reference/api)，运行中的应用还提供 `/api/openapi.json`。
