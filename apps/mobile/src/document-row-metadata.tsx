@@ -1,7 +1,8 @@
+import { createThemedStyles } from "./theme";
 import { Globe, LockKeyhole, UsersRound } from "lucide-react-native";
 import { StyleSheet, Text, View } from "react-native";
 import type { Resource } from "./api";
-import { colors } from "./chrome";
+
 import { useI18n } from "./locale";
 
 // Match the Web resource-access-tag colors in resource-metadata.css.
@@ -24,6 +25,7 @@ export function DocumentRowMetadata({ state, details }: {
   state: Resource["access_state"];
   details: readonly (string | null | undefined)[];
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const tag = state && Object.hasOwn(tags, state) ? tags[state] : null;
   return (
@@ -43,7 +45,7 @@ export function DocumentRowMetadata({ state, details }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: { flexDirection: "row", alignItems: "center", gap: 6 },
   tag: {
     flexDirection: "row", alignItems: "center", maxWidth: "50%", gap: 4,
@@ -51,4 +53,4 @@ const styles = StyleSheet.create({
   },
   label: { flexShrink: 1, fontSize: 11, fontWeight: "600" },
   detail: { flex: 1, minWidth: 0, color: colors.secondary, fontSize: 12 },
-});
+}));

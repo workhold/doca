@@ -1,10 +1,11 @@
+import { createThemedStyles, useMobileColors } from "../src/theme";
 import { navigationTitle } from "@doca/i18n";
 import { Redirect, Stack, useRouter } from "expo-router";
 import { ChevronRight, Globe, Package } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
 import { useAuth } from "../src/auth";
-import { colors, LoadingState } from "../src/chrome";
+import { LoadingState } from "../src/chrome";
 import { useI18n } from "../src/locale";
 import { MobileNavigationArea, mobileNavigationIcons, useMobileNavigation } from "../src/plugins/navigation";
 
@@ -12,6 +13,7 @@ const nativeEntries = ["doca.home", "doca.libraries", "doca.files", "doca.ai", "
 const slots = ["mobile.more", "mobile.drawer", "mobile.account"] as const;
 
 export default function Extensions() {
+  const styles = useStyles();
   const { t, locale } = useI18n();
   const { ready, session } = useAuth();
   const { data } = useMobileNavigation();
@@ -62,6 +64,8 @@ export default function Extensions() {
 }
 
 function Shortcut({ title, Icon, onPress }: { title: string; Icon: typeof Package; onPress: () => void }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <Icon size={18} color={colors.accent} />
@@ -71,7 +75,7 @@ function Shortcut({ title, Icon, onPress }: { title: string; Icon: typeof Packag
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 18, gap: 12 },
   panel: { backgroundColor: colors.card, borderRadius: 14, borderCurve: "continuous", paddingHorizontal: 12 },
@@ -79,4 +83,4 @@ const styles = StyleSheet.create({
   heading: { color: colors.secondary, fontSize: 12, paddingTop: 12 },
   pressed: { opacity: 0.65 },
   label: { flex: 1, color: colors.ink, fontSize: 15, fontWeight: "600" },
-});
+}));

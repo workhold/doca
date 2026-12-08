@@ -1,3 +1,4 @@
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
@@ -98,6 +99,7 @@ export default function SheetDocument({
   loadMoreComments?: () => Promise<void>;
 }) {
   const { locale, t } = useI18n();
+  const colorMode = useEditorColorMode();
   const mentionKeyboard = useSheetMentionKeyboard();
   const id = detail.resource.id,
     sync = useSurfaceSync(
@@ -317,7 +319,7 @@ export default function SheetDocument({
         <SheetFind documentId={id} handle={handle} revision={sync.revision} canEdit={editable} />
       )}
       {session ? (
-        <SpreadsheetEditor
+        <SpreadsheetEditor colorMode={colorMode}
           locale={locale}
           toolbarLayout="two-row"
           viewPreferences={viewPreferences}

@@ -118,7 +118,7 @@
   gap: 8px;
   cursor: pointer;
   font-size: 13px;
-  color: #5266a3;
+  color: light-dark(#5266a3, var(--doca-dark-blue, #9db3ff));
   padding: 6px 0;
   list-style: none;
 }
@@ -162,7 +162,7 @@
   max-width: none;
 }
 .navigation-settings [role="alert"] {
-  color: #b42318;
+  color: light-dark(#b42318, var(--doca-dark-red, #ff9a99));
 }
 @media (max-width: 1100px) {
   .navigation-form-grid {

@@ -1,13 +1,15 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { UserRound } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { avatars } from "../../../packages/core/src/modules/identity/avatar-choices";
+import type { Appearance } from "../../../packages/core/src/shared/appearance";
 import { api } from "./api";
 import { assetImageSource } from "./asset-image";
 import { useAuth } from "./auth";
-import { colors } from "./chrome";
+
 import type { Session } from "./session";
 
 export type Profile = {
@@ -15,7 +17,15 @@ export type Profile = {
   avatarUrl?: string;
   editable: { displayName: boolean; avatar: boolean };
   fields: { displayName: { enabled: boolean; required: boolean }; avatar: { enabled: boolean } };
-  preferences: { avatar: string; avatar_asset_id: string | null; version: number };
+  preferences: {
+    avatar: string;
+    avatar_asset_id: string | null;
+    theme: Appearance;
+    density: "comfortable" | "compact";
+    default_sort: string;
+    sort_order: string;
+    version: number;
+  };
   user: { public_id?: string; display_name: string };
 };
 
@@ -36,6 +46,8 @@ export function AccountAvatar({
   size: number;
   preview?: { uri: string; headers?: Record<string, string> } | { preset: string };
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const [failedUri, setFailedUri] = useState<string>();
   const external = profile?.avatarUrl;
   const assetId = profile?.preferences.avatar_asset_id;
@@ -64,7 +76,7 @@ export function AccountAvatar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   avatar: { backgroundColor: colors.selected, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   glyph: { fontWeight: "700", color: colors.accent },
-});
+}));

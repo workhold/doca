@@ -5,6 +5,8 @@ import { antDesignXLocale } from "@web/shared/antd-locale.js";
 import { useI18n } from "@web/shared/i18n.js";
 import XMarkdown, { type ComponentProps } from "@ant-design/x-markdown";
 import "@ant-design/x-markdown/themes/light.css";
+import "@ant-design/x-markdown/themes/dark.css";
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import Latex from "@ant-design/x-markdown/plugins/Latex";
 import type { FileDelivery, FolderDelivery } from "@core/modules/ai/progress.js";
 import { AIAssetImage } from "./ai-asset-image.js";
@@ -41,6 +43,7 @@ function MarkdownCode({
   block,
   streamStatus,
 }: ComponentProps) {
+  const colorMode = useEditorColorMode();
   const code = String(children ?? "");
   const language = (
     lang ||
@@ -57,7 +60,7 @@ function MarkdownCode({
       );
     return (
       <Mermaid
-        config={diagramConfig}
+        config={colorMode === "dark" ? { ...diagramConfig, theme: "dark" } : diagramConfig}
         styles={{ graph: { height: 220 }, code: { maxHeight: 320 } }}
       >
         {code}
@@ -95,10 +98,11 @@ function MarkdownBody({
   text: string;
   streaming?: boolean;
 }) {
+  const colorMode = useEditorColorMode();
   return (
     <XMarkdown
       content={text}
-      className="x-markdown-light"
+      className={`x-markdown-${colorMode}`}
       config={markdownConfig}
       escapeRawHtml
       openLinksInNewTab

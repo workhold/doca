@@ -1,17 +1,19 @@
 import "react-native-gesture-handler";
+import { createThemedStyles, lightColors, MobileAppearanceContext, useMobileAppearance, useMobileColors } from "../src/theme";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, usePathname, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { Platform, StatusBar as NativeStatusBar, View, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from "react-native";
+import { Appearance, Platform, StatusBar as NativeStatusBar, View, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from "react-native";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { Button, IconButton, MD3LightTheme, PaperProvider, Portal, Searchbar, Snackbar } from "react-native-paper";
+import { Button, IconButton, MD3DarkTheme, MD3LightTheme, PaperProvider, Portal, Searchbar, Snackbar } from "react-native-paper";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer } from "react-native-drawer-layout";
 import { ArrowLeft, ChevronRight, MessageSquare } from "lucide-react-native";
 import { AccountAvatar, useAccountProfile } from "../src/account-avatar";
+import { useAccountAppearanceSync } from "../src/account-appearance";
 import { AuthProvider, useAuth } from "../src/auth";
 import { MobileNavigationArea } from "../src/plugins/navigation";
 import {
@@ -23,24 +25,12 @@ import { api } from "../src/api";
 import { availableChatModel, type ChatModelOptions } from "../src/ai-model";
 import { AiSessionActions, type AiSessionRow } from "../src/ai-session-actions";
 import { getAiSession, setAiSession } from "../src/ai-session";
-import { colors, EmptyState, LoadingState } from "../src/chrome";
+import { EmptyState, LoadingState } from "../src/chrome";
 import { LocaleProvider, useI18n } from "../src/locale";
 import { discardLegacyQueryCache, queryClient } from "../src/query-cache";
 
-const theme = {
-  ...MD3LightTheme,
-  colors: {
-    ...MD3LightTheme.colors,
-    primary: colors.accent,
-    onPrimary: "#ffffff",
-    background: colors.bg,
-    surface: colors.card,
-    onSurface: colors.ink,
-    outline: colors.line,
-  },
-};
-
 function MobileBrowseRail() {
+  const styles = useStyles();
   const { session } = useAuth();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
@@ -65,6 +55,8 @@ function MobileBrowseRail() {
 }
 
 function AccountMenu({ close }: { close: () => void }) {
+  const menuStyles = useMenuStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
@@ -96,6 +88,8 @@ function AccountMenu({ close }: { close: () => void }) {
 }
 
 function SessionMenu({ close }: { close: () => void }) {
+  const menuStyles = useMenuStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
@@ -169,6 +163,10 @@ function SessionMenu({ close }: { close: () => void }) {
  * open it through AppDrawerContext. Swipe stays limited to the tabs routes it belonged to.
  */
 function RootShell() {
+  const dark = useMobileAppearance() === "dark";
+  const menuStyles = useMenuStyles();
+  const styles = useStyles();
+  const colors = useMobileColors();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [creatingChat, setCreatingChat] = useState(false);
   const [chatError, setChatError] = useState("");
@@ -240,7 +238,7 @@ function RootShell() {
             : null
         }
       >
-        <StatusBar style="dark" />
+        <StatusBar style={dark ? "light" : "dark"} />
         <View style={styles.appRow}>
           {hasBrowseRail ? <MobileBrowseRail /> : null}
           <View style={styles.stack}>
@@ -274,7 +272,7 @@ function RootShell() {
                 ) : undefined,
                 headerTintColor: colors.ink,
                 headerBackButtonDisplayMode: "minimal",
-                headerStyle: { backgroundColor: "#fff" },
+                headerStyle: { backgroundColor: colors.card },
                 headerShadowVisible: false,
                 contentStyle: { backgroundColor: colors.bg },
               }}
@@ -308,7 +306,7 @@ function RootShell() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   appRow: { flex: 1, flexDirection: "row", backgroundColor: colors.bg },
   stack: { flex: 1, minWidth: 0 },
   stackHeader: { backgroundColor: colors.card },
@@ -320,18 +318,18 @@ const styles = StyleSheet.create({
   rail: {
     width: 58,
     flex: 0,
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: colors.line,
     justifyContent: "space-between",
     alignItems: "stretch",
   },
   railNavigation: { gap: 4, alignItems: "stretch" },
-});
+}));
 
-const menuStyles = StyleSheet.create({
-  drawer: { width: 288, backgroundColor: "#fff" },
-  menu: { flex: 1, backgroundColor: "#fff", paddingHorizontal: 16 },
+const useMenuStyles = createThemedStyles((colors, viewColor) => ({
+  drawer: { width: 288, backgroundColor: viewColor("#fff", "card") },
+  menu: { flex: 1, backgroundColor: viewColor("#fff", "card"), paddingHorizontal: 16 },
   user: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 28 },
   userCopy: { flex: 1 },
   name: { color: colors.ink, fontSize: 16, fontWeight: "600" },
@@ -348,31 +346,63 @@ const menuStyles = StyleSheet.create({
   selectedSession: { backgroundColor: colors.assistantSoft },
   sessionLabel: { color: colors.ink, fontSize: 14 },
   error: { color: colors.danger, padding: 10 },
-});
+}));
+
+const paperSettings = { icon: (props: React.ComponentProps<typeof MaterialCommunityIcons>) => <MaterialCommunityIcons {...props} /> };
+
+function ThemedShell() {
+  const dark = useMobileAppearance() === "dark";
+  const colors = useMobileColors();
+  useEffect(() => { Appearance.setColorScheme(dark ? "dark" : "light"); }, [dark]);
+  const base = dark ? MD3DarkTheme : MD3LightTheme;
+  const theme = useMemo(() => ({
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: colors.action,
+      onPrimary: colors.onAccent,
+      background: colors.bg,
+      surface: colors.card,
+      onSurface: colors.ink,
+      outline: colors.line,
+      ...(dark ? {
+        onSurfaceVariant: colors.secondary,
+        surfaceVariant: colors.raised,
+        outlineVariant: colors.lineSoft,
+        error: colors.danger,
+        errorContainer: colors.dangerSurface,
+      } : {}),
+    },
+  }), [base, colors, dark]);
+  return <PaperProvider theme={theme} settings={paperSettings}><RootShell /></PaperProvider>;
+}
+
+function AccountAppearanceShell() {
+  const profile = useAccountProfile();
+  useAccountAppearanceSync();
+  return (
+    <MobileAppearanceContext.Provider value={profile.data?.preferences.theme ?? "light"}>
+      <ThemedShell />
+    </MobileAppearanceContext.Provider>
+  );
+}
 
 export default function RootLayout() {
   useEffect(() => {
     void discardLegacyQueryCache();
   }, []);
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: lightColors.bg }}>
       <BottomSheetModalProvider>
-      <SafeAreaProvider>
-          <PaperProvider
-              theme={theme}
-              settings={{
-                icon: (props) => <MaterialCommunityIcons {...props} />,
-              }}
-            >
-            <QueryClientProvider client={queryClient}>
-              <AuthProvider>
-                <LocaleProvider>
-                  <RootShell />
-                </LocaleProvider>
-              </AuthProvider>
-            </QueryClientProvider>
-          </PaperProvider>
-      </SafeAreaProvider>
+        <SafeAreaProvider>
+          <QueryClientProvider client={queryClient}>
+            <AuthProvider>
+              <LocaleProvider>
+                <AccountAppearanceShell />
+              </LocaleProvider>
+            </AuthProvider>
+          </QueryClientProvider>
+        </SafeAreaProvider>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
   );

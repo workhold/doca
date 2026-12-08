@@ -79,6 +79,15 @@
 .app-shell > .sidebar nav > a.active {
   font-weight: 600;
 }
+@media (max-width: 1200px) {
+  :root[data-theme="dark"] .app-shell:not([data-workspace-layout="compact"]) > .sidebar .library-settings-nav {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  :root[data-theme="dark"] .app-shell:not([data-workspace-layout="compact"]) > .sidebar .library-settings-nav span {
+    display: none;
+  }
+}
 .app-shell > .sidebar nav > .sidebar-create-entry .sidebar-create-plus svg {
   width: 14px;
   height: 14px;
@@ -100,7 +109,7 @@
 }
 .app-shell > .sidebar nav > .ai-navigation-entry.active {
   color: var(--assistant-text);
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
 }
 .app-shell > .sidebar .sidebar-tree-heading {
   margin: 12px 8px 4px;

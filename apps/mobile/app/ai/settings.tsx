@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "../../src/theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigation, useRouter } from "expo-router";
 import { useLayoutEffect, useState } from "react";
@@ -5,7 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Switch, Text, TextInput } from "react-native-paper";
 import { api, uuid } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { colors } from "../../src/chrome";
+
 import { relativeTime } from "../../src/format";
 import { useI18n } from "../../src/locale";
 
@@ -71,6 +72,8 @@ function formatsOf(value: Skill["formats"]) {
 }
 
 export default function AISettings() {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { t } = useI18n();
   const navigation = useNavigation();
   const router = useRouter();
@@ -539,12 +542,12 @@ export default function AISettings() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   body: { padding: 16, gap: 12, paddingBottom: 40 },
   tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
@@ -558,7 +561,7 @@ const styles = StyleSheet.create({
   chipText: { color: colors.secondary, fontSize: 13 },
   chipTextActive: { color: colors.accent, fontWeight: "600" },
   card: {
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
@@ -576,4 +579,4 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
   },
-});
+}));

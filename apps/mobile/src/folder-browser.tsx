@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { FlashList } from "@shopify/flash-list";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
@@ -14,7 +15,7 @@ import { WebView } from "react-native-webview";
 import { api, ApiError, isAccessDenied } from "./api";
 import { availableChatModel, type ChatModelOptions } from "./ai-model";
 import { useAuth } from "./auth";
-import { EmptyState, LoadingState, colors } from "./chrome";
+import { EmptyState, LoadingState } from "./chrome";
 import { fileRowPath, folderPageOptions, folderTitle, sharedFolderRole, sharedFolderScope, sharedFoldersOptions, writableRoot, type FileItem, type FileRow, type ParentType, type SharedFolder } from "./file-browser-data";
 import { FileBrowserRow } from "./file-browser-row";
 import { FileDestinationDialog } from "./file-destination-dialog";
@@ -54,6 +55,8 @@ function previewKind(mime: string) {
 }
 
 function FileThumb({ item, session }: { item: FileItem; session: Session }) {
+  const colors = useMobileColors();
+  const styles = useStyles();
   const [full, setFull] = useState(false);
   const [failed, setFailed] = useState(false);
   if (failed) return <List.Icon icon={fileIcon(item.mime)} color={colors.secondary} />;
@@ -81,6 +84,8 @@ function FileMenuAction({
   onPress: () => void;
   destructive?: boolean;
 }) {
+  const colors = useMobileColors();
+  const styles = useStyles();
   return (
     <Button
       mode="outlined"
@@ -104,6 +109,8 @@ export function FolderBrowser({
   containerId?: string;
   title?: string;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const { t, locale } = useI18n();
   const insets = useSafeAreaInsets();
@@ -691,7 +698,7 @@ export function FolderBrowser({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   toolbar: { paddingHorizontal: 14, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 8 },
   search: { flex: 1, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: 12 },
@@ -715,4 +722,4 @@ const styles = StyleSheet.create({
   previewTextWrap: { padding: 16, gap: 12 },
   previewText: { color: colors.ink, fontSize: 15, lineHeight: 22 },
   thumb: { width: 38, height: 38, borderRadius: 7, backgroundColor: colors.lineSoft },
-});
+}));

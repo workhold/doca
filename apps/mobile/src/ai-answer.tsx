@@ -1,3 +1,4 @@
+import { createThemedStyles } from "./theme";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Dimensions, Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -17,7 +18,7 @@ import {
   aiApprovalTitle,
   type MobileAIApproval,
 } from "./ai-progress-label";
-import { colors } from "./chrome";
+
 import { useI18n } from "./locale";
 import { assetImageSource } from "./asset-image";
 import { api } from "./api";
@@ -36,7 +37,7 @@ type Piece =
 const width = Dimensions.get("window").width;
 const mono = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 
-const markdown = StyleSheet.create({
+const useMarkdownStyles = createThemedStyles((colors, viewColor) => ({
   body: { color: colors.ink, fontSize: 16, lineHeight: 26 },
   text: { color: colors.ink, fontSize: 16, lineHeight: 26 },
   paragraph: { marginTop: 0, marginBottom: 10 },
@@ -49,10 +50,10 @@ const markdown = StyleSheet.create({
   link: { color: colors.accent, textDecorationLine: "none" },
   blocklink: { borderBottomWidth: 0 },
   blockquote: {
-    backgroundColor: "#f5f6f7",
+    backgroundColor: viewColor("#f5f6f7", "raised"),
     borderLeftColor: colors.accent,
     borderLeftWidth: 3,
-    borderColor: "#f5f6f7",
+    borderColor: viewColor("#f5f6f7", "line"),
     marginLeft: 0,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -70,7 +71,7 @@ const markdown = StyleSheet.create({
     fontFamily: mono,
     fontSize: 14,
     lineHeight: 20,
-    backgroundColor: "#f2f3f5",
+    backgroundColor: viewColor("#f2f3f5", "raised"),
     color: colors.ink,
     borderWidth: 0,
     padding: 0,
@@ -82,7 +83,7 @@ const markdown = StyleSheet.create({
     fontFamily: mono,
     fontSize: 13,
     lineHeight: 20,
-    backgroundColor: "#f5f6f7",
+    backgroundColor: viewColor("#f5f6f7", "raised"),
     color: colors.ink,
     borderWidth: 0,
     borderRadius: 8,
@@ -93,7 +94,7 @@ const markdown = StyleSheet.create({
     fontFamily: mono,
     fontSize: 13,
     lineHeight: 20,
-    backgroundColor: "#f5f6f7",
+    backgroundColor: viewColor("#f5f6f7", "raised"),
     color: colors.ink,
     borderWidth: 0,
     borderRadius: 8,
@@ -101,11 +102,11 @@ const markdown = StyleSheet.create({
     marginBottom: 10,
   },
   table: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: 8, marginBottom: 10 },
-  th: { flex: 1, padding: 8, backgroundColor: "#f7f8fa", fontWeight: "600" },
+  th: { flex: 1, padding: 8, backgroundColor: viewColor("#f7f8fa", "card"), fontWeight: "600" },
   tr: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line, flexDirection: "row" },
   td: { flex: 1, padding: 8 },
   image: { width: width - 64, height: 180, borderRadius: 8, marginBottom: 8 },
-});
+}));
 
 export function AnswerBody({
   text,
@@ -124,6 +125,8 @@ export function AnswerBody({
   onOpenAsset: (file: ChatAttachment) => void;
   onOpenFile: (file: { id: string; name: string; mime?: string }) => void;
 }) {
+  const markdown = useMarkdownStyles();
+  const styles = useStyles();
   const { t } = useI18n();
   const pieces = splitAnswer(
     text,
@@ -176,6 +179,7 @@ export function AnswerBody({
 type OpenImage = (file: ChatAttachment) => void;
 
 function AssetImage({ session, id, name, open }: { session: Session; id: string; name: string; open: OpenImage }) {
+  const styles = useStyles();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={() => open({ id, filename: name, mime: "image/png", size: 0 })}>
       <Image source={assetImageSource(session, id)} style={styles.generated} contentFit="contain" accessibilityLabel={name} />
@@ -186,6 +190,7 @@ function AssetImage({ session, id, name, open }: { session: Session; id: string;
 function GeneratedImage({ session, receipt, open }: {
   session: Session; receipt: NonNullable<TraceEvent["image"]>; open: OpenImage;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const status = useQuery({
     queryKey: ["ai-image-status", session.origin, session.token, receipt.assetId],
@@ -218,6 +223,7 @@ export function ApprovalCards({
   busy: boolean;
   onDecide: (jobId: string, approvalId: string, approved: boolean) => void;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   if (!items.length) return null;
   return (
@@ -250,6 +256,7 @@ export function ApprovalCards({
 }
 
 function DeliveryCardView({ card, onPress }: { card: Pick<DeliveryCard, "eyebrow" | "title">; onPress: () => void }) {
+  const styles = useStyles();
   const { t } = useI18n();
   return (
     <Pressable collapsable={false} style={styles.card} onPress={onPress}>
@@ -321,12 +328,12 @@ function sameHref(left: string, right: string) {
   return left.replace(/^#/, "") === right.replace(/^#/, "");
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   generated: { width: "100%", aspectRatio: 1.2, borderRadius: 10, marginBottom: 8, backgroundColor: colors.bg },
   card: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
@@ -342,7 +349,7 @@ const styles = StyleSheet.create({
   imageReceipt: { gap: 4, marginVertical: 6 },
   approvals: { gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
   approval: {
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
@@ -353,8 +360,8 @@ const styles = StyleSheet.create({
   approvalDetail: { color: colors.secondary, fontSize: 14, lineHeight: 20 },
   approvalPreview: { color: colors.ink, fontSize: 13, lineHeight: 20, backgroundColor: colors.bg, borderRadius: 8, padding: 8 },
   approvalActions: { flexDirection: "row", gap: 8 },
-  reject: { flex: 1, height: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: "#f2f3f5" },
+  reject: { flex: 1, height: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: viewColor("#f2f3f5", "raised") },
   rejectText: { color: colors.ink, fontWeight: "600" },
   approve: { flex: 1, height: 36, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent },
   approveText: { color: "#fff", fontWeight: "600" },
-});
+}));

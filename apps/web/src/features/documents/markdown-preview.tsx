@@ -1,3 +1,4 @@
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import {
   MarkdownPreview,
   type MarkdownPreviewProps,
@@ -18,11 +19,14 @@ function Preview({
   onImagePreview,
   resolveImageUrl: providedResolver,
   messages,
+  colorMode: providedMode,
 }: MarkdownPreviewProps & {
   trash?: boolean;
   audit?: boolean;
 }) {
   const { locale } = useI18n();
+  const workspaceColorMode = useEditorColorMode();
+  const colorMode = providedMode ?? workspaceColorMode;
   const attachmentPreview = useAttachmentPreview({ trash, audit });
   // The package rebuilds its Markdown renderers when this callback changes.
   // Reader outline updates must not remount Mermaid and clear its SVG.
@@ -38,7 +42,7 @@ function Preview({
   return (
     <div className="doca-markdown markdown-preview-only">
       {attachmentPreview.dialog}
-      <MarkdownPreview
+      <MarkdownPreview colorMode={colorMode}
         locale={locale}
         value={value}
         interaction={interaction}

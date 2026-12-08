@@ -1,6 +1,6 @@
 /* Type colors belong to the glyph itself, not a tile around it. */
 .file-glyph {
-  --glyph-ink: #3f67d5;
+  --glyph-ink: light-dark(#3f67d5, var(--doca-dark-blue, #9db3ff));
   width: 27px;
   height: 31px;
   display: inline-flex;
@@ -11,19 +11,19 @@
   color: var(--glyph-ink);
 }
 .file-glyph.spreadsheet {
-  --glyph-ink: #24865a;
+  --glyph-ink: light-dark(#24865a, var(--doca-dark-green, #7bd3a5));
 }
 .file-glyph.presentation {
-  --glyph-ink: #bf6b20;
+  --glyph-ink: light-dark(#bf6b20, var(--doca-dark-amber, #f7c47a));
 }
 .file-glyph.canvas {
-  --glyph-ink: #ab7a21;
+  --glyph-ink: light-dark(#ab7a21, var(--doca-dark-amber, #f7c47a));
 }
 .file-glyph.markdown {
-  --glyph-ink: #7950b8;
+  --glyph-ink: light-dark(#7950b8, var(--doca-dark-purple, #c2a8ff));
 }
 .file-glyph.library {
-  --glyph-ink: #7762bf;
+  --glyph-ink: light-dark(#7762bf, var(--doca-dark-purple, #c2a8ff));
 }
 .file-glyph.compact {
   width: 20px;

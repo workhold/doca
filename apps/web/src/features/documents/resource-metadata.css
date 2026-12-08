@@ -12,19 +12,19 @@
   vertical-align: middle;
 }
 .resource-access-tag.is-private {
-  color: #b33b45;
-  background: #fdf0f1;
-  border-color: #f5d9dd;
+  color: light-dark(#b33b45, var(--doca-dark-red, #ff9a99));
+  background: light-dark(#fdf0f1, var(--doca-dark-raised, #22252a));
+  border-color: light-dark(#f5d9dd, var(--doca-dark-subtle, #30343b));
 }
 .resource-access-tag.is-collaborative {
-  color: #3565c7;
-  background: #edf3ff;
-  border-color: #d9e5fc;
+  color: light-dark(#3565c7, var(--doca-dark-blue, #9db3ff));
+  background: light-dark(#edf3ff, var(--doca-dark-blue-bg, #263653));
+  border-color: light-dark(#d9e5fc, var(--doca-dark-subtle, #30343b));
 }
 .resource-access-tag.is-public {
-  color: #287b4f;
-  background: #edf8f1;
-  border-color: #d8eddf;
+  color: light-dark(#287b4f, var(--doca-dark-green, #7bd3a5));
+  background: light-dark(#edf8f1, var(--doca-dark-raised, #22252a));
+  border-color: light-dark(#d8eddf, var(--doca-dark-line, #3b4048));
 }
 .document-name-line > .resource-access-tag,
 .resource-title-line > .resource-access-tag {

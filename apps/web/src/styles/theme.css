@@ -78,17 +78,17 @@
   padding: 8px 13px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: white;
+  background: light-dark(white, var(--doca-dark-surface, #1b1d20));
   color: var(--brand);
   cursor: pointer;
   font-size: 13px;
 }
 .upload-control:hover {
   background: var(--selected);
-  border-color: #c6cee9;
+  border-color: light-dark(#c6cee9, var(--doca-dark-blue-line, #556f9c));
 }
 .upload-control:focus-within {
-  outline: 2px solid #465fce70;
+  outline: 2px solid light-dark(#465fce70, color-mix(in srgb, var(--doca-dark-blue-line, #556f9c) 43.9%, transparent));
   outline-offset: 2px;
 }
 .upload-control input[type="file"] {
@@ -106,14 +106,14 @@
 }
 .cover-preview {
   height: 220px;
-  background: #f5f7fa;
-  border: 1px dashed #d4dae4;
+  background: light-dark(#f5f7fa, var(--doca-dark-surface, #1b1d20));
+  border: 1px dashed light-dark(#d4dae4, var(--doca-dark-line, #3b4048));
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  color: #8c98aa;
+  color: light-dark(#8c98aa, var(--doca-dark-blue, #9db3ff));
   margin: 4px 0 18px;
   overflow: hidden;
 }
@@ -149,7 +149,7 @@
   max-width: 850px;
   margin: 24px auto 40px;
   padding: 22px 26px;
-  border: 1px solid #eff0f1;
+  border: 1px solid light-dark(#eff0f1, var(--doca-dark-subtle, #30343b));
   border-radius: 8px;
 }
 .attachment-panel h3 {
@@ -168,9 +168,9 @@
   align-items: center;
   gap: 12px;
   padding: 12px 4px;
-  border-top: 1px solid #eff0f1;
+  border-top: 1px solid light-dark(#eff0f1, var(--doca-dark-subtle, #30343b));
   text-decoration: none;
-  color: #3a4557;
+  color: light-dark(#3a4557, var(--doca-dark-text, #f0f1f3));
   font-size: 13px;
 }
 .attachment-row > img {
@@ -186,22 +186,23 @@
 }
 .attachment-row small {
   display: block;
-  color: #8f959e;
+  color: light-dark(#8f959e, var(--doca-dark-muted, #a3aab7));
   margin-top: 4px;
   font-size: 11px;
 }
 .attachment-row > svg {
   flex-shrink: 0;
-  color: #8f959e;
+  color: light-dark(#8f959e, var(--doca-dark-muted, #a3aab7));
 }
 :root {
+  color-scheme: light;
   --text: #252a35;
   --text-secondary: #68707f;
   --text-muted: #68707f;
   --brand: #465fce;
   --brand-hover: #536dd9;
   --brand-pressed: #3853b9;
-  --selected: #edf1f8;
+  --selected: light-dark(#edf1f8, var(--doca-dark-raised, #22252a));
   --selected-text: #34405c;
   --hover: #f0f2f7;
   --line: #e2e6ef;
@@ -211,11 +212,46 @@
   --assistant-surface: #f5f2fc;
   --assistant-line: #e7e2f3;
   color: var(--text);
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-base, #121314));
   font-family:
     -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei",
     "Segoe UI", sans-serif;
 }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --text: #f0f1f3;
+  --text-secondary: #c2c7d1;
+  --text-muted: #a3aab7;
+  --brand: #9db3ff;
+  --brand-hover: #adc0ff;
+  --brand-pressed: #8ca5ff;
+  --selected: #263653;
+  --selected-text: #e0e8ff;
+  --hover: #2a2e35;
+  --surface: #1b1d20;
+  --surface-soft: #22252a;
+  --border: #3b4048;
+  --muted: var(--text-muted);
+  --text-primary: var(--text);
+  --line: #3b4048;
+  --line-soft: #30343b;
+  --sidebar: #191b1e;
+  --assistant-text: #c2a8ff;
+  --assistant-surface: #282137;
+  --assistant-line: #4b3c68;
+  background: #121314;
+}
+
+:root[data-theme="dark"] :where(.primary, .brand-symbol, input[type="checkbox"]:checked) {
+  --brand: #425ec6;
+  --brand-hover: #4c67d2;
+  --brand-pressed: #374fae;
+}
+
+:root[data-theme="dark"] :where(button, a, input, textarea, summary):focus-visible {
+  outline-color: var(--brand);
+}
+
 body,
 .app-shell {
   color: var(--text);
@@ -237,7 +273,7 @@ button:where(:not([data-aidcanvas] *)):hover {
 button:where(:not([data-aidcanvas] *)):focus-visible,
 a:where(:not([data-aidcanvas] *)):focus-visible,
 summary:where(:not([data-aidcanvas] *)):focus-visible {
-  outline: 2px solid #465fce70;
+  outline: 2px solid light-dark(#465fce70, color-mix(in srgb, var(--doca-dark-blue-line, #556f9c) 43.9%, transparent));
   outline-offset: 2px;
 }
 input:where(:not([data-aidcanvas] *)):focus,
@@ -252,7 +288,7 @@ textarea:where(:not([data-aidcanvas] *))::placeholder {
 }
 input:where(:not([data-aidcanvas] *)),
 textarea:where(:not([data-aidcanvas] *)) {
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
 }
 .primary {
   background: var(--brand);
@@ -280,20 +316,20 @@ textarea:where(:not([data-aidcanvas] *)) {
   color: var(--text-muted);
 }
 .danger {
-  color: #f54a45;
+  color: light-dark(#f54a45, var(--doca-dark-red, #ff9a99));
 }
 .warning {
-  color: #8f6400;
-  border-color: #f5d991;
-  background: #fff9e8;
+  color: light-dark(#8f6400, var(--doca-dark-amber, #f7c47a));
+  border-color: light-dark(#f5d991, var(--doca-dark-amber-line, #846943));
+  background: light-dark(#fff9e8, var(--doca-dark-amber-bg, #453723));
 }
 .error {
-  color: #c4322e;
-  background: #fff2f1;
-  border-color: #f8c5c3;
+  color: light-dark(#c4322e, var(--doca-dark-red, #ff9a99));
+  background: light-dark(#fff2f1, var(--doca-dark-surface, #1b1d20));
+  border-color: light-dark(#f8c5c3, var(--doca-dark-red-line, #865254));
 }
 .tag {
-  background: #f2f3f5;
+  background: light-dark(#f2f3f5, var(--doca-dark-raised, #22252a));
   color: var(--text-secondary);
 }
 .sidebar {
@@ -309,11 +345,11 @@ textarea:where(:not([data-aidcanvas] *)) {
   box-shadow: none;
 }
 .sidebar-search {
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   border-color: var(--line);
 }
 .sidebar-search:hover {
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-hover, #2a2e35));
   border-color: var(--line);
 }
 .sidebar-search span,
@@ -327,7 +363,7 @@ textarea:where(:not([data-aidcanvas] *)) {
   background: var(--hover);
 }
 .sidebar nav button.active {
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   color: var(--selected-text);
   box-shadow: inset 0 0 0 1px var(--line), 0 1px 3px #26304b05;
 }
@@ -355,7 +391,7 @@ textarea:where(:not([data-aidcanvas] *)) {
 }
 .workspace,
 .topbar {
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
 }
 .topbar {
   border-bottom-color: var(--line);
@@ -370,7 +406,7 @@ textarea:where(:not([data-aidcanvas] *)) {
   background: var(--hover);
 }
 .favorite.enabled {
-  color: #ffba37;
+  color: light-dark(#ffba37, var(--doca-dark-amber, #f7c47a));
 }
 .home-tabs {
   border-color: var(--line);
@@ -392,7 +428,7 @@ textarea:where(:not([data-aidcanvas] *)) {
   box-shadow: none;
 }
 .quick-actions > button:hover {
-  border-color: #c6cee9;
+  border-color: light-dark(#c6cee9, var(--doca-dark-blue-line, #556f9c));
   background: var(--selected);
 }
 .quick-icon {
@@ -400,7 +436,7 @@ textarea:where(:not([data-aidcanvas] *)) {
   background: var(--selected);
 }
 .quick-icon.green {
-  color: #7762bf;
+  color: light-dark(#7762bf, var(--doca-dark-purple, #c2a8ff));
   background: transparent;
 }
 .quick-actions small,
@@ -421,11 +457,11 @@ textarea:where(:not([data-aidcanvas] *)) {
   color: var(--text);
 }
 .search-field {
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   border-color: var(--line);
 }
 .search-results {
-  background: #f7f8fa;
+  background: light-dark(#f7f8fa, var(--doca-dark-surface, #1b1d20));
 }
 .search-result:hover {
   background: var(--selected);
@@ -443,7 +479,7 @@ textarea:where(:not([data-aidcanvas] *)) {
   background: var(--hover);
 }
 .menu button.danger {
-  color: #f54a45;
+  color: light-dark(#f54a45, var(--doca-dark-red, #ff9a99));
 }
 .modal {
   border-radius: 8px;
@@ -469,15 +505,15 @@ textarea:where(:not([data-aidcanvas] *)) {
   color: var(--brand);
 }
 .like-area button.liked {
-  background: #edf2ff;
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
   border-color: var(--brand);
   color: var(--brand);
 }
 .comment {
-  background: #f5f6f7;
+  background: light-dark(#f5f6f7, var(--doca-dark-raised, #22252a));
 }
 .auth {
-  background: #f5f6f7;
+  background: light-dark(#f5f6f7, var(--doca-dark-base, #121314));
 }
 .auth-card {
   border-color: var(--line);
@@ -488,7 +524,7 @@ textarea:where(:not([data-aidcanvas] *)) {
 }
 .avatar-options button.selected {
   border-color: var(--brand);
-  background: #edf2ff;
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
 }
 :root[data-theme="soft"] .sidebar {
   background: #eff0f1;
@@ -522,7 +558,7 @@ textarea:where(:not([data-aidcanvas] *)) {
   justify-content: space-between;
   text-align: left;
   border: 1px solid var(--line);
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   border-radius: 6px;
   font-weight: 400;
   box-shadow: none;
@@ -532,8 +568,8 @@ textarea:where(:not([data-aidcanvas] *)) {
     box-shadow 0.12s;
 }
 .select-trigger:hover {
-  background: #fff;
-  border-color: #b5b9c0;
+  background: light-dark(#fff, var(--doca-dark-hover, #2a2e35));
+  border-color: light-dark(#b5b9c0, var(--doca-dark-line, #3b4048));
 }
 .select-trigger:focus-visible,
 .is-open > .select-trigger {
@@ -542,7 +578,7 @@ textarea:where(:not([data-aidcanvas] *)) {
   box-shadow: 0 0 0 2px #465fce12;
 }
 .select-trigger:disabled {
-  background: #f5f6f7;
+  background: light-dark(#f5f6f7, var(--doca-dark-raised, #22252a));
   color: #bbbfc4;
   opacity: 1;
   border-color: var(--line-soft);
@@ -567,13 +603,13 @@ textarea:where(:not([data-aidcanvas] *)) {
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   border-radius: 6px;
   box-shadow: 0 4px 16px #1f232924;
   color: var(--text);
   font-size: 13px;
   scrollbar-width: thin;
-  scrollbar-color: #c9cdd4 transparent;
+  scrollbar-color: light-dark(#c9cdd4, var(--doca-dark-line, #3b4048)) transparent;
 }
 .select-option {
   min-height: 34px;
@@ -654,10 +690,10 @@ input[type="checkbox"] {
   padding: 0;
   display: inline-block;
   vertical-align: middle;
-  border: 1px solid #bbbfc4;
+  border: 1px solid light-dark(#bbbfc4, var(--doca-dark-line, #3b4048));
   border-radius: 3px;
   cursor: pointer;
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
 }
 input[type="checkbox"]:hover {
   border-color: var(--brand);

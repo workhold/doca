@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -10,7 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, type Resource } from "./api";
 import { assetImageSource } from "./asset-image";
 import { useAuth } from "./auth";
-import { colors, EmptyState, LoadingState } from "./chrome";
+import { EmptyState, LoadingState } from "./chrome";
 import { DocumentRowMetadata } from "./document-row-metadata";
 import { relativeTime } from "./format";
 import { useI18n } from "./locale";
@@ -29,6 +30,8 @@ export function ResourceList({
   empty: string;
   header?: ReactNode;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const { session } = useAuth();
   const { locale, t } = useI18n();
@@ -147,7 +150,7 @@ export function ResourceList({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   pressed: { opacity: 0.72 },
   row: {
@@ -167,4 +170,4 @@ const styles = StyleSheet.create({
   coverScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(16, 26, 44, 0.55)" },
   libraryTitle: { color: colors.onAccent, fontWeight: "700", fontSize: 21 },
   libraryFooter: { minHeight: 41, paddingHorizontal: 16, paddingVertical: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-});
+}));

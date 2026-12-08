@@ -88,6 +88,14 @@
   font-size: 12px;
   padding: 0 10px;
 }
+:root[data-theme="dark"] .topbar .share-button {
+  background: #425ec6;
+  border-color: #425ec6;
+}
+:root[data-theme="dark"] .topbar .share-button:hover {
+  background: #4b66cc;
+  border-color: #4b66cc;
+}
 
 /* Document and library dashboards scroll inside the workspace. */
 .dashboard-scroll-host:has(> :is(.dashboard-home, .dashboard-libraries)) {
@@ -698,7 +706,7 @@
 /* The folder path is the files page's header title: it reads as one, not as a crumb. */
 .app-shell[data-workspace-layout="compact"] .files-topbar-title nav button {
   min-height: 32px;
-  color: #303743;
+  color: light-dark(#303743, var(--doca-dark-text, #f0f1f3));
   font-size: 14px;
   font-weight: 600;
 }

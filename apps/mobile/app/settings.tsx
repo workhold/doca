@@ -1,24 +1,48 @@
+import { createThemedStyles, useMobileColors } from "../src/theme";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text } from "react-native-paper";
 import { htmlLang, localeLabel, locales } from "@doca/i18n";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { appearanceOptions, type Appearance } from "../../../packages/core/src/shared/appearance";
 import { useAuth } from "../src/auth";
-import { colors } from "../src/chrome";
+import { api } from "../src/api";
+import { useAccountProfile } from "../src/account-avatar";
 import { useI18n } from "../src/locale";
 import { normalizeOrigin } from "../src/session";
 
 export default function Settings() {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const { section } = useLocalSearchParams<{ section?: string }>();
   const { session, accounts, switchServer, signOut } = useAuth();
   const { locale, setLocale, t } = useI18n();
+  const client = useQueryClient();
+  const { data: profile } = useAccountProfile();
+  const appearance = useMutation({
+    mutationFn: (theme: Appearance) => {
+      const preferences = profile!.preferences;
+      return api("/me/preferences", {
+        session, method: "PUT", body: {
+          version: preferences.version,
+          theme,
+          density: preferences.density,
+          defaultSort: preferences.default_sort,
+          sortOrder: preferences.sort_order,
+        },
+      });
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["me", session?.origin] }),
+  });
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [switching, setSwitching] = useState(false);
   const switchPending = useRef(false);
   const showLanguage = section !== "servers";
   const showServers = section !== "language";
+  const showAppearance = showLanguage && showServers && !!profile;
   const title = section === "servers" ? t("mobile.me.backends")
     : section === "language" ? t("settings.language") : t("mobile.me.settings");
 
@@ -63,6 +87,30 @@ export default function Settings() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={styles.page} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title }} />
+      {showAppearance && (
+        <>
+          <Text style={styles.section} accessibilityRole="header">{t("settings.appearance")}</Text>
+          <View style={styles.card} accessibilityRole="radiogroup" accessibilityLabel={t("settings.themeGroup")}>
+            {appearanceOptions.map((option) => {
+              const current = profile.preferences.theme === option;
+              return (
+                <Pressable
+                  key={option}
+                  style={styles.row}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: current, disabled: appearance.isPending }}
+                  disabled={appearance.isPending}
+                  onPress={() => { if (!current) appearance.mutate(option); }}
+                >
+                  <Text style={[styles.name, styles.rowCopy]}>{t(`settings.theme.${option}`)}</Text>
+                  {current && <Text style={styles.mark}>{t("mobile.settings.current")}</Text>}
+                </Pressable>
+              );
+            })}
+            {appearance.error && <Text accessibilityLiveRegion="polite" style={styles.error}>{appearance.error.message}</Text>}
+          </View>
+        </>
+      )}
       {showLanguage ? (
         <>
           <Text style={styles.section}>{t("settings.language")}</Text>
@@ -148,7 +196,7 @@ export default function Settings() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, paddingBottom: 40 },
   section: { color: colors.muted, fontSize: 12, marginTop: 16, marginBottom: 8, marginLeft: 4 },
@@ -165,13 +213,13 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 12,
     color: colors.ink,
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
   },
   button: {
     height: 40,
     marginTop: 10,
     borderRadius: 8,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.action,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -188,4 +236,4 @@ const styles = StyleSheet.create({
   },
   actionText: { color: colors.accent, fontSize: 16, fontWeight: "600" },
   danger: { color: colors.danger, fontSize: 16, fontWeight: "600" },
-});
+}));

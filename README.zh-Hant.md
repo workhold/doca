@@ -71,7 +71,7 @@
 請準備 Docker Engine、Docker Compose 以及網站的 HTTP(S) 公開位址。下載 Compose 檔案，填寫 `DOCA_ORIGIN` 並產生專用的憑證主金鑰，再啟動服務。
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.15/doca-compose-v0.3.15.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.16/doca-compose-v0.3.16.yaml -o compose.yaml
 ```
 
 ```sh

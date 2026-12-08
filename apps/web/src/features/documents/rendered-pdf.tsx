@@ -234,12 +234,12 @@ function withAbort<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
 export async function exportMarkdownPdf(markdown: string, resourceId: string, filename: string, locale: Locale) {
   const mount = document.createElement("div");
   mount.className = "doca-markdown";
-  mount.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;pointer-events:none";
+  mount.style.cssText = "position:fixed;left:-10000px;color-scheme:light;top:0;width:794px;pointer-events:none";
   mount.setAttribute("aria-hidden", "true");
   document.body.append(mount);
   const root = createRoot(mount);
   try {
-    flushSync(() => root.render(<div className="exmd-editor"><MarkdownPreview value={markdown} locale={locale} resolveImageUrl={path => platformAssetId(path) ? assetUrl(platformAssetId(path)!) : ""} /></div>));
+    flushSync(() => root.render(<div className="exmd-editor"><MarkdownPreview colorMode="light" value={markdown} locale={locale} resolveImageUrl={path => platformAssetId(path) ? assetUrl(platformAssetId(path)!) : ""} /></div>));
     // Async images and Mermaid finish in the isolated preview before capture.
     const deadline = Date.now() + 20_000;
     await new Promise(resolve => setTimeout(resolve, 0));

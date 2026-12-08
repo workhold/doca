@@ -1,3 +1,4 @@
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useCurrentUserId } from "@web/shared/components/user-mention.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { blankTemplateContent } from "@core/modules/templates/content.js";
@@ -163,6 +164,7 @@ function RichSurface({
   onContent?: (read: () => Promise<unknown>) => void;
 }) {
   const { locale } = useI18n();
+  const colorMode = useEditorColorMode();
   const handle = useRef<RichTextEditorHandle | null>(null);
   useEffect(() => {
     onContent?.(() => Promise.resolve(handle.current?.getValue() ?? content));
@@ -170,7 +172,7 @@ function RichSurface({
   if (readOnly) return <VersionPreview value={content} />;
   return (
     <div className="template-rich">
-      <RichTextEditor
+      <RichTextEditor colorMode={colorMode}
         locale={locale}
         formulaRenderer={renderKatex}
         plugins={plugins}
@@ -203,6 +205,7 @@ function SheetSurface({
   // Copies from a template sheet get the same fallback as the document page.
   useSheetClipboardWriteFallback();
   const { locale } = useI18n();
+  const colorMode = useEditorColorMode();
   const currentUserId = useCurrentUserId();
   const [session, setSession] = useState<ExlsxCollaborationSession | null>(
     null,
@@ -259,7 +262,7 @@ function SheetSurface({
       {error && <Feedback message={error} tone="error" />}
       {!session && !error && <p className="empty">正在打开表格模板…</p>}
       {session && (
-        <SpreadsheetEditor
+        <SpreadsheetEditor colorMode={colorMode}
           locale={locale}
           currentUserId={currentUserId}
           workbookId={workbookId}
@@ -286,6 +289,7 @@ function CanvasSurface({
   onContent?: (read: () => Promise<unknown>) => void;
 }) {
   const { locale } = useI18n();
+  const colorMode = useEditorColorMode();
   const [model, setModel] = useState<CanvasModel | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -319,7 +323,7 @@ function CanvasSurface({
       {error && <Feedback message={error} tone="error" />}
       {!model && !error && <p className="empty">正在打开画板模板…</p>}
       {model && (
-        <CanvasEditor
+        <CanvasEditor colorMode={colorMode}
           locale={locale}
           model={model}
           hostManaged
@@ -345,6 +349,7 @@ function SlideSurface({
   onContent?: (read: () => Promise<unknown>) => void;
 }) {
   const { locale } = useI18n();
+  const colorMode = useEditorColorMode();
   const handle = useRef<PresentationWorkspaceHandle | null>(null);
   const [doc, setDoc] = useState<Y.Doc | null>(null);
   useEffect(() => {
@@ -365,7 +370,7 @@ function SlideSurface({
     <div className="surface-editor template-surface">
       {!doc && <p className="empty">正在打开演示文稿模板…</p>}
       {doc && (
-        <PresentationWorkspace
+        <PresentationWorkspace colorMode={colorMode}
           locale={locale}
           ref={handle}
           document={doc}

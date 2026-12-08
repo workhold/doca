@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "../../src/theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Tabs, useRouter, useSegments } from "expo-router";
@@ -10,7 +11,7 @@ import { AccountAvatar, useAccountProfile } from "../../src/account-avatar";
 import { api } from "../../src/api";
 import { useAppDrawer } from "../../src/app-drawer";
 import { useAuth } from "../../src/auth";
-import { colors } from "../../src/chrome";
+
 import { useI18n } from "../../src/locale";
 import { MobileNavigationArea } from "../../src/plugins/navigation";
 import { mobilePluginMessage, mobilePluginRegistry } from "../../src/plugins/registry";
@@ -18,6 +19,8 @@ import { mobilePluginMessage, mobilePluginRegistry } from "../../src/plugins/reg
 const homeToolbarExclusions = ["doca.search"];
 
 function SiteBrand() {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { session } = useAuth();
   const { data } = useQuery({
     queryKey: ["site-brand", session?.origin],
@@ -42,6 +45,8 @@ function SiteBrand() {
 }
 
 export default function TabsLayout() {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const drawer = useAppDrawer();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const isAi = useSegments().includes("ai");
@@ -148,18 +153,18 @@ export default function TabsLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   tabBar: { backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 3, paddingHorizontal: 8 },
   headerActions: { flexDirection: "row", alignItems: "center", marginRight: 8 },
   headerButton: { minWidth: 48, minHeight: 48, justifyContent: "center", alignItems: "center" },
   historyButton: { marginLeft: 4, width: 44, height: 48, justifyContent: "center", alignItems: "center" },
   pressed: { opacity: 0.66 },
   brand: { flexDirection: "row", alignItems: "center", gap: 9 },
-  brandMark: { width: 37, height: 37, borderRadius: 10, borderCurve: "continuous", backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  brandMark: { width: 37, height: 37, borderRadius: 10, borderCurve: "continuous", backgroundColor: colors.action, alignItems: "center", justifyContent: "center" },
   brandLogo: { width: 37, height: 37, borderRadius: 8, borderCurve: "continuous" },
   brandCopy: { minWidth: 0, flexShrink: 1 },
   brandName: { color: colors.ink, fontSize: 22, fontWeight: "800", letterSpacing: -0.6 },
   brandOrigin: { color: colors.secondary, fontSize: 11 },
   assistantMark: { width: 32, height: 32, borderRadius: 9, borderCurve: "continuous", backgroundColor: colors.assistantSoft, alignItems: "center", justifyContent: "center" },
   assistantTitle: { color: colors.ink, fontSize: 17, fontWeight: "700", flexShrink: 1 },
-});
+}));

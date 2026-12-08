@@ -1,3 +1,4 @@
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import { RichTextEditor, type EditorValue } from "@smartdoca/slate";
 import { useI18n } from "@web/shared/i18n.js";
 import { renderKatex } from "@smartdoca/slate/katex";
@@ -18,11 +19,12 @@ export default function VersionPreview({
   audit?: boolean;
 }) {
   const { locale } = useI18n();
+  const colorMode = useEditorColorMode();
   const attachmentPreview = useAttachmentPreview({ trash, audit });
   return (
     <div className="history-editor-preview">
       {attachmentPreview.dialog}
-      <RichTextEditor
+      <RichTextEditor colorMode={colorMode}
         locale={locale}
         formulaRenderer={renderKatex}
         plugins={plugins}

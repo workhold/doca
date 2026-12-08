@@ -13,6 +13,7 @@ import {
 } from "@core/modules/deployment/user-card.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { fail } from "@core/shared/errors.js";
+import { appearanceOptions } from "@core/shared/appearance.js";
 import type { DB, Schema } from "@db/index.js";
 import { transact } from "@db/transactions.js";
 import { registerTasks } from "./access-requests.js";
@@ -36,7 +37,7 @@ export function registerWorkspace(
 ) {
   registerDistribution(api, db, auth, admin);
   registerTasks(api, db, auth, admin);
-  const choice = (values: string[]) =>
+  const choice = (values: readonly string[]) =>
     Type.Union(values.map((x) => Type.Literal(x)));
   const version = Type.Integer({ minimum: 0 });
   api.get("/api/v1/user-card-settings", async () => {
@@ -179,7 +180,7 @@ export function registerWorkspace(
   const preferences = Type.Object(
     {
       version,
-      theme: choice(["light", "soft"]),
+      theme: choice(appearanceOptions),
       density: choice(["comfortable", "compact"]),
       defaultSort: choice(["created_at", "updated_at", "visited_at"]),
       sortOrder: choice(["asc", "desc"]),

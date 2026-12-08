@@ -1,7 +1,7 @@
 import "../shared/browser-crypto.js";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
+import { ConfigProvider, theme as antTheme } from "antd";
 import { antdLocale } from "@web/shared/antd-locale.js";
 import { AccountLogin } from "@web/features/auth/account-login.js";
 import { rememberedShareToken, takeLoginDocument } from "@web/features/auth/login-return.js";
@@ -14,6 +14,7 @@ import {
 } from "@web/shared/document-startup-cache.js";
 import { FeedbackViewport } from "@web/shared/components/feedback.js";
 import { LocaleProvider, useI18n } from "@web/shared/i18n.js";
+import { useAppearance } from "@web/shared/appearance.js";
 import { navigateToDefaultHome } from "@web/shared/navigation-layout.js";
 import { canDownloadOfflineShell, downloadOfflineShell } from "@web/shared/offline-shell.js";
 import "@web/styles/globals.css";
@@ -130,13 +131,29 @@ if (canDownloadOfflineShell()) {
 
 function LocalizedEntry() {
   const { locale } = useI18n();
+  const appearance = useAppearance();
   return (
-    <ConfigProvider locale={antdLocale(locale)}>
+    <ConfigProvider locale={antdLocale(locale)} theme={appearance === "dark" ? darkTheme : lightTheme}>
       <Entry />
       <FeedbackViewport />
     </ConfigProvider>
   );
 }
+
+// Keep Ant Design's theme provider mounted when the appearance changes.
+const lightTheme = {};
+const darkTheme = {
+  algorithm: antTheme.darkAlgorithm,
+  token: {
+    colorBgBase: "#121314",
+    colorTextBase: "#f0f1f3",
+    colorTextSecondary: "#c2c7d1",
+    colorTextTertiary: "#a3aab7",
+    colorTextPlaceholder: "#a3aab7",
+    colorPrimary: "#8ca5ff",
+  },
+  components: { Button: { primaryColor: "#101632" } },
+};
 
 createRoot(document.getElementById("root")!).render(
   <LocaleProvider><LocalizedEntry /></LocaleProvider>,

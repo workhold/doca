@@ -1,8 +1,9 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { ChevronRight, Ellipsis, Square, SquareCheck } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
-import { colors } from "./chrome";
+
 import { useI18n } from "./locale";
 
 export function FileBrowserRow({
@@ -16,6 +17,8 @@ export function FileBrowserRow({
   disabled?: boolean;
   selected?: boolean;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { t } = useI18n();
   return (
     <View style={styles.row}>
@@ -53,7 +56,7 @@ export function FileBrowserRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   main: { flex: 1, minHeight: 63, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingLeft: 16, paddingRight: 12 },
   leading: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
@@ -63,4 +66,4 @@ const styles = StyleSheet.create({
   menu: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center", marginRight: 4 },
   pressed: { backgroundColor: colors.bg },
   selected: { backgroundColor: colors.selected },
-});
+}));

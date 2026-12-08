@@ -319,6 +319,7 @@ export async function registerRealtime(
         if (c.user && (await valid(c))) {
           send(c, { type: "notifications.changed" });
           send(c, { type: "policy.changed" });
+          send(c, { type: "preferences.changed" });
         }
       await statistics();
       return;
@@ -350,6 +351,12 @@ export async function registerRealtime(
       for (const c of clients)
         if (c.user && (!users || users.has(c.user.id)) && (await valid(c)))
           send(c, { type: "notifications.changed" });
+      return;
+    }
+    if (event.type === "preferences.changed") {
+      for (const c of clients)
+        if (c.user?.id === event.userId && (await valid(c)) && c.user?.id === event.userId)
+          send(c, { type: "preferences.changed" });
       return;
     }
     if (event.type === "policy.changed") {
@@ -726,6 +733,10 @@ export async function registerRealtime(
       return;
     }
     const caller = await authenticate(req);
+    if (req.method === "PUT" && /^\/api\/v1\/me\/(?:preferences|profile)$/.test(req.url.split("?")[0]!)) {
+      if (caller) await clusterEvent({ type: "preferences.changed", userId: caller.id });
+      return;
+    }
     let room = /\/(?:resources|invitations)\/([a-f0-9-]{36})/.exec(
       req.url,
     )?.[1];

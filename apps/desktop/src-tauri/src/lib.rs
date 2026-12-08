@@ -37,6 +37,7 @@ struct AppState {
     directory: PathBuf,
     settings: Mutex<settings::Settings>,
     manager_locale: Mutex<Option<&'static str>>,
+    panel_appearance: Mutex<HashMap<&'static str, (Uuid, bool)>>,
     operation: Mutex<()>,
     login: Mutex<()>,
     proxy: Mutex<Vec<ActiveProxy>>,
@@ -62,6 +63,7 @@ struct ProfilesView {
     endpoints: Vec<EndpointView>,
     workspace_open: bool,
     manager_locale: Option<&'static str>,
+    manager_dark: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -544,6 +546,12 @@ async fn get_profiles(
             .keys()
             .any(|label| label.starts_with("workspace-")),
         manager_locale: *state.manager_locale.lock().await,
+        manager_dark: state
+            .panel_appearance
+            .lock()
+            .await
+            .get("main")
+            .is_some_and(|(_, dark)| *dark),
     })
 }
 
@@ -1096,6 +1104,18 @@ async fn handle_session_end(app: tauri::AppHandle, generation: Uuid) {
         Ok(())
     });
     stop_endpoint_proxies(&state, &endpoint_id, Some(&account_id)).await;
+    let panels = state.panel_appearance.lock().await;
+    let ended_panels: Vec<_> = panels
+        .iter()
+        .filter_map(|(label, (owner, _))| (*owner == generation).then_some(*label))
+        .collect();
+    drop(panels);
+    for label in ended_panels {
+        state.panel_appearance.lock().await.remove(label);
+        if let Some(window) = app.get_webview_window(label) {
+            apply_window_appearance(&window, false);
+        }
+    }
     if let Some(manager) = app.get_webview_window("main") {
         let _ = manager.show();
         let _ = manager.set_focus();
@@ -1109,6 +1129,16 @@ async fn handle_session_end(app: tauri::AppHandle, generation: Uuid) {
         }
     }
     let _ = app.emit("desktop-session-ended", ());
+}
+
+pub(crate) fn apply_window_appearance(window: &tauri::WebviewWindow, dark: bool) {
+    let theme = if dark {
+        tauri::Theme::Dark
+    } else {
+        tauri::Theme::Light
+    };
+    let _ = window.set_theme(Some(theme));
+    let _ = window.emit("desktop-appearance", dark);
 }
 
 // Window teardown must not run the user's CloseRequested handler: Tauri
@@ -1329,13 +1359,20 @@ async fn open_profile_inner(
     let generation = Uuid::new_v4();
     let control_app = app.clone();
     let control_endpoint = id.clone();
+    let control_account = account_id.clone();
     let controller = tokio::spawn(async move {
         while let Some(message) = control_receiver.recv().await {
             match message {
-                proxy::Control::ShowManager(locale) => {
+                proxy::Control::ShowManager(locale, dark) => {
                     if let Some(window) = control_app.get_webview_window("main") {
+                        let state = control_app.state::<AppState>();
+                        state
+                            .panel_appearance
+                            .lock()
+                            .await
+                            .insert("main", (generation, dark));
+                        apply_window_appearance(&window, dark);
                         if let Some(locale) = locale {
-                            let state = control_app.state::<AppState>();
                             *state.manager_locale.lock().await = Some(locale);
                             let _ = control_app.emit_to(
                                 tauri::EventTarget::webview_window("main"),
@@ -1351,12 +1388,43 @@ async fn open_profile_inner(
                 proxy::Control::ShowMaintenance {
                     panel,
                     locale,
+                    dark,
                     reply,
                 } => {
                     let app = control_app.clone();
                     tokio::spawn(async move {
-                        let _ = reply.send(maintenance::show_panel(&app, panel, locale).await);
+                        let _ = reply.send(
+                            maintenance::show_panel(&app, panel, locale, generation, dark).await,
+                        );
                     });
+                }
+                proxy::Control::Appearance(dark) => {
+                    let state = control_app.state::<AppState>();
+                    let ids = state
+                        .sessions
+                        .lock()
+                        .ok()
+                        .and_then(|sessions| {
+                            sessions.windows_for(&control_endpoint, &control_account)
+                        })
+                        .unwrap_or_default();
+                    for window in ids {
+                        if let Some(window) =
+                            control_app.get_webview_window(&format!("workspace-{}", window.id))
+                        {
+                            apply_window_appearance(&window, dark);
+                        }
+                    }
+                    let mut panels = state.panel_appearance.lock().await;
+                    for (label, (owner, selected)) in panels.iter_mut() {
+                        if *owner != generation || *selected == dark {
+                            continue;
+                        }
+                        *selected = dark;
+                        if let Some(window) = control_app.get_webview_window(label) {
+                            apply_window_appearance(&window, dark);
+                        }
+                    }
                 }
                 proxy::Control::Action(action, reply) => {
                     let _ = reply.send(handle_action(&control_app, generation, action).await);
@@ -1527,6 +1595,7 @@ pub fn run() {
                 directory,
                 settings: Mutex::new(stored),
                 manager_locale: Mutex::new(None),
+                panel_appearance: Mutex::new(HashMap::new()),
                 operation: Mutex::new(()),
                 login: Mutex::new(()),
                 proxy: Mutex::new(Vec::new()),

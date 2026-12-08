@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "../src/theme";
 import { notificationMessageKey } from "@doca/i18n";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Redirect, Stack, useFocusEffect, useRouter } from "expo-router";
@@ -7,7 +8,7 @@ import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 import { api } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors, EmptyState, LoadingState } from "../src/chrome";
+import { EmptyState, LoadingState } from "../src/chrome";
 import { useI18n } from "../src/locale";
 import { mobileNotificationTarget, type NoticeReference } from "../src/notification-target";
 import type { Session } from "../src/session";
@@ -29,6 +30,8 @@ export default function Notifications() {
 }
 
 function NoticeList({ session }: { session: Session }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { t } = useI18n();
   const router = useRouter();
   const query = useInfiniteQuery({
@@ -146,7 +149,7 @@ function NoticeList({ session }: { session: Session }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   toolbar: { marginHorizontal: 16, alignItems: "center", gap: 10, flexDirection: "row", justifyContent: "space-between" },
   muted: { color: colors.secondary, fontSize: 13 },
@@ -156,4 +159,4 @@ const styles = StyleSheet.create({
   unread: { backgroundColor: colors.selected },
   copy: { flex: 1, gap: 3 },
   title: { color: colors.ink, fontWeight: "600" },
-});
+}));

@@ -9,15 +9,15 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  color: #646a73;
-  background: white;
-  border: 1px solid #dee0e3;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
+  background: light-dark(white, var(--doca-dark-surface, #1b1d20));
+  border: 1px solid light-dark(#dee0e3, var(--doca-dark-line, #3b4048));
   border-radius: 6px;
   box-shadow: 0 3px 12px #1f232914;
 }
 .outline-floating-toggle:hover {
-  color: #3370ff;
-  background: #f0f4ff;
+  color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
+  background: light-dark(#f0f4ff, var(--doca-dark-hover, #2a2e35));
 }
 /* Dialog portals to body: never depend on an editor ancestor for positioning. */
 .modal-shade.outline-drawer-shade {
@@ -65,8 +65,8 @@
   text-overflow: ellipsis;
 }
 .outline-drawer-links button:hover {
-  background: #edf2ff;
-  color: #3370ff;
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
+  color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
 }
 @keyframes outline-slide-in {
   from {

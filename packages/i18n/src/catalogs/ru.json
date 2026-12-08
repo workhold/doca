@@ -2615,6 +2615,8 @@
   "settings.intro": "Эти предпочтения касаются только вас.",
   "settings.appearance": "Внешний вид и навигация",
   "settings.themeGroup": "Тема",
+  "settings.theme.dark": "Тёмная",
+  "settings.theme.darkHint": "Чёрный фон и светлый текст",
   "settings.theme.light": "Свет",
   "settings.theme.lightHint": "Ясно и сосредоточено на содержании",
   "settings.theme.soft": "Мягкий серый",

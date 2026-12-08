@@ -4,9 +4,9 @@
   gap: clamp(32px, 6vw, 104px);
   padding: clamp(24px, 5vh, 56px) clamp(20px, 5vw, 72px);
   background:
-    radial-gradient(ellipse 64% 64% at 22% 25%, #fff4e6, transparent 75%),
-    radial-gradient(ellipse 58% 64% at 30% 85%, #e8ebfb, transparent 85%),
-    #f6f7fb;
+    radial-gradient(ellipse 64% 64% at 22% 25%, light-dark(#fff4e6, var(--doca-dark-amber-bg, #453723)), transparent 75%),
+    radial-gradient(ellipse 58% 64% at 30% 85%, light-dark(#e8ebfb, var(--doca-dark-blue-bg, #263653)), transparent 85%),
+    light-dark(#f6f7fb, var(--doca-dark-surface, #1b1d20));
 }
 
 .auth-login > .account-login-card {
@@ -29,7 +29,7 @@
 }
 
 .auth-login .auth-story h1 > span {
-  color: #494b91;
+  color: light-dark(#494b91, var(--doca-dark-blue, #9db3ff));
 }
 
 .auth-login .auth-story > p {
@@ -69,16 +69,16 @@
   top: 50%;
   inset-inline-start: 11px;
   translate: 0 -50%;
-  color: #5f719e;
+  color: light-dark(#5f719e, var(--doca-dark-blue, #9db3ff));
   pointer-events: none;
 }
 
 .auth-login-language > .select-trigger,
 .auth-login-actions .auth-login-qr-toggle {
   min-height: 44px;
-  border: 1px solid #dfe5f2;
+  border: 1px solid light-dark(#dfe5f2, var(--doca-dark-subtle, #30343b));
   border-radius: 9px;
-  background: #f7f9fe;
+  background: light-dark(#f7f9fe, var(--doca-dark-surface, #1b1d20));
 }
 
 .auth-login-language > .select-trigger {
@@ -92,8 +92,8 @@
 
 .auth-login-language > .select-trigger:hover,
 .auth-login-language.is-open > .select-trigger {
-  border-color: #acbae7;
-  background: #edf2ff;
+  border-color: light-dark(#acbae7, var(--doca-dark-blue-line, #556f9c));
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
 }
 
 .auth-login-qr-toggle {
@@ -104,7 +104,7 @@
 
 .auth-login-actions .auth-login-qr-toggle:is(:hover, [aria-pressed="true"]) {
   color: var(--brand);
-  background: #edf2ff;
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
 }
 
 .auth-login-language > .select-trigger:focus-visible,
@@ -128,13 +128,13 @@
 }
 
 .auth-language-popover .select-option.selected {
-  color: #344cac;
-  background: #edf2ff;
+  color: light-dark(#344cac, var(--doca-dark-blue, #9db3ff));
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
   font-weight: 600;
 }
 
 .auth-language-popover .select-option.highlighted {
-  background: #e6edf9;
+  background: light-dark(#e6edf9, var(--doca-dark-blue-bg, #263653));
 }
 
 .auth-login-content {

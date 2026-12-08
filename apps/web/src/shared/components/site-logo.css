@@ -19,6 +19,10 @@
   height: 100%;
   object-fit: contain;
 }
+:root[data-theme="dark"] .site-logo-custom img[src] {
+  border-radius: 5px;
+  filter: drop-shadow(0 0 1px #ccd3e1);
+}
 .auth-site-brand {
   display: flex;
   align-items: center;

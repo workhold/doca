@@ -229,7 +229,7 @@ html[data-editor-shell="mobile"] .sk-table-block th svg {
   min-height: 64px;
   padding: 0 22px;
   gap: 20px;
-  background: #fff;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   position: relative;
   z-index: 25;
   flex-wrap: nowrap;
@@ -257,17 +257,17 @@ html[data-editor-shell="mobile"] .sk-table-block th svg {
   height: 30px;
   min-width: 30px;
   padding: 5px;
-  color: #8f959e;
+  color: light-dark(#8f959e, var(--doca-dark-muted, #a3aab7));
 }
 .document-topbar-title .favorite.enabled {
-  color: #edb445;
+  color: light-dark(#edb445, var(--doca-dark-amber, #f7c47a));
 }
 .document-topbar-title .pin.enabled {
-  color: #3370ff;
+  color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
 }
 .last-editor {
   font-size: 12px;
-  color: #8f959e;
+  color: light-dark(#8f959e, var(--doca-dark-muted, #a3aab7));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -323,7 +323,7 @@ html[data-editor-shell="mobile"] .sk-table-block th svg {
 .document-topbar-actions .share-button {
   background: #3370ff;
   color: #fff;
-  border: 1px solid #3370ff;
+  border: 1px solid light-dark(#3370ff, var(--doca-dark-blue-line, #556f9c));
   white-space: nowrap;
   border-radius: 6px;
   height: 34px;
@@ -341,19 +341,19 @@ html[data-editor-shell="mobile"] .sk-table-block th svg {
   flex: none;
   border: 0;
   background: transparent;
-  color: #646a73;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
 }
 .document-back-button:hover {
-  color: #1f2329;
-  background: #f2f3f5;
+  color: light-dark(#1f2329, var(--doca-dark-text, #f0f1f3));
+  background: light-dark(#f2f3f5, var(--doca-dark-hover, #2a2e35));
 }
 .document-info {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border-bottom: 1px solid #eff0f1;
+  border-bottom: 1px solid light-dark(#eff0f1, var(--doca-dark-subtle, #30343b));
   padding: 12px 12px 16px !important;
-  color: #646a73;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
   font-size: 12px;
   line-height: 1.6;
 }

@@ -4,6 +4,10 @@
 
 本页为宿主 0.2.23 的主要接口索引。运行中的 `/api/openapi.json` 提供已注册路由及 schema，服务端代码是授权、未标注字段和行为限制的最终依据。旧接口记录见[研发资料](research.zh-CN.md)，不能据此调用当前发行版。
 
+## 个人外观
+
+`GET /me` 返回当前账号的偏好。通过 `PUT /me/preferences` 提交版本、外观、密度及排序字段，`theme` 支持 `light`、`soft` 和 `dark`。版本过期时返回 HTTP 409。提交成功后，同账号的连接收到 `preferences.changed` 并重新读取设置。
+
 ## 通用约定
 
 下表路径以 `/api/v1` 为前缀。浏览器使用 HttpOnly 会话 Cookie；写请求要求配置的 Host 和同源 Origin。原生客户端使用宿主认证 Bearer 会话，插件 WebView 使用受限的插件会话。公开资源只开放其实际允许的读入口。

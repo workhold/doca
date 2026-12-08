@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
@@ -6,7 +7,7 @@ import { Button, Dialog, Portal, Text, TextInput } from "react-native-paper";
 import { forgetAiDraft } from "./ai-drafts";
 import { getAiSession, setAiSession } from "./ai-session";
 import { api, ApiError } from "./api";
-import { colors } from "./chrome";
+
 import { useI18n } from "./locale";
 import type { Session } from "./session";
 
@@ -28,6 +29,8 @@ export function AiSessionActions({ item, session, close, onChange, preferences }
   onChange?: (action: "rename" | "archive" | "restore" | "delete") => void;
   preferences?: boolean;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { t } = useI18n();
   const client = useQueryClient();
   const router = useRouter();
@@ -140,7 +143,7 @@ export function AiSessionActions({ item, session, close, onChange, preferences }
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   dialog: { backgroundColor: colors.card },
   feedback: { marginTop: 8, color: colors.danger },
-});
+}));

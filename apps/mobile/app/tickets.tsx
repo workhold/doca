@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../src/theme";
 import { htmlLang, type MessageKey } from "@doca/i18n";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -6,7 +7,7 @@ import { Clipboard, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "react-native-paper";
 import { api, isAccessDenied } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors, EmptyState, LoadingState } from "../src/chrome";
+import { EmptyState, LoadingState } from "../src/chrome";
 import { useI18n } from "../src/locale";
 import { idPattern, roleText, useAccessWrite, type PermissionKind, type Person } from "../src/permissions/api";
 import { usePull } from "../src/query-cache";
@@ -52,6 +53,7 @@ export default function Tickets() {
 }
 
 function TicketList({ resourceKind, resourceId }: { resourceKind: PermissionKind | ""; resourceId?: string }) {
+  const styles = useStyles();
   const { session } = useAuth();
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -114,6 +116,7 @@ function TicketList({ resourceKind, resourceId }: { resourceKind: PermissionKind
 }
 
 function TicketDetail({ id }: { id: string }) {
+  const styles = useStyles();
   const { session } = useAuth();
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -210,7 +213,7 @@ function TicketDetail({ id }: { id: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   muted: { color: colors.secondary },
-});
+}));

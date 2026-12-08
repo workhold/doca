@@ -35,10 +35,10 @@
   background: rgb(120 130 150 / 4%) !important;
 }
 .doca-markdown .cm-editor .cm-scroller .cm-selectionBackground {
-  background: #dce6ff;
+  background: light-dark(#dce6ff, var(--doca-dark-blue-bg, #263653));
 }
 .doca-markdown .cm-editor.cm-focused .cm-scroller .cm-selectionBackground {
-  background: #b9ceff;
+  background: light-dark(#b9ceff, var(--doca-dark-blue-bg, #263653));
 }
 .markdown-toolbar {
   display: flex;
@@ -50,8 +50,8 @@
 .markdown-toolbar > .region-comment-add {
   flex: none;
   margin-right: 12px;
-  border-left: 1px solid #dfe3ea;
-  color: #b88700;
+  border-left: 1px solid light-dark(#dfe3ea, var(--doca-dark-subtle, #30343b));
+  color: light-dark(#b88700, var(--doca-dark-amber, #f7c47a));
   border-radius: 0;
   width: 36px;
   height: 32px;
@@ -95,8 +95,8 @@
 }
 .type-icon.markdown,
 .tree-row .document-type-icon.type-markdown {
-  color: #7950b8;
-  background: #f3edff;
+  color: light-dark(#7950b8, var(--doca-dark-purple, #c2a8ff));
+  background: light-dark(#f3edff, var(--doca-dark-purple-bg, #33274b));
 }
 .markdown-sdk-container {
   width: 100%;

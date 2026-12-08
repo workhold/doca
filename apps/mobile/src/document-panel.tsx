@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -6,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ranks, type Role } from "../../../packages/core/src/modules/access/roles";
 import { api, ApiError, isAccessDenied, type Resource } from "./api";
 import { useAuth } from "./auth";
-import { colors, LoadingState } from "./chrome";
+import { LoadingState } from "./chrome";
 import { relativeTime } from "./format";
 import { useI18n } from "./locale";
 import { useAccessOverview } from "./permissions/api";
@@ -84,6 +85,8 @@ export function DocumentPanel({ id, close, onRename, openWorkspace }: {
   onRename: (title: string) => void;
   openWorkspace: () => void;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const { t } = useI18n();
@@ -365,13 +368,13 @@ function DocumentRename({ id, saved }: { id: string; saved: (title: string) => v
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   page: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 16 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { color: colors.ink, fontSize: 20, fontWeight: "600" },
   tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
   chip: {
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
@@ -389,7 +392,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   stat: {
     width: "47%",
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
@@ -397,7 +400,7 @@ const styles = StyleSheet.create({
   },
   statValue: { color: colors.ink, fontSize: 22, fontWeight: "600" },
   row: {
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
@@ -406,4 +409,4 @@ const styles = StyleSheet.create({
   },
   rowTitle: { color: colors.ink, fontSize: 15, fontWeight: "600" },
   snapshot: { color: colors.ink, fontSize: 15, lineHeight: 22 },
-});
+}));

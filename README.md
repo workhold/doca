@@ -68,12 +68,12 @@ Co-edit in real time, leave comments, and review version history. Organize your 
 
 ## Quick start with Docker
 
-Run Doca on your own server with SQLite and local file storage. A fresh installation uses one Compose file and requires Docker Engine, Docker Compose, and an HTTP(S) reverse proxy. Existing installations must read the [release requirements](https://workhold.github.io/doca/#/en/releases/0.3.15) and retain their project name, volumes, databases, attachments and master key.
+Run Doca on your own server with SQLite and local file storage. A fresh installation uses one Compose file and requires Docker Engine, Docker Compose, and an HTTP(S) reverse proxy. Existing installations must read the [release requirements](https://workhold.github.io/doca/#/en/releases/0.3.16) and retain their project name, volumes, databases, attachments and master key.
 
 ```sh
 # 1. Download the standalone configuration into a permanent deployment directory
 mkdir doca && cd doca
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.15/doca-compose-v0.3.15.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.16/doca-compose-v0.3.16.yaml -o compose.yaml
 
 # 2. Generate the master key with openssl rand -hex 32
 # Edit compose.yaml: fill in DOCA_ORIGIN and DOCA_CREDENTIAL_MASTER_KEY
@@ -168,7 +168,7 @@ Enable MCP in personal settings, create a service, and copy its generated client
 - [Deployment and configuration](https://workhold.github.io/doca/#/en/operations/deployment)
 - [Plugin development](https://workhold.github.io/doca/#/en/plugins/plugin-development)
 - [HTTP API](https://workhold.github.io/doca/#/en/reference/api); the running application also provides `/api/openapi.json`.
-- [Release notes](https://workhold.github.io/doca/#/en/releases/0.3.15)
+- [Release notes](https://workhold.github.io/doca/#/en/releases/0.3.16)
 - [Documentation source](docs/README.md)
 
 For a documentation preview, run `pnpm docs:dev` and open `http://127.0.0.1:39140/#/en/`. `pnpm docs:check` verifies language editions and local links. See the GitHub Pages setup in [documentation maintenance](docs/documentation.md).

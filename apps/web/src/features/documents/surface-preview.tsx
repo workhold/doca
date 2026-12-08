@@ -1,3 +1,4 @@
+import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useCanvasRichExtensions } from "./canvas-rich-extensions.js";
 import { useSheetClipboardWriteFallback } from "@web/features/documents/sheet-clipboard-write-fallback.js";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -43,6 +44,7 @@ export default function SurfacePreview({
   audit?: boolean;
 }) {
   const { t, locale } = useI18n();
+  const colorMode = useEditorColorMode();
   const currentUserId = useCurrentUserId();
   const richTextExtensions = useCanvasRichExtensions();
   // The sheet is shown read only here, yet a reader may still copy from it.
@@ -120,7 +122,7 @@ export default function SurfacePreview({
       {attachmentPreview.dialog}
       <Feedback message={error} tone="error" />
       {model instanceof Y.Doc ? (
-        <PresentationWorkspace
+        <PresentationWorkspace colorMode={colorMode}
           locale={locale}
           document={model}
           onImagePreview={attachmentPreview.onSlidesImagePreview}
@@ -134,7 +136,7 @@ export default function SurfacePreview({
           }}
         />
       ) : model instanceof CanvasModel ? (
-        <CanvasEditor
+        <CanvasEditor colorMode={colorMode}
           locale={locale}
           model={model}
           hostManaged
@@ -153,7 +155,7 @@ export default function SurfacePreview({
           onAttachmentPreview={attachmentPreview.onCanvasAttachmentPreview}
         />
       ) : model ? (
-        <SpreadsheetEditor
+        <SpreadsheetEditor colorMode={colorMode}
           locale={locale}
           currentUserId={currentUserId}
           onAttachmentPreview={attachmentPreview.onSheetAttachmentPreview}

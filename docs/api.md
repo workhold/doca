@@ -4,6 +4,10 @@
 
 This is an index of principal host 0.2.23 routes. The running `/api/openapi.json` describes registered routes and schemas; server code defines authorization, unannotated fields, and behavior limits. Former interfaces are retained in [research](research.md) and cannot be assumed available today.
 
+## Personal appearance
+
+`GET /me` returns the authenticated account’s preferences. `PUT /me/preferences` accepts `light`, `soft`, or `dark` as `theme`, together with the current preferences revision and the existing density and sort fields. A stale revision returns HTTP 409. Connected sessions for that account receive `preferences.changed` after a successful commit and read their own current preferences.
+
 ## Conventions
 
 Table paths have the `/api/v1` prefix. Browsers use HttpOnly session cookies; writes require the configured Host and same-origin Origin. Native clients use host-authenticated Bearer sessions; plugin WebViews use scoped plugin sessions. Public resources expose only their authorized read paths.

@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "../../../src/theme";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -9,7 +10,7 @@ import { HelperText, Text, TextInput } from "react-native-paper";
 import { ApiError, api, isAccessDenied } from "../../../src/api";
 import { assetImageSource } from "../../../src/asset-image";
 import { useAuth } from "../../../src/auth";
-import { colors, EmptyState, LoadingState } from "../../../src/chrome";
+import { EmptyState, LoadingState } from "../../../src/chrome";
 import { canManageLibrary, refreshResources, useLibrary, type LibraryResource } from "../../../src/library-data";
 import { useI18n } from "../../../src/locale";
 import { accessRoute } from "../../../src/permissions/api";
@@ -42,6 +43,8 @@ export default function LibrarySettings() {
 }
 
 function SettingsForm({ library, session }: { library: LibraryResource; session: Session }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const { t } = useI18n();
   const router = useRouter();
   const client = useQueryClient();
@@ -163,8 +166,8 @@ function SettingsForm({ library, session }: { library: LibraryResource; session:
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   preview: { height: 128, backgroundColor: colors.bg, borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   help: { color: colors.secondary },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-});
+}));

@@ -1,8 +1,9 @@
+import { useMobileColors } from "../theme";
 import type { MessageKey } from "@doca/i18n";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, TextInput } from "react-native-paper";
-import { colors, LoadingState } from "../chrome";
+import { LoadingState } from "../chrome";
 import { useI18n } from "../locale";
 import { FormButton, FormChoices, FormFeedback, FormRow, FormSection, FormToggle } from "../resource-forms";
 import { accessPath, accessRoute, publicRoles, roleText, useAccessQuery, useAccessWrite, type PermissionTarget, type ResourceOverview } from "./api";
@@ -13,6 +14,7 @@ export function PolicyInheritance({ data, field, reset, disabled }: {
   reset: () => void;
   disabled: boolean;
 }) {
+  const colors = useMobileColors();
   const { t } = useI18n();
   if (data.accessMode !== "inherit") return null;
   return data.inheritedFields.includes(field)
@@ -21,6 +23,7 @@ export function PolicyInheritance({ data, field, reset, disabled }: {
 }
 
 export function ResourcePolicy({ target, data }: { target: PermissionTarget; data: ResourceOverview }) {
+  const colors = useMobileColors();
   const { t } = useI18n();
   const router = useRouter();
   const write = useAccessWrite(target.kind);
@@ -77,6 +80,7 @@ export function ResourcePolicy({ target, data }: { target: PermissionTarget; dat
 }
 
 export function FolderPublication({ target }: { target: PermissionTarget }) {
+  const colors = useMobileColors();
   const { t } = useI18n();
   const publication = useAccessQuery<{ enabled: boolean; revision: number }>(target, "publication");
   const write = useAccessWrite("folder");
@@ -96,6 +100,7 @@ export function FolderPublication({ target }: { target: PermissionTarget }) {
 }
 
 export function AccessRequestForm({ target, data }: { target: PermissionTarget; data: ResourceOverview }) {
+  const colors = useMobileColors();
   const { t } = useI18n();
   const router = useRouter();
   const [role, setRole] = useState(data.rank < 1 ? "reader" : data.rank < 3 ? "editor" : "manager");

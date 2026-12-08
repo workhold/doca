@@ -90,14 +90,14 @@
 .icon.permission-grant-remove {
   border: 0;
   background: transparent;
-  color: #bd4545;
+  color: light-dark(#bd4545, var(--doca-dark-red, #ff9a99));
 }
 .icon.permission-grant-remove:hover {
-  color: #b42318;
+  color: light-dark(#b42318, var(--doca-dark-red, #ff9a99));
   background: var(--hover);
 }
 .icon.permission-grant-remove:disabled {
-  color: #b6bcc6;
+  color: light-dark(#b6bcc6, var(--doca-dark-muted, #a3aab7));
   background: transparent;
 }
 .permission-grant-secondary {
@@ -178,8 +178,8 @@
   font-size: 12px;
 }
 .permission-remove-confirm-actions .permission-remove-confirm-submit {
-  color: #bd4545;
-  border-color: #f0caca;
+  color: light-dark(#bd4545, var(--doca-dark-red, #ff9a99));
+  border-color: light-dark(#f0caca, var(--doca-dark-red-line, #865254));
 }
 @media (max-width: 700px) {
   .permissions-member.permission-grant-row {

@@ -1,3 +1,4 @@
+import { createThemedStyles, useWebViewAppearance } from "../../src/theme";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useLayoutEffect, useState } from "react";
@@ -7,13 +8,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { colors } from "../../src/chrome";
+
 import { DocumentPanel } from "../../src/document-panel";
 import { useI18n } from "../../src/locale";
 import { mobileEditorScript } from "../../src/mobile-editor-css";
 import { accessRoute } from "../../src/permissions/api";
 
 export default function Document() {
+  const styles = useStyles();
+  const webViewAppearance = useWebViewAppearance();
   const { id, title, find } = useLocalSearchParams<{ id: string; title?: string; find?: string }>();
   const navigation = useNavigation();
   const router = useRouter();
@@ -65,7 +68,7 @@ export default function Document() {
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         setSupportMultipleWindows={false}
-        injectedJavaScriptBeforeContentLoaded={mobileEditorScript}
+        injectedJavaScriptBeforeContentLoaded={webViewAppearance ? webViewAppearance + mobileEditorScript : mobileEditorScript}
         injectedJavaScript={mobileEditorScript}
         onMessage={(event) => {
           try {
@@ -89,10 +92,10 @@ export default function Document() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   page: { flex: 1, backgroundColor: colors.card },
-  webview: { flex: 1 },
+  webview: { flex: 1, backgroundColor: viewColor("#ffffff", "bg") },
   status: { margin: 24 },
   actions: { flexDirection: "row", alignItems: "center" },
   action: { width: 44, height: 44, margin: 0 },
-});
+}));

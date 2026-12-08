@@ -1,3 +1,4 @@
+import { useMobileColors } from "../src/theme";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -5,7 +6,7 @@ import { Keyboard } from "react-native";
 import { HelperText, Text, TextInput } from "react-native-paper";
 import { api, type Resource } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors, EmptyState, LoadingState } from "../src/chrome";
+import { EmptyState, LoadingState } from "../src/chrome";
 import { canCreateLibraryDocument, refreshResources, useLibrary } from "../src/library-data";
 import { useI18n } from "../src/locale";
 import { FormButton, FormChoices, FormFeedback, FormSection, ResourceForm } from "../src/resource-forms";
@@ -14,6 +15,7 @@ import { formatMessage, ResourceIcon } from "../src/resource-icon";
 const formats = ["rich_text", "spreadsheet", "markdown", "canvas", "presentation"] as const;
 
 export default function CreateResource() {
+  const colors = useMobileColors();
   const params = useLocalSearchParams<{ kind?: string; libraryId?: string }>();
   const kind = params.kind === "library" ? "library" : "document";
   const libraryId = kind === "document" ? params.libraryId : undefined;

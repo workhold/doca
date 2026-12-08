@@ -38,8 +38,8 @@
 .offline-workspace-status {
   padding: 10px 12px;
   border-radius: 8px;
-  background: #fff8e8;
-  color: #704509;
+  background: light-dark(#fff8e8, var(--doca-dark-amber-bg, #453723));
+  color: light-dark(#704509, var(--doca-dark-amber, #f7c47a));
 }
 
 .offline-workspace-status > svg,
@@ -51,8 +51,8 @@
   padding-inline: 12px;
   border: 1px solid var(--line, #e1e4ea);
   border-radius: 8px;
-  background: white;
-  color: #646a73;
+  background: light-dark(white, var(--doca-dark-surface, #1b1d20));
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
 }
 
 .offline-workspace-search:focus-within {
@@ -81,7 +81,7 @@
   padding: 0;
   border: 1px solid var(--line, #e1e4ea);
   border-radius: 10px;
-  background: white;
+  background: light-dark(white, var(--doca-dark-surface, #1b1d20));
 }
 
 .offline-workspace-list li + li {
@@ -106,5 +106,5 @@
 
 .offline-workspace-list small {
   display: block;
-  color: #646a73;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
 }

@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "../theme";
 import { navigationTitle } from "@doca/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, Fragment } from "react";
@@ -36,7 +37,7 @@ import {
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { useI18n } from "../locale";
-import { colors } from "../chrome";
+
 export function useMobileNavigation() {
   const { session } = useAuth();
   const query = useQuery({
@@ -102,6 +103,8 @@ export function MobileNavigationArea({
   exclude?: readonly string[];
   iconOnly?: boolean;
 }) {
+  const colors = useMobileColors();
+  const styles = useStyles();
   const { data } = useMobileNavigation(),
     { locale, t } = useI18n(),
     router = useRouter();
@@ -196,7 +199,7 @@ export function MobileNavigationArea({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   tab: { flex: 1, minHeight: 52, minWidth: 0, alignItems: "center", justifyContent: "center", gap: 2 },
   tabIcon: { width: 46, height: 27, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   tabText: { fontSize: 11, textAlign: "center" },
@@ -207,4 +210,4 @@ const styles = StyleSheet.create({
   railActive: { backgroundColor: colors.selected },
   shortcut: { flex: 1, flexDirection: "column" },
   pressed: { opacity: 0.7 },
-});
+}));

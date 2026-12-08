@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "../src/theme";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigation, useRouter } from "expo-router";
 import { Search } from "lucide-react-native";
@@ -6,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native
 import { Text } from "react-native-paper";
 import { api, type Resource } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors } from "../src/chrome";
+
 import { DocumentRowMetadata } from "../src/document-row-metadata";
 import { useI18n } from "../src/locale";
 import { formatMessage, ResourceIcon, splitTitleIcon } from "../src/resource-icon";
@@ -51,6 +52,8 @@ function openFile(router: ReturnType<typeof useRouter>, file: FileHit) {
 }
 
 export default function SearchScreen() {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const navigation = useNavigation();
   const router = useRouter();
   const { t } = useI18n();
@@ -179,13 +182,12 @@ export default function SearchScreen() {
           </Pressable>
         ))}
 
-
       </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors, viewColor) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   document: { flexDirection: "row", alignItems: "center", gap: 10 },
   documentCopy: { flex: 1, minWidth: 0 },
@@ -196,7 +198,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 12,
     paddingLeft: 12,
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
@@ -210,7 +212,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 12,
     borderRadius: 14,
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
   },
@@ -224,7 +226,7 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
     marginBottom: 8,
-    backgroundColor: "#fff",
+    backgroundColor: viewColor("#fff", "card"),
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.lineSoft,
@@ -234,4 +236,4 @@ const styles = StyleSheet.create({
   },
   cardTitle: { color: colors.ink, fontSize: 15, fontWeight: "600" },
   cardMeta: { color: colors.muted, fontSize: 13, lineHeight: 18 },
-});
+}));

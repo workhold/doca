@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../src/theme";
 import { createTranslator, localeNames, locales, type Locale } from "@doca/i18n";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
@@ -8,7 +9,7 @@ import { Button, HelperText, Menu, Text, TextInput } from "react-native-paper";
 import { z } from "zod";
 import { ApiError, readSiteLocale } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors } from "../src/chrome";
+
 import { normalizeOrigin } from "../src/session";
 import { systemErrorMessage } from "../src/system-errors";
 
@@ -31,6 +32,7 @@ type FormValues = z.infer<typeof schema>;
 type Connection = { status: "idle" | "connecting" | "failed" } | { status: "connected"; locale: Locale };
 
 export default function Login() {
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ origin?: string; add?: string }>();
   const adding = params.add === "1";
@@ -228,11 +230,11 @@ export default function Login() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: { flex: 1, backgroundColor: colors.bg },
   page: { padding: 24, paddingTop: 72, gap: 4 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   title: { color: colors.ink },
   hint: { marginBottom: 16, color: colors.secondary },
   connect: { alignSelf: "flex-start", marginBottom: 8 },
-});
+}));

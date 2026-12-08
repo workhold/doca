@@ -83,12 +83,14 @@ pub enum Action {
 }
 
 pub enum Control {
-    ShowManager(Option<&'static str>),
+    ShowManager(Option<&'static str>, bool),
     ShowMaintenance {
         panel: crate::maintenance::Panel,
         locale: Option<&'static str>,
+        dark: bool,
         reply: oneshot::Sender<Result<(), String>>,
     },
+    Appearance(bool),
     Action(Action, oneshot::Sender<Result<serde_json::Value, String>>),
     SaveFile {
         path: String,
@@ -166,13 +168,35 @@ fn requested_locale(headers: &HeaderMap) -> Option<&'static str> {
         .and_then(|value| LOCALES.into_iter().find(|locale| *locale == value))
 }
 
+fn dark_appearance(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-doca-appearance")
+        .is_some_and(|value| value == "dark")
+}
+
+async fn appearance(State(config): State<Arc<ProxyConfig>>, headers: HeaderMap) -> StatusCode {
+    if !allowed_post(&config, &headers) {
+        return StatusCode::FORBIDDEN;
+    }
+    match config
+        .control
+        .send(Control::Appearance(dark_appearance(&headers)))
+    {
+        Ok(()) => StatusCode::NO_CONTENT,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
 async fn show_manager(State(config): State<Arc<ProxyConfig>>, headers: HeaderMap) -> StatusCode {
     if !allowed_post(&config, &headers) {
         return StatusCode::FORBIDDEN;
     }
     if config
         .control
-        .send(Control::ShowManager(requested_locale(&headers)))
+        .send(Control::ShowManager(
+            requested_locale(&headers),
+            dark_appearance(&headers),
+        ))
         .is_err()
     {
         return StatusCode::SERVICE_UNAVAILABLE;
@@ -192,6 +216,7 @@ async fn show_maintenance(
     let action = Control::ShowMaintenance {
         panel,
         locale: requested_locale(&headers),
+        dark: dark_appearance(&headers),
         reply,
     };
     if config.control.send(action).is_err() {
@@ -640,6 +665,7 @@ pub async fn start(
         .route("/_doca/window/{id}", get(tab_shell))
         .route("/_doca/manager", post(show_manager))
         .route("/_doca/maintenance/{panel}", post(show_maintenance))
+        .route("/_doca/appearance", post(appearance))
         .route("/_doca/session", get(session_snapshot))
         .route("/_doca/action", post(session_action))
         .route("/_doca/events", get(session_events))
@@ -998,7 +1024,7 @@ mod tests {
                 StatusCode::NO_CONTENT
             );
             assert!(
-                matches!(receiver.try_recv(), Ok(Control::ShowManager(locale)) if locale == expected)
+                matches!(receiver.try_recv(), Ok(Control::ShowManager(locale, false)) if locale == expected)
             );
         }
     }
@@ -1034,6 +1060,7 @@ mod tests {
                 let Some(Control::ShowMaintenance {
                     panel: Panel::Updates,
                     locale: Some("zh-Hant"),
+                    dark: false,
                     reply,
                 }) = receiver.recv().await
                 else {

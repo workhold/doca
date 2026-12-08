@@ -4,15 +4,21 @@
 
 本文是五种编辑器的集成源文档，子包通过可在仓库外使用的 [skill 引用](../skills/doca-editor-integration/references/integration.md)读取。按安装包真实导出使用接口，目标能力与未实现项不能作为已有 API；实时协同要求遵守[协同契约](collaboration-sdk-contract.zh-CN.md)。
 
+## 文档外观
+
+Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 `colorMode?: "light" | "dark"`。省略时使用浅色。宿主在个人设置保存外观，并将同一模式传给编辑、只读、预览和移动端 WebView。柔和外观使用浅色编辑器。
+
+深色外观在渲染时调整正文、底色和网格，图片保留原色。切换外观沿用现有编辑器和协作会话，文档数据和导出颜色保留作者设置。通过浅色投影生成 PDF 和打印预览。
+
 ## 已安装包与宿主适配
 
 | 格式 | 当前安装包 | 宿主入口 |
 | --- | --- | --- |
-| 富文本 | @smartdoca/slate 0.4.27 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.6 | markdown-editor.tsx |
-| 表格 | @smartdoca/sheet 0.2.22 | spreadsheet-editor.tsx |
-| 画布 | @smartdoca/canvas 0.5.17 | canvas-editor.tsx |
-| 幻灯片 | @smartdoca/slides 0.3.0-alpha.6 | presentation-editor.tsx |
+| 富文本 | @smartdoca/slate 0.4.28 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.7 | markdown-editor.tsx |
+| 表格 | @smartdoca/sheet 0.2.23 | spreadsheet-editor.tsx |
+| 画布 | @smartdoca/canvas 0.5.18 | canvas-editor.tsx |
+| 幻灯片 | @smartdoca/slides 0.3.0-alpha.7 | presentation-editor.tsx |
 
 入口位于 [文档 feature](../apps/web/src/features/documents)。包负责模型、编辑命令、撤销、格式渲染、选择与转换；宿主负责身份、ACL、上传下载、引用、用户卡片、导航、评论和协同连接。语言只影响界面，不翻译用户正文，不重建编辑器。
 

@@ -67,7 +67,7 @@
   height: 196px;
   flex-shrink: 0;
   overflow: hidden;
-  background: #f4f5f7;
+  background: light-dark(#f4f5f7, var(--doca-dark-raised, #22252a));
 }
 .resource-card-cover img {
   display: block;

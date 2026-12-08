@@ -1,3 +1,4 @@
+import { createThemedStyles, useMobileColors } from "./theme";
 import { useRouter } from "expo-router";
 import { Check, ChevronRight, Plus } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -5,10 +6,12 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-n
 import { Button, Switch, Text, useTheme, type ButtonProps } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Resource } from "./api";
-import { colors } from "./chrome";
+
 import { useI18n } from "./locale";
 
 export function CreateResourceButton({ kind, libraryId, compact }: { kind: Resource["kind"]; libraryId?: string; compact?: boolean }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const router = useRouter();
   const { t } = useI18n();
   const label = t(kind === "library" ? "home.newLibrary" : "home.newDocument");
@@ -37,6 +40,7 @@ export function CreateResourceButton({ kind, libraryId, compact }: { kind: Resou
 }
 
 export function ResourceForm({ children, refresh }: { children: ReactNode; refresh?: { refreshing: boolean; onRefresh: () => void } }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
@@ -57,6 +61,7 @@ export function ResourceForm({ children, refresh }: { children: ReactNode; refre
 }
 
 export function FormSection({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" variant="titleMedium" style={styles.heading}>{title}</Text>
@@ -66,10 +71,12 @@ export function FormSection({ title, children }: { title: string; children: Reac
 }
 
 export function FormButton({ contentStyle, ...props }: ButtonProps) {
+  const styles = useStyles();
   return <Button {...props} contentStyle={[styles.button, contentStyle]} />;
 }
 
 export function FormFeedback({ error, notice }: { error?: Error | null; notice?: string }) {
+  const colors = useMobileColors();
   const { t } = useI18n();
   const { colors: themeColors } = useTheme();
   if (!error && !notice) return null;
@@ -86,6 +93,8 @@ export function FormRow({ label, detail, disabled, onPress }: {
   disabled?: boolean;
   onPress?: () => void;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   const copy = (
     <View style={styles.rowCopy}>
       <Text style={styles.choiceLabel}>{label}</Text>
@@ -108,6 +117,8 @@ export function FormChoices<T extends string>({ value, choices, onChange, disabl
   disabled?: boolean;
   leading?: (value: T) => ReactNode;
 }) {
+  const styles = useStyles();
+  const colors = useMobileColors();
   return (
     <View style={styles.choices}>
       {choices.map((choice) => (
@@ -135,6 +146,7 @@ export function FormToggle({ label, value, disabled, onChange }: {
   disabled?: boolean;
   onChange: (value: boolean) => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="switch"
@@ -152,7 +164,7 @@ export function FormToggle({ label, value, disabled, onChange }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   form: { alignSelf: "center", width: "100%", maxWidth: 600, gap: 16 },
   section: { padding: 16, gap: 12, borderRadius: 16, backgroundColor: colors.card, borderColor: colors.line, borderWidth: StyleSheet.hairlineWidth },
   heading: { color: colors.ink, fontWeight: "700" },
@@ -168,4 +180,4 @@ const styles = StyleSheet.create({
   row: { minHeight: 48, paddingVertical: 8, paddingHorizontal: 12, gap: 8, flexDirection: "row", alignItems: "center", borderRadius: 10, backgroundColor: colors.bg },
   rowCopy: { flex: 1, gap: 2 },
   subtle: { color: colors.secondary },
-});
+}));

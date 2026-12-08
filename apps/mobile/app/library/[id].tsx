@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../src/theme";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Settings2, Shield } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
@@ -7,9 +8,9 @@ import { LibraryTree } from "../../src/library-tree";
 import { useI18n } from "../../src/locale";
 import { accessRoute, useAccessOverview } from "../../src/permissions/api";
 import { CreateResourceButton, FormButton, FormFeedback } from "../../src/resource-forms";
-import { colors } from "../../src/chrome";
 
 export default function Library() {
+  const styles = useStyles();
   const { id, title } = useLocalSearchParams<{ id: string; title?: string }>();
   const router = useRouter();
   const { t } = useI18n();
@@ -56,7 +57,7 @@ export default function Library() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.card },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-});
+}));

@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../src/theme";
 import { CameraView, scanFromURLAsync, useCameraPermissions, type BarcodeType } from "expo-camera";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { Stack, useNavigation, useRouter } from "expo-router";
@@ -7,7 +8,7 @@ import { Button, Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, submitQrLogin } from "../src/api";
 import { useAuth } from "../src/auth";
-import { colors } from "../src/chrome";
+
 import { parseDocumentLink } from "../src/document-link";
 import { useI18n } from "../src/locale";
 import { parseLoginQr } from "../src/login-qr";
@@ -17,6 +18,7 @@ type Scan = { account: Session; code: string };
 const qrTypes: BarcodeType[] = ["qr"];
 
 export default function ScanLogin() {
+  const styles = useStyles();
   const navigation = useNavigation();
   const router = useRouter();
   const { accounts, session, refresh } = useAuth();
@@ -186,7 +188,7 @@ export default function ScanLogin() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.card },
   camera: { flex: 1, backgroundColor: colors.bg },
   cameraFallback: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20, gap: 12, backgroundColor: colors.bg },
@@ -195,4 +197,4 @@ const styles = StyleSheet.create({
   hint: { color: colors.secondary },
   button: { minHeight: 48 },
   error: { color: colors.danger },
-});
+}));
