@@ -1,6 +1,6 @@
 {
   "name": "@smartdoca/dsh-doca",
-  "version": "0.1.0-dev.66",
+  "version": "0.1.0",
   "description": "Official Doca plugin for DeepSeek Harness: operate Doca from DSH with write confirmation, reading, search, and file transfer.",
   "type": "module",
   "license": "MIT",
