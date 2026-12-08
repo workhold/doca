@@ -449,47 +449,25 @@ export async function registerAI(
           }
         }
         let testedModel = model;
-        if (
-          detectedApiMode ||
-          detectedLimits.maxInput ||
-          detectedLimits.maxOutput
-        ) {
-          const latest = await aiConfig(db);
-          const latestModel = latest.models.find(
-            (item) => item.id === model.id,
-          );
-          if (latestModel) {
-            const nextModel = {
-              ...latestModel,
-              ...(detectedApiMode && !latestModel.apiMode
-                ? { apiMode: detectedApiMode }
-                : {}),
-              ...(detectedLimits.maxInput
-                ? { maxInput: detectedLimits.maxInput }
-                : {}),
-              ...(detectedLimits.maxOutput
-                ? { maxOutput: detectedLimits.maxOutput }
-                : {}),
-            };
-            const changed =
-              nextModel.apiMode !== latestModel.apiMode ||
-              nextModel.maxInput !== latestModel.maxInput ||
-              nextModel.maxOutput !== latestModel.maxOutput;
-            if (changed) {
-              const saved = await saveAIConfig(
-                db,
-                {
-                  ...latest,
-                  models: latest.models.map((item) =>
-                    item.id === model.id ? nextModel : item,
-                  ),
-                },
-                latest.revision,
-              );
-              detectedRevision = saved.revision;
-              testedModel =
-                saved.models.find((item) => item.id === model.id) ?? model;
-            }
+        const nextModel = {
+          ...model,
+          apiMode: model.apiMode ?? detectedApiMode,
+          maxInput: detectedLimits.maxInput ?? model.maxInput,
+          maxOutput: detectedLimits.maxOutput ?? model.maxOutput,
+        };
+        if (nextModel.apiMode !== model.apiMode || nextModel.maxInput !== model.maxInput || nextModel.maxOutput !== model.maxOutput) {
+          const { revision, ...settings } = config;
+          try {
+            const saved = await saveAIConfig(db, {
+              ...settings,
+              models: settings.models.map((item) => item.id === model.id ? nextModel : item),
+            }, revision);
+            detectedRevision = saved.revision;
+            testedModel = saved.models.find((item) => item.id === model.id) ?? model;
+          } catch (error) {
+            if (!(error instanceof AppError) || error.status !== 409) throw error;
+            // The probe used the original settings. Leave the newer edit in place.
+            detectedRevision = (await aiConfig(db)).revision;
           }
         }
         const u = (result.usage ?? {}) as any;

@@ -23,13 +23,13 @@ export const aiProviders = [
     id: "deepseek",
     name: "DeepSeek",
     protocol: "compatible",
-    baseUrl: "https://api.deepseek.com/v1",
+    baseUrl: "https://api.deepseek.com",
   },
   {
     id: "qwen",
     name: "阿里云 · 通义千问",
     protocol: "compatible",
-    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    baseUrl: "",
   },
   {
     id: "doubao",

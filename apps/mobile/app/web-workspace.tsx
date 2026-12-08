@@ -1,8 +1,8 @@
 import { createThemedStyles, useWebViewAppearance } from "../src/theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Linking, Platform, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { BackHandler, Linking, Platform, View } from "react-native";
 import { IconButton } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
@@ -44,13 +44,14 @@ function WorkspaceView({ base, session, target }: { base: URL; session: Session;
   const current = useRef({ path: target, canGoBack: false });
   const [problem, setProblem] = useState<Error>();
   const [browserError, setBrowserError] = useState<Error>();
+  const viewId = useId();
   const query = useQuery({
-    queryKey: ["workspace-webview-ticket", session.origin, session.token, target],
+    queryKey: ["workspace-webview-ticket", session.origin, session.token, target, viewId],
     queryFn: async ({ signal }) => ({
       ...(await api<{ ticket: string }>("/auth/webview-ticket", { session, signal, method: "POST" })),
       path: current.current.path,
     }),
-    staleTime: 0,
+    staleTime: Infinity,
     gcTime: 0,
     refetchOnReconnect: false,
     retry: false,
@@ -88,11 +89,13 @@ function WorkspaceView({ base, session, target }: { base: URL; session: Session;
     openBrowser(url);
   }
 
-  const source = new URL(base.href);
-  source.searchParams.set("layout", "compact");
-  if (query.data) {
-    source.hash = `/m/workspace-auth?${new URLSearchParams({ ticket: query.data.ticket, to: query.data.path })}`;
-  }
+  const source = useMemo(() => {
+    if (!query.data) return null;
+    const url = new URL(base.href);
+    url.searchParams.set("layout", "compact");
+    url.hash = `/m/workspace-auth?${new URLSearchParams({ ticket: query.data.ticket, to: query.data.path })}`;
+    return { uri: url.href };
+  }, [base.href, query.data]);
 
   const error = problem ?? query.error;
   return (
@@ -105,7 +108,7 @@ function WorkspaceView({ base, session, target }: { base: URL; session: Session;
         </View>,
       }} />
       {browserError ? <View style={styles.notice}><FormFeedback error={browserError} /></View> : null}
-      {query.isFetching ? <LoadingState label={t("shell.connecting")} /> : error || !query.data ? (
+      {query.isFetching ? <LoadingState label={t("shell.connecting")} /> : error || !query.data || !source ? (
         <ResourceForm>
           <FormFeedback error={error ?? new Error(t("navigation.openFailed"))} />
           <FormButton onPress={retry}>{t("shell.retry")}</FormButton>
@@ -115,7 +118,7 @@ function WorkspaceView({ base, session, target }: { base: URL; session: Session;
           key={query.data.ticket}
           ref={webview}
           style={styles.webview}
-          source={{ uri: source.href }}
+          source={source}
           injectedJavaScriptBeforeContentLoaded={webViewAppearance}
           incognito={Platform.OS === "ios"}
           cacheEnabled={false}
@@ -128,7 +131,7 @@ function WorkspaceView({ base, session, target }: { base: URL; session: Session;
           contentInsetAdjustmentBehavior="never"
           onShouldStartLoadWithRequest={({ url, navigationType }) => {
             const next = httpUrl(url);
-            if (next?.origin === base.origin) return !next.hash.startsWith("#/m/") || next.href === source.href;
+            if (next?.origin === base.origin) return !next.hash.startsWith("#/m/") || next.href === source.uri;
             if (next && navigationType === "click") openBrowser(next);
             return false;
           }}
