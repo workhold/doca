@@ -1,6 +1,7 @@
 import "react-native-gesture-handler";
 import { createThemedStyles, lightColors, MobileAppearanceContext, useMobileAppearance, useMobileColors } from "../src/theme";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+import { DarkTheme, DefaultTheme, ThemeProvider } from "@react-navigation/native";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, usePathname, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -238,7 +239,7 @@ function RootShell() {
             : null
         }
       >
-        <StatusBar style={dark ? "light" : "dark"} />
+        <StatusBar style={dark ? "light" : "dark"} backgroundColor={dark ? colors.card : undefined} />
         <View style={styles.appRow}>
           {hasBrowseRail ? <MobileBrowseRail /> : null}
           <View style={styles.stack}>
@@ -275,6 +276,7 @@ function RootShell() {
                 headerStyle: { backgroundColor: colors.card },
                 headerShadowVisible: false,
                 contentStyle: { backgroundColor: colors.bg },
+                navigationBarColor: dark ? colors.card : "#000000",
               }}
             >
               <Stack.Screen name="index" options={{ headerShown: false }} />
@@ -307,6 +309,7 @@ function RootShell() {
 }
 
 const useStyles = createThemedStyles((colors, viewColor) => ({
+  window: { flex: 1, backgroundColor: viewColor(lightColors.bg, "card") },
   appRow: { flex: 1, flexDirection: "row", backgroundColor: colors.bg },
   stack: { flex: 1, minWidth: 0 },
   stackHeader: { backgroundColor: colors.card },
@@ -353,6 +356,7 @@ const paperSettings = { icon: (props: React.ComponentProps<typeof MaterialCommun
 function ThemedShell() {
   const dark = useMobileAppearance() === "dark";
   const colors = useMobileColors();
+  const styles = useStyles();
   useEffect(() => { Appearance.setColorScheme(dark ? "dark" : "light"); }, [dark]);
   const base = dark ? MD3DarkTheme : MD3LightTheme;
   const theme = useMemo(() => ({
@@ -374,7 +378,23 @@ function ThemedShell() {
       } : {}),
     },
   }), [base, colors, dark]);
-  return <PaperProvider theme={theme} settings={paperSettings}><RootShell /></PaperProvider>;
+  const navigationTheme = useMemo(() => dark ? {
+    ...DarkTheme,
+    colors: {
+      ...DarkTheme.colors,
+      primary: colors.accent,
+      background: colors.bg,
+      card: colors.card,
+      text: colors.ink,
+      border: colors.line,
+      notification: colors.danger,
+    },
+  } : DefaultTheme, [colors, dark]);
+  return <ThemeProvider value={navigationTheme}>
+    <PaperProvider theme={theme} settings={paperSettings}>
+      <View style={styles.window}><RootShell /></View>
+    </PaperProvider>
+  </ThemeProvider>;
 }
 
 function AccountAppearanceShell() {
@@ -392,7 +412,7 @@ export default function RootLayout() {
     void discardLegacyQueryCache();
   }, []);
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: lightColors.bg }}>
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <BottomSheetModalProvider>
         <SafeAreaProvider>
           <QueryClientProvider client={queryClient}>

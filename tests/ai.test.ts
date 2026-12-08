@@ -1156,6 +1156,54 @@ it("isolates personal skills and memory, validates model tools, and reconciles c
     await app.close();
   }
 }, 30000);
+it.each([false, true])("keeps revision outside DeepSeek settings after a successful probe (concurrent edit: %s)", async (concurrentEdit) => {
+  const fixture = await configured();
+  const model = { ...fixture.models[0]!, model: "deepseek-flash" };
+  const settings = {
+    ...fixture,
+    vendors: [{ ...fixture.vendors[0]!, provider: "deepseek", baseUrl: "https://api.deepseek.com" }],
+    models: [model],
+  };
+  await saveAIConfig(db, settings, 1);
+  const origin = "http://localhost:39137";
+  const complete = mockAI();
+  const calls: string[] = [];
+  const app = await createApp(db, {
+    origin,
+    ai: {
+      memory: { driver: "sqlite", url: ":memory:" },
+      fetch: async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        calls.push(url);
+        if (url.endsWith("/models")) {
+          if (concurrentEdit) {
+            await saveAIConfig(db, { ...settings, models: [{ ...model, maxInput: 200000 }] }, 2);
+          }
+          return Response.json({ data: [{ id: model.model, context_length: 512000, max_output_tokens: 8000 }] });
+        }
+        return complete(input, init);
+      },
+    },
+  });
+  const headers = { host: "localhost:39137", origin };
+  try {
+    const login = await app.inject({ method: "POST", url: "/api/v1/auth/login", headers, payload: { login: "owner", password } });
+    const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
+    const response = await app.inject({ method: "POST", url: "/api/v1/admin/ai/models/test/test", headers: { ...headers, cookie } });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({ ok: true, revision: 3, maxInput: 512000, maxOutput: 8000 });
+    expect(calls).toEqual(["https://api.deepseek.com/chat/completions", "https://api.deepseek.com/models"]);
+    const saved = await db.selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirstOrThrow();
+    expect(JSON.parse(saved.config)).not.toHaveProperty("revision");
+    expect((await aiConfig(db)).models[0]).toMatchObject({
+      maxInput: concurrentEdit ? 200000 : 512000,
+      maxOutput: concurrentEdit ? 1000 : 8000,
+    });
+    expect(await db.selectFrom("ai_calls").select("state").execute()).toEqual([{ state: "site_test" }]);
+  } finally {
+    await app.close();
+  }
+});
 it("surfaces the real vendor error in the admin connection test without leaking keys", async () => {
   await configured();
   const origin = "http://localhost:39137";

@@ -165,8 +165,8 @@ importers:
         specifier: ^0.34.52
         version: 0.34.52
       '@smartdoca/canvas':
-        specifier: 0.5.19
-        version: 0.5.19(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.5.20
+        version: 0.5.20(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@smartdoca/files-capability':
         specifier: workspace:*
         version: link:packages/files-capability
@@ -186,14 +186,14 @@ importers:
         specifier: workspace:*
         version: link:packages/search-host
       '@smartdoca/sheet':
-        specifier: 0.2.23
-        version: 0.2.23(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.2.24
+        version: 0.2.24(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@smartdoca/slate':
         specifier: 0.4.29
         version: 0.4.29(katex@0.18.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate-history@0.113.1(slate@0.118.1))(slate-react@0.118.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate@0.118.1))(slate@0.118.1)
       '@smartdoca/slides':
-        specifier: 0.3.0-alpha.7
-        version: 0.3.0-alpha.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.3.0-alpha.8
+        version: 0.3.0-alpha.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       antd:
         specifier: ^6.6.3
         version: 6.6.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -369,6 +369,9 @@ importers:
       '@hookform/resolvers':
         specifier: ^5.2.1
         version: 5.9.1(@sinclair/typebox@0.34.52)(@standard-schema/spec@1.1.0)(ajv@8.20.0)(react-hook-form@7.88.0(react@19.0.0))(zod@4.6.4)
+      '@react-navigation/native':
+        specifier: 7.4.1
+        version: 7.4.1(react-native@0.79.5(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.0.14)(react@19.0.0)(supports-color@8.1.1))(react@19.0.0)
       '@shopify/flash-list':
         specifier: 1.7.6
         version: 1.7.6(@babel/runtime@8.0.5)(react-native@0.79.5(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.0.14)(react@19.0.0)(supports-color@8.1.1))(react@19.0.0)
@@ -4286,8 +4289,8 @@ packages:
       slate: '>=0.70.0'
       yjs: 13.6.32
 
-  '@smartdoca/canvas@0.5.19':
-    resolution: {integrity: sha512-V0+Q/jDij8+CRrRr9DHw171qMCF4HopkEPtz1RpoKI9u0z3GcmPZHltpEqC+cdQ7c3gJtvqayUl0CcaLnu6/JQ==}
+  '@smartdoca/canvas@0.5.20':
+    resolution: {integrity: sha512-+NAI+HfvMnstOPI8zaWmjcbpatYfBolXysJAYU+7GGEwBvAxnAYhsLQ7CxGecBWpKB1piaJt3ejzNrIDkqz+bA==}
     engines: {node: '>=20', yarn: '>=1.22'}
     peerDependencies:
       react: '>=18.2.0'
@@ -4300,8 +4303,8 @@ packages:
       react-dom: '>=18.2.0'
       yjs: 13.6.32
 
-  '@smartdoca/sheet@0.2.23':
-    resolution: {integrity: sha512-4LWeH4JgJl+fX4f22tsHAFdEVWwRV5iPd4mKF4njB3arBmTDYawV5MOt6sa8pPa5RIl5q3/r3nsqX5zi/uDd3g==}
+  '@smartdoca/sheet@0.2.24':
+    resolution: {integrity: sha512-qfZydfZajUs+CGWr6TtIsnRQjXsjBntTv48uaBVVzr3U1Jt/70mA2y/UgLooVqxconN2+j0KWp8GvNMgTk0YGw==}
     peerDependencies:
       react: '>=18'
       react-dom: '>=18'
@@ -4320,8 +4323,8 @@ packages:
       katex:
         optional: true
 
-  '@smartdoca/slides@0.3.0-alpha.7':
-    resolution: {integrity: sha512-0QKh4Um3khXGfFaM2GeaC9oLMa46iooS82gcK9RDu7FT5pQsn2vuXe9SGf/o47nwmyZde1stoES0WOmEGw8Jfw==}
+  '@smartdoca/slides@0.3.0-alpha.8':
+    resolution: {integrity: sha512-wzO8rbeG3Ky0/PkS2MupJMx3d2U1H9cB0WS4HjovEOzAQUPcsfsh+8tDoG5JjUPsR8+MYnCgA96ObG60YmccUg==}
     peerDependencies:
       react: '>=18'
       react-dom: '>=18'
@@ -14631,7 +14634,7 @@ snapshots:
       y-protocols: 1.0.7(yjs@13.6.32)
       yjs: 13.6.32
 
-  '@smartdoca/canvas@0.5.19(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@smartdoca/canvas@0.5.20(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@icon-park/react': 1.4.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@leafer-in/arrow': 2.1.0(@leafer-in/interface@2.1.0(@leafer-ui/interface@2.1.0)(@leafer/interface@2.1.0))(@leafer-ui/draw@2.1.0)(@leafer-ui/interface@2.1.0)
@@ -14701,7 +14704,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@smartdoca/sheet@0.2.23(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@smartdoca/sheet@0.2.24(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@antv/g2': 5.4.8
       '@univerjs/core': 0.25.1(patch_hash=62ac740a4f2d2d4e8633d7c259a5689972650c96a265ac764f4960223c6c74ee)(react@19.2.8)(rxjs@7.8.2)
@@ -14769,7 +14772,7 @@ snapshots:
     optionalDependencies:
       katex: 0.18.7
 
-  '@smartdoca/slides@0.3.0-alpha.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@smartdoca/slides@0.3.0-alpha.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@antv/g-svg': 2.1.1
       '@antv/g2': 5.4.8

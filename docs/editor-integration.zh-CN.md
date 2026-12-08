@@ -16,13 +16,17 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 | --- | --- | --- |
 | 富文本 | @smartdoca/slate 0.4.29 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
-| 表格 | @smartdoca/sheet 0.2.23 | spreadsheet-editor.tsx |
-| 画布 | @smartdoca/canvas 0.5.19 | canvas-editor.tsx |
-| 幻灯片 | @smartdoca/slides 0.3.0-alpha.7 | presentation-editor.tsx |
+| 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
+| 画布 | @smartdoca/canvas 0.5.20 | canvas-editor.tsx |
+| 幻灯片 | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
 
 入口位于 [文档 feature](../apps/web/src/features/documents)。包负责模型、编辑命令、撤销、格式渲染、选择与转换；宿主负责身份、ACL、上传下载、引用、用户卡片、导航、评论和协同连接。语言只影响界面，不翻译用户正文，不重建编辑器。
 
 宿主和五种编辑器支持相同的八种[界面语言](i18n.zh-CN.md)。原生表格菜单和对话框使用对应的 Univer 语言。
+
+## 文档外观
+
+五种编辑器都支持可选的 `colorMode?: "light" | "dark"`。宿主将账号外观应用到编辑、只读、预览和手机内嵌文档，柔和外观使用浅色编辑器。暗色表格提高默认网格线的可见度，网格显隐和边框取自工作簿设置。暗色画布上的浅色便签使用深色文字，连线单独配色。幻灯片放映区域采用原稿配色，播放器使用暗色界面。原文内容、图片和导出保留作者设置的配色。
 
 ## 手机内嵌文档
 

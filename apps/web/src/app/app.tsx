@@ -105,7 +105,7 @@ import { Dashboard, GlobalSearch } from "@web/features/workspace/dashboard.js";
 import { Avatar, Profile, PersonalSettings } from "@web/features/account/profile.js";
 import { CoverDialog, ResourceActionDialog } from "@web/features/documents/uploads.js";
 import type { FileLocation } from "@web/features/files/files.js";
-import { MobileTicketRedeem, postMobileEditor } from "@web/features/mobile/ticket-redeem.js";
+import { postMobileEditor } from "@web/features/mobile/ticket-redeem.js";
 import { OpenNotification } from "@web/features/mobile/open-notification.js";
 import { SubscribeLibraryHost } from "@web/features/knowledge/subscribe-library.js";
 import {
@@ -179,7 +179,6 @@ type ShareInvitation = {
   role: string;
 };
 export function App() {
-  if (location.hash.startsWith("#/m/workspace-auth?")) return <MobileTicketRedeem workspace />;
   const notification = /^#\/notifications\/open\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(location.hash)?.[1];
   if (notification) return <OpenNotification id={notification} />;
   return (
@@ -607,10 +606,11 @@ function WorkspaceApp() {
     });
   }, [mobileShell, currentDetail?.resource.title, currentDetail?.resource.format]);
   useEffect(() => {
+    if (!me && (!bootstrapVerified || bootstrap?.user)) return;
     applyAppearance(me?.preferences.theme ?? "light");
     document.documentElement.dataset.density =
       me?.preferences.density ?? "comfortable";
-  }, [me?.preferences]);
+  }, [me, bootstrapVerified, bootstrap?.user]);
   useEffect(() => {
     if (!bootstrap) return;
     void reloadLocale(bootstrap.defaultLocale, !!bootstrap.user);
@@ -1079,7 +1079,6 @@ function WorkspaceApp() {
       />
     );
   }
-  if (hash.startsWith("#/m/auth")) return <MobileTicketRedeem />;
   if (ticketsPage && !bootstrap.user)
     return (
       <main>

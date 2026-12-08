@@ -14,9 +14,9 @@ Este es el documento de origen de integración para los cinco editores; los subp
 | --- | --- | --- |
 | Texto enriquecido | @smartdoca/slate 0.4.29 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
-| Hoja de cálculo | @smartdoca/sheet 0.2.23 | spreadsheet-editor.tsx |
-| Lienzo | @smartdoca/canvas 0.5.19 | canvas-editor.tsx |
-| Diapositivas | @smartdoca/slides 0.3.0-alpha.7 | presentation-editor.tsx |
+| Hoja de cálculo | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
+| Lienzo | @smartdoca/canvas 0.5.20 | canvas-editor.tsx |
+| Diapositivas | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
 
 Las entradas están en… [característica del documento](../apps/web/src/features/documents). Los paquetes poseen modelos, comandos de edición, deshacer, renderizado, selecciones y conversión. El host posee identidad, ACLs, subidas/bajadas, referencias, tarjetas de usuario, navegación, comentarios y transporte de colaboración. Las actualizaciones de idioma actualizan Chrome sin traducir el contenido ni reconstruir el editor.
 

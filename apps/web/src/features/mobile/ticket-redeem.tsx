@@ -4,11 +4,19 @@ import { useI18n } from "@web/shared/i18n.js";
 
 const documentPath = /^\/m\/r\/[a-f0-9-]{36}$/;
 
-export function MobileTicketRedeem({ workspace = false }: { workspace?: boolean }) {
+export function mobileTicketHash() {
+  return /^#\/m\/(?:workspace-auth|auth)(?:\?|$)/.test(location.hash) ? location.hash : null;
+}
+
+export function MobileTicketRedeem({ hash, workspace, onRedeemed }: {
+  hash: string;
+  workspace: boolean;
+  onRedeemed: (target: string) => void;
+}) {
   const [error, setError] = useState<string | null>(null);
   const { t } = useI18n();
   useEffect(() => {
-    const params = new URLSearchParams(location.hash.slice(location.hash.indexOf("?") + 1));
+    const params = new URLSearchParams(hash.slice(hash.indexOf("?") + 1));
     const ticket = params.get("ticket") ?? "";
     const to = params.get("to") ?? "";
     const find = params.get("find")?.trim();
@@ -31,9 +39,7 @@ export function MobileTicketRedeem({ workspace = false }: { workspace?: boolean 
           const data = await response.json().catch(() => ({}));
           throw new Error(data.message ?? "");
         }
-        if (!active) return;
-        location.replace(`${location.pathname}${location.search}#${target}`);
-        location.reload();
+        if (active && location.hash === hash) onRedeemed(target);
       })
       .catch((reason) => {
         if (active) setError(reason instanceof Error ? reason.message : "");
@@ -41,7 +47,7 @@ export function MobileTicketRedeem({ workspace = false }: { workspace?: boolean 
     return () => {
       active = false;
     };
-  }, [workspace]);
+  }, [hash, workspace, onRedeemed]);
   return (
     <main className="auth">
       <section className="auth-card">

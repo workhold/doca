@@ -1,10 +1,11 @@
 import "../shared/browser-crypto.js";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ConfigProvider, theme as antTheme } from "antd";
 import { antdLocale } from "@web/shared/antd-locale.js";
 import { AccountLogin } from "@web/features/auth/account-login.js";
 import { rememberedShareToken, takeLoginDocument } from "@web/features/auth/login-return.js";
+import { MobileTicketRedeem, mobileTicketHash } from "@web/features/mobile/ticket-redeem.js";
 import { loadBootstrap } from "@web/shared/bootstrap.js";
 import { isDesktopWorkspaceTab } from "@web/shared/desktop-tab-visibility.js";
 import {
@@ -30,11 +31,22 @@ function isHome() {
 function Entry() {
   const { t, reloadLocale } = useI18n();
   const [openWorkspace, setOpenWorkspace] = useState(() => !isHome() || !!readStartupAccount());
+  const [ticketHash, setTicketHash] = useState(mobileTicketHash);
   const [Workspace, setWorkspace] = useState<typeof import("./app.js").App>();
   const [workspaceError, setWorkspaceError] = useState(false);
   const [bootstrap, setBootstrap] = useState<Awaited<ReturnType<typeof loadBootstrap>>>();
   useEffect(() => {
-    if (openWorkspace) return;
+    const onHashChange = () => setTicketHash(mobileTicketHash());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+  const openMobileTarget = useCallback((target: string) => {
+    history.replaceState(history.state, "", `${location.pathname}${location.search}#${target}`);
+    setOpenWorkspace(true);
+    setTicketHash(null);
+  }, []);
+  useEffect(() => {
+    if (openWorkspace || ticketHash) return;
     let active = true;
     const openSpecialRoute = () => { if (!isHome()) setOpenWorkspace(true); };
     const sessionChanged = (event: StorageEvent) => {
@@ -62,14 +74,14 @@ function Entry() {
       window.removeEventListener("hashchange", openSpecialRoute);
       window.removeEventListener("storage", sessionChanged);
     };
-  }, [openWorkspace, reloadLocale]);
+  }, [openWorkspace, reloadLocale, ticketHash]);
   useEffect(() => {
     if (!openWorkspace && bootstrap?.siteName)
       document.title = t("app.documentTitle", { site: bootstrap.siteName });
   }, [bootstrap?.siteName, t, openWorkspace]);
 
   useEffect(() => {
-    if (!openWorkspace) return;
+    if (!openWorkspace || ticketHash || Workspace) return;
     let active = true;
     void loadWorkspace().then(({ App }) => {
       if (active) setWorkspace(() => App);
@@ -78,8 +90,14 @@ function Entry() {
       if (active) setWorkspaceError(true);
     });
     return () => { active = false; };
-  }, [openWorkspace]);
+  }, [openWorkspace, ticketHash, Workspace]);
 
+  if (ticketHash) return <MobileTicketRedeem
+    key={ticketHash}
+    hash={ticketHash}
+    workspace={ticketHash.startsWith("#/m/workspace-auth")}
+    onRedeemed={openMobileTarget}
+  />;
   if (Workspace) return <Workspace />;
   if (workspaceError)
     return (
@@ -115,9 +133,11 @@ function Entry() {
 }
 
 // Let the workspace handle connection checks and its local offline entry for a known account.
-if (isDesktopWorkspaceTab() || readStartupAccount())
-  void loadWorkspace().catch(() => {});
-if (!isHome()) void loadBootstrap().catch(() => {});
+if (!mobileTicketHash()) {
+  if (isDesktopWorkspaceTab() || readStartupAccount())
+    void loadWorkspace().catch(() => {});
+  if (!isHome()) void loadBootstrap().catch(() => {});
+}
 
 if (canDownloadOfflineShell()) {
   const standalone = matchMedia("(display-mode: standalone)");

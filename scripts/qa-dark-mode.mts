@@ -4,14 +4,14 @@ import { once } from "node:events";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { chromium, type BrowserContext, type Page } from "playwright-core";
+import { chromium, request, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
 import { createEditorDocument } from "@smartdoca/slate";
 import { createContent } from "../packages/core/src/workflows/resources.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { openTestDatabase } from "../tests/database.js";
 
-const output = resolve("artifacts/verification/dark-mode");
+const output = resolve(process.env.DOCA_APPEARANCE_QA_OUTPUT ?? "artifacts/verification/dark-mode");
 await mkdir(output, { recursive: true });
 const files = await mkdtemp(join(output, "fixture-"));
 process.env.DOCA_CREDENTIAL_MASTER_KEY = randomBytes(32).toString("hex");
@@ -61,7 +61,7 @@ async function start(url: string, staticDirectory: string) {
     kind: "document", format: "spreadsheet", title: "Spreadsheet fixture", libraryId: library.id,
     initialContent: {
       id: "fixture-workbook", name: "Workbook", appVersion: "3.0.0", locale: "enUS", sheetOrder: ["qa"],
-      styles: { qa: { cl: { rgb: "#000000" }, bg: { rgb: "#ffffff" } }, color: { cl: { rgb: "#a22b43" }, bg: { rgb: "#ffe9ee" } } },
+      styles: { qa: { cl: { rgb: "#000000" }, bg: { rgb: "#ffffff" }, bd: { b: { s: 1, cl: { rgb: "#000000" } } } }, color: { cl: { rgb: "#a22b43" }, bg: { rgb: "#ffe9ee" } } },
       sheets: { qa: { id: "qa", name: "Appearance", rowCount: 40, columnCount: 12,
         cellData: { 0: { 0: { v: "Black cell", s: "qa" }, 1: { v: "Color cell", s: "color" } }, 1: { 0: { v: 4 }, 1: { f: "=A2+1", v: 5 } } },
       } },
@@ -73,6 +73,13 @@ async function start(url: string, staticDirectory: string) {
       { id: randomUUID(), tag: "Rect", x: 65, y: 45, width: 360, height: 130, stroke: "#000000", strokeWidth: 2, fill: "#fff" },
       { id: randomUUID(), tag: "Text", x: 85, y: 75, width: 260, height: 60, fill: "#000000", text: "Black canvas label", fontSize: 26 },
       { id: randomUUID(), tag: "Rect", x: 65, y: 195, width: 120, height: 75, fill: "#3370ff" },
+      { id: randomUUID(), tag: "Line", name: "connector", points: [185, 232, 228, 232], stroke: "#646a73", strokeWidth: 2, data: { kind: "connector", from: { x: 185, y: 232 }, to: { x: 228, y: 232 }, mode: "straight" } },
+      { id: randomUUID(), tag: "Frame", name: "note", x: 230, y: 194, width: 130, height: 130, fill: "#fff2a8", cornerRadius: 2, editable: true, data: { kind: "note" }, children: [
+        { id: randomUUID(), tag: "Text", x: 12, y: 12, width: 106, height: 106, text: "Gold note", fontSize: 18, fill: "#1d1d1d" },
+      ] },
+      { id: randomUUID(), tag: "Frame", name: "note", x: 380, y: 194, width: 130, height: 130, fill: "#303744", cornerRadius: 2, editable: true, data: { kind: "note" }, children: [
+        { id: randomUUID(), tag: "Text", x: 12, y: 12, width: 106, height: 106, text: "Slate note", fontSize: 18, fill: "#ffffff" },
+      ] },
     ] } },
   });
   const slides = await content.create(owner, {
@@ -98,7 +105,7 @@ async function start(url: string, staticDirectory: string) {
   return { app, db, owner, other, library, documents: { rich, markdown, sheet, canvas, slides } };
 }
 
-const candidate = await start(origin, resolve("apps/web/dist"));
+const candidate = await start(origin, resolve(process.env.DOCA_APPEARANCE_QA_WEB_DIR ?? "apps/web/dist"));
 const initialDocuments = async () => ({
   states: await candidate.db.selectFrom("document_states").selectAll().orderBy("resource_id").execute(),
   updates: await candidate.db.selectFrom("document_updates").selectAll().orderBy("resource_id").orderBy("seq").execute(),
@@ -222,6 +229,45 @@ async function audit(page: Page, id: string) {
   report.pages.push({ id, location: await page.evaluate(() => location.hash), title: await page.title(), contrast: issues });
 }
 
+async function checkMobileDocumentEntry() {
+  const native = await request.newContext({ baseURL: origin });
+  const browserView = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await browserView.addInitScript("window.__name = value => value");
+    const login = await native.post("/api/v1/auth/login", {
+      headers: { "x-doca-client": "mobile" },
+      data: { login: ownerLogin, password },
+    });
+    assert.equal(login.status(), 200, await login.text());
+    const { sessionToken } = await login.json();
+    assert.match(sessionToken, /^[a-f0-9]{64}$/);
+    const issued = await native.post("/api/v1/auth/webview-ticket", { headers: { Authorization: `Bearer ${sessionToken}` } });
+    assert.equal(issued.status(), 200, await issued.text());
+    const { ticket } = await issued.json();
+    const view = await browserView.newPage();
+    let navigations = 0;
+    let redemptions = 0;
+    view.on("request", (pending) => {
+      if (pending.isNavigationRequest() && pending.resourceType() === "document") navigations++;
+      if (pending.url() === `${origin}/api/v1/auth/webview`) redemptions++;
+    });
+    view.on("pageerror", error => report.errors.push(error.message));
+    const target = `/m/r/${candidate.documents.rich.id}`;
+    const key = "Black text";
+    const route = `/m/auth?${new URLSearchParams({ ticket, to: target, find: key })}`;
+    await open(view, origin, route, ".sk-editable");
+    await view.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    assert.equal(new URL(view.url()).hash, `#${target}?${new URLSearchParams({ find: key })}`);
+    assert.equal(navigations, 1, "Opening the document reloaded the WebView page");
+    assert.equal(redemptions, 1, "The WebView redeemed the ticket more than once");
+    assert.equal(await view.locator('meta[name="theme-color"]').getAttribute("content"), "#1b1d20");
+    await audit(view, "mobile-ticket-document");
+  } finally {
+    await browserView.close();
+    await native.dispose();
+  }
+}
+
 try {
   await Promise.all([login(context, origin, ownerLogin), login(second, origin, ownerLogin), login(otherContext, origin, otherLogin)]);
   if (originalContext) await login(originalContext, baselineOrigin, ownerLogin);
@@ -258,6 +304,8 @@ try {
   assert.notEqual(await letter.evaluate(element => getComputedStyle(element).color), "rgb(0, 0, 0)");
   report.behaviors.push("The Web preference control applies to a second live session while an independent account retains soft.");
   await audit(peer, "editor-rich-live");
+  await checkMobileDocumentEntry();
+  report.behaviors.push("The native ticket reached the dark editor and retained its search target in one page load.");
 
   for (const [id, route] of process.argv.includes("--editors-only") ? [] : routes) {
     try {
@@ -310,6 +358,17 @@ try {
     await open(page, origin, "/r/" + id, selector);
     await page.waitForFunction(selector => document.querySelector(selector)?.getAttribute("data-color-mode") === "dark", selector);
     await audit(page, `editor-${key}`);
+    if (key === "slides") {
+      await page.getByRole("button", { name: /开始放映|Start slideshow/ }).click();
+      const content = page.locator(".eppt-present .eppt-preview");
+      await content.waitFor();
+      assert.equal(await content.evaluate(element => getComputedStyle(element).backgroundColor), "rgb(255, 255, 255)");
+      assert.equal(await content.getByText("Black slide text").evaluate(element => getComputedStyle(element).color), "rgb(0, 0, 0)");
+      await audit(page, "slides-playback");
+      await page.getByRole("button", { name: /退出放映|Exit slideshow/ }).click();
+      await page.waitForFunction(() => document.querySelector(".eppt-slide")?.getAttribute("data-color-mode") === "dark");
+      report.behaviors.push("Dark slide editing retained the original slide colors during playback.");
+    }
     await page.locator(".document-mode-switch").getByRole("combobox").click();
     await page.getByRole("option", { name: /^(阅读|Read)$/ }).click();
     await page.waitForFunction(selector => document.querySelector(selector)?.getAttribute("data-color-mode") === "dark", selector);
@@ -353,6 +412,8 @@ try {
         )));
         await writeFile(join(output, "light-markdown-layout.json"), JSON.stringify(samples, null, 2));
       }
+      // The sheet formula bar finishes expanding after the workbook loads.
+      await Promise.all([original.waitForTimeout(1000), currentPage.waitForTimeout(1000)]);
       const [previous, current] = await Promise.all([
         original.screenshot({ path: join(output, `light-baseline-${id}.png`), animations: "disabled" }),
         currentPage.screenshot({ path: join(output, `light-current-${id}.png`), animations: "disabled" }),

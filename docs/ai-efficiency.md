@@ -13,6 +13,19 @@
 
 这些属于确定性修复，不代表已测得线上缓存命中率或任务成功率提升。字符/字节上限仍是输入预算的近似值，不是 provider tokenizer。
 
+## AI 供应商接入
+
+在「管理后台 → AI」新增厂商，填写 API 基础地址和对应账号的密钥，再从厂商目录选择模型或填写模型 ID。基础地址填写到协议前缀，Doca 会拼接模型列表和推理路径。OpenAI 和 Azure 连接测试会识别 Responses API 或 Chat Completions。Claude 与 Gemini 使用各自原生协议，兼容厂商使用 Chat Completions。
+
+| 厂商 | 新建连接填写方式 |
+| --- | --- |
+| DeepSeek | 使用 `https://api.deepseek.com`，模型可选 `deepseek-flash` 或 `deepseek-v4-pro`。[DeepSeek API](https://api-docs.deepseek.com/) |
+| 阿里云百炼 | 填写控制台给出的业务空间专属 Base URL，例如北京的 `https://your-workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。使用该业务空间及地域对应的密钥。[百炼 Base URL](https://help.aliyun.com/zh/model-studio/base-url) |
+| Azure OpenAI | 使用资源的 `/openai/v1` 基础地址与部署名称。v1 的 API 版本字段留空。[Microsoft Foundry 模型端点](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints) |
+| 火山方舟 | 使用 `https://ark.cn-beijing.volces.com/api/v3` 和控制台显示的模型或接入点 ID。[火山方舟 API](https://docs.volcengine.com/docs/ark/base-url-and-authentication?lang=zh) |
+
+已保存的连接按记录里的地址和模型调用。连接测试和目录发现使用当前保存的连接，测试成功后可以记录该模型公开的输入和输出上限。
+
 ## 后续优先级与验收方式
 
 1. **插件交付契约**：公共 ai.v1 目前只有工具与技能注册。底层 ai-host 有验收器，但尚未通过公共 SDK 开放。下一步应定义版本化的结果/验收贡献接口，包含工具 ID、callId、资源引用、审批/完成/失败状态以及恢复方式。插件负责业务验收，宿主负责权限与执行状态。不能将普通工具执行成功直接算为用户任务交付成功。

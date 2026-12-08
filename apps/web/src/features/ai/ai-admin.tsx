@@ -30,6 +30,7 @@ import {
   providerPreset,
   embeddingSource,
   embeddingApi,
+  type AIProviderId,
 } from "@core/modules/ai/providers.js";
 import { api } from "@web/shared/api.js";
 import { Feedback } from "@web/shared/components/feedback.js";
@@ -92,6 +93,12 @@ type AdminNotice =
       maxOutput?: number;
     };
 type AdminError = { message: string; status?: number };
+
+const providerExamples: Partial<Record<AIProviderId, { endpoint?: string; models?: string[] }>> = {
+  azure: { endpoint: "https://your-resource.openai.azure.com/openai/v1" },
+  qwen: { endpoint: "https://your-workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1" },
+  deepseek: { models: ["deepseek-flash", "deepseek-v4-pro"] },
+};
 
 function reportedError(error: unknown): AdminError {
   const value = error as Error & { status?: number };
@@ -250,6 +257,8 @@ export function AIAdmin() {
   const d = edit?.draft;
   const modelVendor = config.vendors.find((v: any) => v.id === d?.vendorId);
   const modelProtocol = providerPreset(modelVendor?.provider).protocol;
+  const suggestedModels = providerExamples[modelVendor?.provider as AIProviderId]?.models ?? [];
+  const vendorCatalog = catalogs[d?.vendorId] ?? [];
   const renderModelInput = (imageDeployment = false) => (
     <AutoComplete
       className="ai-choice"
@@ -257,8 +266,10 @@ export function AIAdmin() {
         ? { "aria-label": t("aiAdmin.imageDeploymentId"), maxLength: 160 }
         : {})}
       value={d.model}
-      placeholder={t("aiAdmin.modelIdPlaceholder")}
-      options={(catalogs[d.vendorId] ?? []).map((m) => ({
+      placeholder={suggestedModels[0] ?? t(modelProtocol === "azure" ? "aiAdmin.azureDeployment" : "aiAdmin.modelIdPlaceholder")}
+      options={[...vendorCatalog, ...suggestedModels
+        .filter((id) => !vendorCatalog.some((entry) => entry.id === id))
+        .map((id) => ({ id, name: id }))].map((m) => ({
         value: m.id,
         label: m.name && m.name !== m.id ? `${m.id} (${m.name})` : m.id,
       }))}
@@ -1019,6 +1030,7 @@ export function AIAdmin() {
                     <Input
                       type="url"
                       required
+                      placeholder={providerExamples[d.provider as AIProviderId]?.endpoint}
                       value={d.baseUrl}
                       onChange={(e) => change({ baseUrl: e.target.value })}
                     />
