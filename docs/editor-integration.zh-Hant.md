@@ -12,11 +12,11 @@
 
 | 格式 | 當前安裝包 | 宿主入口 |
 | --- | --- | --- |
-| 富文字 | @smartdoca/slate 0.4.27 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.6 | markdown-editor.tsx |
-| 表格 | @smartdoca/sheet 0.2.22 | spreadsheet-editor.tsx |
-| 畫布 | @smartdoca/canvas 0.5.17 | canvas-editor.tsx |
-| 幻燈片 | @smartdoca/slides 0.3.0-alpha.6 | presentation-editor.tsx |
+| 富文字 | @smartdoca/slate 0.4.29 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
+| 表格 | @smartdoca/sheet 0.2.23 | spreadsheet-editor.tsx |
+| 畫布 | @smartdoca/canvas 0.5.19 | canvas-editor.tsx |
+| 幻燈片 | @smartdoca/slides 0.3.0-alpha.7 | presentation-editor.tsx |
 
 入口位於 [文件 feature](../apps/web/src/features/documents)。包負責模型、編輯命令、撤銷、格式渲染、選擇與轉換；宿主負責身份、ACL、上傳下載、引用、使用者卡片、導航、評論和協同連線。語言隻影響介面，不翻譯使用者正文，不重建編輯器。
 

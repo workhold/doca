@@ -12,11 +12,11 @@
 
 | Формат | Установлен пакет | Вход host |
 | --- | --- | --- |
-| Форматированный текст | @smartdoca/slate 0.4.27 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.6 | markdown-editor.tsx |
-| Электронная таблица | @smartdoca/sheet 0.2.22 | spreadsheet-editor.tsx |
-| Холст | @smartdoca/canvas 0.5.17 | canvas-editor.tsx |
-| Слайды | @smartdoca/slides 0.3.0-alpha.6 | presentation-editor.tsx |
+| Форматированный текст | @smartdoca/slate 0.4.29 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
+| Электронная таблица | @smartdoca/sheet 0.2.23 | spreadsheet-editor.tsx |
+| Холст | @smartdoca/canvas 0.5.19 | canvas-editor.tsx |
+| Слайды | @smartdoca/slides 0.3.0-alpha.7 | presentation-editor.tsx |
 
 Записи находятся в… [характеристика документа](../apps/web/src/features/documents)Пакеты содержат модели, команды редактирования, функции отмены действий, рендеринг, выборки и преобразование. Хост управляет идентичностью, ACL, загрузками/запросами, ссылками, карточками пользователей, навигацией, комментариями и совместной работой. Локализация обновляет Chrome без перевода контента или пересоздания редактора.
 

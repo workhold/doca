@@ -8,10 +8,10 @@ This is the integration source document for all five editors; subpackages consum
 
 | Format | Installed package | Host entry |
 | --- | --- | --- |
-| Rich text | @smartdoca/slate 0.4.28 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.7 | markdown-editor.tsx |
+| Rich text | @smartdoca/slate 0.4.29 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Spreadsheet | @smartdoca/sheet 0.2.23 | spreadsheet-editor.tsx |
-| Canvas | @smartdoca/canvas 0.5.18 | canvas-editor.tsx |
+| Canvas | @smartdoca/canvas 0.5.19 | canvas-editor.tsx |
 | Slides | @smartdoca/slides 0.3.0-alpha.7 | presentation-editor.tsx |
 
 Entries are in the [document feature](../apps/web/src/features/documents). Packages own models, editing commands, undo, rendering, selections, and conversion. The host owns identity, ACLs, uploads/downloads, references, user cards, navigation, comments, and collaboration transport. Locale updates chrome without translating content or rebuilding the editor.
