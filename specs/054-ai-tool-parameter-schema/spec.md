@@ -1,7 +1,7 @@
 # Fixed-length numeric arrays in AI tool schemas
 
 **Level**: standard
-**Status**: accepted
+**Status**: verified
 **Created**: 2026-12-09
 **Decision**: Publish fixed-length homogeneous coordinate arrays using the established tool schema representation and verify the chat payload produced by every supported provider preset.
 
@@ -25,13 +25,14 @@ Apply the same equivalent JSON Schema metadata already used for image polygon po
 
 - [x] T001 Audit model-facing coordinate declarations and correct the equivalent schema metadata. AC-001.
 - [x] T002 Run the provider transport and coordinate input regressions. AC-001, AC-002.
-- [ ] T003 Release the verified source and confirm the production upgrade and a DeepSeek chat. AC-003.
+- [x] T003 Release the verified source and confirm the production upgrade and a DeepSeek chat. AC-003.
 
 ## Validation
 
-**Result**: partial
+**Result**: passed
 
 The 0.3.18 incident reproduced with the production configuration in isolation. When the four affected crop declarations were represented as arrays with a single numeric item schema and length four, the same request completed and returned `OK`.
 
-- AC-001 and AC-002 passed locally. The draft-07 contract check and all 18 provider request tests detected tuple-array `items` on the previous source. With the fix, 251 tests passed across provider transports, input validation, image mask flows and image adapters. The tests use the installed SDKs with simulated endpoints.
-- AC-003 verification uses the tag workflows and the production service after publication.
+- AC-001 and AC-002 passed locally. The draft-07 contract check and all 18 provider request tests detected tuple-array `items` on the previous source. With the fix, 251 targeted tests and 171 related regression tests passed. The request tests use the installed SDKs with simulated endpoints and cover all 16 provider presets.
+- AC-003 passed on Doca 0.3.19. The tag workflows published the release and the amd64 and arm64 images from revision `a587df7f873de04d369f4d4b809c83a3bd164c57`. The versioned tag and `latest` resolved to the verified image index at publication. [GitHub Release](https://github.com/workhold/doca/releases/tag/v0.3.19), [Docker Hub image](https://hub.docker.com/r/smartdoca/doca/tags?name=0.3.19).
+- After deployment with the existing data volume, the production health endpoint reported version 0.3.19. Retrying the same synthetic chat that had failed on 0.3.18 with `deepseek-flash` and image tools available returned `OK` and completed. Live chat verification was scoped to the configured DeepSeek model.
