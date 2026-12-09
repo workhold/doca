@@ -1,7 +1,7 @@
 # Dark editor, mobile document and AI setup fixes
 
 **Level**: full
-**Status**: accepted
+**Status**: verified
 **Created**: 2026-12-08
 **Decision**: Address the six issues reported after Doca 0.3.16. Use Feishu's dark canvas as a reference for the board background, grid, shape layers and controls. Keep the previous release's light styling as the comparison baseline.
 

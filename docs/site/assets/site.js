@@ -50,7 +50,7 @@
     },
     search: {
       paths: "auto",
-      namespace: "doca-docs-0.3.17",
+      namespace: "doca-docs-0.3.18",
       pathNamespaces: languages.map(code => "/" + code),
       placeholder: localizedConfig("search", editions.en.search),
       noData: localizedConfig("noResults", editions.en.noResults),

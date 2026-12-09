@@ -28,7 +28,7 @@
 Prévoyez Docker Engine, Docker Compose et une URL HTTP(S) pour le site. Téléchargez le fichier Compose, renseignez `DOCA_ORIGIN` et générez une clé maîtresse dédiée pour les identifiants avant de démarrer.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.17/doca-compose-v0.3.17.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.18/doca-compose-v0.3.18.yaml -o compose.yaml
 ```
 
 ```sh
