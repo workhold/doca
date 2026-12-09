@@ -32,6 +32,7 @@ import {
 import { registerStoredObject } from "../stored-objects.js";
 import { objectKey } from "../storage-policy.js";
 import { readReferenceImages, readRawImageCandidate } from "./images.js";
+import { normalizedImageBoxSchema, normalizedImagePointSchema } from "./image-edit-regions.js";
 import {
   rawImageCandidateCanvas,
   rawImageTransformSchema,
@@ -49,12 +50,10 @@ const MAX_PIXELS = 25_000_000,
 const sha = (value: Buffer | string) =>
   createHash("sha256").update(value).digest("hex");
 const hash = z.string().regex(/^[a-f0-9]{64}$/),
-  coordinate = z.number().finite().min(0).max(1),
-  point = z.tuple([coordinate, coordinate]);
+  point = normalizedImagePointSchema;
 const count = z.number().int().min(0).max(MAX_PIXELS),
   seconds = z.number().finite().nonnegative();
-const box = z
-  .tuple([coordinate, coordinate, coordinate, coordinate])
+const box = normalizedImageBoxSchema
   .refine((value) => value[0] < value[2] && value[1] < value[3], {
     message:
       "box 必须是原页归一化 [left, top, right, bottom]，不是 [left, top, width, height]；left < right 且 top < bottom",

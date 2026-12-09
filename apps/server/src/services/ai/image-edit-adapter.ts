@@ -3,6 +3,7 @@ import {
   editViewport,
   editMask,
   markEditRegions,
+  normalizedImageBoxSchema,
   type EditRegions,
 } from "./image-edit-regions.js";
 import { modelImage } from "./model-image.js";
@@ -14,13 +15,7 @@ export const referenceCropsSchema = z
     z
       .object({
         referenceImageId: z.string().uuid(),
-        box: z
-          .tuple([
-            z.number().min(0).max(1),
-            z.number().min(0).max(1),
-            z.number().min(0).max(1),
-            z.number().min(0).max(1),
-          ])
+        box: normalizedImageBoxSchema
           .refine(([left, top, right, bottom]) => left < right && top < bottom),
       })
       .strict(),

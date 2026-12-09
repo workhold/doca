@@ -1,9 +1,17 @@
 import { expect, it } from "vitest";
+import { z } from "zod";
+import { aiProviders } from "@core/modules/ai/providers.js";
 import {
   createAIModel,
   discoverAIModels,
 } from "../apps/server/src/services/ai/providers.js";
 import { usageOf } from "../apps/server/src/services/ai/model.js";
+import {
+  imageEditInputSchema,
+  imageEditSavedInputSchema,
+  imageEditSavedLocalInputSchema,
+} from "../apps/server/src/services/ai/image-tool-schemas.js";
+import { imageMaskSegmentInputSchema } from "../apps/server/src/services/ai/image-mask-segment.js";
 import type { AIModel } from "@core/modules/ai/config.js";
 const model: AIModel = {
   id: "test",
@@ -58,6 +66,56 @@ const chat = {
     prompt_tokens_details: { cached_tokens: 20 },
   },
 };
+const imageToolSchemas = {
+  image_edit: imageEditInputSchema,
+  image_edit_saved: imageEditSavedInputSchema,
+  image_edit_saved_local: imageEditSavedLocalInputSchema,
+  image_edit_saved_local_preview: imageEditSavedLocalInputSchema,
+  image_mask_segment: imageMaskSegmentInputSchema,
+};
+const imageTools = Object.entries(imageToolSchemas).map(([name, schema]) => ({
+  type: "function" as const,
+  name,
+  inputSchema: z.toJSONSchema(schema, { target: "draft-07", io: "input" }),
+}));
+const schemaRoutes = aiProviders.flatMap(({ id: provider, protocol }) => {
+  const modes: AIModel["apiMode"][] = protocol === "openai" || protocol === "azure"
+    ? ["chat", "responses"]
+    : [undefined];
+  return modes.map(apiMode => ({ provider, apiMode }));
+});
+
+it.each(schemaRoutes)("publishes portable image tool inputs through $provider $apiMode", async ({ provider, apiMode }) => {
+  let request: any;
+  const modelWithTools = createAIModel(
+    { ...model, provider, apiMode },
+    (async (_url, init) => {
+      request = JSON.parse(String(init?.body));
+      // Exercise serialization without depending on a provider response fixture.
+      return Response.json({ error: { message: "Tool schema captured" } }, { status: 418 });
+    }) as typeof fetch,
+  );
+  await expect(modelWithTools.doGenerate({
+    prompt: [{ role: "user", content: [{ type: "text", text: "Hello" }] }],
+    tools: imageTools,
+  })).rejects.toMatchObject({ statusCode: 418 });
+
+  const definitions = request.tools.flatMap((tool: any) => tool.functionDeclarations ?? [tool.function ?? tool]);
+  const inputs = new Map(definitions.map((tool: any) => [tool.name, tool.parameters ?? tool.input_schema ?? tool.parametersJsonSchema]));
+  expect([...inputs.keys()]).toEqual(Object.keys(imageToolSchemas));
+  for (const name of Object.keys(imageToolSchemas)) {
+    const input: any = inputs.get(name);
+    if (name === "image_mask_segment") {
+      const segment = input.properties.targets.items.properties;
+      expect(segment.box).toMatchObject({ minItems: 4, maxItems: 4, items: { type: "number" } });
+      expect(segment.positivePoints.items).toMatchObject({ minItems: 2, maxItems: 2, items: { type: "number" } });
+    } else {
+      const box = input.properties.referenceCrops.items.properties.box;
+      expect(box).toMatchObject({ minItems: 4, maxItems: 4, items: { type: "number" } });
+    }
+  }
+});
+
 it.each([
   {
     provider: "openai",
