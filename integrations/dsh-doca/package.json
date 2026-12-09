@@ -4,6 +4,11 @@
   "description": "Official Doca plugin for DeepSeek Harness: operate Doca from DSH with write confirmation, reading, search, and file transfer.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/workhold/doca.git",
+    "directory": "integrations/dsh-doca"
+  },
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",

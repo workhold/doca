@@ -19,6 +19,7 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as
   name: string
   exports: Record<string, string>
   files: string[]
+  repository: unknown
 }
 const resolveLikeHost = createRequire(join(root, 'package.json'))
 
@@ -55,5 +56,21 @@ describe('plugin display metadata', () => {
     expect((english.meta?.title as string).trim()).not.toBe('')
     expect(typeof english.meta?.description).toBe('string')
     expect((english.meta?.description as string).trim()).not.toBe('')
+  })
+})
+
+/**
+ * The release workflow publishes a stable version to npm through trusted publishing.
+ * npm accepts a publish from GitHub Actions only when the package's `repository.url`
+ * is the repository of the configured publisher, and it does not check that when the
+ * publisher is saved, so a missing or renamed field surfaces only at the next release.
+ */
+describe('plugin publish metadata', () => {
+  it('names the repository the trusted publisher is configured for', () => {
+    expect(manifest.repository).toEqual({
+      type: 'git',
+      url: 'git+https://github.com/workhold/doca.git',
+      directory: 'integrations/dsh-doca',
+    })
   })
 })
