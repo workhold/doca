@@ -84,6 +84,19 @@ pnpm check:dsh-doca          # 类型检查、测试和构建；仓库的 `pnpm 
 
 测试沿用本目录自己的 `vitest.config.ts` 和 vitest 版本。根目录的 vitest 配置（应用使用的 setup 文件和别名）不作用于它们。`react`、`react-dom` 和 `jsdom` 是插件自己的开发依赖，供组件测试使用；因此组件测试跑在 React 19 上，而 DSH 运行时提供的是 React 18（界面代码只用了两者共有的 hook）。改动这个目录、根目录的清单或锁文件的 PR，CI 会在 Node 24（DSH 的要求）上运行这三项检查（[`integrations.yml`](../../.github/workflows/integrations.yml)）。装好包之后在真实的 DSH 桌面端要走一遍的清单见 [SMOKE.md](./SMOKE.md)。
 
+### 发布
+
+推送与 `package.json` 的版本号一致的标签 `dsh-doca-v<版本>`。[发布工作流](../../.github/workflows/dsh-doca-release.yml) 会运行检查、打包插件，并把安装包和它的 SHA-256 附到 GitHub Release 上：带预发布后缀的版本（如 `0.1.0-dev.67`）成为预发布，其余版本成为普通发行版，且不占据仓库的「最新发行版」。
+
+正式版随后手动发布到 npm，用的是同一个附件，所以 npm 和 GitHub 上是同一个文件：
+
+```bash
+curl -fL https://github.com/workhold/doca/releases/download/dsh-doca-v<版本>/smartdoca-dsh-doca-<版本>.tgz -o smartdoca-dsh-doca-<版本>.tgz
+npm publish ./smartdoca-dsh-doca-<版本>.tgz --access public --registry=https://registry.npmjs.org/
+```
+
+账号需要在 `@smartdoca` 下有发布权限，并开启两步验证；使用安全密钥时，npm 会打开一个网页让你确认这次发布。`npm view @smartdoca/dsh-doca version` 可以查看 npm 上的版本。一个版本这样发布之前，按包名安装得到的是上一个版本，用 GitHub Release 附件的地址安装得到的才是新版本。
+
 ## 结构
 
 - `src/` 宿主半部（运行在 DSH 服务进程）：`wire/` Doca MCP 传输接缝、`traits/` 工具归类表、`gate/` 确认门、`ledger/` 按会话的活动记录、`contexts/` MCP 执行上下文、`reading/` 读取与搜索、`transfer/` 文件传输、`queries/` Typert 查询面、`identities/` 已保存的站点、`account/` 登录流程、`skill/` 随包技能、`config.ts`，以及入口 `index.ts`。
