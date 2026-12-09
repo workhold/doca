@@ -84,6 +84,19 @@ The tests are type-checked as well: `tsconfig.test.json` compiles `test/` and `v
 
 The tests keep this directory's own `vitest.config.ts` and vitest version. The root vitest configuration, with its setup file and aliases for the application, does not apply to them. `react`, `react-dom` and `jsdom` are development dependencies of the plugin for the component harness, which therefore runs on React 19 while DSH provides React 18 at run time (the client uses only hooks both share). CI runs the three checks for pull requests that change this directory, the root manifests or the lockfile, on Node 24, which DSH requires ([`integrations.yml`](../../.github/workflows/integrations.yml)). [SMOKE.md](./SMOKE.md) lists what to walk through on a real DSH desktop after installing the package.
 
+### Releasing
+
+Push a tag `dsh-doca-v<version>` that matches the version in `package.json`. [The release workflow](../../.github/workflows/dsh-doca-release.yml) runs the checks, packs the plugin and attaches the tarball with its SHA-256 to a GitHub release: a pre-release version such as `0.1.0-dev.67` becomes a prerelease, any other version a regular release. A regular release does not become the repository's latest release.
+
+A stable version is then published to npm by hand, with the attached tarball, so npm and GitHub carry the same file:
+
+```bash
+curl -fL https://github.com/workhold/doca/releases/download/dsh-doca-v<version>/smartdoca-dsh-doca-<version>.tgz -o smartdoca-dsh-doca-<version>.tgz
+npm publish ./smartdoca-dsh-doca-<version>.tgz --access public --registry=https://registry.npmjs.org/
+```
+
+The account needs publish rights on `@smartdoca` and two-factor authentication; with a security key, npm opens a browser page to confirm the publish. `npm view @smartdoca/dsh-doca version` shows what is on npm. Until a version is published this way, the package name installs the previous one; the tarball address of the GitHub release installs the new one.
+
 ## Layout
 
 - `src/` — the host half, running in the DSH service process: `wire/` the Doca MCP transport seam, `traits/` the tool classification, `gate/` the confirmation gate, `ledger/` the per-session activity, `contexts/` MCP execution contexts, `reading/` reading and search, `transfer/` file transfer, `queries/` the Typert query face, `identities/` saved sites, `account/` the sign-in flow, `skill/` the bundled skill, `config.ts`, and `index.ts` as the entry.
