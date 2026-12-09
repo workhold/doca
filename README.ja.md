@@ -28,7 +28,7 @@
 Docker Engine、Docker Compose、サイトを公開する HTTP(S) の URL を用意します。Compose ファイルをダウンロードし、`DOCA_ORIGIN` と専用に生成した資格情報用のマスターキーを設定してから起動します。
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.18/doca-compose-v0.3.18.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.19/doca-compose-v0.3.19.yaml -o compose.yaml
 ```
 
 ```sh

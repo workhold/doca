@@ -317,9 +317,15 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.19",
+        "0.3.19 · AI tool schema fix",
+        "0.3.19 · AI 工具参数修复"
+      ],
+      [
         "releases/0.3.18",
         "0.3.18 · Dark editor, mobile, AI and Canvas SDK fixes",
-        "0.3.18 · 暗色、移动端、AI 和画布 SDK 修复"
+        "0.3.18 · 暗色、移动端、AI 和画布 SDK 修复",
+        true
       ],
       [
         "releases/0.3.17",

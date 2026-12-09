@@ -3,11 +3,15 @@ import { expect, it } from "vitest";
 import { z } from "zod";
 import { normalizedImagePointSchema, emptyEditRegionsSchema } from "../apps/server/src/services/ai/image-edit-regions.js";
 import { imageEditMaskInputSchema } from "../apps/server/src/services/ai/image-edit-mask.js";
+import { referenceCropsSchema } from "../apps/server/src/services/ai/image-edit-adapter.js";
 import { imageMaskRefineInputSchema } from "../apps/server/src/services/ai/image-mask-refine.js";
+import { imageMaskSegmentInputSchema } from "../apps/server/src/services/ai/image-mask-segment.js";
 import {
   imageGenerateInputSchema,
   imageReferenceInputSchema,
   imageEditInputSchema,
+  imageEditSavedInputSchema,
+  imageEditSavedLocalInputSchema,
   normalizeImageEditInput,
 } from "../apps/server/src/services/ai/image-tool-schemas.js";
 
@@ -22,8 +26,27 @@ it("publishes equivalent object-item array schemas without weakening exact coord
     if (!Array.isArray(value)) expect(Array.isArray(value.items)).toBe(false);
     for (const child of Object.values(value)) walk(child);
   };
-  for (const schema of [normalizedImagePointSchema, emptyEditRegionsSchema, imageEditMaskInputSchema, imageMaskRefineInputSchema])
-    walk(z.toJSONSchema(schema));
+  for (const schema of [
+    normalizedImagePointSchema, emptyEditRegionsSchema, imageEditMaskInputSchema,
+    imageMaskRefineInputSchema, imageEditInputSchema, imageEditSavedInputSchema,
+    imageEditSavedLocalInputSchema, imageMaskSegmentInputSchema,
+  ])
+    walk(z.toJSONSchema(schema, { target: "draft-07", io: "input" }));
+});
+
+it("validates crop boxes as exactly four ordered coordinates in the unit interval", () => {
+  const referenceImageId = randomUUID();
+  expect(referenceCropsSchema.safeParse([{ referenceImageId, box: [0, 0, 1, 1] }]).success).toBe(true);
+  for (const box of [
+    [0, 0, 1],
+    [0, 0, 1, 1, 1],
+    [-1, 0, 1, 1],
+    [0, 0, 1, 2],
+    [1, 0, 0, 1],
+    [0, 1, 1, 0],
+  ]) {
+    expect(referenceCropsSchema.safeParse([{ referenceImageId, box }]).success).toBe(false);
+  }
 });
 
 it("text generation refuses image inputs and reference generation requires references", () => {

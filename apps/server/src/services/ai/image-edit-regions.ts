@@ -26,10 +26,15 @@ function segmentsIntersect(a: Point, b: Point, c: Point, d: Point) {
     onSegment(c, d, a) || onSegment(c, d, b);
 }
 
-// Keep exact tuple validation; publish the equivalent homogeneous-array schema
-// accepted by function-calling endpoints (draft-07 tuple items are not portable).
-export const normalizedImagePointSchema = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])
-  .meta({items:{type:"number",minimum:0,maximum:1},minItems:2,maxItems:2});
+// Function-calling endpoints use one item schema for fixed-length coordinates.
+const normalizedCoordinate = z.number().min(0).max(1);
+const normalizedCoordinateItems = { type: "number", minimum: 0, maximum: 1 };
+export const normalizedImagePointSchema = z
+  .tuple([normalizedCoordinate, normalizedCoordinate])
+  .meta({ items: normalizedCoordinateItems, minItems: 2, maxItems: 2 });
+export const normalizedImageBoxSchema = z
+  .tuple([normalizedCoordinate, normalizedCoordinate, normalizedCoordinate, normalizedCoordinate])
+  .meta({ items: normalizedCoordinateItems, minItems: 4, maxItems: 4 });
 export const emptyEditRegionsSchema = z.tuple([]).meta({items:{},maxItems:0});
 export const editRegionsSchema = z
   .array(
