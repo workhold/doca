@@ -4,7 +4,7 @@
 
 Doca 的官方 DeepSeek Harness（DSH）插件。在 DSH 的对话里，模型可以阅读、搜索和编辑 Doca 文档、与 Doca 站点交换文件；你也可以不离开 DSH 就打开 Doca 站点本身。
 
-**状态**：正式版 `0.1.0`，与最后一个开发版本 `0.1.0-dev.66` 的代码相同。以 GitHub Release 附件的形式发布，未发布到 npm，见[安装](#安装)。这个目录是仓库根 workspace 里的一个包：在仓库根目录执行 `pnpm check` 会运行插件的类型检查、测试和构建，改动这个目录的 PR 也会在 CI 里运行它们。变更规格见 `specs/020-dsh-doca-sidebar` 至 `specs/024-dsh-doca-identities`。
+**状态**：正式版 `0.1.0`，与最后一个开发版本 `0.1.0-dev.66` 的代码相同。已发布到 npm（包名 `@smartdoca/dsh-doca`），同一个安装包也附在 GitHub Release 上，见[安装](#安装)。这个目录是仓库根 workspace 里的一个包：在仓库根目录执行 `pnpm check` 会运行插件的类型检查、测试和构建，改动这个目录的 PR 也会在 CI 里运行它们。变更规格见 `specs/020-dsh-doca-sidebar` 至 `specs/024-dsh-doca-identities`。
 
 ## 功能
 
@@ -17,12 +17,12 @@ Doca 的官方 DeepSeek Harness（DSH）插件。在 DSH 的对话里，模型�
 
 ## 安装
 
-插件以 GitHub Release 附件的形式发布（`smartdoca-dsh-doca-<版本>.tgz`），未发布到 npm。当前的正式版是 [`0.1.0`](https://github.com/workhold/doca/releases/tag/dsh-doca-v0.1.0)。
+插件发布在 npm 上，包名 [`@smartdoca/dsh-doca`](https://www.npmjs.com/package/@smartdoca/dsh-doca)。当前的正式版是 `0.1.0`，同一个安装包（`smartdoca-dsh-doca-<版本>.tgz`）也附在它的 [GitHub Release](https://github.com/workhold/doca/releases/tag/dsh-doca-v0.1.0) 上。
 
 - **要求。** DeepSeek Harness `0.2.2-rc.2` 及以上、低于 `0.3.0`，即 `engines.dsh` 的范围；嵌入的站点视图需要 Harness 桌面端。Doca 站点上有你的账号，并且在站点的个人设置里开启了「开启个人 MCP」：插件连接时会自己创建个人 MCP 服务，这个开关关着时 Doca 会拒绝插件的调用。窄版式需要站点运行 Doca 0.3.2 及以上，在 DSH 里使用表格的复制和剪切需要 0.3.6 及以上。
-- **安装。** 在 DeepSeek Harness 里打开「插件 → 添加插件」，粘贴发行页上的安装地址（以 `.tgz` 结尾），确认安装。
+- **安装。** 在 DeepSeek Harness 里打开「插件 → 添加插件」，输入包名 `@smartdoca/dsh-doca`，确认安装。也可以粘贴 GitHub Release 附件的安装地址（以 `.tgz` 结尾）。
 - **连接站点。** 从任一处 Doca 入口进入，填写站点地址、用户名和密码；见[连接站点](#连接站点)。
-- **升级。** 用同样的方式添加新版本的地址。DSH 提示插件已安装时，先卸载再添加：卸载只移除插件包，不改写插件配置和凭据库，已保存的站点会保留（在 DSH `0.2.3-alpha.3` 上实测）。
+- **升级。** 用同样的方式按包名添加新版本。DSH 提示插件已安装时，先卸载再添加：卸载只移除插件包，不改写插件配置和凭据库，已保存的站点会保留（在 DSH `0.2.3-alpha.3` 上实测）。
 
 ## 入口
 
