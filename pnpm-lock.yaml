@@ -165,8 +165,8 @@ importers:
         specifier: ^0.34.52
         version: 0.34.52
       '@smartdoca/canvas':
-        specifier: 0.5.20
-        version: 0.5.20(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.5.21
+        version: 0.5.21(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@smartdoca/files-capability':
         specifier: workspace:*
         version: link:packages/files-capability
@@ -4289,8 +4289,8 @@ packages:
       slate: '>=0.70.0'
       yjs: 13.6.32
 
-  '@smartdoca/canvas@0.5.20':
-    resolution: {integrity: sha512-+NAI+HfvMnstOPI8zaWmjcbpatYfBolXysJAYU+7GGEwBvAxnAYhsLQ7CxGecBWpKB1piaJt3ejzNrIDkqz+bA==}
+  '@smartdoca/canvas@0.5.21':
+    resolution: {integrity: sha512-f+QJYE1ArLFeyx2Zldsazx9VN5Ohy90HFP2qAZc3MC8VfJCxEgRcvN47EZscvzMNFwCA64zjjQxK8Yd9+68rgw==}
     engines: {node: '>=20', yarn: '>=1.22'}
     peerDependencies:
       react: '>=18.2.0'
@@ -14634,7 +14634,7 @@ snapshots:
       y-protocols: 1.0.7(yjs@13.6.32)
       yjs: 13.6.32
 
-  '@smartdoca/canvas@0.5.20(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@smartdoca/canvas@0.5.21(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@icon-park/react': 1.4.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@leafer-in/arrow': 2.1.0(@leafer-in/interface@2.1.0(@leafer-ui/interface@2.1.0)(@leafer/interface@2.1.0))(@leafer-ui/draw@2.1.0)(@leafer-ui/interface@2.1.0)

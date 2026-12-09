@@ -68,7 +68,7 @@
     "@open-file-viewer/react": "0.1.47",
     "@resvg/resvg-js": "2.6.2",
     "@sinclair/typebox": "^0.34.52",
-    "@smartdoca/canvas": "0.5.20",
+    "@smartdoca/canvas": "0.5.21",
     "@smartdoca/files-capability": "workspace:*",
     "@smartdoca/knowledge-capability": "workspace:*",
     "@smartdoca/markdown": "0.4.9",

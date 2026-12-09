@@ -15,7 +15,7 @@
 | Форматированный текст | @smartdoca/slate 0.4.29 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Электронная таблица | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| Холст | @smartdoca/canvas 0.5.20 | canvas-editor.tsx |
+| Холст | @smartdoca/canvas 0.5.21 | canvas-editor.tsx |
 | Слайды | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
 
 Записи находятся в… [характеристика документа](../apps/web/src/features/documents)Пакеты содержат модели, команды редактирования, функции отмены действий, рендеринг, выборки и преобразование. Хост управляет идентичностью, ACL, загрузками/запросами, ссылками, карточками пользователей, навигацией, комментариями и совместной работой. Локализация обновляет Chrome без перевода контента или пересоздания редактора.

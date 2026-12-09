@@ -15,7 +15,7 @@
 | 서식 있는 텍스트 | @smartdoca/slate 0.4.29 | document-editor.tsx |
 | 마크다운 | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | 스프레드시트 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| 캔버스 | @smartdoca/canvas 0.5.20 | canvas-editor.tsx |
+| 캔버스 | @smartdoca/canvas 0.5.21 | canvas-editor.tsx |
 | 슬라이드 | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
 
 등록 정보가 있습니다. [문서 특징](../apps/web/src/features/documents)패키지는 모델, 편집 명령어, 취소 기능, 렌더링, 선택 영역 및 변환 기능을 소유합니다. 호스트는 식별 정보, ACL, 업로드/다운로드, 참조 정보, 사용자 카드, 내비게이션, 댓글 및 공동 작업 전송 기능을 소유합니다. 로컬 언어 업데이트는 콘텐츠를 번역하거나 편집기를 재구성하지 않고 크롬을 업데이트합니다.
