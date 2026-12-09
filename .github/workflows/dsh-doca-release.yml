@@ -12,9 +12,13 @@ name: DSH plugin release
 # the prebuilt package; no build step runs on their machine.
 #
 # The npm step needs the trusted publisher configured once on npm for
-# @smartdoca/dsh-doca: the GitHub organisation workhold, the repository doca
-# and this workflow file. Without it the run stops here with ENEEDAUTH, before
-# the GitHub release is created.
+# @smartdoca/dsh-doca (package Settings, Trusted publishing, GitHub Actions):
+# Organization or user workhold, Repository doca, Workflow filename
+# dsh-doca-release.yml. npm does not check that configuration when it is saved.
+# npm also requires the package's repository.url in
+# integrations/dsh-doca/package.json to be this repository, which
+# test/package-meta.test.ts guards. Without either the run stops here, before
+# the GitHub release is created. https://docs.npmjs.com/trusted-publishers
 on:
   push:
     tags:
