@@ -136,7 +136,7 @@ Doca 提供 Streamable HTTP MCP 服务，让支持 MCP 的客户端发现已授�
 
 Doca 的官方 DeepSeek Harness（DSH）插件把 Doca 带进 DSH 的对话：模型可以阅读、搜索和编辑你有权访问的文档、与站点交换文件，创建、移动和删除前先让你确认。保存的多个 Doca 站点可以在插件里切换，站点本身也能在 DSH 的中间主列或右侧栏里打开。
 
-插件以发行包的形式提供：在 DSH 的「插件 → 添加插件」里粘贴它发行页上的安装地址。需要 DeepSeek Harness 0.2.2-rc.2 及以上（低于 0.3.0），以及开启了个人 MCP 的 Doca 账号。详见[DeepSeek Harness 插件](integrations/dsh-doca/README.zh-CN.md)。
+插件发布在 npm 上，包名 `@smartdoca/dsh-doca`：在 DSH 的「插件 → 添加插件」里输入包名即可安装。需要 DeepSeek Harness 0.2.2-rc.2 及以上（低于 0.3.0），以及开启了个人 MCP 的 Doca 账号。详见[DeepSeek Harness 插件](integrations/dsh-doca/README.zh-CN.md)。
 
 </details>
 

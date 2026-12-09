@@ -1,14 +1,20 @@
 name: DSH plugin release
 
-# Releases of @smartdoca/dsh-doca as GitHub release tarballs. Push a tag
-# dsh-doca-v<version> matching integrations/dsh-doca/package.json and the
-# workflow packs the built plugin and publishes it with a copyable install
-# address and its SHA-256. A pre-release version such as 0.1.0-dev.66 becomes a
-# GitHub prerelease; a version without a pre-release suffix such as 0.1.0
-# becomes a regular release. Neither becomes the repository's latest release:
-# that stays on the Doca application release, which the READMEs' download
-# links and version badge point to. Users install the prebuilt tarball; no
-# build step runs on their machine and npm is not involved.
+# Releases of @smartdoca/dsh-doca. Push a tag dsh-doca-v<version> matching
+# integrations/dsh-doca/package.json and the workflow packs the built plugin
+# and publishes it with a copyable install address and its SHA-256. A
+# pre-release version such as 0.1.0-dev.66 becomes a GitHub prerelease. A
+# version without a pre-release suffix such as 0.1.0 is first published to npm
+# through trusted publishing (no token to keep) and then becomes a regular
+# GitHub release that carries the same tarball. Neither becomes the
+# repository's latest release: that stays on the Doca application release,
+# which the READMEs' download links and version badge point to. Users install
+# the prebuilt package; no build step runs on their machine.
+#
+# The npm step needs the trusted publisher configured once on npm for
+# @smartdoca/dsh-doca: the GitHub organisation workhold, the repository doca
+# and this workflow file. Without it the run stops here with ENEEDAUTH, before
+# the GitHub release is created.
 on:
   push:
     tags:
@@ -17,6 +23,8 @@ on:
 
 permissions:
   contents: write
+  # Trusted publishing exchanges a GitHub OIDC token for a short-lived npm credential.
+  id-token: write
 
 concurrency:
   group: dsh-doca-release-${{ github.ref }}
@@ -44,8 +52,11 @@ jobs:
         id: version
         run: |
           version=$(node -p 'require("./integrations/dsh-doca/package.json").version')
+          # A version with a pre-release suffix (0.1.0-dev.66) is a development build; any other is a stable release.
+          case "$version" in *-*) stable=false ;; *) stable=true ;; esac
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tarball=smartdoca-dsh-doca-$version.tgz" >> "$GITHUB_OUTPUT"
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
       - name: Match the tag to the package version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
@@ -62,6 +73,16 @@ jobs:
       - name: Checksum
         working-directory: artifacts/verification/dsh-doca-release
         run: sha256sum "${{ steps.version.outputs.tarball }}" > "${{ steps.version.outputs.tarball }}.sha256"
+      - name: Install an npm CLI with trusted publishing
+        if: steps.version.outputs.stable == 'true'
+        run: npm install --global npm@11
+      - name: Publish the tarball to npm
+        if: steps.version.outputs.stable == 'true'
+        env:
+          TARBALL: ${{ steps.version.outputs.tarball }}
+        run: |
+          npm publish "artifacts/verification/dsh-doca-release/$TARBALL" \
+            --registry=https://registry.npmjs.org/ --access public --tag latest --provenance
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,17 +106,17 @@ jobs:
             flags=(--prerelease)
           else
             title="DSH plugin $VERSION"
-            body="Stable release of the DeepSeek Harness plugin for Doca (@smartdoca/dsh-doca $VERSION).
+            body="Stable release of the DeepSeek Harness plugin for Doca, published on npm as @smartdoca/dsh-doca $VERSION. This release carries the same tarball.
 
           Requires DeepSeek Harness 0.2.2-rc.2 or later and below 0.3.0, and a Doca account with personal MCP enabled.
 
-          In DeepSeek Harness open Plugins → Add plugin, paste this address and install:
+          In DeepSeek Harness open Plugins → Add plugin and enter the package name @smartdoca/dsh-doca. The tarball address below is accepted there too:
 
           \`\`\`
           $url
           \`\`\`
 
-          To upgrade from a development build, add this address the same way; if DSH reports the plugin as already installed, remove it and add it again. Saved sites are kept.
+          To upgrade from a development build, add the package name the same way; if DSH reports the plugin as already installed, remove it and add it again. Saved sites are kept.
 
           SHA-256: see $TARBALL.sha256. Requirements and known limits: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/integrations/dsh-doca/README.md"
             # --latest=false keeps the repository's latest release on the Doca application.

@@ -4,7 +4,7 @@ English · [简体中文](./README.zh-CN.md)
 
 The official Doca plugin for DeepSeek Harness (DSH). Inside a DSH conversation the model can read, search and edit Doca documents and exchange files with a Doca site, and you can open the Doca site itself without leaving DSH.
 
-**Status**: stable release `0.1.0`, with the same code as the last development build `0.1.0-dev.66`. It is distributed as a GitHub release tarball and is not on npm; see [Installing](#installing). This directory is a package of the repository's root workspace: `pnpm check` at the repository root runs the plugin's typecheck, tests and build, and CI runs them for pull requests that change it. The change specifications are `specs/020-dsh-doca-sidebar` through `specs/024-dsh-doca-identities`.
+**Status**: stable release `0.1.0`, with the same code as the last development build `0.1.0-dev.66`. It is published on npm as `@smartdoca/dsh-doca`, and the same tarball is attached to each GitHub release; see [Installing](#installing). This directory is a package of the repository's root workspace: `pnpm check` at the repository root runs the plugin's typecheck, tests and build, and CI runs them for pull requests that change it. The change specifications are `specs/020-dsh-doca-sidebar` through `specs/024-dsh-doca-identities`.
 
 ## What it does
 
@@ -17,12 +17,12 @@ The official Doca plugin for DeepSeek Harness (DSH). Inside a DSH conversation t
 
 ## Installing
 
-The plugin is published as a GitHub release tarball (`smartdoca-dsh-doca-<version>.tgz`) and is not on npm. The current stable release is [`0.1.0`](https://github.com/workhold/doca/releases/tag/dsh-doca-v0.1.0).
+The plugin is on npm as [`@smartdoca/dsh-doca`](https://www.npmjs.com/package/@smartdoca/dsh-doca). The current stable version is `0.1.0`; the same tarball (`smartdoca-dsh-doca-<version>.tgz`) is attached to its [GitHub release](https://github.com/workhold/doca/releases/tag/dsh-doca-v0.1.0).
 
 - **Requirements.** DeepSeek Harness `0.2.2-rc.2` or later and below `0.3.0`, the `engines.dsh` range; the embedded site needs Harness Desktop. A Doca account with **Enable personal MCP** switched on in the site's personal settings: the plugin creates its own personal MCP service when it connects, and Doca refuses its calls while that switch is off. The narrow layout needs a site running Doca 0.3.2 or later, and copy and cut in a spreadsheet inside DSH need 0.3.6 or later.
-- **Install.** In DeepSeek Harness open **Plugins → Add plugin**, paste the install address from the release page (it ends in `.tgz`) and confirm.
+- **Install.** In DeepSeek Harness open **Plugins → Add plugin**, enter the package name `@smartdoca/dsh-doca` and confirm. The tarball address of a GitHub release (it ends in `.tgz`) is accepted there too.
 - **Connect a site.** Open any of the Doca entries and enter the site's address, your username and your password; see [Connecting a site](#connecting-a-site).
-- **Upgrade.** Add the address of the newer release the same way. When DSH reports the plugin as already installed, remove it and add it again: removing the plugin leaves its configuration and the credential store untouched, so saved sites stay (measured on DSH `0.2.3-alpha.3`).
+- **Upgrade.** Add the newer version the same way, by package name. When DSH reports the plugin as already installed, remove it and add it again: removing the plugin leaves its configuration and the credential store untouched, so saved sites stay (measured on DSH `0.2.3-alpha.3`).
 
 ## Entry points
 
