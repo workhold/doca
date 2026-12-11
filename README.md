@@ -59,6 +59,7 @@ For servers without GitHub access, [transfer deployment files](https://workhold.
 </details>
 
 [![Deploy on RepoCloud](https://d16t0pc4846x52.cloudfront.net/deploylobe.svg)](https://repocloud.io/details/Doca/)
+[![Deploy on Weeny Cloud](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/doca)
 
 ## Five collaborative editors
 
