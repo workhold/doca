@@ -8,15 +8,27 @@ This is the integration source document for all five editors; subpackages consum
 
 | Format | Installed package | Host entry |
 | --- | --- | --- |
-| Rich text | @smartdoca/slate 0.4.29 | document-editor.tsx |
+| Rich text | @smartdoca/slate 0.4.34 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Spreadsheet | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| Canvas | @smartdoca/canvas 0.5.21 | canvas-editor.tsx |
+| Canvas | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
 | Slides | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
 
 Entries are in the [document feature](../apps/web/src/features/documents). Packages own models, editing commands, undo, rendering, selections, and conversion. The host owns identity, ACLs, uploads/downloads, references, user cards, navigation, comments, and collaboration transport. Locale updates chrome without translating content or rebuilding the editor.
 
 The host and all five editors support the same eight [interface languages](i18n.md). Sheet also applies the matching Univer locale to its native dialogs and menus.
+
+## Mermaid charts and import
+
+Slate exposes the native `mermaid` block, `commands.insertMermaid()`, and generated Mermaid gallery items. Doca adds its toolbar entry to the package's left add and slash menus. Each document opens in chart view. Code, split and chart switching belongs to the current browser page. The source input shares the existing code-pane selection display and the generated chart opens in the shared image viewer.
+
+The rich-text flowchart editor has a labeled Mermaid button near the start of its toolbar. Canvas places the same action next to the upper-left menu and inside that menu. Both editors accept pasted `flowchart LR` or `graph LR` syntax and append editable native nodes and links on confirmation. The Canvas import uses the existing scene model and collaboration transaction.
+
+Native charts follow the editor's light or dark appearance and carry their background into image exports. Readers can scroll wide diagrams inside the block. The PDF projection fits wide charts to the page. The installed Markdown renderer keeps its own settings.
+
+Mermaid source uses a plain, line-numbered editor with a copy action. Split mode places the source and preview in one frame with a divider. Code-only mode identifies the block with a Mermaid label.
+
+Right-click a Mermaid image to copy or download it using the native flowchart and mind-map image menu. Image preview opens from the diagram itself.
 
 ## Document appearance
 

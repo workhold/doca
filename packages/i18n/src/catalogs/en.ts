@@ -3406,6 +3406,7 @@ export const en = {
   "toolbar.formula": "Formula",
   "toolbar.divider": "Divider",
   "toolbar.card": "Card",
+  "toolbar.mermaid": "Mermaid diagram",
   "toolbar.flowchart": "Flowchart",
   "toolbar.mindmap": "Mind map",
   "toolbar.diagramStart": "Start",

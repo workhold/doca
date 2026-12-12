@@ -12,10 +12,10 @@ C’est le document source d’intégration pour les cinq éditeurs ; les sous-p
 
 | Format | Pacote installé | Entrée hôte |
 | --- | --- | --- |
-| Texte enrichi | @smartdoca/slate 0.4.29 | document-editor.tsx |
+| Texte enrichi | @smartdoca/slate 0.4.34 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Feuille de calcul | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| Canevas | @smartdoca/canvas 0.5.21 | canvas-editor.tsx |
+| Canevas | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
 | Diapositives | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
 
 Les entrées sont dans [caractéristique du document](../apps/web/src/features/documents). Les packages contiennent les modèles, les commandes d'édition, l'opération annuler, la rendu, les sélections et la conversion. Le hôte possède l'identité, les ACL, les téléchargements/déchargements, les références, les cartes utilisateur, la navigation, les commentaires et le transport de collaboration. Les mises à jour locales mettent à jour Chrome sans traduire le contenu ni reconstruire l'éditeur.

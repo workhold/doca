@@ -27,6 +27,7 @@ const op = (type: string, fields: z.ZodRawShape = {}) =>
 export const richBlockTypes = [
   "paragraph",
   "code-block",
+  "mermaid",
   "formula",
   "divider",
   "image",
@@ -576,6 +577,7 @@ export function editToolSchema(format: DocumentFormat) {
 const fields: Record<string, string[]> = {
   paragraph: ["title", "list", "checked", "quote", "indentation", "listOrder"],
   "code-block": ["language", "code"],
+  mermaid: ["code"],
   formula: ["source"],
   image: ["path", "alt", "width", "caption", "showCaption", "displayStyle"],
   video: ["path", "name", "mimeType", "width"],
@@ -718,14 +720,14 @@ export function validateRichNode(
     Array.isArray(node.children) && node.children.length,
     "块必须包含 children",
   );
-  if (node.type === "code-block") {
+  if (node.type === "code-block" || node.type === "mermaid") {
     assert(
       typeof node.code === "string",
-      "code-block 必须把源码放在 code 字符串，不能放在 children 中",
+      `${node.type} 必须把源码放在 code 字符串，不能放在 children 中`,
     );
     assert(
       node.children.length === 1 && node.children[0].text === "",
-      'code-block 的 children 必须是 [{text:""}]',
+      `${node.type} 的 children 必须是 [{text:""}]`,
     );
     assert(
       node.language === undefined || typeof node.language === "string",

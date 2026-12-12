@@ -1,0 +1,159 @@
+[
+  {
+    "key": "sequence",
+    "name": "时序图",
+    "label": "创建审核单",
+    "source": [
+      "sequenceDiagram",
+      "    autonumber",
+      "    actor Author as 作者",
+      "    participant Editor as 编辑器",
+      "    participant Review as 审核服务",
+      "    participant Store as 文档库",
+      "",
+      "    Author->>Editor: 创建草稿",
+      "    Editor->>Store: 保存内容",
+      "    Store-->>Editor: 草稿已保存",
+      "    Editor-->>Author: 显示提交入口",
+      "",
+      "    Author->>Editor: 提交审核",
+      "    Editor->>Review: 创建审核单",
+      "    Review-->>Editor: 审核通过",
+      "    Editor->>Store: 发布版本",
+      "    Store-->>Editor: 发布完成",
+      "    Editor-->>Author: 显示发布结果"
+    ]
+  },
+  {
+    "key": "flowchart",
+    "name": "流程图 LR",
+    "label": "等待复核",
+    "source": [
+      "flowchart LR",
+      "    Start([提交]) --> Check{信息完整？}",
+      "    Check -->|是| Review[等待复核]",
+      "    Check -->|否| Draft[补充资料]",
+      "    Draft --> Check",
+      "    Review --> Done([归档])"
+    ]
+  },
+  {
+    "key": "state",
+    "name": "状态图",
+    "label": "待发货",
+    "source": [
+      "stateDiagram-v2",
+      "    state \"待支付\" as Pending",
+      "    state \"待发货\" as Ready",
+      "    state \"已完成\" as Done",
+      "    [*] --> Pending",
+      "    Pending --> Ready: 支付成功",
+      "    Ready --> Done: 确认收货",
+      "    Done --> [*]"
+    ]
+  },
+  {
+    "key": "class",
+    "name": "类图",
+    "label": "InvoiceService",
+    "source": [
+      "classDiagram",
+      "    class InvoiceService {",
+      "        +createInvoice()",
+      "        +findInvoice()",
+      "    }",
+      "    class Invoice {",
+      "        +String number",
+      "        +Decimal total",
+      "    }",
+      "    InvoiceService --> Invoice : creates"
+    ]
+  },
+  {
+    "key": "er",
+    "name": "实体关系图",
+    "label": "ORDER_ITEM",
+    "source": [
+      "erDiagram",
+      "    CUSTOMER ||--o{ ORDER : places",
+      "    ORDER ||--|{ ORDER_ITEM : contains",
+      "    PRODUCT ||--o{ ORDER_ITEM : identifies",
+      "    CUSTOMER {",
+      "        string id PK",
+      "        string name",
+      "    }",
+      "    ORDER_ITEM {",
+      "        string id PK",
+      "        int quantity",
+      "    }"
+    ]
+  },
+  {
+    "key": "gantt",
+    "name": "甘特图",
+    "label": "发布计划",
+    "source": [
+      "gantt",
+      "    title 发布计划",
+      "    dateFormat YYYY-MM-DD",
+      "    axisFormat %m-%d",
+      "    todayMarker off",
+      "    section 设计",
+      "    需求确认 :done, spec, 2026-12-14, 2d",
+      "    原型评审 :crit, review, after spec, 2d",
+      "    section 交付",
+      "    实现和验收 :build, after review, 5d"
+    ]
+  },
+  {
+    "key": "pie",
+    "name": "饼图",
+    "label": "工单来源",
+    "source": [
+      "pie showData",
+      "    title 工单来源",
+      "    \"网站\" : 45",
+      "    \"邮件\" : 35",
+      "    \"App\" : 20"
+    ]
+  },
+  {
+    "key": "mindmap",
+    "name": "思维导图",
+    "label": "文档整理",
+    "source": [
+      "mindmap",
+      "    root((文档整理))",
+      "        guides[使用手册]",
+      "            安装",
+      "            快速开始",
+      "        standards[团队规范]",
+      "            命名约定",
+      "            评审流程"
+    ]
+  },
+  {
+    "key": "timeline",
+    "name": "时间线",
+    "label": "项目里程碑",
+    "source": [
+      "timeline",
+      "    title 项目里程碑",
+      "    2026-12 : 需求确认 : 原型评审",
+      "    2027-01 : 内部验收",
+      "    2027-02 : 正式发布"
+    ]
+  },
+  {
+    "key": "xy",
+    "name": "XY 柱状图",
+    "label": "版本覆盖率",
+    "source": [
+      "xychart-beta",
+      "    title \"版本覆盖率\"",
+      "    x-axis [\"周一\", \"周二\", \"周三\"]",
+      "    y-axis \"覆盖率\" 0 --> 100",
+      "    bar [48, 65, 83]"
+    ]
+  }
+]

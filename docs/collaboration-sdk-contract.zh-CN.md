@@ -51,6 +51,10 @@
 
 同一次未确认写入，重试保持原始 bytes 和消息 ID。Yjs 合并必须幂等，重复投递不增加 seq、审计、通知或历史。当前 Doca 使用 editor_receipts、markdown_receipts 持久去重，键包含 (resourceId, epochId, messageId)，同 ID 不同 payload 必须拒绝。
 
+### 富文本 Mermaid 图块
+
+Mermaid 原生块将源文本存入 `code`。Slate 协作运行时按块 ID 将字段接入既有代码文本槽。切换视图与生成图像属于当前视图。继续使用 schema 3 与既有 checkpoint、增量和 outbox。回退到 Slate 0.4.29 时沿用其未知块投影，升级回新版可读取保留的源码增量。
+
 ## 4. 保存状态机
 
 连接状态：loading → syncing → ready；异常进入 disconnected / error。

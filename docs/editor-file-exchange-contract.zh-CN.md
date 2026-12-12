@@ -84,3 +84,7 @@ Doca 锁定 npm 正式发布的 `@smartdoca/canvas` 0.5.8 和 `@smartdoca/sheet`
 Canvas 包含 0.5.7 的样式、平移、提及、重做及嵌入式视图菜单修复，以及 0.5.8 的无绑定连接线整体拖动。网格和背景色仅为视图状态；显式编辑仍经现有模型、撤销栈、宿主 outbox 和持久 ACK。Canvas 保持 `aidcanvas-yjs` schema 1，Sheet 保持 `exlsx-cell-registers` schema 6。本次没有新增宿主适配器、兼容行为、数据转换、历史字段默认值、DDL 或 epoch/checkpoint/待确认消息改写。已有历史读取、虚拟工作表恢复、规范化函数及此前获批的显示规则保留原有路径，未重新设计。
 
 使用隔离的合成文档和数据库验证。发布包身份、运行时代码比对、通过项目和限制见[对接验证](verification/editor-packages-2026-10-21/README.md)。回退保留源提交 `31fca12f48a54f1c2ce3caeec6a0d976e164ac4e` 的依赖、锁文件、工作区配置和制品；服务端和 Web 一起重建，保留后续写入。未使用用户文档/数据库，未部署。
+
+## Mermaid 导出
+
+原生 Mermaid 图块在 Markdown 中保留为带语言标记的代码块。DOCX 保留可编辑的源码，并给出转换提示。PDF 等待只读图块的 SVG 图像加载后截取正文。

@@ -10,7 +10,7 @@ import { loadPdfFontBytes } from "./pdf-font.js";
 // Capture the rendered view, including native tables, columns, math and diagrams.
 // Computed styles remove the dependency on the host CSS/build in the renderer.
 const properties = ("display visibility position float clear box-sizing width min-width max-width height min-height max-height margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left border-top border-right border-bottom border-left border-radius border-collapse border-spacing background-color color font-family font-size font-weight font-style font-feature-settings line-height letter-spacing text-align text-decoration text-indent text-transform white-space word-break overflow-wrap vertical-align opacity flex flex-direction flex-wrap align-items align-self justify-content gap grid-template-columns grid-column grid-row top right bottom left transform transform-origin list-style-type object-fit object-position fill stroke stroke-width").split(" ");
-const chrome = "textarea, select, .katex-mathml, .sk-block-gutter, .sk-column-header, .sk-column-resizer, .sk-column-actions, .sk-table-resizers, .sk-table-selection, .sk-image-resizer, .sk-code-slate-value, .sk-code-actions, [data-slate-zero-width]";
+const chrome = "textarea, select, .katex-mathml, .sk-block-gutter, .sk-column-header, .sk-column-resizer, .sk-column-actions, .sk-table-resizers, .sk-table-selection, .sk-image-resizer, .sk-code-slate-value, .sk-code-actions, .sk-mermaid-views, [data-slate-zero-width]";
 
 function styleFrom(element: Element, pseudo?: string) {
   const style = getComputedStyle(element, pseudo);
@@ -149,6 +149,11 @@ export async function capturePdfView(source: HTMLElement, signal?: AbortSignal, 
       copy.style.overflow = "visible";
       copy.style.maxHeight = "none";
       if (original.matches("p, h1, h2, h3, h4, h5, pre, table, .sk-block-frame, .sk-editable, .sk-table-block, .sk-table-scroll, .sk-table-canvas")) copy.style.height = "auto";
+      if (original.matches(".sk-mermaid, .sk-mermaid-panes, .sk-mermaid-figure, .sk-mermaid-scroll, .sk-mermaid-preview, .sk-mermaid-preview img")) {
+        copy.style.height = "auto";
+        copy.style.minWidth = "0";
+        copy.style.maxWidth = "100%";
+      }
     }
   }
   clone.querySelectorAll(`${chrome}, script, style, iframe, object, embed`).forEach(element => element.remove());

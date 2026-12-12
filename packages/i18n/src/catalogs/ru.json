@@ -3146,6 +3146,7 @@
   "toolbar.formula": "Формула",
   "toolbar.divider": "Разделитель",
   "toolbar.card": "Карта",
+  "toolbar.mermaid": "Диаграмма Mermaid",
   "toolbar.flowchart": "Диаграмма потока",
   "toolbar.mindmap": "Мозговой карта",
   "toolbar.diagramStart": "Начать",

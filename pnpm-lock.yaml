@@ -165,8 +165,8 @@ importers:
         specifier: ^0.34.52
         version: 0.34.52
       '@smartdoca/canvas':
-        specifier: 0.5.21
-        version: 0.5.21(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.5.24
+        version: 0.5.24(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@smartdoca/files-capability':
         specifier: workspace:*
         version: link:packages/files-capability
@@ -189,8 +189,8 @@ importers:
         specifier: 0.2.24
         version: 0.2.24(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@smartdoca/slate':
-        specifier: 0.4.29
-        version: 0.4.29(katex@0.18.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate-history@0.113.1(slate@0.118.1))(slate-react@0.118.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate@0.118.1))(slate@0.118.1)
+        specifier: 0.4.34
+        version: 0.4.34(katex@0.18.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate-history@0.113.1(slate@0.118.1))(slate-react@0.118.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate@0.118.1))(slate@0.118.1)
       '@smartdoca/slides':
         specifier: 0.3.0-alpha.8
         version: 0.3.0-alpha.8(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -1650,6 +1650,13 @@ packages:
   '@csstools/css-tokenizer@3.0.4':
     resolution: {integrity: sha512-Vd/9EVDiu6PPJt9yAh6roZP6El1xHrdvIVGjyBsHR0RYwNHgL7FJPyIIW4fANJNG6FtyZfvlRPpFI4ZM/lubvw==}
     engines: {node: '>=18'}
+
+  '@dagrejs/dagre@1.1.8':
+    resolution: {integrity: sha512-5SEDlndt4W/LaVzPYJW+bSmSEZc9EzTf8rJ20WCKvjS5EAZAN0b+x0Yww7VMT4R3Wootkg+X9bUfUxazYw6Blw==}
+
+  '@dagrejs/graphlib@2.2.4':
+    resolution: {integrity: sha512-mepCf/e9+SKYy1d02/UkvSy6+6MoyXhVxP8lLDfA7BPE1X1d4dR0sZznmbM8/XVJ1GPM+Svnx7Xj6ZweByWUkw==}
+    engines: {node: '>17.0.0'}
 
   '@deepseek-ai/cordis@4.0.4':
     resolution: {integrity: sha512-obgyxqWAmFn3Re8kvsuUnyW+ihrz6eJCnJO4fh1cQzDtmPYz/zzVeUkH9R94I0OwSVOocK67Kgakm04j/oQXzg==}
@@ -4289,8 +4296,8 @@ packages:
       slate: '>=0.70.0'
       yjs: 13.6.32
 
-  '@smartdoca/canvas@0.5.21':
-    resolution: {integrity: sha512-f+QJYE1ArLFeyx2Zldsazx9VN5Ohy90HFP2qAZc3MC8VfJCxEgRcvN47EZscvzMNFwCA64zjjQxK8Yd9+68rgw==}
+  '@smartdoca/canvas@0.5.24':
+    resolution: {integrity: sha512-kDnXiudmR9NWEiPpjK8a8OY/NvoFUyBNxaxAkotAH0R6C8lDyHdRhjw2q5hs/bMmdSLagDEIHsjAdyk9gpnDfQ==}
     engines: {node: '>=20', yarn: '>=1.22'}
     peerDependencies:
       react: '>=18.2.0'
@@ -4309,8 +4316,8 @@ packages:
       react: '>=18'
       react-dom: '>=18'
 
-  '@smartdoca/slate@0.4.29':
-    resolution: {integrity: sha512-Pealet6Zg9In+dsVhVSu0myzorj0SM888uczab/8vnobFvxKYIBsuBZSCcS+GlUyvjGmaxynrsC+PM3nkt7E3w==}
+  '@smartdoca/slate@0.4.34':
+    resolution: {integrity: sha512-Fi12hR39GRHL7hdh8XK3IrFAiafBh56qUIbv38JV0GL4/Y2lX43Fxs1gWMe5Nz2eiN/K4HSJV8HfOCjLJwXsVA==}
     peerDependencies:
       katex: ^0.18.7
       react: '>=18.2.0'
@@ -11800,6 +11807,12 @@ snapshots:
 
   '@csstools/css-tokenizer@3.0.4': {}
 
+  '@dagrejs/dagre@1.1.8':
+    dependencies:
+      '@dagrejs/graphlib': 2.2.4
+
+  '@dagrejs/graphlib@2.2.4': {}
+
   '@deepseek-ai/cordis@4.0.4':
     dependencies:
       '@deepseek-ai/cosmokit': 1.8.5
@@ -14634,8 +14647,9 @@ snapshots:
       y-protocols: 1.0.7(yjs@13.6.32)
       yjs: 13.6.32
 
-  '@smartdoca/canvas@0.5.21(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@smartdoca/canvas@0.5.24(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
+      '@dagrejs/dagre': 1.1.8
       '@icon-park/react': 1.4.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@leafer-in/arrow': 2.1.0(@leafer-in/interface@2.1.0(@leafer-ui/interface@2.1.0)(@leafer/interface@2.1.0))(@leafer-ui/draw@2.1.0)(@leafer-ui/interface@2.1.0)
       '@leafer-in/editor': 2.1.0(@leafer-in/interface@2.1.0(@leafer-ui/interface@2.1.0)(@leafer/interface@2.1.0))(@leafer-in/resize@2.1.0(@leafer-in/interface@2.1.0(@leafer-ui/interface@2.1.0)(@leafer/interface@2.1.0))(@leafer-ui/draw@2.1.0)(@leafer-ui/interface@2.1.0))(@leafer-ui/core@2.1.0)(@leafer-ui/draw@2.1.0)(@leafer-ui/interface@2.1.0)
@@ -14651,6 +14665,7 @@ snapshots:
       '@leafer/interface': 2.1.0
       cropperjs: 2.2.0
       leafer-ui: 2.1.0
+      mermaid: 11.17.2
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
       slate: 0.118.1
@@ -14739,7 +14754,7 @@ snapshots:
       - '@types/react'
       - '@types/react-dom'
 
-  '@smartdoca/slate@0.4.29(katex@0.18.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate-history@0.113.1(slate@0.118.1))(slate-react@0.118.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate@0.118.1))(slate@0.118.1)':
+  '@smartdoca/slate@0.4.34(katex@0.18.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate-history@0.113.1(slate@0.118.1))(slate-react@0.118.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(slate-dom@0.118.1(slate@0.118.1))(slate@0.118.1))(slate@0.118.1)':
     dependencies:
       '@antv/x6': 2.19.2
       '@antv/x6-plugin-clipboard': 2.1.6(@antv/x6@2.19.2)
@@ -14750,6 +14765,7 @@ snapshots:
       '@antv/x6-plugin-selection': 2.2.2(@antv/x6@2.19.2)
       '@antv/x6-plugin-snapline': 2.1.7(@antv/x6@2.19.2)
       '@antv/x6-plugin-transform': 2.1.8(@antv/x6@2.19.2)
+      '@dagrejs/dagre': 1.1.8
       '@leafer-in/interface': 2.1.0(@leafer-ui/interface@2.1.0)(@leafer/interface@2.1.0)
       '@leafer-in/viewport': 2.1.0(@leafer-in/interface@2.1.0(@leafer-ui/interface@2.1.0)(@leafer/interface@2.1.0))(@leafer-ui/core@2.1.0)(@leafer-ui/interface@2.1.0)
       '@leafer-ui/core': 2.1.0
@@ -14759,6 +14775,7 @@ snapshots:
       jszip: 3.10.2
       leafer-ui: 2.1.0
       lucide-react: 0.542.0(react@19.2.8)
+      mermaid: 11.17.2
       prismjs: 1.30.0
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)

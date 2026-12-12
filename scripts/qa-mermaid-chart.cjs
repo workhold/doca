@@ -1,0 +1,373 @@
+// Run with scripts/qa-media-header-server.mts in the isolated fixture.
+if (process.env.DOCA_QA_ISOLATED !== "1") throw new Error("Isolated fixture only");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const { chromium } = require("playwright-core");
+const examples = require("../tests/fixtures/mermaid-diagrams.json");
+
+const origin = "http://127.0.0.1:" + (process.env.DOCA_QA_PORT ?? 39361);
+const output = process.env.DOCA_QA_OUTPUT ?? "artifacts/verification/mermaid-chart";
+const mermaid = "flowchart LR\n  A[开始] -->|提交| B{审核}\n  B --> C[完成]";
+const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) => `N${index}[处理步骤 ${index + 1}]`).join(" --> ");
+
+(async () => {
+  await fs.mkdir(output, { recursive: true });
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 960 },
+      permissions: ["clipboard-read", "clipboard-write"],
+      acceptDownloads: true,
+    });
+    const page = await context.newPage();
+    const peer = await context.newPage();
+    const errors = [];
+    const checks = [];
+    const pass = label => { checks.push(label); console.log("PASS " + label); };
+    for (const tab of [page, peer]) tab.on("pageerror", error => errors.push(error.message));
+    const updates = [];
+    page.on("websocket", socket => socket.on("framesent", ({ payload }) => {
+      try {
+        const frame = JSON.parse(String(payload));
+        if (frame.type === "update") updates.push(frame);
+      } catch {
+        // Transport frames need not be JSON.
+      }
+    }));
+    const request = async (path, data, method = "GET") => {
+      const response = await context.request.fetch(origin + "/api/v1" + path, {
+        method, headers: { origin }, data,
+      });
+      assert.equal(response.status(), 200, await response.text());
+      return response.json();
+    };
+    await request("/auth/login", { login: "mediaqa", password: "isolated-media-header-2026" }, "POST");
+    const document = await request("/resources", { title: "Mermaid 图表验收", kind: "document", format: "rich_text" }, "POST");
+    const openDocument = async (tab, id) => {
+      await tab.goto(origin + "/#/r/" + id);
+      await tab.locator('.sk-editable[contenteditable="true"]').waitFor();
+    };
+    const save = tab => tab.getByText("已保存到云端", { exact: true }).waitFor({ state: "attached" });
+    const addFromToolbar = async (tab, name) => {
+      const toolbar = tab.locator(".editor-fixed-toolbar");
+      const button = toolbar.getByRole("button", { name, exact: true });
+      if (!(await button.isVisible())) await toolbar.locator(".toolbar-overflow > summary").click();
+      await button.click();
+    };
+    const view = async (tab, block, label) => {
+      await block.hover();
+      const button = block.getByRole("button", { name: label, exact: true });
+      await button.focus();
+      await button.click();
+    };
+    const imageReady = (tab, selector) => tab.waitForFunction(selector =>
+      [...document.querySelectorAll(selector)].some(image => image.complete && image.naturalWidth > 0), selector);
+    const moveToBlank = async tab => {
+      await tab.locator(".sk-block-paragraph").last().click();
+      await tab.keyboard.press("End");
+      await tab.keyboard.press("Enter");
+    };
+
+    await openDocument(page, document.id);
+    await moveToBlank(page);
+    await addFromToolbar(page, "Mermaid图表");
+    const first = page.locator(".sk-mermaid").first();
+    await imageReady(page, ".sk-mermaid-preview img");
+    assert.equal(await first.getAttribute("data-view"), "diagram");
+    assert.equal(await first.locator("textarea").count(), 0);
+
+    await openDocument(peer, document.id);
+    await imageReady(peer, ".sk-mermaid-preview img");
+    const beforeView = updates.length;
+    await view(page, first, "双列");
+    assert.equal(await peer.locator(".sk-mermaid").first().getAttribute("data-view"), "diagram");
+    const codeView = first.getByRole("button", { name: "纯代码", exact: true });
+    await codeView.focus();
+    await codeView.press("Enter");
+    assert.equal(await first.locator("img").count(), 0);
+    assert.equal(await first.locator(".sk-code-source-language").innerText(), "Mermaid");
+    assert.equal(await first.locator(".sk-code-highlight").count(), 0);
+    await view(page, first, "双列");
+    assert.equal(updates.length, beforeView);
+    const input = first.locator("textarea");
+    await input.fill(mermaid);
+    await input.press("End");
+    await input.press("Enter");
+    assert.equal(await input.inputValue(), mermaid + "\n");
+    await input.fill(mermaid);
+    await page.waitForFunction(() => {
+      const image = document.querySelector(".sk-mermaid-preview:not(:disabled) img");
+      return image?.complete && image.naturalWidth > 0 && decodeURIComponent(image.src.split(",")[1]).includes("完成");
+    });
+    await input.fill("flowchart LR\n  Broken[");
+    await first.getByText("预览未更新", { exact: true }).waitFor();
+    assert.equal(await input.inputValue(), "flowchart LR\n  Broken[");
+    await input.fill(mermaid);
+    await first.locator(".sk-mermaid-preview:not(:disabled)").waitFor();
+    await save(page);
+    await view(peer, peer.locator(".sk-mermaid").first(), "双列");
+    await peer.waitForFunction(code => document.querySelector(".sk-mermaid textarea")?.value === code, mermaid);
+    await peer.locator(".sk-mermaid textarea").first().focus();
+    await peer.locator(".sk-mermaid textarea").first().press("End");
+    await page.locator(".remote-caret").first().waitFor();
+    await first.getByRole("button", { name: "复制代码" }).click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), mermaid);
+    await page.screenshot({ path: output + "/rich-text-split.png" });
+    assert.equal(await first.locator(".sk-mermaid-image-actions").count(), 0);
+    const imageMenu = page.locator(".sk-media-context-menu");
+    await first.locator(".sk-mermaid-preview img").click({ button: "right" });
+    await imageMenu.getByRole("button", { name: "复制图片", exact: true }).click();
+    await page.waitForFunction(async () => {
+      const items = await navigator.clipboard.read();
+      return items.some(item => item.types.includes("image/png"));
+    });
+    assert.ok(await first.locator(".sk-mermaid-scroll").evaluate(element => element.scrollWidth <= element.clientWidth + 1),
+      "A short flowchart should fit the split pane without scrolling");
+    const splitLayout = await first.locator(".sk-mermaid-panes").evaluate(frame => {
+      const code = frame.querySelector(".sk-code-source"), preview = frame.querySelector(".sk-mermaid-figure");
+      return {
+        outerBorder: getComputedStyle(frame).borderLeftWidth,
+        codeBorder: getComputedStyle(code).borderLeftWidth,
+        divider: getComputedStyle(preview).borderInlineStartWidth,
+        heightDifference: Math.abs(code.getBoundingClientRect().height - preview.getBoundingClientRect().height),
+      };
+    });
+    assert.deepEqual(splitLayout, { outerBorder: "1px", codeBorder: "0px", divider: "1px", heightDifference: 0 });
+    await view(page, first, "纯代码");
+    await input.fill(mermaid + "\n" + Array.from({ length: 40 }, (_, index) => `  %% 第 ${index + 1} 行`).join("\n"));
+    const scroll = await input.evaluate(async element => {
+      element.scrollTop = 160;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const numbers = element.parentElement.querySelector(".sk-code-line-numbers");
+      return { inputTop: element.scrollTop, gutterTop: new DOMMatrix(getComputedStyle(numbers).transform).m42,
+        lines: numbers.textContent.split("\n").length };
+    });
+    assert.ok(scroll.inputTop > 0);
+    assert.equal(scroll.gutterTop, -scroll.inputTop);
+    assert.equal(scroll.lines, 43);
+    await input.fill(mermaid);
+    await save(page);
+    await first.screenshot({ path: output + "/mermaid-code-only.png" });
+    await page.reload();
+    await imageReady(page, ".sk-mermaid-preview img");
+    assert.equal(await first.getAttribute("data-view"), "diagram");
+    pass("native chart, three local modes, reload, code copy, peer source and cursor");
+
+    assert.equal(await first.locator(".sk-mermaid-image-actions").count(), 0);
+    await first.locator(".sk-mermaid-preview img").click({ button: "right" });
+    const download = page.waitForEvent("download");
+    await imageMenu.getByRole("button", { name: "下载图片", exact: true }).click();
+    const result = await download;
+    assert.equal(result.suggestedFilename(), "mermaid.svg");
+    assert.match(await fs.readFile(await result.path(), "utf8"), /<svg[\s>]/);
+    await result.saveAs(output + "/mermaid.svg");
+    await first.locator(".sk-mermaid-preview").press("Enter");
+    await page.locator(".document-image-preview").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".document-image-preview").waitFor({ state: "hidden" });
+    pass("shared image menu copies PNG, downloads SVG, and the chart opens in the viewer");
+
+    await view(page, first, "双列");
+    await first.locator("textarea").fill(wideMermaid);
+    await page.waitForFunction(() => {
+      const viewport = document.querySelector(".sk-mermaid-scroll");
+      const image = viewport?.querySelector("button:not(:disabled) img");
+      return image?.complete && viewport.scrollWidth > viewport.clientWidth;
+    });
+    const widePane = first.locator(".sk-mermaid-scroll");
+    assert.ok(await widePane.evaluate(element => {
+      element.scrollLeft = element.scrollWidth;
+      return element.scrollLeft > 0;
+    }), "Wide diagrams should stay readable through horizontal scrolling");
+    await first.locator("textarea").fill(mermaid);
+    await first.locator(".sk-mermaid-preview:not(:disabled)").waitFor();
+    await view(page, first, "纯图表");
+    await save(page);
+    pass("wide LR diagrams stay readable inside a scrollable pane");
+
+    const slashDoc = await request("/resources", { title: "Mermaid 斜杠菜单验收", kind: "document", format: "rich_text" }, "POST");
+    const slash = await context.newPage();
+    await openDocument(slash, slashDoc.id);
+    await moveToBlank(slash);
+    await slash.keyboard.type("/mermaid");
+    await slash.locator(".sk-slash-menu").getByRole("button", { name: /Mermaid图表/ }).click();
+    await imageReady(slash, ".sk-mermaid-preview img");
+
+    const plusDoc = await request("/resources", { title: "Mermaid 加号菜单验收", kind: "document", format: "rich_text" }, "POST");
+    const plus = await context.newPage();
+    await openDocument(plus, plusDoc.id);
+    await moveToBlank(plus);
+    const emptyBlock = plus.locator(".sk-block-frame").filter({ has: plus.locator(".sk-grip.is-empty") }).last();
+    await emptyBlock.hover();
+    await emptyBlock.locator(".sk-grip.is-empty").click();
+    await plus.locator(".sk-block-menu-portal").getByRole("button", { name: /Mermaid图表/ }).click();
+    await imageReady(plus, ".sk-mermaid-preview img");
+    pass("slash and left add menu both create the native chart");
+
+    await moveToBlank(page);
+    await addFromToolbar(page, "流程图");
+    await page.locator(".sk-block-flowchart img").waitFor();
+    await save(page);
+    const readFlowchart = async () => (await request("/ai/resources/" + document.id + "/preview")).value.find(block => block.type === "flowchart");
+    const old = await readFlowchart();
+    const flow = page.locator(".sk-block-flowchart");
+    await flow.hover();
+    await flow.getByRole("button", { name: "编辑流程图" }).click();
+    const draw = page.locator(".sk-diagram-modal");
+    const drawTools = draw.locator(".sk-draw-toolbar");
+    const drawing = draw.locator(".sk-x6-canvas");
+    const openFlowImport = drawTools.getByRole("button", { name: "插入 Mermaid 流程图" });
+    assert.equal(await openFlowImport.innerText(), "Mermaid");
+    assert.ok((await openFlowImport.boundingBox()).x < 200, "Flowchart import should be near the leading toolbar tools");
+    await page.screenshot({ path: output + "/rich-flowchart-toolbar.png" });
+    await openFlowImport.click();
+    const flowDialog = page.locator("dialog.sk-mermaid-import");
+    await flowDialog.locator("textarea").fill("flowchart TD\n  A --> B");
+    await flowDialog.getByRole("button", { name: "插入", exact: true }).click();
+    await flowDialog.locator('[role="alert"]').waitFor();
+    await flowDialog.getByRole("button", { name: "取消", exact: true }).click();
+    await flowDialog.waitFor({ state: "detached" });
+    assert.equal(await drawing.locator(".x6-node").count(), old.nodes.length);
+    assert.equal(await drawing.locator(".x6-edge").count(), old.edges.length);
+    await openFlowImport.click();
+    await flowDialog.locator("textarea").fill(mermaid);
+    await flowDialog.getByRole("button", { name: "插入", exact: true }).click();
+    await flowDialog.waitFor({ state: "detached" });
+    await page.screenshot({ path: output + "/rich-flowchart-import.png" });
+    await drawTools.getByRole("button", { name: "撤销", exact: true }).click();
+    assert.equal(await drawing.locator(".x6-node").count(), old.nodes.length);
+    assert.equal(await drawing.locator(".x6-edge").count(), old.edges.length);
+    await drawTools.getByRole("button", { name: "重做", exact: true }).click();
+    await draw.getByRole("button", { name: "保存并返回文档" }).click();
+    await draw.waitFor({ state: "detached" });
+    await save(page);
+    const imported = await readFlowchart();
+    assert.equal(imported.nodes.length, old.nodes.length + 3);
+    assert.equal(imported.edges.length, old.edges.length + 2);
+    for (const node of old.nodes) {
+      assert.deepEqual(imported.nodes.find(item => item.id === node.id), node);
+    }
+    for (const edge of old.edges) {
+      assert.deepEqual(imported.edges.find(item => item.id === edge.id), edge);
+    }
+    pass("rich-text drawing import appends editable nodes and edges, supports undo, and preserves existing geometry");
+
+    const board = await request("/resources", { title: "Mermaid 画布验收", kind: "document", format: "canvas" }, "POST");
+    const canvas = await context.newPage();
+    canvas.on("pageerror", error => errors.push(error.message));
+    await canvas.goto(origin + "/#/r/" + board.id);
+    const canvasApp = canvas.locator("[data-aidcanvas]");
+    await canvasApp.locator(".canvas-view canvas").first().waitFor();
+    const { CanvasModel } = await import("@smartdoca/canvas/model");
+    const readCanvas = async () => {
+      const result = await request("/ai/resources/" + board.id + "/preview");
+      const surface = result.surface;
+      const model = CanvasModel.restore({
+        codec: "aidcanvas-yjs", schemaVersion: 1, epochId: surface.epochId,
+        update: new Uint8Array(Buffer.from(surface.update, "base64")),
+      });
+      try { return model.getValue().scene.children; }
+      finally { model.dispose(); }
+    };
+    const directImport = canvasApp.locator(".board-view-controls").getByRole("button", { name: "插入 Mermaid 流程图", exact: true });
+    await directImport.waitFor();
+    assert.equal(await directImport.innerText(), "Mermaid");
+    assert.ok((await directImport.boundingBox()).x < 200, "Canvas import should be next to the upper-left menu");
+    await canvas.screenshot({ path: output + "/canvas-mermaid-entry.png" });
+    const openCanvasImport = async (fromMenu = false) => {
+      if (fromMenu) {
+        await canvasApp.getByRole("button", { name: "主菜单", exact: true }).click();
+        await canvasApp.getByRole("menuitem", { name: "插入 Mermaid 流程图" }).click();
+      } else {
+        await directImport.click();
+      }
+      return canvasApp.locator("dialog.canvas-mermaid-import");
+    };
+    const canvasImport = async (code, fromMenu) => {
+      const dialog = await openCanvasImport(fromMenu);
+      await dialog.locator("textarea").fill(code);
+      await dialog.getByRole("button", { name: "插入", exact: true }).click();
+      await dialog.waitFor({ state: "detached" });
+      await save(canvas);
+    };
+    await canvasImport("graph LR\n  Old[已有] --> Keep[保留]", true);
+    const original = await readCanvas();
+    const canceled = await openCanvasImport();
+    await canceled.locator("textarea").fill("flowchart TD\n  A --> B");
+    await canceled.getByRole("button", { name: "插入", exact: true }).click();
+    await canceled.locator('[role="alert"]').waitFor();
+    await canceled.getByRole("button", { name: "取消", exact: true }).click();
+    await canceled.waitFor({ state: "detached" });
+    assert.deepEqual(await readCanvas(), original);
+    await canvasImport(mermaid);
+    const scene = await readCanvas();
+    assert.equal(scene.length, original.length + 1);
+    for (const node of original) assert.deepEqual(scene.find(candidate => candidate.id === node.id), node);
+    const newGroup = scene.find(node => !original.some(candidate => candidate.id === node.id));
+    assert.equal(newGroup.children.filter(child => child.data?.kind === "diagram-node").length, 3);
+    assert.equal(newGroup.children.filter(child => child.data?.kind === "connector").length, 2);
+    await canvas.screenshot({ path: output + "/canvas-mermaid-import.png" });
+    pass("Canvas menu and direct import add a group and leave all existing scene nodes unchanged");
+
+    const gallery = await request("/resources", { title: "Mermaid 常用图型", kind: "document", format: "rich_text" }, "POST");
+    const samples = await context.newPage();
+    samples.on("pageerror", error => errors.push(error.message));
+    const sampleBlockSelector = ".sk-block-mermaid[data-block-id]";
+    const sampleByBlockId = new Map();
+    const getSampleBlock = id => samples.locator(`${sampleBlockSelector}[data-block-id="${id}"] .sk-mermaid`);
+    const verifyExample = async (block, example) => {
+      const image = block.locator(".sk-mermaid-preview:not(:disabled) img");
+      const rendered = await image.evaluate(async (image, label) => {
+        await image.decode();
+        const svg = new DOMParser().parseFromString(decodeURIComponent(image.src.split(",")[1]), "image/svg+xml").documentElement;
+        return image.naturalWidth > 0 && svg.localName === "svg" && svg.textContent.includes(label);
+      }, example.label);
+      assert.ok(rendered, `${example.name} should render its sample label`);
+    };
+    await openDocument(samples, gallery.id);
+    for (const example of examples) {
+      await moveToBlank(samples);
+      await samples.keyboard.insertText(example.name);
+      await samples.keyboard.press("Enter");
+      await addFromToolbar(samples, "Mermaid图表");
+      const existing = [...sampleByBlockId.keys()].map(id => `:not([data-block-id="${id}"])`).join("");
+      const id = await samples.locator(sampleBlockSelector + existing).getAttribute("data-block-id");
+      assert.ok(id, "The inserted Mermaid chart should have a stable block ID");
+      sampleByBlockId.set(id, example);
+      const block = getSampleBlock(id);
+      await view(samples, block, "双列");
+      const code = example.source.join("\n");
+      await block.locator("textarea").fill(code);
+      await verifyExample(block, example);
+      if (example.key === "sequence") {
+        assert.ok(await block.locator(".sk-mermaid-scroll").evaluate(element => element.scrollWidth <= element.clientWidth + 1),
+          "A four-participant sequence should fit the split preview");
+        await block.screenshot({ path: output + "/sequence-split.png" });
+      }
+      await view(samples, block, "纯图表");
+    }
+    await save(samples);
+    const stored = await request("/ai/resources/" + gallery.id + "/preview");
+    const storedSources = new Map(stored.value.filter(block => block.type === "mermaid")
+      .map(block => [block.id, block.code]));
+    assert.equal(storedSources.size, examples.length);
+    for (const [id, example] of sampleByBlockId) {
+      assert.equal(storedSources.get(id), example.source.join("\n"), `${example.name} should retain its source`);
+    }
+    await openDocument(samples, gallery.id);
+    for (const [id, example] of sampleByBlockId) {
+      const block = getSampleBlock(id);
+      await verifyExample(block, example);
+      assert.equal(await block.getAttribute("data-view"), "diagram");
+    }
+    pass(`common Mermaid sample renders and restores all ${examples.length} chart types`);
+
+    assert.deepEqual(errors, []);
+    await fs.writeFile(output + "/browser-report.json", JSON.stringify({
+      checks, errors, document: document.id, board: board.id, gallery: gallery.id,
+      examples: examples.map(example => example.name),
+    }, null, 2) + "\n");
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

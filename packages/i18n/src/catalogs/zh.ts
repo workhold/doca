@@ -3184,6 +3184,7 @@ export const zh = {
   "toolbar.formula": "公式",
   "toolbar.divider": "分割线",
   "toolbar.card": "卡片",
+  "toolbar.mermaid": "Mermaid图表",
   "toolbar.flowchart": "流程图",
   "toolbar.mindmap": "思维导图",
   "toolbar.diagramStart": "开始",

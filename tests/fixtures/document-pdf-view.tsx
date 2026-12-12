@@ -25,6 +25,13 @@ function HostLabel() {
 }
 const plugins: EditorPlugin[] = [{ key: "pdf-qa-context", renderElement: props => props.element.type === "custom:pdf-qa" ? <span {...props.attributes}><HostLabel />{props.children}</span> : undefined }];
 const formulaRenderer = renderKatex;
+const chart = {
+  id: "mermaid", type: "mermaid" as const,
+  code: "flowchart LR\n  A[RichChartStart] --> B[RichChartFinish]\n  style B fill:#dceee3,stroke:#659277,color:#163523",
+  children: [{ text: "" }],
+};
+const wideLabels = ["WideMermaidStart", ...Array.from({ length: 8 }, (_, index) => `Stage ${index + 1}`), "WideMermaidFinish"];
+const wideMermaid = "flowchart LR\n  " + wideLabels.map((label, index) => `N${index}[${label}]`).join(" --> ");
 const table = createTableBlock(35, 3);
 table.children.forEach((row, r) => row.children.forEach((cell, c) => {
   cell.children = [{ text: `Row ${r} / ${c}`, bold: r === 0, ...(r === 0 ? { color: "#245bdb" } : {}) }];
@@ -38,6 +45,8 @@ const value: EditorValue = [
   { id: "host", type: "custom:pdf-qa", children: [{ text: "" }] },
   { id: "attachment", type: "attachment", name: "Readable attachment.pdf", path: assetId, children: [{ text: "" }] },
   { id: "code", type: "code-block", language: "javascript", code: "const answer = 42;\nconsole.log(answer);", children: [{ text: "" }] },
+  chart,
+  { ...chart, id: "wide-mermaid", code: wideMermaid, children: [{ text: "" }] },
   table,
   { id: "end", type: "paragraph", children: [{ text: "Last row remains visible" }] },
 ];
@@ -62,6 +71,7 @@ function Fixture() {
   return <>
     {pdf.view}
     <div id="rich" className="document-editor-shell" style={{ width: 794 }}><div className="editor-content"><RichTextEditor mode="readonly" collaboration={collaboration} plugins={plugins} resources={resources} locale="en" formulaRenderer={formulaRenderer} /></div></div>
+    <div id="rich-dark" className="document-editor-shell" style={{ width: 794 }}><div className="editor-content"><RichTextEditor mode="readonly" colorMode="dark" initialValue={[{ ...chart, id: "dark-mermaid", children: [{ text: "" }] }]} locale="en" /></div></div>
     <div id="markdown" className="doca-markdown" style={{ width: 794 }}><div className="exmd-editor"><MarkdownPreview value={markdown} locale="en" resolveImageUrl={resources.resolveUrl} /></div></div>
   </>;
 }

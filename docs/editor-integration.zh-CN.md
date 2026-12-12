@@ -4,6 +4,20 @@
 
 本文是五种编辑器的集成源文档，子包通过可在仓库外使用的 [skill 引用](../skills/doca-editor-integration/references/integration.md)读取。按安装包真实导出使用接口，目标能力与未实现项不能作为已有 API；实时协同要求遵守[协同契约](collaboration-sdk-contract.zh-CN.md)。
 
+## Mermaid 图表与原生流程图导入
+
+Slate 提供原生 `mermaid` 块、`commands.insertMermaid()` 和生成式 Mermaid 图集项目。左侧加号、斜杠菜单和 Doca 顶部工具栏均可插入。打开文档时默认图表视图，纯代码、双列和纯图表属于当前页面。源码编辑沿用代码块协作者标记，图表接入共用大图预览。
+
+富文本流程图工具栏左侧有带名称的 Mermaid 导入按钮。画布左上角菜单旁和菜单内都有同一入口。两处都接受 `flowchart LR` 或 `graph LR` 源码，确认后追加可编辑的节点和连线。
+
+原生图表随编辑器明暗主题切换。导出的图片带有图表背景，宽图可在图块内横向滚动，PDF 导出时适配页宽。Markdown 渲染沿用自己的设置。
+
+Mermaid 源码面板使用带行号的普通等宽文字，保留复制入口。双列共用边框，中间用细线分隔。纯代码视图显示 Mermaid 标识。
+
+右键点击 Mermaid 图片可复制或下载，菜单与流程图、思维导图一致。点击图表仍可打开大图预览。
+
+富文本流程图编辑器的顶部工具栏与无限画布主菜单支持粘贴 `flowchart LR` 或 `graph LR`。确认后追加可编辑的原生节点和连线，已有节点保持原来的内容和位置。画布导入沿用现有场景模型与协作事务。
+
 ## 文档外观
 
 Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 `colorMode?: "light" | "dark"`。省略时使用浅色。宿主在个人设置保存外观，并将同一模式传给编辑、只读、预览和移动端 WebView。柔和外观使用浅色编辑器。
@@ -14,10 +28,10 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 
 | 格式 | 当前安装包 | 宿主入口 |
 | --- | --- | --- |
-| 富文本 | @smartdoca/slate 0.4.29 | document-editor.tsx |
+| 富文本 | @smartdoca/slate 0.4.34 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| 画布 | @smartdoca/canvas 0.5.21 | canvas-editor.tsx |
+| 画布 | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
 | 幻灯片 | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
 
 入口位于 [文档 feature](../apps/web/src/features/documents)。包负责模型、编辑命令、撤销、格式渲染、选择与转换；宿主负责身份、ACL、上传下载、引用、用户卡片、导航、评论和协同连接。语言只影响界面，不翻译用户正文，不重建编辑器。
