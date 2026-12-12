@@ -2,7 +2,7 @@
 
 **Level**: standard
 
-**Status**: accepted
+**Status**: verified
 
 **Created**: 2026-12-13
 
@@ -28,13 +28,15 @@ The change uses the existing Mermaid persisted shape and collaboration schema. I
 
 - [x] T001 Move the controls inside the frame and verify desktop, touch and keyboard layout. AC-001.
 - [x] T002 Update the chart factory and verify each insertion entry. AC-002.
-- [ ] T003 Publish Slate, update and test Doca, and verify both Doca release destinations. AC-003.
+- [x] T003 Publish Slate, update and test Doca, and verify both Doca release destinations. AC-003.
 
 ## Validation
 
-**Result**: partial
+**Result**: passed
 
-Slate 0.4.35 passed 268 tests, the type check, library build and Node ESM check. The registry archive matched the candidate by SHA-512, and the frozen Doca 0.3.21 lockfile uses that exact version. Isolated Chromium with the registry-installed package verified AC-001 and AC-002 on desktop and at a 390px touch viewport. All ten chart examples rendered and reopened. Both drawing imports and PDF projections passed. Doca passed its production build, docs and SDD checks and 69 relevant tests with one skip. AC-003 awaits the Doca publication workflows.
+Slate 0.4.35 passed 268 tests, the type check, library build and Node ESM check. The registry archive matched the candidate by SHA-512, and the frozen Doca 0.3.21 lockfile uses that exact version. Isolated Chromium with the registry-installed package verified AC-001 and AC-002 on desktop and at a 390px touch viewport. All ten chart examples rendered and reopened. Both drawing imports and PDF projections passed. Doca passed its type check, production build, docs and SDD checks and 69 relevant tests with one skip.
+
+AC-003 passed on 2026-12-13. The [public GitHub Release](https://github.com/workhold/doca/releases/tag/v0.3.21) includes the Web build, deployment files, Linux archives and macOS and Windows installers. Both downloaded deployment files passed SHA-256 verification. Docker Hub `0.3.21` and `latest` match and include Linux amd64 and arm64. The [release](https://github.com/workhold/doca/actions/runs/49013496513), [desktop](https://github.com/workhold/doca/actions/runs/49013496413) and [container](https://github.com/workhold/doca/actions/runs/49013498280) workflows passed.
 
 ## References
 
