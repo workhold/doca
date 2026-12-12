@@ -67,17 +67,50 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
       await tab.keyboard.press("End");
       await tab.keyboard.press("Enter");
     };
+    const checkEmptyChart = async (tab, id) => {
+      const block = tab.locator(".sk-mermaid");
+      await block.getByText("输入 Mermaid 源码生成图表", { exact: true }).waitFor();
+      assert.equal(await block.locator("img").count(), 0);
+      await save(tab);
+      const stored = await request("/ai/resources/" + id + "/preview");
+      assert.equal(stored.value.find(node => node.type === "mermaid")?.code, "");
+      return block;
+    };
+    const checkFrame = async (block, { checkHandle = true } = {}) => {
+      const layout = await block.evaluate(mermaid => {
+        const bounds = selector => mermaid.querySelector(selector)?.getBoundingClientRect();
+        const shell = mermaid.closest(".sk-block-mermaid");
+        const frame = bounds(".sk-mermaid-panes"), controls = bounds(".sk-mermaid-panes > .sk-mermaid-views");
+        const handle = shell.querySelector(":scope > .sk-block-gutter")?.getBoundingClientRect();
+        const obstructs = rect => !!rect && controls.left < rect.right && rect.left < controls.right
+          && controls.top < rect.bottom && rect.top < controls.bottom;
+        return {
+          frameTop: frame.top - shell.getBoundingClientRect().top,
+          handleTop: handle?.top - frame.top,
+          controlsTop: controls.top - frame.top,
+          controlsRight: frame.right - controls.right,
+          controlsInside: controls.left >= frame.left && controls.bottom <= frame.bottom,
+          copyObscured: obstructs(bounds(".sk-code-copy")),
+          diagramObscured: obstructs(bounds(".sk-mermaid-preview img")),
+        };
+      });
+      assert.ok(Math.abs(layout.frameTop) <= 1, "The frame starts at the top of the block");
+      if (checkHandle) assert.ok(Math.abs(layout.handleTop) <= 5, "The frame and block handle start together");
+      assert.ok(layout.controlsInside && layout.controlsTop >= 0 && layout.controlsTop <= 8
+        && layout.controlsRight >= 0 && layout.controlsRight <= 10, "The switch stays inside the upper-right corner");
+      assert.equal(layout.copyObscured, false, "The switch leaves the copy action unobscured");
+      assert.equal(layout.diagramObscured, false, "The switch leaves the diagram unobscured");
+    };
 
     await openDocument(page, document.id);
     await moveToBlank(page);
     await addFromToolbar(page, "Mermaid图表");
-    const first = page.locator(".sk-mermaid").first();
-    await imageReady(page, ".sk-mermaid-preview img");
+    const first = await checkEmptyChart(page, document.id);
     assert.equal(await first.getAttribute("data-view"), "diagram");
     assert.equal(await first.locator("textarea").count(), 0);
 
     await openDocument(peer, document.id);
-    await imageReady(peer, ".sk-mermaid-preview img");
+    await peer.locator(".sk-mermaid").getByText("输入 Mermaid 源码生成图表", { exact: true }).waitFor();
     const beforeView = updates.length;
     await view(page, first, "双列");
     assert.equal(await peer.locator(".sk-mermaid").first().getAttribute("data-view"), "diagram");
@@ -87,6 +120,9 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
     assert.equal(await first.locator("img").count(), 0);
     assert.equal(await first.locator(".sk-code-source-language").innerText(), "Mermaid");
     assert.equal(await first.locator(".sk-code-highlight").count(), 0);
+    assert.equal(await first.locator("textarea").inputValue(), "");
+    assert.ok(await codeView.evaluate(button => button === document.activeElement));
+    await checkFrame(first);
     await view(page, first, "双列");
     assert.equal(updates.length, beforeView);
     const input = first.locator("textarea");
@@ -112,6 +148,7 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
     await page.locator(".remote-caret").first().waitFor();
     await first.getByRole("button", { name: "复制代码" }).click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), mermaid);
+    await checkFrame(first);
     await page.screenshot({ path: output + "/rich-text-split.png" });
     assert.equal(await first.locator(".sk-mermaid-image-actions").count(), 0);
     const imageMenu = page.locator(".sk-media-context-menu");
@@ -128,11 +165,11 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
       return {
         outerBorder: getComputedStyle(frame).borderLeftWidth,
         codeBorder: getComputedStyle(code).borderLeftWidth,
-        divider: getComputedStyle(preview).borderInlineStartWidth,
-        heightDifference: Math.abs(code.getBoundingClientRect().height - preview.getBoundingClientRect().height),
+        divider: getComputedStyle(code).borderInlineEndWidth,
+        bottomDifference: Math.abs(code.getBoundingClientRect().bottom - preview.getBoundingClientRect().bottom),
       };
     });
-    assert.deepEqual(splitLayout, { outerBorder: "1px", codeBorder: "0px", divider: "1px", heightDifference: 0 });
+    assert.deepEqual(splitLayout, { outerBorder: "1px", codeBorder: "0px", divider: "1px", bottomDifference: 0 });
     await view(page, first, "纯代码");
     await input.fill(mermaid + "\n" + Array.from({ length: 40 }, (_, index) => `  %% 第 ${index + 1} 行`).join("\n"));
     const scroll = await input.evaluate(async element => {
@@ -151,7 +188,31 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
     await page.reload();
     await imageReady(page, ".sk-mermaid-preview img");
     assert.equal(await first.getAttribute("data-view"), "diagram");
+    await first.hover();
+    await checkFrame(first);
     pass("native chart, three local modes, reload, code copy, peer source and cursor");
+
+    const touchContext = await browser.newContext({
+      storageState: await context.storageState(),
+      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    });
+    try {
+      const touch = await touchContext.newPage();
+      touch.on("pageerror", error => errors.push(error.message));
+      await openDocument(touch, document.id);
+      const touchChart = touch.locator(".sk-mermaid").first();
+      await touchChart.getByRole("button", { name: "双列" }).tap();
+      await imageReady(touch, ".sk-mermaid-preview img");
+      await checkFrame(touchChart, { checkHandle: false });
+      assert.equal(await touchChart.locator(".sk-mermaid-panes").evaluate(frame =>
+        getComputedStyle(frame).gridTemplateColumns.split(" ").length), 1);
+      await touchChart.screenshot({ path: output + "/mermaid-touch-split.png" });
+      await touchChart.getByRole("button", { name: "纯代码" }).tap();
+      await checkFrame(touchChart, { checkHandle: false });
+    } finally {
+      await touchContext.close();
+    }
+    pass("frame and block handle align, mode controls stay inside on desktop and touch");
 
     assert.equal(await first.locator(".sk-mermaid-image-actions").count(), 0);
     await first.locator(".sk-mermaid-preview img").click({ button: "right" });
@@ -191,7 +252,7 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
     await moveToBlank(slash);
     await slash.keyboard.type("/mermaid");
     await slash.locator(".sk-slash-menu").getByRole("button", { name: /Mermaid图表/ }).click();
-    await imageReady(slash, ".sk-mermaid-preview img");
+    await checkEmptyChart(slash, slashDoc.id);
 
     const plusDoc = await request("/resources", { title: "Mermaid 加号菜单验收", kind: "document", format: "rich_text" }, "POST");
     const plus = await context.newPage();
@@ -201,8 +262,8 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
     await emptyBlock.hover();
     await emptyBlock.locator(".sk-grip.is-empty").click();
     await plus.locator(".sk-block-menu-portal").getByRole("button", { name: /Mermaid图表/ }).click();
-    await imageReady(plus, ".sk-mermaid-preview img");
-    pass("slash and left add menu both create the native chart");
+    await checkEmptyChart(plus, plusDoc.id);
+    pass("toolbar, slash and left add menu create native charts with empty source");
 
     await moveToBlank(page);
     await addFromToolbar(page, "流程图");

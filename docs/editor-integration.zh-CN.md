@@ -6,13 +6,13 @@
 
 ## Mermaid 图表与原生流程图导入
 
-Slate 提供原生 `mermaid` 块、`commands.insertMermaid()` 和生成式 Mermaid 图集项目。左侧加号、斜杠菜单和 Doca 顶部工具栏均可插入。打开文档时默认图表视图，纯代码、双列和纯图表属于当前页面。源码编辑沿用代码块协作者标记，图表接入共用大图预览。
+Slate 提供原生 `mermaid` 块、`commands.insertMermaid()` 和生成式 Mermaid 图集项目。左侧加号、斜杠菜单和 Doca 顶部工具栏均可插入源码为空的图表。打开文档时默认图表视图，纯代码、双列和纯图表属于当前页面。源码编辑沿用代码块协作者标记，图表接入共用大图预览。
 
 富文本流程图工具栏左侧有带名称的 Mermaid 导入按钮。画布左上角菜单旁和菜单内都有同一入口。两处都接受 `flowchart LR` 或 `graph LR` 源码，确认后追加可编辑的节点和连线。
 
 原生图表随编辑器明暗主题切换。导出的图片带有图表背景，宽图可在图块内横向滚动，PDF 导出时适配页宽。Markdown 渲染沿用自己的设置。
 
-Mermaid 源码面板使用带行号的普通等宽文字，保留复制入口。双列共用边框，中间用细线分隔。纯代码视图显示 Mermaid 标识。
+Mermaid 源码面板使用带行号的普通等宽文字，并提供复制入口。图块边框顶部和左侧操作手柄对齐，模式按钮位于框内右上角。双列共用边框，中间用细线分隔。纯代码视图显示 Mermaid 标识。
 
 右键点击 Mermaid 图片可复制或下载，菜单与流程图、思维导图一致。点击图表仍可打开大图预览。
 
@@ -28,7 +28,7 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 
 | 格式 | 当前安装包 | 宿主入口 |
 | --- | --- | --- |
-| 富文本 | @smartdoca/slate 0.4.34 | document-editor.tsx |
+| 富文本 | @smartdoca/slate 0.4.35 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | 画布 | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
