@@ -29,12 +29,30 @@ try {
     await writeFile(`${output}/projection-${width}-${Date.now()}.html`, html);
     assert(!html.includes("katex-mathml"), "Auxiliary math text duplicated in PDF");
     assert(!/<button\b|contenteditable=/.test(html), "Editing controls present in PDF");
+    if (html.includes("Editable text")) {
+      const charts = Array.from(html.matchAll(/<img[^>]+src="data:image\/svg\+xml;base64,([^"\s]+)"[^>]*>/gi), ([tag, bytes]) => ({
+        tag, svg: Buffer.from(bytes!, "base64").toString(),
+      }));
+      const chart = charts.find(item => item.svg.includes("RichChartFinish"));
+      assert(chart?.svg.includes("#f1f5fb") && chart.svg.includes("#dceee3"), "Rich-text chart should use the light palette and the authored fill");
+      const wide = charts.find(item => item.svg.includes("WideMermaidFinish"));
+      assert(wide, "Wide Mermaid image missing from rich-text PDF");
+      assert.match(wide.tag, /max-width:\s*100%/, "Wide Mermaid image should fit the PDF content width");
+      assert(!/sk-mermaid-(views|image-actions)/.test(html), "Mermaid controls present in PDF");
+    }
     await route.fulfill({ contentType: "application/pdf", body: await renderDocumentPdf(html, width) });
   });
   const address = server.httpServer!.address();
   assert(address && typeof address !== "string");
   await page.goto(`http://127.0.0.1:${address.port}/@fs/${html}`);
   await page.waitForFunction(() => !!(window as any).pdfQA && !!document.querySelector(".sk-page"));
+  const darkDiagram = page.locator("#rich-dark .sk-mermaid-preview img");
+  const darkSvg = await darkDiagram.evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    return decodeURIComponent(image.src.split(",")[1]!);
+  });
+  assert(darkSvg.includes("#253244") && darkSvg.includes("#dceee3") && darkSvg.includes('fill="#1b1d20"'), "Dark chart should use a portable dark palette and retain authored fill");
+  await page.locator("#rich-dark .sk-mermaid-figure").screenshot({ path: `${output}/rich-dark-chart.png` });
   assert((await page.locator("#markdown .markdown-body").evaluate(element => getComputedStyle(element).fontFamily)).includes("sans-serif"), "Preview lost the scoped editor typography");
   const rich = await page.evaluate(() => (window as any).pdfQA.exportRich());
   assert(rich.unchanged, "PDF export changed the source Y.Doc");

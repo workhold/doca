@@ -110,6 +110,7 @@ function richOutline(value: unknown) {
       };
       if (block?.title) node.title = block.title;
       if (block?.type === "code-block") node.language = block.language;
+      if (block?.type === "mermaid") node.language = "mermaid";
       if (block?.type === "table")
         node.rows = (block.children ?? []).slice(0, 12).map((row: any) => ({
           id: row?.id,

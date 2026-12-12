@@ -3146,6 +3146,7 @@
   "toolbar.formula": "공식",
   "toolbar.divider": "분리기",
   "toolbar.card": "카드",
+  "toolbar.mermaid": "Mermaid 다이어그램",
   "toolbar.flowchart": "플로우차트",
   "toolbar.mindmap": "마인드맵",
   "toolbar.diagramStart": "시작하기",

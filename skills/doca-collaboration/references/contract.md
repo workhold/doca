@@ -47,6 +47,10 @@ Suggested envelope: protocolVersion 1, type, id, room (resource UUID), and epoch
 
 A retry of the same unacknowledged write keeps the original bytes and message id. Yjs merge is idempotent. A duplicate delivery does not increase seq, audit, notifications, or history. Doca deduplicates with editor and markdown receipts keyed by resourceId, epochId, and messageId. The same id with a different payload is rejected.
 
+### Mermaid rich-text blocks
+
+A native Mermaid block stores its original source in `code`. The Slate collaboration codec projects the source from the existing code-text slot keyed by block ID. Local view switches and rendered images belong to the viewer. The current schema 3 handshake and existing checkpoint and outbox forms apply. On rollback, Slate 0.4.29 uses its existing projection for unknown blocks. The new reader can recover the retained Mermaid code-text updates.
+
 ## 4. Save state
 
 Connection state moves loading, syncing, ready, and on failure disconnected or error. Save state is separate: clean, dirty, saving, error.

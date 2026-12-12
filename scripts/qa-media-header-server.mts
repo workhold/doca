@@ -26,7 +26,10 @@ await createUser(
   },
   { bootstrap: true },
 );
-const origin = "http://127.0.0.1:39361";
+const port = Number(process.env.DOCA_QA_PORT ?? 39361);
+if (!Number.isInteger(port) || port < 1025 || port > 65535) throw Error("Invalid local QA port");
+const origin = `http://127.0.0.1:${port}`;
+const apiOrigin = `http://127.0.0.1:${port - 1}`;
 const app = await createApp(db, {
   origin,
   storage: { ...storageRuntime(), root },
@@ -36,15 +39,15 @@ const web = await createServer({
   configFile: resolve("apps/web/vite.config.ts"),
   server: {
     host: "127.0.0.1",
-    port: 39361,
+    port,
     strictPort: true,
     proxy: {
-      "/api": { target: "http://127.0.0.1:39360", ws: true },
-      "/health": { target: "http://127.0.0.1:39360" },
+      "/api": { target: apiOrigin, ws: true },
+      "/health": { target: apiOrigin },
     },
   },
 });
-await app.listen({ host: "127.0.0.1", port: 39360 });
+await app.listen({ host: "127.0.0.1", port: port - 1 });
 await web.listen();
 console.log("Isolated media/header QA ready at " + origin);
 async function close() {

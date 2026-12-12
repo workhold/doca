@@ -97,7 +97,7 @@ export function documentCapabilities(format: string) {
     ...(format === "canvas" ? { viewTool: "canvas_view" } : {}),
     loadSkill: skill?.id,
     operations: commands[key] ?? [],
-    nativeDiagrams: format === "rich_text" ? ["flowchart", "mindmap"] : [],
+    nativeDiagrams: format === "rich_text" ? ["flowchart", "mindmap", "mermaid"] : [],
     ...(format === "spreadsheet"
       ? {
           imageInsert:

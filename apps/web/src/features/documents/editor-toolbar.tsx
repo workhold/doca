@@ -13,6 +13,7 @@ import {
   Underline,
   Strikethrough,
   Code,
+  GitBranch,
   Eraser,
   Table2,
   Columns3,
@@ -514,6 +515,11 @@ export function EditorToolbar({
         }),
       },
       {
+        name: tr("toolbar.mermaid"),
+        icon: GitBranch,
+        action: (h: RichTextEditorHandle) => h.commands.insertMermaid(),
+      },
+      {
         name: tr("toolbar.mindmap"),
         icon: Network,
         action: (h: RichTextEditorHandle) => h.commands.insertBlock({
@@ -628,6 +634,7 @@ export function EditorToolbar({
     tr("toolbar.quote"),
     tr("toolbar.media"),
     tr("toolbar.flowchart"),
+    tr("toolbar.mermaid"),
     tr("toolbar.mindmap"),
     tr("toolbar.divider"),
     tr("editor.element.insert"),

@@ -1778,7 +1778,7 @@ it("limits document-scope edits to the current document and historical user ment
   }
 }, 30000);
 
-it("writes editable rich-text flowcharts and mind maps through supported native commands", async () => {
+it("writes editable rich-text flowcharts, mind maps, and Mermaid charts through native commands", async () => {
   const { documentCapabilities } =
     await import("@core/modules/ai/capabilities.js");
   const r = await createContent(db).create(owner, {
@@ -1788,6 +1788,8 @@ it("writes editable rich-text flowcharts and mind maps through supported native 
   });
   let before = await readAIDocument(db, { actor: owner }, r.id);
   const diagramId = randomUUID();
+  const mermaidId = randomUUID();
+  const mermaidSource = "flowchart LR\n  Start[开始] --> Review[评审]";
   await editAIDocument(
     db,
     { actor: owner },
@@ -1833,6 +1835,16 @@ it("writes editable rich-text flowcharts and mind maps through supported native 
           ],
         },
       },
+      {
+        type: "insertBlock",
+        afterId: diagramId,
+        block: {
+          id: mermaidId,
+          type: "mermaid",
+          code: mermaidSource,
+          children: [{ text: "" }],
+        },
+      },
     ],
     randomUUID(),
   );
@@ -1840,6 +1852,10 @@ it("writes editable rich-text flowcharts and mind maps through supported native 
   const diagram = (before.value as any[]).find((n) => n.id === diagramId);
   expect(diagram.nodes).toHaveLength(2);
   expect(diagram.edges[0].source).toBe("start");
+  expect(
+    (before.value as any[]).find((n) => n.id === mermaidId).code,
+  ).toBe(mermaidSource);
+  const updatedMermaidSource = mermaidSource + "\n  Review --> Finish[完成]";
   await editAIDocument(
     db,
     { actor: owner },
@@ -1885,6 +1901,11 @@ it("writes editable rich-text flowcharts and mind maps through supported native 
           },
         },
       },
+      {
+        type: "setBlock",
+        blockId: mermaidId,
+        properties: { code: updatedMermaidSource },
+      },
     ],
     randomUUID(),
   );
@@ -1896,9 +1917,13 @@ it("writes editable rich-text flowcharts and mind maps through supported native 
     (restored.value as any[]).find((n) => n.type === "mindmap").mindData
       .nodeData.topic,
   ).toBe("验收目标");
+  expect(
+    (restored.value as any[]).find((n) => n.id === mermaidId).code,
+  ).toBe(updatedMermaidSource);
   expect(documentCapabilities("rich_text").nativeDiagrams).toEqual([
     "flowchart",
     "mindmap",
+    "mermaid",
   ]);
   expect(documentCapabilities("rich_text").editingGuide).toContain(
     'type:"flowchart"',

@@ -33,6 +33,10 @@ This contract applies to file import/export and conversion-package upgrades acro
 
 Installed packages: `@smartdoca/slate` 0.4.23, `@smartdoca/sheet` 0.2.5, `@smartdoca/markdown` 0.4.3, `@smartdoca/canvas` 0.5.8, `@smartdoca/slides` 0.3.0-alpha.3. Import dispatch is in `apps/web/src/features/documents/file-transfer.tsx`; exports use the respective host editor adapters. PDF import recognizes/converts content and reuploads assets; it does not preserve original page layout. Reused versions need hash-named artifacts and lockfile updates. Independent applications and complex files still need individual acceptance.
 
+## Mermaid export
+
+Native Mermaid blocks export the original source as a fenced Mermaid code block in Markdown. DOCX carries editable source text with a conversion warning. PDF captures the readonly diagram projection after its SVG image is ready.
+
 ## Rendered PDF and editable import
 
 Rich-text PDF export mounts a cloned native value as a readonly portal under the host's existing locale/plugin contexts. It does not attach collaboration, replace the live editor, finish an edit, or write a checkpoint. Markdown export mounts the package's preview under the same editor typography. Both wait for images, formulas and diagrams, copy computed styles, embed authorized platform images and fonts, remove editing controls, and send a self-contained view to `POST /api/v1/resources/:id/pdf`. Video/audio become readable labels with authorized download links; attachment and mention labels remain readable. PDF text stays selectable. Pages retain the measured document width and use a paper aspect ratio of √2, with 24 px vertical print margins; pagination may differ from an unpaginated screen.
