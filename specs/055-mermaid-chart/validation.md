@@ -2,9 +2,9 @@
 
 [Feature specification](spec.md)
 
-**Result**: partial
+**Result**: passed
 
-The published Slate 0.4.34 and Canvas 0.5.24 archives matched the tested candidates by SHA-512. Doca 0.3.20 pins both registry versions in its frozen lockfile. This pre-release record leaves the external release checks pending.
+The published Slate 0.4.34 and Canvas 0.5.24 archives matched the tested candidates by SHA-512. Doca 0.3.20 pins both registry versions in its frozen lockfile. The release checks ran against Git tag `v0.3.20` on 2026-12-12.
 
 | Acceptance | Verification | Result |
 | --- | --- | --- |
@@ -24,6 +24,6 @@ The published Slate 0.4.34 and Canvas 0.5.24 archives matched the tested candida
 | AC-014 | Inspect the shared frame, text styles and gutter scroll. Switch to code-only view and copy source. Check the two-tab caret and a four-participant sequence preview. | Code-only had its own label and plain source. The gutter followed the scrolled input. Both panes aligned and the sequence fit the split preview. |
 | AC-015 | Add all ten examples through the editor and verify the SVG labels, stored source and rendered result after reopening. Track each example by the inserted block ID. | All examples passed in isolated Chromium using the published packages. The ID-based check also covers insertion order changes. |
 | AC-016 | Right-click the diagram in split and chart views. Check copy, download, and keyboard preview. | The shared menu supplied both image actions and the image opened in the viewer. Both views omitted the floating format controls. |
-| AC-017 | Verify the tagged GitHub release assets and the Docker Hub manifests after publication. | Pending the Doca 0.3.20 release workflows. |
+| AC-017 | Verify the tagged GitHub release assets and the Docker Hub manifests after publication. | The public [GitHub Release](https://github.com/workhold/doca/releases/tag/v0.3.20) includes the deployment bundle and both Linux archives. The downloaded deployment files passed their SHA-256 checks. Docker Hub `0.3.20` and `latest` resolved to the same index with Linux amd64 and arm64. Both [release](https://github.com/workhold/doca/actions/runs/48965225531) and [container](https://github.com/workhold/doca/actions/runs/48965225644) runs passed. |
 
 Raw verification artifacts belong in `artifacts/verification/mermaid-chart/`. Use isolated documents and databases.

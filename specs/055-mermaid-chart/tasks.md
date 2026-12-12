@@ -18,4 +18,4 @@
 - [x] T013 Match the supplied split-view reference and distinguish the Mermaid source pane in code-only view. AC-014.
 - [x] T014 Add common Mermaid examples to the browser checks and leave the sample document openable in local Doca. AC-015.
 - [x] T015 Reuse the shared diagram image menu and verify copy, download and preview. AC-005, AC-016.
-- [ ] T016 Publish the host with the exact registry dependencies and verify the GitHub Release and Docker Hub image. AC-017.
+- [x] T016 Publish the host with the exact registry dependencies and verify the GitHub Release and Docker Hub image. AC-017.

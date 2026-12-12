@@ -2,7 +2,7 @@
 
 **Level**: full
 
-**Status**: accepted
+**Status**: verified
 
 **Created**: 2026-12-11
 
