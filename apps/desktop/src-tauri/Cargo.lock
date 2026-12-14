@@ -1020,7 +1020,7 @@ dependencies = [
 
 [[package]]
 name = "doca-desktop"
-version = "0.3.21"
+version = "0.3.22"
 dependencies = [
  "aes-gcm",
  "axum",
