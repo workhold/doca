@@ -201,6 +201,7 @@ function WorkspaceApp() {
   pluginNavigationRef.current = pluginNavigationByScope;
   const [startup] = useState(() => /^#\/(?:offline(?:\?|$)|(?:m\/)?r\/)/.test(location.hash)
     ? readStartupSession()?.bootstrap ?? null : null);
+  const [bootstrap, setBootstrap] = useState<Bootstrap | null>(startup);
   const [bootstrapVerified, setBootstrapVerified] = useState(false);
   const [serviceUnavailable, setServiceUnavailable] = useState(false);
   const [unavailableResource, setUnavailableResource] = useState<string>();
@@ -208,7 +209,7 @@ function WorkspaceApp() {
   const [discoveringPlugins, setDiscoveringPlugins] = useState(true);
   const detailAccount = useRef<string | undefined>(undefined);
   const { locale, t, reloadLocale } = useI18n();
-  const navigationLayout = useNavigationLayout();
+  const navigationLayout = useNavigationLayout(bootstrapVerified && !!bootstrap?.user);
   const compactNavigation = useMemo(() => compactMenuNavigation(navigationLayout), [navigationLayout]);
   const [navigationCollapsed, setNavigationCollapsed] = useNavigationCollapse("doca.navigation.collapsed");
   const [adminNavigationCollapsed, setAdminNavigationCollapsed] = useNavigationCollapse("doca.admin-navigation.collapsed");
@@ -220,8 +221,7 @@ function WorkspaceApp() {
   useDismissibleDetails(compactMoreMenu);
   const [createAnchor, setCreateAnchor] = useState<DOMRect | null>(null);
   const [templateFormat, setTemplateFormat] = useState<Resource["format"] | null>(null);
-  const [bootstrap, setBootstrap] = useState<Bootstrap | null>(startup),
-    [siteLogoUrl, setSiteLogoUrl] = useState<string | null>(null),
+  const [siteLogoUrl, setSiteLogoUrl] = useState<string | null>(null),
     [fatal, setFatal] = useState(""),
     [navigationOpen, setNavigationOpen] = useState(false),
     [me, setMe] = useState<Me | null>(null),

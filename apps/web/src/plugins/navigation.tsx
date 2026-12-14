@@ -47,15 +47,19 @@ import { desktopTabActive, desktopTabVisibilityEvent } from "@web/shared/desktop
 import { useI18n } from "@web/shared/i18n.js";
 import { useNotificationUnread } from "@web/shared/notification-unread.js";
 import "./navigation.css";
-export function useNavigationLayout() {
-  const [data, setData] = useState<ResolvedNavigation>(() =>
-    resolveNavigation(
-      builtinNavigation,
-      { schemaVersion: 1, layout: { placements: [] } },
-      { id: "", admin: false },
-    ),
-  );
+const defaultNavigation = resolveNavigation(
+  builtinNavigation,
+  { schemaVersion: 1, layout: { placements: [] } },
+  { id: "", admin: false },
+);
+
+export function useNavigationLayout(enabled = true) {
+  const [data, setData] = useState<ResolvedNavigation>(defaultNavigation);
   useEffect(() => {
+    if (!enabled) {
+      setData(defaultNavigation);
+      return;
+    }
     let active = true;
     const refresh = () => {
       if (!desktopTabActive()) return;
@@ -77,8 +81,8 @@ export function useNavigationLayout() {
       window.removeEventListener(desktopTabVisibilityEvent, refresh);
       window.removeEventListener("doca-navigation", refresh);
     };
-  }, []);
-  return data;
+  }, [enabled]);
+  return enabled ? data : defaultNavigation;
 }
 const icons: Record<string, typeof Package> = {
   mail: Mail,
