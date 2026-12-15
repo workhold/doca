@@ -94,6 +94,7 @@ export async function captureDesktopScreenshots(options: {
     ];
     const windowState = { id: windowId, activeTab: "home", tabs };
     const managerRequests: string[] = [];
+    await page.routeWebSocket(origin.replace(/^http/, "ws") + "/_doca/events", () => {});
     // The native proxy serves this same bundled HTML directly to its workspace frame.
     await page.route(url => url.origin === origin && url.pathname === "/", async route => {
       await route.fulfill({
@@ -109,8 +110,6 @@ export async function captureDesktopScreenshots(options: {
         case "/_doca/manager":
           managerRequests.push(route.request().headers()["accept-language"] ?? "");
           return route.fulfill({ status: 204 });
-        case "/_doca/events":
-          return route.fulfill({ contentType: "text/event-stream", body: ": ready\n\n" });
         case "/_doca/action": {
           const action = route.request().postDataJSON();
           if (action?.type === "updateTab") {

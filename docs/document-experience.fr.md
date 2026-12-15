@@ -20,6 +20,10 @@ La page « Documents » permet de parcourir les visites récentes en dessous de 
 
 <a id="sharing-and-permissions"></a>
 
+## Lecture sur le Web
+
+Dans la version Web issue du code source actuel, sur Chrome et Edge, la connexion, l’ouverture des bibliothèques et des documents ainsi que l’aperçu et le téléchargement des PDF dans l’espace de travail Web sont pris en charge à partir de la version 109. Si l’espace de travail ne s’affiche pas, l’écran de récupération permet de réessayer ou de revenir à l’accueil. Si l’aperçu d’un PDF importé échoue, le fichier original reste téléchargeable. [Compatibilité des navigateurs et vérification](../specs/058-web-reading-browser-compatibility/spec.md)
+
 ## Partage et permissions
 
 Le panneau de partage gère la visibilité, les invitations, les sources d’autorisation des membres et les liens. Les modifications sont vérifées par version ou révision ; elles sont mises à jour après un conflit 409. Les opérations de gestion et de propriété suivent leurs propres règles d’autorisation ; voir [autorisations](permission-inheritance.fr.md).

@@ -12,7 +12,10 @@ const shell = readFileSync(new URL("../apps/desktop/src-tauri/src/tab-shell.html
   .replace("__DOCA_DESKTOP_MESSAGES__", readFileSync(new URL("../packages/i18n/src/catalogs/desktop.json", import.meta.url), "utf8"));
 
 let windowToClose: Window | undefined;
-afterEach(() => windowToClose?.close());
+afterEach(() => {
+  windowToClose?.close();
+  vi.useRealTimers();
+});
 
 async function workspace(replyToAction?: (action: { type: string }) => Response | Promise<Response> | undefined) {
   const { window } = new JSDOM(shell, {
@@ -23,10 +26,20 @@ async function workspace(replyToAction?: (action: { type: string }) => Response 
   const state = { id: "fixture", activeTab: "home", tabs: [{ id: "home", title: tabTitle, hash: "#/home" }] };
   const actions: unknown[] = [];
   const panelRequests: unknown[] = [];
+  const sockets: SessionSocket[] = [];
+  class SessionSocket {
+    onopen?: () => void;
+    onmessage?: (event: { data: string }) => void;
+    onclose?: () => void;
+
+    constructor(readonly url: URL) {
+      sockets.push(this);
+    }
+  }
   const clipboard = { writeText: vi.fn(async (_value: string) => {}) };
   Object.defineProperty(window.navigator, "clipboard", { value: clipboard });
   Object.assign(window, {
-    EventSource: class {},
+    WebSocket: SessionSocket,
     fetch: async (path: string, options?: RequestInit) => {
       if (path === "/_doca/manager" || path.startsWith("/_doca/maintenance/")) {
         panelRequests.push({ path, method: options?.method, locale: new Headers(options?.headers).get("Accept-Language") });
@@ -48,8 +61,75 @@ async function workspace(replyToAction?: (action: { type: string }) => Response 
   const dialog = document.querySelector<HTMLDialogElement>("#open-link-dialog")!;
   dialog.showModal = () => { dialog.open = true; };
   dialog.close = () => { dialog.open = false; };
-  return { window, document, copy, clipboard, state, actions, panelRequests, dialog, frame: document.querySelector("iframe")! };
+  return { window, document, copy, clipboard, state, actions, panelRequests, sockets, dialog, frame: document.querySelector("iframe")! };
 }
+
+test("refreshes window state after an update and after reconnecting", async () => {
+  vi.useFakeTimers();
+  const { document, sockets, state } = await workspace();
+  expect(sockets[0]?.url.pathname).toBe("/_doca/events");
+
+  state.tabs[0]!.title = "Updated page";
+  sockets[0]!.onmessage!({ data: "refresh" });
+  await vi.waitFor(() => expect(document.querySelector(".tab-title")?.textContent).toBe("Updated page"));
+
+  sockets[0]!.onclose!();
+  state.tabs[0]!.title = "Updated while disconnected";
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(sockets).toHaveLength(2);
+  sockets[1]!.onopen!();
+  await vi.waitFor(() => expect(document.querySelector(".tab-title")?.textContent).toBe("Updated while disconnected"));
+});
+
+test("retries a stalled tab at the same route and preserves other open pages", async () => {
+  vi.useFakeTimers();
+  const { document, frame: home, state, window, sockets } = await workspace();
+  const status = document.querySelector<HTMLElement>("#page-status")!;
+  const retry = document.querySelector<HTMLButtonElement>("#retry-page")!;
+  const mountRoot = (frame: HTMLIFrameElement) => {
+    const child = frame.contentDocument!;
+    child.open();
+    child.write('<!doctype html><title>Doca</title><div id="root"></div>');
+    child.close();
+    frame.dispatchEvent(new window.Event("load"));
+    return child.getElementById("root")!;
+  };
+  const homeRoot = mountRoot(home);
+  homeRoot.append(homeRoot.ownerDocument.createElement("main"));
+  await vi.waitFor(() => expect(status.hidden).toBe(true));
+
+  state.tabs.push({ id: "doc", title: "Doca", hash: documentHash });
+  state.activeTab = "doc";
+  sockets[0]!.onmessage!({ data: "refresh" });
+  await vi.waitFor(() => expect(status.hidden).toBe(false));
+  expect(status.textContent).toContain("Loading page");
+  const failed = document.querySelector<HTMLIFrameElement>("#page-doc")!;
+  mountRoot(failed);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(status.textContent).toContain("The page is taking too long to load.");
+  expect(retry.hidden).toBe(false);
+  expect(state.tabs[1]?.hash).toBe(documentHash);
+
+  state.activeTab = "home";
+  document.querySelector<HTMLButtonElement>(".tab-select[data-tab-id='home']")!.click();
+  await vi.waitFor(() => expect(status.hidden).toBe(true));
+  state.activeTab = "doc";
+  document.querySelector<HTMLButtonElement>(".tab-select[data-tab-id='doc']")!.click();
+  await vi.waitFor(() => expect(status.hidden).toBe(false));
+
+  retry.click();
+  const retried = document.querySelector<HTMLIFrameElement>("#page-doc")!;
+  expect(retried).not.toBe(failed);
+  expect(retried.src).toBe(window.location.origin + "/" + documentHash);
+  expect(home.isConnected).toBe(true);
+  expect(home.contentDocument!.getElementById("root")).toBe(homeRoot);
+  expect(retry.hidden).toBe(true);
+  const recovered = mountRoot(retried);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(retry.hidden).toBe(false);
+  recovered.append(recovered.ownerDocument.createElement("main"));
+  await vi.waitFor(() => expect(status.hidden).toBe(true));
+});
 
 test("copies the active frame's public URL while the saved tab still has the previous route", async () => {
   const { copy, clipboard, frame, state, document } = await workspace();

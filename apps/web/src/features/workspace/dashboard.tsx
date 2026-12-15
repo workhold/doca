@@ -1,6 +1,7 @@
 import { ResourceAccessTag } from "@web/features/documents/resource-access-tag.js";
 import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { CollectionAction } from "@web/features/discovery/collection-action.js";
+import { useDiscoveryPolicy } from "@web/features/discovery/use-discovery-policy.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { useMenuFlipsUp } from "@web/shared/menu-flip.js";
 import { htmlLang, type MessageKey } from "@doca/i18n";
@@ -99,9 +100,15 @@ export function Dashboard({
 }) {
   const { locale, t } = useI18n();
   const date = (value?: string | null) => listTime(value, Date.now(), locale);
-  const [tab, setTab] = useState(section === "libraries" ? "libraries" : "recent"),
+  const libraries = section === "libraries";
+  const trash = section === "trash";
+  const mine = section === "mine";
+  const kind = libraries ? "library" : "document";
+  const defaultTab = libraries ? "libraries" : "recent";
+  const [selectedTab, setTab] = useState(defaultTab),
     [format, setFormat] = useState(""),
     [source, setSource] = useState(""),
+    [titleQuery, setTitleQuery] = useState(""),
     [searchOpen, setSearchOpen] = useState(false),
     [sort, setSort] = useState(section === "libraries" ? "updated_at" : "visited_at"),
     [order, setOrder] = useState("desc"),
@@ -116,10 +123,16 @@ export function Dashboard({
     [preview, setPreview] = useState<Resource | null>(null),
     [purgeTarget, setPurgeTarget] = useState<Resource | null>(null),
     [purgeBusy, setPurgeBusy] = useState(false);
-  const libraries = section === "libraries",
-    trash = section === "trash",
-    mine = section === "mine",
-    scope = libraries
+  const policy = useDiscoveryPolicy(
+    !!currentUserId && (section === "documents" || libraries),
+  );
+  const mode = policy?.publicModes[kind];
+  const discoverable = mode === "discover" || mode === "search";
+  const tab = selectedTab === "discover" && !discoverable ? defaultTab : selectedTab;
+  const discover = tab === "discover";
+  const activeDiscoveryPolicy = discover ? policy : null;
+  const listSort = discover ? "updated_at" : sort;
+  const scope = libraries
       ? tab
       : trash
         ? "trash"
@@ -131,6 +144,12 @@ export function Dashboard({
   const libraryCards = libraries;
   const [loadedQuery, setLoadedQuery] = useState("");
   useEffect(() => {
+    if (selectedTab !== tab) {
+      setTab(tab);
+      setTitleQuery("");
+    }
+  }, [selectedTab, tab]);
+  useEffect(() => {
     if (preferences) {
       setSort(tab === "recent" ? "visited_at" : preferences.default_sort);
       setOrder(preferences.sort_order);
@@ -138,16 +157,19 @@ export function Dashboard({
   }, [preferences?.default_sort, preferences?.sort_order, tab]);
   const query = new URLSearchParams({
     scope,
-    sort,
-    order,
-    ...(!trash ? { kind: libraryCards ? "library" : "document" } : {}),
+    sort: listSort,
+    order: discover ? "desc" : order,
+    ...(!trash ? { kind } : {}),
     ...(!libraryCards && format ? { format } : {}),
-    ...(!libraryCards && !trash && source ? { location: source } : {}),
+    ...(!libraryCards && !trash && !discover && source ? { location: source } : {}),
+    ...(discover && titleQuery.trim() ? { q: titleQuery.trim() } : {}),
   }).toString();
   const activeQuery = useRef(query);
+  const listRequest = useRef<AbortController | null>(null);
   activeQuery.current = query;
   useEffect(() => {
     const c = new AbortController();
+    listRequest.current = c;
     setLoading(true);
     setError("");
     const timer = setTimeout(() => {
@@ -159,7 +181,7 @@ export function Dashboard({
           }
         })
         .catch((e) => {
-          if (e.name !== "AbortError") setError(e.message);
+          if (!c.signal.aborted && e.name !== "AbortError") setError(e.message);
         })
         .finally(() => {
           if (!c.signal.aborted) setLoading(false);
@@ -169,7 +191,7 @@ export function Dashboard({
       clearTimeout(timer);
       c.abort();
     };
-  }, [query, refresh, localRefresh]);
+  }, [query, refresh, localRefresh, activeDiscoveryPolicy]);
   useEffect(() => {
     const onReaction = (event: Event) => {
       const change = (event as CustomEvent<ReactionChange>).detail;
@@ -217,21 +239,22 @@ export function Dashboard({
     setOperation({ resource: r, action });
   }
   async function more() {
-    if (data.nextCursor == null) return;
+    const signal = listRequest.current?.signal;
+    if (loadedQuery !== query || data.nextCursor == null || !signal || signal.aborted) return;
     setLoading(true);
     try {
       const page = "&cursor=" + encodeURIComponent(data.nextCursor);
-      const p = await api<Page>("/resources?" + query + page);
-      if (activeQuery.current !== query) return;
+      const p = await api<Page>("/resources?" + query + page, "GET", undefined, signal);
+      if (signal.aborted || activeQuery.current !== query) return;
       setData((old) => ({
         ...p,
         total: p.total ?? old.total,
         items: [...old.items, ...p.items],
       }));
     } catch (e) {
-      if (activeQuery.current === query) setError((e as Error).message);
+      if (!signal.aborted && activeQuery.current === query) setError((e as Error).message);
     } finally {
-      if (activeQuery.current === query) setLoading(false);
+      if (!signal.aborted && activeQuery.current === query) setLoading(false);
     }
   }
   const heading = libraries
@@ -242,7 +265,16 @@ export function Dashboard({
         ? t("home.mine")
         : t("home.title");
   const home = !libraries && !trash && !mine;
-  const hasMore = data.nextCursor != null;
+  const resultsMatchQuery = loadedQuery === query;
+  const hasMore = resultsMatchQuery && data.nextCursor != null;
+  const tabs: (readonly [string, MessageKey])[] = [
+    [defaultTab, libraries ? "workspace.all" : "home.tab.recent"],
+    ["owned", libraries ? "workspace.myLibraries" : "home.tab.owned"],
+    ["shared", libraries ? "workspace.sharedLibraries" : "workspace.collaborating"],
+    ...(discoverable ? [["discover", "workspace.publicResourcesTab"] as const] : []),
+    ["favorites", "workspace.favorites"],
+    ["collected", libraries ? "workspace.collectedLibraries" : "workspace.myCollections"],
+  ];
   const tableHeader = (
     <div className="document-table-head">
       <span>{t("home.titleColumn")}</span>
@@ -250,13 +282,17 @@ export function Dashboard({
       <span className="table-type">{t("home.type")}</span>
       <span className="table-location">{t("home.location")}</span>
       <span className="table-owner">{t("home.owner")}</span>
-      <button
-        onClick={() =>
-          setSort(sort === "visited_at" ? "updated_at" : "visited_at")
-        }
-      >
-        {sort === "visited_at" ? t("home.visited") : t("home.modified")}
-      </button>
+      {discover ? (
+        <span>{t("home.modified")}</span>
+      ) : (
+        <button
+          onClick={() =>
+            setSort(sort === "visited_at" ? "updated_at" : "visited_at")
+          }
+        >
+          {sort === "visited_at" ? t("home.visited") : t("home.modified")}
+        </button>
+      )}
       <span />
     </div>
   );
@@ -390,28 +426,15 @@ export function Dashboard({
       <div className="dashboard-controls">
         {!trash && !mine && (
           <div className="home-tabs" role="tablist" aria-label={t("home.tabs")}>
-            {(
-              (libraries ? [
-                ["libraries", "workspace.all"],
-                ["owned", "workspace.myLibraries"],
-                ["shared", "workspace.sharedLibraries"],
-                ["favorites", "workspace.favorites"],
-                ["collected", "workspace.collectedLibraries"],
-              ] : [
-                ["recent", "home.tab.recent"],
-                ["owned", "home.tab.owned"],
-                ["shared", "workspace.collaborating"],
-                ["favorites", "workspace.favorites"],
-                ["collected", "workspace.myCollections"],
-              ]) as [string, Parameters<typeof t>[0]][]
-            ).map(([key, label]) => (
+            {tabs.map(([key, label]) => (
               <button
                 key={key}
                 role="tab"
                 aria-selected={tab === key}
                 className={tab === key ? "active" : ""}
                 onClick={() => {
-                  setTab(key!);
+                  setTab(key);
+                  if (key !== "discover") setTitleQuery("");
                   if (key === "recent") setSort("visited_at");
                 }}
               >
@@ -421,18 +444,20 @@ export function Dashboard({
           </div>
         )}
         <div className="dashboard-toolbar">
-          {libraries ? (
-            <h2>
-              {t("home.allLibraries")} <small>{data.total}</small>
-            </h2>
-          ) : (
-            <span className="subtle">
-              {data.total === null
-                ? t(hasMore ? "home.loadedMore" : "home.loadedCount", {
-                    count: data.items.length,
-                  })
-                : t("home.itemCount", { count: data.total })}
-            </span>
+          {resultsMatchQuery && (
+            libraries && !discover ? (
+              <h2>
+                {t("home.allLibraries")} <small>{data.total}</small>
+              </h2>
+            ) : (
+              <span className="subtle">
+                {data.total === null
+                  ? t(hasMore ? "home.loadedMore" : "home.loadedCount", {
+                      count: data.items.length,
+                    })
+                  : t("home.itemCount", { count: data.total })}
+              </span>
+            )
           )}
           <div className="grow" />
           {trash && (
@@ -443,7 +468,20 @@ export function Dashboard({
               }}
             />
           )}
-          {libraries && (
+          {discover && (
+            <label className="search-field">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={t("discovery.search")}
+                placeholder={t("discovery.search")}
+                maxLength={160}
+                value={titleQuery}
+                onChange={(event) => setTitleQuery(event.target.value)}
+              />
+            </label>
+          )}
+          {libraries && !discover && (
             <button
               className="library-search-button"
               onClick={() => setSearchOpen(true)}
@@ -452,7 +490,7 @@ export function Dashboard({
               {t("home.searchLibraries")}
             </button>
           )}
-          {!libraryCards && !trash && (
+          {!libraryCards && !trash && !discover && (
             <Select aria-label={t("home.source")} value={source}
               onChange={(event) => setSource(event.target.value)}>
               <option value="">{t("home.allSources")}</option>
@@ -461,49 +499,57 @@ export function Dashboard({
             </Select>
           )}
           {!libraryCards && <TypeFilter value={format} change={setFormat} />}
-          <label className="sort-select">
-            <ArrowUpDown size={15} />
-            <Select
-              aria-label={t("home.sortField")}
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-            >
-              <option value="visited_at">{t("settings.sort.visited")}</option>
-              <option value="created_at">{t("home.created")}</option>
-              <option value="updated_at">{t("home.modified")}</option>
-            </Select>
-          </label>
-          <Select
-            aria-label={t("home.sortOrder")}
-            value={order}
-            onChange={(e) => setOrder(e.target.value)}
-          >
-            <option value="desc">{t("settings.order.newest")}</option>
-            <option value="asc">{t("settings.order.oldest")}</option>
-          </Select>
+          {!discover && (
+            <>
+              <label className="sort-select">
+                <ArrowUpDown size={15} />
+                <Select
+                  aria-label={t("home.sortField")}
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value)}
+                >
+                  <option value="visited_at">{t("settings.sort.visited")}</option>
+                  <option value="created_at">{t("home.created")}</option>
+                  <option value="updated_at">{t("home.modified")}</option>
+                </Select>
+              </label>
+              <Select
+                aria-label={t("home.sortOrder")}
+                value={order}
+                onChange={(e) => setOrder(e.target.value)}
+              >
+                <option value="desc">{t("settings.order.newest")}</option>
+                <option value="asc">{t("settings.order.oldest")}</option>
+              </Select>
+            </>
+          )}
         </div>
         {home && !libraryCards && tableHeader}
       </div>
         {error && <Feedback message={error} tone="error" />}
       {trash && <FileTrash />}
       <div className="dashboard-results" key={scope + format}>
-        {loadedQuery !== query || (loading && !data.items.length) ? (
+        {!resultsMatchQuery || (loading && !data.items.length) ? (
           <div className="empty">{t("common.loading")}</div>
         ) : !data.items.length ? (
           <div className="empty">
             <FolderOpen size={38} />
             <h3>
-              {scope === "recent"
-                ? t("home.emptyRecent")
-                : libraries
-                  ? t("home.emptyLibrary")
-                  : t("home.empty")}
+              {discover
+                ? t("discovery.empty")
+                : scope === "recent"
+                  ? t("home.emptyRecent")
+                  : libraries
+                    ? t("home.emptyLibrary")
+                    : t("home.empty")}
             </h3>
-            <p>
-              {scope === "recent"
-                ? t("home.emptyRecentHint")
-                : t("home.emptyHint")}
-            </p>
+            {!discover && (
+              <p>
+                {scope === "recent"
+                  ? t("home.emptyRecentHint")
+                  : t("home.emptyHint")}
+              </p>
+            )}
           </div>
         ) : libraryCards ? (
           <div className="library-grid">
@@ -531,13 +577,16 @@ export function Dashboard({
                   ) : <BookOpen size={30} />}
                   <strong title={r.title}>{splitTitleIcon(r.title).text}</strong>
                   <span>
-                    {t("home.libraries")} ·{" "}
+                    {t("home.libraries")}
                     {r.owner_id && (
-                      <DocumentAuthor
-                        id={r.owner_id}
-                        name={r.ownerName}
-                        currentUserId={currentUserId}
-                      />
+                      <>
+                        {" · "}
+                        <DocumentAuthor
+                          id={r.owner_id}
+                          name={r.ownerName}
+                          currentUserId={currentUserId}
+                        />
+                      </>
                     )}
                   </span>
                 </button>
@@ -643,16 +692,16 @@ export function Dashboard({
                 </span>
                 <time
                   title={
-                    (sort === "visited_at" ? r.visited_at : r.updated_at)
+                        (listSort === "visited_at" ? r.visited_at : r.updated_at)
                       ? new Date(
-                          (sort === "visited_at"
+                              (listSort === "visited_at"
                             ? r.visited_at
                             : r.updated_at)!,
                         ).toLocaleString(htmlLang(locale))
                       : undefined
                   }
                 >
-                  {date(sort === "visited_at" ? r.visited_at : r.updated_at)}
+                    {date(listSort === "visited_at" ? r.visited_at : r.updated_at)}
                 </time>
                 {trash ? (
                   <div className="trash-row-actions">

@@ -906,6 +906,7 @@ export const zh = {
 
   "workspace.home": "主页",
   "workspace.publicResources": "公共资源",
+  "workspace.publicResourcesTab": "公开资源",
   "workspace.all": "全部",
   "workspace.myLibraries": "我的知识库",
   "workspace.sharedLibraries": "协作库",

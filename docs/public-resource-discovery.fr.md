@@ -50,7 +50,9 @@ Le panneau de permissions de page indique que la bibliothèque publique est une 
 
 ## Interface de découverte
 
-La page des ressources publiques comprend les visites, les découvertes et les collectes, filtrées par document, bibliothèque et dossier. Les visites incluent les ressources publiques qui ne contiennent que des liens et que l’utilisateur a ouvert et peut encore accéder. L’historique des visites ne donne pas droit à une recherche. Les listes professionnelles n’ont plus un raccourci pour les ressources publiques.
+La page des ressources publiques comprend les visites, les découvertes et les collectes, filtrées par document, bibliothèque et dossier. Les visites incluent les ressources publiques qui ne contiennent que des liens et que l’utilisateur a ouvert et peut encore accéder. L’historique des visites ne donne pas droit à une recherche.
+
+Les listes de documents et de bibliothèques proposent un onglet « Ressources publiques » lorsque la découverte est activée pour le type concerné. L’onglet affiche les documents indépendants ou les bibliothèques qui peuvent figurer dans le catalogue public et que l’utilisateur connecté peut consulter.
 
 Chez moi `/home` Résumé des visites récentes dans les documents, les bibliothèques, les dossiers et les fichiers, ainsi que les tickets en attente et les décisions liées aux bibliothèques. Les documents ont été déplacés. `/documents` Et conserver les visites récentes, appartenant à moi, la collaboration, les favoris et mes collections. La vue « Tout » par défaut pour les bibliothèques combine propriété, collaboration, favoris et collections. Elle ne affiche pas automatiquement le catalogue public à l’échelle du site. Les dossiers partagés n’ont pas de favoris. Ils offrent tout : partagé par moi, partagé avec moi et collectés.
 

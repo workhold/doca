@@ -40,7 +40,9 @@ The page permission panel shows the public library as a source. The folder share
 
 ## Discovery UI
 
-The public resources page has Visited, Discover, and Collected, filtered by document, library, and folder. Visited includes link-only public resources the user opened and can still access. Visit history does not create search eligibility. Business lists no longer have a public-resources shortcut.
+The public resources page has Visited, Discover, and Collected, filtered by document, library, and folder. Visited includes link-only public resources the user opened and can still access. Visit history does not create search eligibility.
+
+The document and library lists offer a Public resources tab when discovery is enabled for the corresponding resource type. The tab shows discoverable standalone documents or libraries that the signed-in user can read.
 
 Home at `/home` summarizes recent visits across documents, libraries, folders, and files, plus pending tickets and library decisions. Documents moved to `/documents` and keep recent visits, owned by me, collaborating, favorites, and my collections. The default All view for libraries combines ownership, collaboration, favorites, and collections. It does not automatically show the site-wide public catalog. Shared folders have no favorites. They offer all, shared by me, shared with me, and collected.
 

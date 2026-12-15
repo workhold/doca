@@ -30,6 +30,8 @@ Native charts follow the editor's light or dark appearance and carry their backg
 
 Mermaid source uses a plain, line-numbered editor with a copy action. The frame starts beside the block handle and places the view controls in its upper-right corner. Split mode places the source and preview in one frame with a divider. Code-only mode identifies the block with a Mermaid label.
 
+The diagram aspect ratio and block width determine a shared height for all three modes. The image fills the preview width at its original proportions. Oversize diagrams scroll in the preview pane, and long source scrolls within the source pane.
+
 Right-click a Mermaid image to copy or download it using the native flowchart and mind-map image menu. Image preview opens from the diagram itself.
 
 ## Document appearance

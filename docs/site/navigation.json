@@ -317,10 +317,15 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.23",
+        "0.3.23 · Document reading and comments",
+        "0.3.23 · 文档阅读与评论",
+        true
+      ],
+      [
         "releases/0.3.22",
         "0.3.22 · Public document access",
-        "0.3.22 · 公开文档访问修复",
-        true
+        "0.3.22 · 公开文档访问修复"
       ],
       [
         "releases/0.3.21",

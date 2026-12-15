@@ -4,6 +4,7 @@ import { useI18n } from "@web/shared/i18n.js";
 import { MarkdownPreview } from "@smartdoca/markdown";
 import type { FileItem } from "@web/shared/api.js";
 import { fileUrl } from "@web/shared/api.js";
+import { pdfPreviewCompatibilityMode } from "@web/shared/pdf-preview-compatibility.js";
 import { isDwgFile } from "./dwg-file.js";
 import { DwgFilePreview } from "./dwg-preview.js";
 import "@smartdoca/markdown/style.css";
@@ -70,6 +71,7 @@ function GenericFilePreview({ file }: { file: PreviewSource }) {
   const [error, setError] = useState("");
   useEffect(() => {
     let cancelled = false;
+    const compatibilityMode = pdfPreviewCompatibilityMode();
     void (async () => {
       try {
         // Language files expect a global Prism object. Production ESM chunks
@@ -87,7 +89,11 @@ function GenericFilePreview({ file }: { file: PreviewSource }) {
           FileViewer: FileViewer as Viewer["FileViewer"],
           plugins: [
             core.imagePlugin(), core.textPlugin(),
-            core.pdfPlugin({ workerSrc: worker.default, legacyWorkerSrc: legacyWorker.default }),
+            core.pdfPlugin({
+              compatibilityMode,
+              workerSrc: worker.default,
+              legacyWorkerSrc: legacyWorker.default,
+            }),
             core.officePlugin(),
             core.videoPlugin(), core.audioPlugin(), core.archivePlugin(), core.emailPlugin(),
           ],

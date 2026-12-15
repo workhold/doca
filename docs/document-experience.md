@@ -16,6 +16,10 @@ The offline workspace source adds **Account menu → Offline documents** to the 
 
 The Documents page scrolls through recent visits below its sticky filters. The Libraries page and the offline document directory can also scroll to the final item when their lists exceed the viewport.
 
+## Web reading
+
+The current Web source targets Chrome and Edge 109 for sign-in, library and document reading, and PDF preview and download. If the workspace fails to render, the recovery page offers a retry and a return to Home. If an uploaded PDF cannot be previewed, readers can download the original. [Browser compatibility and verification](../specs/058-web-reading-browser-compatibility/spec.md)
+
 ## Mobile workspace
 
 In the [mobile workspace source](../specs/036-mobile-workspace/spec.md), Home uses the active server's name and logo, and the account menu uses the same avatar preferences as Web. Recent documents appear in one list. A title emoji followed by a space and text replaces the format icon in mobile resource lists, and library cards display the cover set on Web.

@@ -18,9 +18,14 @@ import { LocaleProvider, useI18n } from "@web/shared/i18n.js";
 import { useAppearance } from "@web/shared/appearance.js";
 import { navigateToDefaultHome } from "@web/shared/navigation-layout.js";
 import { canDownloadOfflineShell, downloadOfflineShell } from "@web/shared/offline-shell.js";
+import { pdfPreviewCompatibilityMode } from "@web/shared/pdf-preview-compatibility.js";
+import { WorkspaceRecovery, WorkspaceRecoveryBoundary } from "./workspace-recovery.js";
 import "@web/styles/globals.css";
 import "@web/styles/theme.css";
 import "@web/styles/platform-polish.css";
+
+// A lazy PDF module can install these APIs in the page, while its Worker has separate globals.
+pdfPreviewCompatibilityMode();
 
 const loadWorkspace = () => import("./app.js");
 
@@ -99,15 +104,7 @@ function Entry() {
     onRedeemed={openMobileTarget}
   />;
   if (Workspace) return <Workspace />;
-  if (workspaceError)
-    return (
-      <main className="auth">
-        <div className="auth-card" role="alert">
-          <h1>{t("shell.offline")}</h1>
-          <button onClick={() => location.reload()}>{t("shell.retry")}</button>
-        </div>
-      </main>
-    );
+  if (workspaceError) return <WorkspaceRecovery message="shell.offline" />;
   if (openWorkspace || !bootstrap)
     return <main className="auth" role="status">{t("shell.connecting")}</main>;
   return (
@@ -176,5 +173,9 @@ const darkTheme = {
 };
 
 createRoot(document.getElementById("root")!).render(
-  <LocaleProvider><LocalizedEntry /></LocaleProvider>,
+  <LocaleProvider>
+    <WorkspaceRecoveryBoundary>
+      <LocalizedEntry />
+    </WorkspaceRecoveryBoundary>
+  </LocaleProvider>,
 );
