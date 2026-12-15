@@ -978,6 +978,7 @@ export const en = {
 
   "workspace.home": "Home",
   "workspace.publicResources": "Public resources",
+  "workspace.publicResourcesTab": "Public resources",
   "workspace.all": "All",
   "workspace.myLibraries": "My libraries",
   "workspace.sharedLibraries": "Collaborating",

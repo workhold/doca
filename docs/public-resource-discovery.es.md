@@ -50,7 +50,9 @@ El panel de permisos de página muestra la biblioteca pública como fuente. El p
 
 ## Interfaz de descubrimiento
 
-La página de recursos públicos incluye visitas, descubrimientos y recopilaciones, filtradas por documento, biblioteca y carpeta. Las visitas incluyen recursos públicos que solo ofrecen enlaces y que el usuario ha abierto y aún puede acceder a ellos. La historia de visitas no determina la elegibilidad para búsquedas. Las listas de negocios ya no tienen un atajo para recursos públicos.
+La página de recursos públicos incluye visitas, descubrimientos y recopilaciones, filtradas por documento, biblioteca y carpeta. Las visitas incluyen recursos públicos que solo ofrecen enlaces y que el usuario ha abierto y aún puede acceder a ellos. La historia de visitas no determina la elegibilidad para búsquedas.
+
+Las listas de documentos y bibliotecas muestran una pestaña «Recursos públicos» cuando se habilita el descubrimiento para el tipo correspondiente. La pestaña muestra los documentos independientes o las bibliotecas del catálogo público que el usuario autenticado puede leer.
 
 En casa `/home` Resume las visitas recientes en documentos, bibliotecas, carpetas y archivos, además de tickets pendientes y decisiones de la biblioteca. Los documentos fueron movidos a `/documents` Y mantenga las visitas recientes, propiedad mía, colaboración, favoritos y mis colecciones. La vista Toda por defecto para las bibliotecas combina propiedad, colaboración, favoritos y colecciones. No muestra automáticamente el catálogo público de todo el sitio. Las carpetas compartidas no tienen favoritos. Ofrecen todo: compartido por mí, compartido conmigo y recopilado.
 

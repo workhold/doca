@@ -75,6 +75,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useR
 import { desktopTabActive, desktopTabVisibilityEvent } from "@web/shared/desktop-tab-visibility.js";
 import { navigateToDefaultHome } from "@web/shared/navigation-layout.js";
 import { loadBootstrap } from "@web/shared/bootstrap.js";
+import { withRequestTimeout } from "@web/shared/abort-signal.js";
 import { canDownloadOfflineShell, downloadOfflineShell } from "@web/shared/offline-shell.js";
 import { SiteLogo } from "@web/shared/components/site-logo.js";
 import { documentFavicon } from "@web/shared/utils/document-favicon.js";
@@ -170,6 +171,11 @@ const errorText = (e: unknown, fallback: string) => {
 function temporarilyUnavailable(error: Error & { status?: number }) {
   if (error.status !== undefined) return error.status >= 500 || error.status === 408 || error.status === 429;
   return error.name === "TypeError" || error.name === "TimeoutError";
+}
+function loadResourceDetail(id: string, signal: AbortSignal) {
+  return withRequestTimeout(signal, 10_000, (bounded) =>
+    api<Detail>(`/resources/${id}`, "GET", undefined, bounded),
+  );
 }
 type ShareInvitation = {
   pending: true;
@@ -896,12 +902,7 @@ function WorkspaceApp() {
       });
     }
     let retry: ReturnType<typeof setTimeout> | undefined;
-    void api<Detail>(
-      `/resources/${resourceId}`,
-      "GET",
-      undefined,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-    )
+    void loadResourceDetail(resourceId, controller.signal)
       .then(async (d) => {
         if (controller.signal.aborted) return;
         liveResolved = true;
@@ -934,14 +935,7 @@ function WorkspaceApp() {
         let lib = d.resource.kind === "library" ? d.resource : null;
         if (libId && !lib) {
           try {
-            lib = (
-              await api<Detail>(
-                `/resources/${libId}`,
-                "GET",
-                undefined,
-                AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-              )
-            ).resource;
+            lib = (await loadResourceDetail(libId, controller.signal)).resource;
           } catch {}
         }
         if (!controller.signal.aborted) {

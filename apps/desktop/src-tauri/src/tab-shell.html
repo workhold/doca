@@ -41,6 +41,10 @@
     .content { position: relative; height: calc(100vh - 48px); background: white; }
     .page { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: white; }
     .page[hidden] { display: none; }
+    .page-status { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; color: #596171; background: white; text-align: center; }
+    .page-status[hidden] { display: none; }
+    .page-status button { min-height: 44px; padding: 6px 14px; color: #252a35; background: white; border: 1px solid #b6becd; border-radius: 6px; }
+    .page-status button:hover { background: #eef2f9; }
     .status { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; color: #68707f; text-align: center; }
     .status.error { inset: 12px 12px auto auto; display: block; width: min(360px, calc(100% - 24px)); padding: 10px 12px; border: 1px solid #f1b6b4; border-radius: 7px; background: #fff2f1; color: #a52222; text-align: left; box-shadow: 0 4px 16px #1e293b1c; z-index: 2; pointer-events: none; }
     .status[hidden] { display: none; }
@@ -114,6 +118,10 @@
   <div id="toolbar-tooltip" class="toolbar-tooltip" role="tooltip" hidden></div>
   <main id="content" class="content" tabindex="-1">
     <div id="status" class="status" role="status"></div>
+    <div id="page-status" class="page-status" hidden>
+      <span id="page-status-message" role="status"></span>
+      <button id="retry-page" type="button" data-text="desktop.tabs.retryPage" hidden></button>
+    </div>
     <div id="link-feedback" class="link-feedback" role="status"></div>
   </main>
   <dialog id="open-link-dialog" class="link-dialog" aria-labelledby="open-link-title">
@@ -139,6 +147,9 @@
       const tabs = document.getElementById("tab-list");
       const content = document.getElementById("content");
       const status = document.getElementById("status");
+      const pageStatus = document.getElementById("page-status");
+      const pageStatusMessage = document.getElementById("page-status-message");
+      const retryPage = document.getElementById("retry-page");
       const copyLinkButton = document.getElementById("copy-link");
       const openLinkButton = document.getElementById("open-link");
       const openLinkDialog = document.getElementById("open-link-dialog");
@@ -153,6 +164,7 @@
       const messages = JSON.parse(document.getElementById("desktop-messages").textContent);
       const systemLocale = navigator.languages.map(languageCode).find(Boolean) || "en";
       const frames = new Map();
+      const pageLoads = new Map();
       const favicons = new Map();
       const pendingUpdates = new Map();
       const TAB_GAP = 4;
@@ -237,6 +249,7 @@
         document.querySelectorAll("[data-hint]").forEach(element => { element.dataset.tooltip = t(element.dataset.hint); });
         document.querySelectorAll("[data-label]").forEach(element => element.setAttribute("aria-label", t(element.dataset.label)));
         status.textContent = t(statusKey);
+        updatePageStatus();
         if (linkFeedbackKey) linkFeedback.textContent = t(linkFeedbackKey);
         if (openLinkErrorKey) openLinkError.textContent = t(openLinkErrorKey);
         hideToolbarTooltip();
@@ -254,8 +267,15 @@
           .then(result => render(result.window))
           .catch(error => showError("desktop.tabs.restoreFailed", error));
       }
-      const updates = new EventSource("/_doca/events");
-      updates.onmessage = () => { if (!activeAction && !dragSession && !suppressUpdates) void refresh(); };
+      function refreshWhenIdle() {
+        if (!activeAction && !dragSession && !suppressUpdates) void refresh();
+      }
+      function connectUpdates(reconnecting = false) {
+        const updates = new WebSocket(new URL("/_doca/events", location.href));
+        if (reconnecting) updates.onopen = refreshWhenIdle;
+        updates.onmessage = event => { if (event.data === "refresh") refreshWhenIdle(); };
+        updates.onclose = () => setTimeout(() => connectUpdates(true), 3000);
+      }
       function actionErrorKey(key, error) {
         const code = error?.message ?? "";
         if (code.startsWith("desktop.error.") && Object.hasOwn(messages.en, code)) return code;
@@ -414,7 +434,7 @@
         pendingUpdates.set(tabId, setTimeout(async () => {
           pendingUpdates.delete(tabId);
           const frame = frames.get(tabId);
-          if (!frame || !tabById(tabId)) return;
+          if (!frame || !tabById(tabId) || pageLoads.has(frame)) return;
           if (activeAction) { queueUpdate(tabId); return; }
           try {
             const hash = frame.contentWindow.location.hash || "#/home";
@@ -438,6 +458,7 @@
       }
       function attachFrame(tab, frame) {
         const observe = () => {
+          watchPageMount(tab.id, frame);
           try {
             const child = frame.contentWindow;
             child.addEventListener("hashchange", () => queueUpdate(tab.id));
@@ -509,20 +530,75 @@
         };
         frame.addEventListener("load", observe);
       }
+      function updatePageStatus() {
+        const load = pageLoads.get(frames.get(current?.activeTab));
+        pageStatus.hidden = !load;
+        if (!load) return;
+        retryPage.hidden = !load.timedOut;
+        const message = t(load.timedOut ? "desktop.tabs.pageLoadFailed" : "desktop.tabs.pageLoading");
+        if (pageStatusMessage.textContent !== message) pageStatusMessage.textContent = message;
+      }
+      function stopWatchingPage(frame) {
+        const load = pageLoads.get(frame);
+        if (!load) return;
+        clearTimeout(load.timeout);
+        load.observer?.disconnect();
+        pageLoads.delete(frame);
+      }
+      function watchPageMount(tabId, frame) {
+        const load = pageLoads.get(frame);
+        if (!load) return;
+        load.observer?.disconnect();
+        const root = frame.contentDocument?.getElementById("root");
+        if (!root) return;
+        const finish = () => {
+          if (!root.firstElementChild) return;
+          stopWatchingPage(frame);
+          updatePageStatus();
+          queueUpdate(tabId);
+        };
+        load.observer = new MutationObserver(finish);
+        load.observer.observe(root, { childList: true });
+        finish();
+      }
       function ensureFrame(tab) {
         let frame = frames.get(tab.id);
         if (frame) return frame;
         frame = document.createElement("iframe");
         frame.className = "page";
+        frame.id = `page-${tab.id}`;
         frame.setAttribute("data-doca-workspace-tab", "");
         frame.title = tab.title || t("desktop.tabs.page");
         frame.src = "/" + tab.hash;
-        frame.hidden = true;
-        content.append(frame);
+        const load = { timedOut: false };
+        load.timeout = setTimeout(() => {
+          watchPageMount(tab.id, frame);
+          if (!pageLoads.has(frame)) return;
+          load.timedOut = true;
+          updatePageStatus();
+        }, 15000);
+        pageLoads.set(frame, load);
         frames.set(tab.id, frame);
         attachFrame(tab, frame);
+        content.append(frame);
         return frame;
       }
+      function removeFrame(tabId, frame) {
+        stopWatchingPage(frame);
+        frame.remove();
+        frames.delete(tabId);
+        clearTimeout(pendingUpdates.get(tabId));
+        pendingUpdates.delete(tabId);
+      }
+      retryPage.addEventListener("click", () => {
+        const tab = tabById(current?.activeTab);
+        const frame = frames.get(tab?.id);
+        if (!pageLoads.get(frame)?.timedOut || !checkUnsaved(tab.id)) return;
+        removeFrame(tab.id, frame);
+        ensureFrame(tab);
+        updatePageStatus();
+        content.focus({ preventScroll: true });
+      });
       function checkUnsaved(tabId) {
         const frame = frames.get(tabId);
         if (!frame) return true;
@@ -758,7 +834,10 @@
         tabs.replaceChildren();
         const ids = new Set(windowState.tabs.map(tab => tab.id));
         for (const [id, frame] of frames) {
-          if (!ids.has(id)) { frame.remove(); frames.delete(id); clearTimeout(pendingUpdates.get(id)); favicons.delete(id); }
+          if (!ids.has(id)) {
+            removeFrame(id, frame);
+            favicons.delete(id);
+          }
         }
         for (const tab of windowState.tabs) {
           const item = document.createElement("div");
@@ -793,7 +872,6 @@
           if (tab.id === windowState.activeTab) ensureFrame(tab);
         }
         for (const [id, frame] of frames) {
-          frame.id = `page-${id}`;
           const hidden = id !== windowState.activeTab;
           if (frame.hidden !== hidden) {
             frame.hidden = hidden;
@@ -803,6 +881,7 @@
           }
           frame.title = tabById(id)?.title || t("desktop.tabs.page");
         }
+        updatePageStatus();
         const active = tabById(windowState.activeTab);
         document.title = active?.title || t("desktop.workspaceTitle");
         if (focusedTabId) {
@@ -873,6 +952,7 @@
       document.addEventListener("keydown", handleShortcut);
       syncLocale();
       void refresh();
+      connectUpdates();
     })();
 </script>
 </body>

@@ -4,33 +4,12 @@ import { api } from "@web/shared/api.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { Select } from "@web/shared/components/select.js";
+import { useDiscoveryPolicy } from "./use-discovery-policy.js";
 import {
   publicResourceKinds,
   type PublicResourceKind,
-  type PublicMode,
 } from "@core/modules/deployment/policies.js";
 import "./discovery.css";
-export type DiscoveryPolicy = {
-  publicDiscovery: boolean;
-  publicModes: Record<PublicResourceKind, PublicMode>;
-};
-export function useDiscoveryPolicy() {
-  const [policy, setPolicy] = useState<DiscoveryPolicy | null>(null);
-  useEffect(() => {
-    const load = () =>
-      void api<DiscoveryPolicy>("/discovery/policy")
-        .then(setPolicy)
-        .catch(() => setPolicy(null));
-    load();
-    window.addEventListener("focus", load);
-    window.addEventListener("doca-discovery-policy", load);
-    return () => {
-      window.removeEventListener("focus", load);
-      window.removeEventListener("doca-discovery-policy", load);
-    };
-  }, []);
-  return policy;
-}
 type Item = {
   id: string;
   title: string;

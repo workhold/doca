@@ -5,10 +5,7 @@ use axum::{
         Path, Query, State, WebSocketUpgrade,
     },
     http::{header, HeaderMap, Method, Request, Response, StatusCode, Uri},
-    response::{
-        sse::{Event, KeepAlive, Sse},
-        Html, IntoResponse, Redirect,
-    },
+    response::{Html, IntoResponse, Redirect},
     routing::{any, get, post},
     Router,
 };
@@ -16,7 +13,6 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
-    convert::Infallible,
     path::{Path as FsPath, PathBuf},
     sync::Arc,
 };
@@ -330,8 +326,7 @@ async fn session_action(
     }
     match execute_action(&config, action).await {
         Ok(value) => {
-            // Every successful mutation can affect other workspace windows;
-            // broadcast so their shells refresh through the SSE stream.
+            // Notify workspace windows sharing this proxy.
             let _ = config.updated.send(());
             axum::Json(value).into_response()
         }
@@ -342,28 +337,37 @@ async fn session_action(
 async fn session_events(
     State(config): State<Arc<ProxyConfig>>,
     headers: HeaderMap,
+    upgrade: WebSocketUpgrade,
 ) -> impl IntoResponse {
     if !allowed(&config, &headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let rx = config.updated.subscribe();
-    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
-        loop {
-            match rx.recv().await {
-                Ok(()) => {
-                    return Some((
-                        Ok::<Event, Infallible>(Event::default().data("refresh")),
-                        rx,
-                    ))
+    let updates = config.updated.subscribe();
+    // An upgraded connection leaves HTTP slots available for page loads
+    // when multiple windows share this proxy.
+    upgrade
+        .max_message_size(1024)
+        .max_frame_size(1024)
+        .on_upgrade(move |socket| send_session_updates(socket, updates))
+}
+
+async fn send_session_updates(mut socket: WebSocket, mut updates: broadcast::Receiver<()>) {
+    loop {
+        tokio::select! {
+            update = updates.recv() => {
+                if matches!(update, Err(broadcast::error::RecvError::Closed))
+                    || socket.send(Message::Text("refresh".into())).await.is_err()
+                {
+                    break;
                 }
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(_) => return None,
+            }
+            message = socket.recv() => {
+                if !matches!(message, Some(Ok(Message::Ping(_) | Message::Pong(_)))) {
+                    break;
+                }
             }
         }
-    });
-    Sse::new(stream)
-        .keep_alive(KeepAlive::default())
-        .into_response()
+    }
 }
 
 fn skip_header(name: &header::HeaderName) -> bool {
@@ -979,6 +983,61 @@ mod tests {
         ).unwrap();
         assert!(matches!(action, Action::UpdateTab { window_id, tab_id, .. }
             if window_id == "window" && tab_id == "tab"));
+    }
+
+    #[tokio::test]
+    async fn window_updates_require_the_loopback_capability_and_reach_connected_windows() {
+        use std::time::Duration;
+        use tokio_tungstenite::tungstenite::Error;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let mut config = test_config(mpsc::unbounded_channel().0);
+        Arc::get_mut(&mut config).unwrap().origin = format!("http://{address}");
+        let router = Router::new()
+            .route("/_doca/events", get(session_events))
+            .with_state(config.clone());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let connect = |origin: &str, capability: Option<&str>| {
+            let mut request = format!("ws://{address}/_doca/events")
+                .into_client_request()
+                .unwrap();
+            let headers = request.headers_mut();
+            headers.insert(header::ORIGIN, origin.parse().unwrap());
+            if let Some(capability) = capability {
+                headers.insert(
+                    header::COOKIE,
+                    format!("doca_desktop_proxy={capability}").parse().unwrap(),
+                );
+            }
+            tokio_tungstenite::connect_async(request)
+        };
+
+        for (origin, capability) in [
+            (config.origin.as_str(), None),
+            ("https://other.example.com", Some(config.capability.as_str())),
+        ] {
+            let result = connect(origin, capability).await;
+            assert!(
+                matches!(result, Err(Error::Http(response)) if response.status() == StatusCode::FORBIDDEN)
+            );
+        }
+        let (mut first, _) = connect(&config.origin, Some(&config.capability))
+            .await
+            .unwrap();
+        let (mut second, _) = connect(&config.origin, Some(&config.capability))
+            .await
+            .unwrap();
+        assert_eq!(config.updated.send(()).unwrap(), 2);
+        for socket in [&mut first, &mut second] {
+            let message = tokio::time::timeout(Duration::from_secs(3), socket.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            assert_eq!(message.into_text().unwrap(), "refresh");
+        }
+        server.abort();
     }
 
     #[tokio::test]

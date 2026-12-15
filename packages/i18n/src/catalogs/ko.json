@@ -1059,6 +1059,7 @@
   "workspace.participatingLibraries": "내 도서 목록",
   "workspace.home": "홈",
   "workspace.publicResources": "공공 자원",
+  "workspace.publicResourcesTab": "공개 자료",
   "workspace.all": "모두",
   "workspace.myLibraries": "내 라이브러리들",
   "workspace.sharedLibraries": "협력",

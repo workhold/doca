@@ -132,5 +132,8 @@ export default defineConfig({
       ],
     },
   },
-  build: { outDir: "dist" },
+  build: {
+    outDir: "dist",
+    target: ["chrome109", "edge109", "firefox114", "safari16.4", "ios16.4"],
+  },
 });

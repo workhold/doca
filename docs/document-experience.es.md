@@ -20,6 +20,10 @@ La página “Documentos” se desplaza a través de las visitas recientes debaj
 
 <a id="sharing-and-permissions"></a>
 
+## Lectura en la Web
+
+En el código fuente web actual, con Chrome y Edge a partir de la versión 109 se puede iniciar sesión, abrir bibliotecas y documentos, y previsualizar o descargar PDF en el espacio de trabajo web. Si el espacio de trabajo no se puede mostrar, la pantalla de recuperación permite reintentar o volver al inicio. Si falla la vista previa de un PDF subido, se puede descargar el archivo original. [Compatibilidad de navegadores y verificación](../specs/058-web-reading-browser-compatibility/spec.md)
+
 ## Compartir y permisos
 
 El panel de compartición gestiona la visibilidad, las invitaciones, las fuentes de autorización de los miembros y los enlaces. Los cambios se verifican en una versión o revisión; se actualiza después de un conflicto 409. Las operaciones de gestión y propiedad siguen sus propias reglas de autorización; ver [permisos](permission-inheritance.es.md).

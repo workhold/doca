@@ -8,7 +8,9 @@ const examples = require("../tests/fixtures/mermaid-diagrams.json");
 const origin = "http://127.0.0.1:" + (process.env.DOCA_QA_PORT ?? 39361);
 const output = process.env.DOCA_QA_OUTPUT ?? "artifacts/verification/mermaid-chart";
 const mermaid = "flowchart LR\n  A[开始] -->|提交| B{审核}\n  B --> C[完成]";
+const shortMermaid = "flowchart LR\n  A --> C";
 const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) => `N${index}[处理步骤 ${index + 1}]`).join(" --> ");
+const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
 
 (async () => {
   await fs.mkdir(output, { recursive: true });
@@ -101,6 +103,24 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
       assert.equal(layout.copyObscured, false, "The switch leaves the copy action unobscured");
       assert.equal(layout.diagramObscured, false, "The switch leaves the diagram unobscured");
     };
+    const measureHeight = block => block.locator(".sk-mermaid-panes").evaluate(frame => frame.getBoundingClientRect().height);
+    const checkHeight = async (block, height) => {
+      assert.ok(Math.abs(await measureHeight(block) - height) <= 1, "The diagram frame keeps its height");
+    };
+    const checkPreviewWidth = async block => {
+      const size = await block.locator(".sk-mermaid-preview:not(:disabled) img").evaluate(async image => {
+        await image.decode();
+        const rect = image.getBoundingClientRect();
+        return {
+          width: rect.width, height: rect.height, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
+          available: image.closest(".sk-mermaid-scroll").clientWidth,
+        };
+      });
+      assert.ok(Math.abs(size.width - size.available) <= 1, "The diagram fills the preview width");
+      assert.ok(Math.abs(size.height - size.width * size.naturalHeight / size.naturalWidth) <= 1,
+        "The rendered diagram preserves its aspect ratio");
+      return size;
+    };
 
     await openDocument(page, document.id);
     await moveToBlank(page);
@@ -170,10 +190,18 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
       };
     });
     assert.deepEqual(splitLayout, { outerBorder: "1px", codeBorder: "0px", divider: "1px", bottomDifference: 0 });
-    await view(page, first, "纯代码");
-    await input.fill(mermaid + "\n" + Array.from({ length: 40 }, (_, index) => `  %% 第 ${index + 1} 行`).join("\n"));
+    await input.fill(shortMermaid);
+    const short = await checkPreviewWidth(first);
+    assert.ok(short.naturalWidth < short.available, "The short fixture needs to scale up");
+    const shortHeight = await measureHeight(first);
+    await input.fill(shortMermaid + "\n" + Array.from({ length: 40 }, (_, index) => `  %% 第 ${index + 1} 行`).join("\n"));
+    await checkPreviewWidth(first);
+    await checkHeight(first, shortHeight);
+    await input.evaluate(element => { element.scrollTop = 0; });
+    await input.hover();
+    await page.mouse.wheel(0, 160);
+    await page.waitForFunction(() => document.querySelector(".sk-mermaid textarea").scrollTop > 0);
     const scroll = await input.evaluate(async element => {
-      element.scrollTop = 160;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const numbers = element.parentElement.querySelector(".sk-code-line-numbers");
       return { inputTop: element.scrollTop, gutterTop: new DOMMatrix(getComputedStyle(numbers).transform).m42,
@@ -181,7 +209,17 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
     });
     assert.ok(scroll.inputTop > 0);
     assert.equal(scroll.gutterTop, -scroll.inputTop);
-    assert.equal(scroll.lines, 43);
+    assert.equal(scroll.lines, 42);
+    await first.screenshot({ path: output + "/mermaid-short-preview-long-source.png" });
+    await view(page, first, "纯代码");
+    await checkHeight(first, shortHeight);
+    assert.ok(await input.evaluate(element => element.scrollHeight > element.clientHeight));
+    await view(page, first, "纯图表");
+    await checkPreviewWidth(first);
+    await checkHeight(first, shortHeight);
+    pass("short preview fills its pane, source scrolls independently, and switching modes keeps the frame height");
+
+    await view(page, first, "纯代码");
     await input.fill(mermaid);
     await save(page);
     await first.screenshot({ path: output + "/mermaid-code-only.png" });
@@ -201,14 +239,18 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
       touch.on("pageerror", error => errors.push(error.message));
       await openDocument(touch, document.id);
       const touchChart = touch.locator(".sk-mermaid").first();
+      await checkPreviewWidth(touchChart);
+      const touchHeight = await measureHeight(touchChart);
       await touchChart.getByRole("button", { name: "双列" }).tap();
-      await imageReady(touch, ".sk-mermaid-preview img");
+      await checkPreviewWidth(touchChart);
+      await checkHeight(touchChart, touchHeight);
       await checkFrame(touchChart, { checkHandle: false });
       assert.equal(await touchChart.locator(".sk-mermaid-panes").evaluate(frame =>
         getComputedStyle(frame).gridTemplateColumns.split(" ").length), 1);
       await touchChart.screenshot({ path: output + "/mermaid-touch-split.png" });
       await touchChart.getByRole("button", { name: "纯代码" }).tap();
       await checkFrame(touchChart, { checkHandle: false });
+      await checkHeight(touchChart, touchHeight);
     } finally {
       await touchContext.close();
     }
@@ -235,16 +277,27 @@ const wideMermaid = "flowchart LR\n  " + Array.from({ length: 10 }, (_, index) =
       const image = viewport?.querySelector("button:not(:disabled) img");
       return image?.complete && viewport.scrollWidth > viewport.clientWidth;
     });
-    const widePane = first.locator(".sk-mermaid-scroll");
-    assert.ok(await widePane.evaluate(element => {
+    const previewPane = first.locator(".sk-mermaid-scroll");
+    assert.ok(await previewPane.evaluate(element => {
       element.scrollLeft = element.scrollWidth;
       return element.scrollLeft > 0;
     }), "Wide diagrams should stay readable through horizontal scrolling");
+    await first.locator("textarea").fill(tallMermaid);
+    await checkPreviewWidth(first);
+    const tallHeight = await measureHeight(first);
+    assert.ok(await previewPane.evaluate(element => {
+      element.scrollTop = element.scrollHeight;
+      return element.scrollTop > 0;
+    }), "Tall diagrams should stay readable through vertical scrolling");
+    await view(page, first, "纯图表");
+    await checkPreviewWidth(first);
+    await checkHeight(first, tallHeight);
+    await view(page, first, "双列");
     await first.locator("textarea").fill(mermaid);
     await first.locator(".sk-mermaid-preview:not(:disabled)").waitFor();
     await view(page, first, "纯图表");
     await save(page);
-    pass("wide LR diagrams stay readable inside a scrollable pane");
+    pass("wide and tall diagrams stay readable inside a scrollable pane");
 
     const slashDoc = await request("/resources", { title: "Mermaid 斜杠菜单验收", kind: "document", format: "rich_text" }, "POST");
     const slash = await context.newPage();

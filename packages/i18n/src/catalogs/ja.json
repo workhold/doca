@@ -1059,6 +1059,7 @@
   "workspace.participatingLibraries": "私の図書館のリスト",
   "workspace.home": "ホーム",
   "workspace.publicResources": "公共資源",
+  "workspace.publicResourcesTab": "公開リソース",
   "workspace.all": "すべて",
   "workspace.myLibraries": "私のライブラリ",
   "workspace.sharedLibraries": "協力する",
