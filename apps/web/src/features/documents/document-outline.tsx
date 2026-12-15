@@ -28,7 +28,7 @@ export function DocumentOutline({
         const block = host.querySelector(
           `[data-block-id="${CSS.escape(heading.id)}"]`,
         );
-        if (!block) continue;
+        if (!block?.getClientRects().length) continue;
         // Match the heading's scroll-margin so the item that lands at the
         // top of the document scroller stays the active nav entry.
         const margin = parseFloat(getComputedStyle(block).scrollMarginTop) || 0;

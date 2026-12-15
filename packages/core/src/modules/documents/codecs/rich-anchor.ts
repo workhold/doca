@@ -13,9 +13,11 @@ export type ResolvedRichAnchor = {
   start: number;
   end: number;
   orphaned: boolean;
-  kind?: "block";
+  kind?: "block" | "code";
+  textId?: string;
+  inputRange?: [number, number];
 };
-type Runtime = Pick<YjsDocument, "createCommentAnchor" | "resolveCommentAnchor" | "getValue">;
+type Runtime = Pick<YjsDocument, "createCommentAnchor" | "createCodeCommentAnchor" | "resolveTextCommentAnchor" | "getValue">;
 export const RICH_BLOCK_ANCHOR_TYPES = new Set(["image", "video", "attachment", "flowchart", "mindmap"]);
 const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const decode = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
@@ -105,20 +107,56 @@ export function combineRichAnchors(parts: RichAnchorPart[], epochId?: string): R
   return value;
 }
 
+export function captureRichCodeSelection(
+  runtime: Runtime,
+  blockId: string,
+  value: string,
+  start: number,
+  end: number,
+  epochId?: string,
+): RichAnchor {
+  let anchor;
+  try {
+    anchor = runtime.createCodeCommentAnchor({ blockId, value, start, end });
+  } catch {
+    throw Error("comment_need_selection");
+  }
+  return combineRichAnchors([encodeRichAnchorPart(anchor)], epochId);
+}
+
 export function resolveRichAnchor(runtime: Runtime, value: unknown): ResolvedRichAnchor[] {
-  return richAnchorParts(value).flatMap((part) => {
+  const parts = richAnchorParts(value);
+  let document: ReturnType<Runtime["getValue"]> | undefined;
+  return parts.flatMap((part): ResolvedRichAnchor[] => {
     if (part.kind === "block") {
-      const node = findContentBlock(runtime.getValue(), part.blockId);
+      document ??= runtime.getValue();
+      const node = findContentBlock(document, part.blockId);
       if (!node || !RICH_BLOCK_ANCHOR_TYPES.has(String(node.type))) return [];
-      return [{ blockId: part.blockId, start: 0, end: 0, orphaned: false, kind: "block" as const }];
+      return [{ blockId: part.blockId, start: 0, end: 0, orphaned: false, kind: "block" }];
     }
-    const resolved = runtime.resolveCommentAnchor({
+    const resolved = runtime.resolveTextCommentAnchor({
       ...part,
       start: decode(part.start),
       end: decode(part.end),
     });
-    return !resolved.orphaned && resolved.end > resolved.start ? [resolved] : [];
+    if (!resolved) return [];
+    const { start, end, textId, codeInputRange } = resolved;
+    return [{
+      blockId: part.blockId,
+      start,
+      end,
+      orphaned: false,
+      ...(textId !== part.blockId ? { textId } : {}),
+      ...(codeInputRange ? { kind: "code", inputRange: codeInputRange } : {}),
+    }];
   });
+}
+
+function resolvedTextAnchor(runtime: Runtime, part: ResolvedRichAnchor): CommentAnchor {
+  return {
+    ...runtime.createCommentAnchor(part.textId ?? part.blockId, part.start, part.end),
+    blockId: part.blockId,
+  };
 }
 
 export function quotedRichAnchor(runtime: Runtime, part: ResolvedRichAnchor) {
@@ -126,7 +164,7 @@ export function quotedRichAnchor(runtime: Runtime, part: ResolvedRichAnchor) {
     const node = findContentBlock(runtime.getValue(), part.blockId);
     return node ? richBlockQuote(node) : "";
   }
-  return runtime.createCommentAnchor(part.blockId, part.start, part.end).quote;
+  return resolvedTextAnchor(runtime, part).quote;
 }
 
 /** Rebuild quotes from authorized server content; never trust submitted text. */
@@ -141,7 +179,7 @@ export function canonicalRichAnchor(runtime: Runtime, value: unknown): RichAncho
         if (!node) throw Error("选区已变化，请重新选择");
         return { kind: "block" as const, blockId: part.blockId, quote: richBlockQuote(node), start: "", end: "" };
       }
-      return encodeRichAnchorPart(runtime.createCommentAnchor(part.blockId, part.start, part.end));
+      return encodeRichAnchorPart(resolvedTextAnchor(runtime, part));
     }),
   );
 }

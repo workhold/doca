@@ -5,6 +5,7 @@ import { DocaYjsDocument } from "@core/modules/documents/codecs/rich-runtime.js"
 import { captureRichSelection } from "../apps/web/src/features/comments/rich-selection-anchor.js";
 import {
   canonicalRichAnchor,
+  captureRichCodeSelection,
   resolveRichAnchor,
   richAnchorParts,
 } from "@core/modules/documents/codecs/rich-anchor.js";
@@ -145,6 +146,59 @@ it("resolves every segment after concurrent edits/checkpoint restore and survive
     doc.destroy();
   }
 });
+
+it("binds native code selections to the displayed Y.Text across peer edits and restores", () => {
+  const doc = new Doc();
+  const runtime = new DocaYjsDocument(doc);
+  const peerDoc = new Doc();
+  const peer = new DocaYjsDocument(peerDoc);
+  const source = "start\r\n\tconst 名 = '🙂';\r\nfinish";
+  const displayed = source.replace(/\r\n/g, "\n");
+  const from = displayed.indexOf("const");
+  const to = displayed.indexOf("finish");
+  try {
+    runtime.initialize([
+      { id: "code", type: "code-block", code: source, children: [{ text: "" }] },
+      { id: "other", type: "code-block", code: source, children: [{ text: "" }] },
+      { id: "inline-source", type: "code-block", children: [{ text: "simple" }] },
+    ]);
+    let writes = 0;
+    const stop = runtime.onLocalUpdate(() => writes++);
+    const anchor = captureRichCodeSelection(runtime, "code", displayed, from, to, "epoch");
+    expect(anchor).toMatchObject({ blockId: "code", quote: "const 名 = '🙂';\r\n", epochId: "epoch" });
+    expect(anchor.kind).toBeUndefined();
+    expect(resolveRichAnchor(runtime, anchor)[0]).toMatchObject({ kind: "code", inputRange: [from, to] });
+    expect(canonicalRichAnchor(runtime, { ...anchor, quote: "altered quote" }).quote).toBe(anchor.quote);
+    expect(resolveRichAnchor(runtime, { ...anchor, blockId: "other" })).toEqual([]);
+    const other = captureRichCodeSelection(runtime, "other", displayed, from, to);
+    expect(resolveRichAnchor(runtime, { ...anchor, end: other.end })).toEqual([]);
+    const leafAnchor = captureRichCodeSelection(runtime, "inline-source", "simple", 1, 4);
+    expect(leafAnchor.quote).toBe("imp");
+    expect(resolveRichAnchor(runtime, leafAnchor)[0]).toMatchObject({ kind: "code", inputRange: [1, 4] });
+    expect(writes).toBe(0);
+
+    peer.restore(encodeStateAsUpdate(doc));
+    const update = peer.execute({
+      type: "setBlock", blockId: "code", properties: { code: "new line\n" + source },
+    });
+    runtime.applyRemoteUpdate(update);
+    expect(resolveRichAnchor(runtime, anchor)[0]?.inputRange).toEqual([from + 9, to + 9]);
+    expect(canonicalRichAnchor(runtime, anchor).quote).toBe(anchor.quote);
+    expect(writes).toBe(0);
+    const deletion = peer.execute({
+      type: "setBlock", blockId: "code", properties: { code: "new line\nstart\r\n\tfinish" },
+    });
+    runtime.applyRemoteUpdate(deletion);
+    expect(resolveRichAnchor(runtime, anchor)).toEqual([]);
+    stop();
+  } finally {
+    runtime.destroy();
+    peer.destroy();
+    doc.destroy();
+    peerDoc.destroy();
+  }
+});
+
 it("persists one multiline comment and provides all ranges to AI with server-derived quotes and ACL checks", async () => {
   const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
   try {

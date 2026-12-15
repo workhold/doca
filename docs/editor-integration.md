@@ -8,7 +8,7 @@ This is the integration source document for all five editors; subpackages consum
 
 | Format | Installed package | Host entry |
 | --- | --- | --- |
-| Rich text | @smartdoca/slate 0.4.35 | document-editor.tsx |
+| Rich text | @smartdoca/slate 0.4.37 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Spreadsheet | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | Canvas | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
@@ -17,6 +17,8 @@ This is the integration source document for all five editors; subpackages consum
 Entries are in the [document feature](../apps/web/src/features/documents). Packages own models, editing commands, undo, rendering, selections, and conversion. The host owns identity, ACLs, uploads/downloads, references, user cards, navigation, comments, and collaboration transport. Locale updates chrome without translating content or rebuilding the editor.
 
 The host and all five editors support the same eight [interface languages](i18n.md). Sheet also applies the matching Univer locale to its native dialogs and menus.
+
+Doca enables Slate 0.4.37's `headingFolding` prop in the live rich-text view. Slate derives fold ranges from its top-level heading levels and stable block IDs. The fold controls and visibility belong to the page. The editor model, peer views and the separate export projection keep the complete document. Outline, find, and comment navigation reveal targets inside folds.
 
 ## Mermaid charts and import
 
@@ -95,6 +97,8 @@ Import creates a new document and lineage and rebinds authorized assets; it neve
 ## Comments and business extensions
 
 Permanent anchors differ from live cursors. All five formats provide content comments. Spreadsheet uses stable row/column IDs and native capture/resolve/reveal methods; structural changes and deleted targets are validated. Unknown plugin elements retain opaque data with an unsupported placeholder, never automatic conversion or deletion.
+
+Rich-text code comments use the existing host composer. Doca captures the native code selection and measures it through Slate's handle. Slate's Yjs entry point validates relative positions against the existing collaborative source text.
 
 Installed providers contribute templates, materials, and document elements, with zero default providers. Rich atomic inline and spreadsheet whole-cell elements are implemented; general blocks and floating spreadsheet objects are unavailable. See [element contract](plugin-editor-elements.md) and [creation resources](creation-resources.md).
 

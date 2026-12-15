@@ -5,7 +5,7 @@ import { OfflineEditingNotice } from "@web/features/documents/offline-editing-no
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
 import { useAIBridge } from "@web/features/ai/ai-context.js";
 import { captureRichSelection } from "@web/features/comments/rich-selection-anchor.js";
-import { resolveRichAnchor, type RichAnchor } from "@core/modules/documents/codecs/rich-anchor.js";
+import { captureRichCodeSelection, resolveRichAnchor, type RichAnchor } from "@core/modules/documents/codecs/rich-anchor.js";
 import { useDocumentEditorMode } from "@web/features/documents/document-mode.js";
 import { useFitPane } from "@web/features/workspace/fit-pane.js";
 import { DocumentFind } from "@web/features/documents/document-find.js";
@@ -50,6 +50,7 @@ import {
   type ResourceConfig,
   type ResourceUploadState,
   type DocumentHeading,
+  type CodeSelection,
 } from "@smartdoca/slate";
 import {
   Doc,
@@ -283,6 +284,29 @@ function RichDocument({
     setToolbarHandle(h);
   }, []);
   const shell = useRef<HTMLElement | null>(null);
+  const contentHost = useRef<HTMLDivElement | null>(null);
+  const [presenting, setPresenting] = useState(!!document.fullscreenElement);
+  const revealBlock = useCallback((blockId: string) => handle.current?.revealBlock(blockId) ?? null, []);
+  const navigateOutline = (blockId: string) => {
+    revealBlock(blockId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const revealCommentAnchor = useCallback((stored: string | null | undefined, scroll: boolean) => {
+    if (!stored) return;
+    try {
+      const resolved = resolveRichAnchor(session.runtime, JSON.parse(stored))[0];
+      if (!resolved) return;
+      const block = revealBlock(resolved.blockId);
+      if (!scroll) return;
+      const code = resolved.inputRange && handle.current?.revealCodeRange(resolved.blockId, ...resolved.inputRange);
+      if (code) scrollCommentIntoView(code.element, "center", "smooth", code.rect);
+      else scrollCommentIntoView(block, "center");
+    } catch {}
+  }, [revealBlock, session]);
+  const activateComment = (comment: Detail["comments"][number], scroll: boolean) => {
+    setActiveThread(comment.id);
+    highlightComment(comment.id);
+    revealCommentAnchor(comment.anchor, scroll);
+  };
   useEffect(() => {
     if (!revealComment || !detail.comments.some(comment => comment.id === revealComment)) return;
     let second = 0;
@@ -301,6 +325,7 @@ function RichDocument({
       ? detail.comments.find((c) => c.id === target.parent_id)
       : target;
     if (!root?.anchor || root.resolved || root.deleted_at) return;
+    revealCommentAnchor(root.anchor, false);
     setActiveThread(root.id);
     setCommentsOpen(true);
     const t = setTimeout(
@@ -310,8 +335,7 @@ function RichDocument({
       120,
     );
     return () => clearTimeout(t);
-  }, [targetComment, ready, detail.comments.length]);
-  const contentHost = useRef<HTMLDivElement | null>(null);
+  }, [targetComment, ready, detail.comments.length, revealCommentAnchor]);
   const mobileEditor = /^#\/m\/r\//.test(location.hash);
   const fitPane = useFitPane();
   const outlineWanted = mobileEditor ? false : !outlineCollapsed;
@@ -360,7 +384,6 @@ function RichDocument({
   }, [id]);
   const [serverRank, setServerRank] = useState<number | null>(null);
   const rank = Math.min(roleRank(detail.resource.role), serverRank ?? 5);
-  const [presenting, setPresenting] = useState(!!document.fullscreenElement);
   useEffect(() => {
     const changed = () => setPresenting(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", changed);
@@ -638,9 +661,12 @@ function RichDocument({
       if (!editor || !selection) throw new Error("comment_need_selection");
       return captureRichSelection(editor, session.runtime, selection, epoch.current);
   }
-  function selectComment() {
+  function selectComment(selectedCode?: CodeSelection) {
     try {
-      setAnchor(captureAISelection());
+      const code = selectedCode ?? handle.current?.getCodeSelection();
+      setAnchor(code
+        ? captureRichCodeSelection(session.runtime, code.blockId, code.value, code.start, code.end, epoch.current)
+        : captureAISelection());
       setReply(null);
       setEditingComment(null);
       setCommentsOpen(true);
@@ -662,7 +688,7 @@ function RichDocument({
       const resolved = resolveRichAnchor(session.runtime, a)[0];
       if (!resolved) throw Error("引用内容已删除");
       setAIHighlightedAnchor({ ...a });
-      handle.current?.scrollToBlock(resolved.blockId);
+      revealBlock(resolved.blockId)?.scrollIntoView({ behavior: "smooth", block: "start" });
     } });
   const roots = detail.comments.filter((c) => {
     if (!c.anchor || c.parent_id || c.resolved || c.deleted_at || !ready)
@@ -760,9 +786,11 @@ function RichDocument({
         if (
           (e.metaKey || e.ctrlKey) &&
           e.altKey &&
-          e.key.toLowerCase() === "m" &&
+          (e.key.toLowerCase() === "m" || e.code === "KeyM") &&
+          !e.nativeEvent.isComposing &&
           connected &&
-          rank >= 2
+          rank >= 2 &&
+          !presenting
         ) {
           e.preventDefault();
           e.stopPropagation();
@@ -968,12 +996,7 @@ function RichDocument({
         inlineAvailable={pageLayout.outlineInline}
         restore={() => setOutlineCollapsed(false)}
         hidden={presenting || mobileEditor}
-        navigate={(id) =>
-          handle.current?.scrollToBlock(id, {
-            behavior: "smooth",
-            block: "start",
-          })
-        }
+        navigate={navigateOutline}
       />
       <div className={`editor-columns ${commentsOpen ? "with-comments" : ""} ${!outlineInline ? "outline-collapsed" : ""} ${commentsSheet ? "comments-sheet" : ""}`}
         style={{
@@ -992,7 +1015,7 @@ function RichDocument({
         )}
         {outlineInline && <DocumentOutline headings={headings} container={shell}
           collapse={() => setOutlineCollapsed(true)}
-          navigate={id => handle.current?.scrollToBlock(id, { behavior: "smooth", block: "start" })}
+          navigate={navigateOutline}
         />}
         <div
           className="editor-content"
@@ -1110,6 +1133,7 @@ function RichDocument({
                   formulaRenderer={renderKatex}
                   onChange={selectionChanged}
                   firstLineTitle
+                  headingFolding={!presenting}
                   plugins={documentPlugins}
                   initialValue={session.runtime.getValue()}
                   collaboration={adapter}
@@ -1186,13 +1210,7 @@ function RichDocument({
                 active={activeThread}
                 select={(id) => {
                   const c = roots.find((c) => c.id === id)!;
-                  setActiveThread(id);
-                  highlightComment(id);
-                  try {
-                    scrollCommentIntoView(contentHost.current?.querySelector(
-                      `[data-block-id="${CSS.escape(resolveRichAnchor(session.runtime, JSON.parse(c.anchor!))[0]!.blockId)}"]`,
-                    ), "center");
-                  } catch {}
+                  activateComment(c, true);
                 }}
               />
               <button
@@ -1211,38 +1229,33 @@ function RichDocument({
             )}
             <CommentCards
               handle={handle}
+              contentHost={contentHost}
               runtime={session.runtime}
             >
               {roots.map((c) => {
-                let quote = t("comment.quoteDeleted"),
-                  blockId = "";
+                let quote = t("comment.quoteDeleted");
                 try {
                   const a = JSON.parse(c.anchor!);
                   const resolved = resolveRichAnchor(session.runtime, a)[0];
                   quote = resolved ? a.quote : t("comment.quoteDeleted");
-                  blockId = resolved?.blockId ?? "";
                 } catch {}
                 return (
                   <article
                     className={`selection-thread ${activeThread === c.id ? "active" : ""}`}
                     data-thread-id={c.id}
                     onClick={(event) => {
-                      if ((event.target as HTMLElement).closest("button:not(.comment-quote),a,input,textarea,select,[contenteditable]")) return;
-                      setActiveThread(c.id);
-                      highlightComment(c.id);
+                      const target = event.target as HTMLElement;
+                      if (target.closest("button:not(.comment-quote),a,input,textarea,select,[contenteditable]")) return;
+                      activateComment(c, Boolean(target.closest(".comment-quote")));
                     }}
                     key={c.id}
                     data-anchor={c.anchor}
                     aria-label={t("comment.thread", { quote })}
                   >
                     <button
+                      type="button"
                       className="comment-quote"
                       title={quote}
-                      onClick={() =>
-                        scrollCommentIntoView(contentHost.current?.querySelector(
-                          `[data-block-id="${CSS.escape(blockId)}"]`,
-                        ), "center")
-                      }
                     >
                       {quote}
                     </button>

@@ -5,12 +5,13 @@ export function scrollCommentIntoView(
   target: Element | null | undefined,
   block: "nearest" | "center" = "nearest",
   behavior: ScrollBehavior = "smooth",
+  targetRect?: DOMRect,
 ) {
   if (!target) return;
   for (let parent = target.parentElement; parent; parent = parent.parentElement) {
     if (!/^(auto|scroll)$/.test(getComputedStyle(parent).overflowY)) continue;
     if (parent.scrollHeight <= parent.clientHeight) continue;
-    const box = target.getBoundingClientRect();
+    const box = targetRect ?? target.getBoundingClientRect();
     const port = parent.getBoundingClientRect();
     const top = port.top + parent.clientTop;
     const bottom = top + parent.clientHeight;

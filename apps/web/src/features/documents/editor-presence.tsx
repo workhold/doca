@@ -337,6 +337,8 @@ export function RemoteCursors({
     }, 150);
     const observer = new ResizeObserver(schedule);
     if (host.current) observer.observe(host.current);
+    const editableArea = host.current?.querySelector(".sk-page > [data-slate-editor]");
+    if (editableArea) observer.observe(editableArea);
     document.addEventListener("scroll", schedule, true);
     runtime.doc.on("update", schedule);
     schedule();

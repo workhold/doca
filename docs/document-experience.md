@@ -10,6 +10,8 @@ The creation menu provides rich text, Markdown, spreadsheets, slides, and canvas
 
 Images and attachments use host uploads, asset IDs, and authorized downloads. Editing requires editor permission or above, and save confirmation follows database commit. Original checkpoints and unacknowledged edits persist in IndexedDB when browser storage succeeds. Reopening requires an available local replica and application assets; follow [offline limits and recovery](collaboration.md#save-reconnect-and-history) and any storage-error feedback. Tools, find/replace, presence, and comments vary by format; see [editor integration](editor-integration.md).
 
+In rich text, use the chevron beside a body heading to fold its section through the next heading of the same or higher level. Expand nested sections independently. Outline, find, and comment navigation expand enclosing sections when revealing a target. Folds last for the current page and exports include the complete document.
+
 The offline workspace source adds **Account menu → Offline documents** to the desktop client and browsers with the Doca frontend downloaded. Home shows this list when the backend is unreachable. Open a replica to edit under the last known permission and sync after the connection and access checks recover. See [how to enable offline documents](access-offline-events.md#离线文档入口).
 
 The Documents page scrolls through recent visits below its sticky filters. The Libraries page and the offline document directory can also scroll to the final item when their lists exceed the viewport.
