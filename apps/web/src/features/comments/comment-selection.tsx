@@ -5,11 +5,12 @@ import { MessageSquare } from "lucide-react";
 import { useI18n } from "@web/shared/i18n.js";
 import { Element, Range, Transforms } from "slate";
 import { ReactEditor } from "slate-react";
-import type { RichTextEditorHandle } from "@smartdoca/slate";
+import type { CodeSelection, RichTextEditorHandle } from "@smartdoca/slate";
 import type { YjsDocument } from "@smartdoca/slate/yjs";
 import type { Comment } from "@web/shared/api.js";
 import { resolveRichAnchor } from "@core/modules/documents/codecs/rich-anchor.js";
 import { slatePoint } from "@web/features/documents/editor-presence.js";
+import { richBlockElement } from "./rich-block-element.js";
 // Readonly Slate does not always mirror the browser selection into editor.selection.
 export function selectedTextRange(
   editor: RichTextEditorHandle["editor"],
@@ -43,11 +44,11 @@ export function SelectionCommentAction({
   handle: RefObject<RichTextEditorHandle | null>;
   editable: boolean;
   canComment: boolean;
-  create: () => void;
+  create: (code?: CodeSelection) => void;
 }) {
   const { t } = useI18n();
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null),
-    [rect, setRect] = useState<{ left: number; top: number } | null>(null);
+    [rect, setRect] = useState<{ left: number; top: number; code?: CodeSelection } | null>(null);
   const picked = useRef<HTMLElement | null>(null);
   const mediaSelector = ".sk-image, .sk-video, .sk-attachment, .sk-diagram-figure";
   const selectMedia = (el: HTMLElement) => {
@@ -66,10 +67,25 @@ export function SelectionCommentAction({
   useEffect(() => {
     let frame = 0;
     const update = () => {
-      const h = host.current,
-        e = handle.current?.editor;
-      if (!h || !e) return;
+      const h = host.current;
+      const slate = handle.current;
+      if (!h || !slate) return;
+      const e = slate.editor;
       setToolbar(h.querySelector<HTMLElement>(".sk-floating"));
+      const code = slate.getCodeSelection();
+      if (code) {
+        const r = code.end > code.start && slate.getCodeRangeRects(code.blockId, code.start, code.end).find(
+          ({ bottom, top, left, right }) => bottom > 0 && top < window.innerHeight && right > 0 && left < window.innerWidth,
+        );
+        setRect(code && r
+          ? {
+              left: Math.max(8, Math.min(window.innerWidth - 50, r.left + r.width / 2 - 18)),
+              top: r.top > 60 ? r.top - 44 : r.bottom + 8,
+              code,
+            }
+          : null);
+        return;
+      }
       const held =
         picked.current && h.contains(picked.current) ? picked.current : null;
       const media =
@@ -147,6 +163,9 @@ export function SelectionCommentAction({
       schedule();
     };
     document.addEventListener("selectionchange", schedule);
+    document.addEventListener("select", schedule, true);
+    document.addEventListener("focusin", schedule);
+    document.addEventListener("focusout", schedule);
     document.addEventListener("scroll", schedule, true);
     document.addEventListener("pointerdown", clearMedia);
     host.current?.addEventListener("pointerup", chooseMedia);
@@ -156,6 +175,9 @@ export function SelectionCommentAction({
       o.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener("selectionchange", schedule);
+      document.removeEventListener("select", schedule, true);
+      document.removeEventListener("focusin", schedule);
+      document.removeEventListener("focusout", schedule);
       document.removeEventListener("scroll", schedule, true);
       document.removeEventListener("pointerdown", clearMedia);
       host.current?.removeEventListener("pointerup", chooseMedia);
@@ -164,26 +186,27 @@ export function SelectionCommentAction({
   }, [host, handle, editable]);
   const button = (
     <button
+      type="button"
       className="doca-comment-trigger"
       title={canComment ? t("comment.selection") : t("comment.needPermission")}
       aria-label={t("comment.selection")}
       disabled={!canComment}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={create}
+      onClick={() => create(rect?.code)}
     >
       <MessageSquare size={16} />
     </button>
   );
   const floating = rect ? (
     <div
-      className="selection-comment-floating"
-      style={rect}
+      className={`selection-comment-floating${rect.code ? " code-comment-floating" : ""}`}
+      style={{ left: rect.left, top: rect.top }}
       onMouseDown={() => {
-        if (picked.current) selectMedia(picked.current);
+        if (!rect.code && picked.current) selectMedia(picked.current);
       }}
     >
       {button}
-      <AIReferenceButton />
+      {!rect.code && <AIReferenceButton />}
     </div>
   ) : null;
   const mediaSelected = Boolean(
@@ -192,7 +215,7 @@ export function SelectionCommentAction({
     ) ||
       (picked.current && host.current?.contains(picked.current)),
   );
-  return mediaSelected && floating
+  return (rect?.code || mediaSelected) && floating
     ? createPortal(floating, document.body)
     : editable && toolbar
       ? createPortal(
@@ -232,28 +255,32 @@ export function CommentHighlights({
     let frame = 0;
     let hits: { id: string; rect: DOMRect }[] = [];
     const draw = () => {
-      const h = host.current,
-        e = handle.current?.editor;
-      if (!h || !e) return;
+      const h = host.current;
+      const slate = handle.current;
+      if (!h || !slate) return;
+      const e = slate.editor;
       const origin = h.getBoundingClientRect();
       hits = [];
       for (const c of [...comments, ...(transientAnchor ? [{id: "ai-reference", anchor: JSON.stringify(transientAnchor)}] : [])])
         try {
           const a = JSON.parse(c.anchor!);
           for (const p of resolveRichAnchor(runtime, a)) {
-          if (p.kind === "block") {
-            const el = h.querySelector(`[data-block-id="${CSS.escape(p.blockId)}"]`);
-            const rect = el?.getBoundingClientRect();
-            if (rect && rect.width > 0) hits.push({ id: c.id, rect });
-            continue;
-          }
-          const anchor = slatePoint(e, p.blockId, p.start),
-            focus = slatePoint(e, p.blockId, p.end);
-          if (!anchor || !focus) continue;
-          for (const rect of Array.from(
-            ReactEditor.toDOMRange(e, { anchor, focus }).getClientRects(),
-          ))
-            if (rect.width > 0) hits.push({ id: c.id, rect });
+            if (p.kind === "block") {
+              const rect = richBlockElement(h, p.blockId)?.getBoundingClientRect();
+              if (rect && rect.width > 0) hits.push({ id: c.id, rect });
+              continue;
+            }
+            if (p.inputRange) {
+              for (const rect of slate.getCodeRangeRects(p.blockId, ...p.inputRange)) hits.push({ id: c.id, rect });
+              continue;
+            }
+            const anchor = slatePoint(e, p.blockId, p.start),
+              focus = slatePoint(e, p.blockId, p.end);
+            if (!anchor || !focus) continue;
+            for (const rect of Array.from(
+              ReactEditor.toDOMRange(e, { anchor, focus }).getClientRects(),
+            ))
+              if (rect.width > 0) hits.push({ id: c.id, rect });
           }
         } catch {}
       setRects(
@@ -271,6 +298,8 @@ export function CommentHighlights({
       frame = requestAnimationFrame(draw);
     };
     const click = (event: PointerEvent) => {
+      const code = handle.current?.getCodeSelection();
+      if (event.target === document.activeElement && code && code.end > code.start) return;
       const found = hits.find(
         (x) =>
           event.clientX >= x.rect.left &&

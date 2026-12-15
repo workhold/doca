@@ -12,7 +12,7 @@ C’est le document source d’intégration pour les cinq éditeurs ; les sous-p
 
 | Format | Pacote installé | Entrée hôte |
 | --- | --- | --- |
-| Texte enrichi | @smartdoca/slate 0.4.35 | document-editor.tsx |
+| Texte enrichi | @smartdoca/slate 0.4.37 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Feuille de calcul | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | Canevas | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |

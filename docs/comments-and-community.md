@@ -38,7 +38,9 @@ Routes are under `/api/v1`:
 
 Edit mode appends a comment icon at the end of the editor's floating selection toolbar. Readonly mode shows the comment icon alone, without formatting tools. Submitting requires commenter or higher.
 
-The browser selection maps to a Slate range, then to the editor's Yjs relative-position anchor. The current anchor is inside one paragraph or block. A selection that crosses blocks asks the user to select again. It is not silently truncated.
+The browser selection maps to a Slate range, then to the editor's Yjs relative positions. A text selection can include multiple paragraphs or blocks, with one anchor per selected segment.
+
+In a rich-text code block, select code on one or more lines and use the comment icon or Ctrl/Command+Alt+M. The thread quotes the selected code and follows its relative positions as edits move the range. Choosing the thread or its quote reveals the code, expanding any enclosing folded section.
 
 Each unresolved root thread whose original text still exists is its own card. The default mark is a yellow underline. Clicking the text or the card highlights both. Position is measured again on scroll, zoom, and collaboration updates.
 

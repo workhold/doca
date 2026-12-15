@@ -91,6 +91,8 @@ The core records snapshots of successful writes independently of membership. Aut
 
 Comment author, body, replies, and resolution live in the platform database. The component provides captureAnchor, resolveAnchor, renderAnchors, and onAnchorClick. Rich text uses a relative text position. A spreadsheet should use a stable row and column range that transforms with insert and delete. A fully deleted or resolved anchor is not highlighted.
 
+Slate 0.4.37 exposes `createCodeCommentAnchor` and `resolveTextCommentAnchor` on its Yjs runtime. Rich-text code selections use the existing anchor fields and relative positions in the Y.Text for the displayed code. The server resolves both endpoints against the indicated block's text and derives the quote. Heading folds are local view state and generate zero document updates.
+
 The current spreadsheet package and host implement region comments with stable row/column identities, capture/resolve/reveal APIs, marker rendering, epoch validation and deleted-target handling. Supported row/column insertion, sorting and sheet changes are covered by isolated tests in `tests/editor-sessions.test.ts`, `tests/sheet-axis-sizes.test.ts` and `tests/sheet-collection.test.ts`. This permanent protocol is separate from temporary cell presence.
 
 ## 8. Shared acceptance

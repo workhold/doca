@@ -120,6 +120,8 @@ Yjs checkpoint 保存原 CRDT 的完整编码，不能用 JSON 投影重建并�
 
 评论作者/正文/回复/解决状态属于平台数据库。组件需提供 captureAnchor、resolveAnchor、renderAnchors、onAnchorClick。富文本是相对文本位置，Excel 应为稳定行列范围，随插删变换；完全删除或解决后不高亮。
 
+Slate 0.4.37 的 Yjs 运行时提供 `createCodeCommentAnchor` 和 `resolveTextCommentAnchor`。富文本代码选区沿用现有锚点字段和当前显示源码所在 Y.Text 的相对位置。服务端按指定块校验选区的两端，并生成引用文字。标题折叠只影响当前页面，产生零次正文更新。
+
 当前表格包和宿主已实现区域评论，使用稳定行列身份、capture/resolve/reveal API、标记渲染、epoch 校验与删除目标处理。已支持的行列插入、排序和工作表变化由 `tests/editor-sessions.test.ts`、`tests/sheet-axis-sizes.test.ts`、`tests/sheet-collection.test.ts` 隔离测试覆盖。永久协议与临时单元格 presence 分开。
 
 ## 8. 两个组件必须共用的验收清单

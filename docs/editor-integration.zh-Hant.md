@@ -12,7 +12,7 @@
 
 | 格式 | 當前安裝包 | 宿主入口 |
 | --- | --- | --- |
-| 富文字 | @smartdoca/slate 0.4.35 | document-editor.tsx |
+| 富文字 | @smartdoca/slate 0.4.37 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | 畫布 | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |

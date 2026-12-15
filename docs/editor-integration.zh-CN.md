@@ -28,7 +28,7 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 
 | 格式 | 当前安装包 | 宿主入口 |
 | --- | --- | --- |
-| 富文本 | @smartdoca/slate 0.4.35 | document-editor.tsx |
+| 富文本 | @smartdoca/slate 0.4.37 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | 画布 | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
@@ -97,6 +97,8 @@ Sheet 0.2.11 实际导出 `SpreadsheetViewPreferences`、`isSpreadsheetViewPrefe
 ## 评论与业务扩展
 
 永久锚点与在线光标不同。五种格式按各自协议提供内容评论；表格使用稳定行列 ID 与原生 capture/resolve/reveal 方法，校验结构变化与已删除目标。未知插件元素保留原有不透明数据并展示错误占位，不自动转换或删除。
+
+富文本代码评论复用宿主评论输入框。宿主从代码输入框获取选区，用 Slate 协同源码中的相对位置保存锚点，并从语法高亮层获取绘制标记和定位所需的位置。
 
 模板、素材和文档元素由已安装提供者贡献，默认没有提供者。富文本原子行内和表格整单元格插件元素已实现，不提供通用块或表格浮动对象。见[元素契约](plugin-editor-elements.zh-CN.md)和[模板素材](creation-resources.zh-CN.md)。
 
