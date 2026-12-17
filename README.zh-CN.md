@@ -62,6 +62,16 @@ docker compose exec doca bash docker/admin.sh bootstrap
 [![部署到 Weeny Cloud](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/doca)
 [![Self-host on Simafri](https://www.simafri.com/assets/img/self-host-on-simafri.svg)](https://www.simafri.com/en/guides/self-host-doca/)
 
+## 赞助商
+
+[![Doca × Infistar 无限星河AI 赞助横幅](docs/images/sponsors/infistar-zh-cn.jpg)](https://www.infistar.cc/register?aff=DOCA&ref_source=link)
+
+**Doca × Infistar 无限星河AI**｜Claude、GPT、Gemini、Grok、DeepSeek 等全家桶，一个 Key，官方价的零头。
+
+低至官方 0.1 折，省 99%。100% 官方纯血模型，每个模型都能验真。上千线路安全冗余自动切换。200+ 个模型、16 个品牌一个 Key 全搞定。100+ 顶级开源项目推荐。AI 助手、浏览器插件和 MCP 随时配模型。
+
+Doca 用户通过[专属链接](https://www.infistar.cc/register?aff=DOCA&ref_source=link)注册直接送 ¥5。
+
 ## 五种协作编辑器
 
 实时共同编辑、评论和查看版本历史。用知识库组织文档，也可以接入自己的 AI 模型处理有权访问的资料。
@@ -155,16 +165,6 @@ Doca 的官方 DeepSeek Harness（DSH）插件把 Doca 带进 DSH 的对话：�
 - [文档源码](docs/README.zh-CN.md)
 
 预览文档时，执行 `pnpm docs:dev` 并打开 `http://127.0.0.1:39140/#/zh-cn/`。`pnpm docs:check` 校验语言版本和本地链接。GitHub Pages 设置见[文档维护](docs/documentation.zh-CN.md)。
-
-## 赞助商
-
-[![Doca × Infistar 无限星河AI 赞助横幅](docs/images/sponsors/infistar-zh-cn.jpg)](https://www.infistar.cc/register?aff=DOCA&ref_source=link)
-
-**Doca × Infistar 无限星河AI**｜Claude、GPT、Gemini、Grok、DeepSeek 等全家桶，一个 Key，官方价的零头。
-
-低至官方 0.1 折，省 99%。100% 官方纯血模型，每个模型都能验真。上千线路安全冗余自动切换。200+ 个模型、16 个品牌一个 Key 全搞定。100+ 顶级开源项目推荐。AI 助手、浏览器插件和 MCP 随时配模型。
-
-Doca 用户通过[专属链接](https://www.infistar.cc/register?aff=DOCA&ref_source=link)注册直接送 ¥5。
 
 ## 源码开发
 
