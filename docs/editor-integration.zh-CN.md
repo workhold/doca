@@ -12,11 +12,11 @@ Slate 提供原生 `mermaid` 块、`commands.insertMermaid()` 和生成式 Merma
 
 原生图表随编辑器明暗主题切换。导出的图片带有图表背景，宽图可在图块内横向滚动，PDF 导出时适配页宽。Markdown 渲染沿用自己的设置。
 
-Mermaid 源码面板使用带行号的普通等宽文字，并提供复制入口。图块边框顶部和左侧操作手柄对齐，模式按钮位于框内右上角。双列共用边框，中间用细线分隔。纯代码视图显示 Mermaid 标识。
+Mermaid 源码面板使用带行号的普通等宽文字，并提供复制入口。在 Doca 中，三种模式的内容顶部都与左侧操作手柄对齐，并沿用文档的正常块间距。模式按钮悬浮在内容右上方，鼠标悬停于内容或按钮上，或者按钮获得可见的键盘焦点时显示。触屏上始终显示按钮。双列共用边框，中间用细线分隔。纯代码视图显示 Mermaid 标识。纯图表视图中的留白沿用页面底色。
 
 图表宽高比和图块宽度决定三种模式共用的高度。图表保持原比例并填满预览栏宽度，较大的图表和较长的源码可分别在各自栏位滚动。
 
-右键点击 Mermaid 图片可复制或下载，菜单与流程图、思维导图一致。点击图表仍可打开大图预览。
+编辑态单击 Mermaid 图表会显示选中边框，再单击即可打开大图。点击文档其他位置可以取消选中。选中后可按 Delete，或通过块菜单删除该图块。阅读态单击即可打开大图。右键点击 Mermaid 图片可复制或下载，菜单与流程图、思维导图一致。
 
 富文本流程图编辑器的顶部工具栏与无限画布主菜单支持粘贴 `flowchart LR` 或 `graph LR`。确认后追加可编辑的原生节点和连线，已有节点保持原来的内容和位置。画布导入沿用现有场景模型与协作事务。
 
@@ -30,7 +30,7 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 
 | 格式 | 当前安装包 | 宿主入口 |
 | --- | --- | --- |
-| 富文本 | @smartdoca/slate 0.4.37 | document-editor.tsx |
+| 富文本 | @smartdoca/slate 0.4.38 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | 画布 | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
@@ -39,6 +39,8 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 入口位于 [文档 feature](../apps/web/src/features/documents)。包负责模型、编辑命令、撤销、格式渲染、选择与转换；宿主负责身份、ACL、上传下载、引用、用户卡片、导航、评论和协同连接。语言只影响界面，不翻译用户正文，不重建编辑器。
 
 宿主和五种编辑器支持相同的八种[界面语言](i18n.zh-CN.md)。原生表格菜单和对话框使用对应的 Univer 语言。
+
+Doca 在实时富文本视图中开启 Slate 0.4.38 的 `headingFolding`。编辑者切换正文标题折叠时会保存并同步。只读切换和导航揭示只影响当前视图。演示和导出包含全部内容。见[标题协同折叠](../specs/065-shared-heading-folds/spec.md)。
 
 ## 文档外观
 

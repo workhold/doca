@@ -8,7 +8,7 @@ This is the integration source document for all five editors; subpackages consum
 
 | Format | Installed package | Host entry |
 | --- | --- | --- |
-| Rich text | @smartdoca/slate 0.4.37 | document-editor.tsx |
+| Rich text | @smartdoca/slate 0.4.38 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Spreadsheet | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | Canvas | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
@@ -18,7 +18,7 @@ Entries are in the [document feature](https://github.com/workhold/doca/blob/main
 
 The host and all five editors support the same eight [interface languages](https://github.com/workhold/doca/blob/main/docs/i18n.md). Sheet also applies the matching Univer locale to its native dialogs and menus.
 
-Doca enables Slate 0.4.37's `headingFolding` prop in the live rich-text view. Slate derives fold ranges from its top-level heading levels and stable block IDs. The fold controls and visibility belong to the page. The editor model, peer views and the separate export projection keep the complete document. Outline, find, and comment navigation reveal targets inside folds.
+Doca enables Slate 0.4.38's `headingFolding` in the live rich-text view. The chevron appears in the gutter on hover or keyboard focus and stays visible on touch screens. An editor's toggle saves and shares the heading's fold state. Reader toggles and navigation reveals apply to the current view. Presentation and export include the complete document.
 
 ## Mermaid charts and import
 
@@ -28,11 +28,11 @@ The rich-text flowchart editor has a labeled Mermaid button near the start of it
 
 Native charts follow the editor's light or dark appearance and carry their background into image exports. Readers can scroll wide diagrams inside the block. The PDF projection fits wide charts to the page. The installed Markdown renderer keeps its own settings.
 
-Mermaid source uses a plain, line-numbered editor with a copy action. The frame starts beside the block handle and places the view controls in its upper-right corner. Split mode places the source and preview in one frame with a divider. Code-only mode identifies the block with a Mermaid label.
+Mermaid source uses a plain, line-numbered editor with a copy action. In Doca, the content starts beside the block handle in all three modes and follows the normal spacing between document blocks. The view controls float above its right edge while the pointer is over the content or controls, or when a control has visible keyboard focus. They stay visible on touch screens. Split mode places the source and preview in one frame with a divider. Code-only mode identifies the block with a Mermaid label. The area around a rendered diagram in diagram-only mode uses the page background.
 
 The diagram aspect ratio and block width determine a shared height for all three modes. The image fills the preview width at its original proportions. Oversize diagrams scroll in the preview pane, and long source scrolls within the source pane.
 
-Right-click a Mermaid image to copy or download it using the native flowchart and mind-map image menu. Image preview opens from the diagram itself.
+In edit mode, click a Mermaid diagram once to select and outline it, then click it again to open the shared image viewer. Click elsewhere in the document to clear the selection. Use Delete or the block menu's delete action to remove the selected block. In reading mode, click once to open the viewer. Right-click a Mermaid image to copy or download it using the native flowchart and mind-map image menu.
 
 ## Document appearance
 

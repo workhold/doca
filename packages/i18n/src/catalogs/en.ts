@@ -2813,6 +2813,7 @@ export const en = {
 
   "nav.loadingLibrary": "Loading library…",
   "nav.contents": "Contents",
+  "nav.resizeLibrarySidebar": "Resize library sidebar",
   "nav.newLibraryDocument": "New library document",
   "nav.folderPath": "Folder path",
   "nav.opening": "Opening…",
@@ -2999,6 +3000,9 @@ export const en = {
   "library.trigger.manual": "Manual",
   "library.trigger.schedule": "Scheduled",
 
+  "editor.markdownPaste.detected": "Markdown detected",
+  "editor.markdownPaste.convert": "Convert Markdown",
+  "editor.markdownPaste.failed": "Could not convert this Markdown. The pasted text is still available.",
   "editor.sync.connecting": "Connecting…",
   "editor.sync.saving": "Saving…",
   "editor.sync.cloud": "Saved to the cloud",
@@ -3491,6 +3495,10 @@ export const en = {
   "doc.replaceAll": "Replace all",
   "create.chooseType": "Choose a document type",
   "create.import": "Import",
+  "create.importLocal": "Import local file",
+  "create.importFromDoca": "Import from Doca files",
+  "create.importHelp": "Supported import formats",
+  "create.unsupportedType": "“{name}” is an unsupported file type.",
   "create.importAs": "Import as {name}",
   "create.chooseTarget": "Choose what to import",
   "create.chooseFile": "Choose a file",

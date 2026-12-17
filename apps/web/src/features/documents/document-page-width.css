@@ -16,6 +16,16 @@
   width: 100% !important;
   padding-inline: var(--document-text-inset);
 }
+.document-editor-shell[data-page-width]
+  .with-comments
+  .editor-content
+  .sk-editor[data-heading-folding]
+  .sk-page {
+  padding-inline-start: max(
+    var(--document-text-inset),
+    var(--sk-heading-gutter-width)
+  );
+}
 .document-editor-shell[data-page-width] .editor-content > .discussion {
   width: 100%;
   max-width: none;
@@ -33,4 +43,11 @@
 }
 html[data-editor-shell="mobile"] .document-editor-shell[data-page-width] {
   --document-text-inset: 16px;
+}
+/* The mobile shell clips the left gutter and hides the block grip. */
+html[data-editor-shell="mobile"]
+  .document-editor-shell[data-page-width]
+  .sk-editor[data-heading-folding]
+  .sk-page {
+  padding-inline-start: calc(var(--sk-section-toggle-width) + 2px) !important;
 }

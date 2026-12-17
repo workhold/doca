@@ -56,12 +56,12 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
       if (!(await button.isVisible())) await toolbar.locator(".toolbar-overflow > summary").click();
       await button.click();
     };
-    const view = async (tab, block, label) => {
-      await block.hover();
-      const button = block.getByRole("button", { name: label, exact: true });
-      await button.focus();
-      await button.click();
-    };
+    const view = (block, label) => block.getByRole("button", { name: label, exact: true }).press("Enter");
+    const waitForControls = (tab, visible) => tab.waitForFunction(visible => {
+      const controls = getComputedStyle(document.querySelector(".sk-mermaid-views"));
+      return controls.opacity === (visible ? "1" : "0")
+        && controls.pointerEvents === (visible ? "auto" : "none");
+    }, visible, { timeout: 5000 });
     const imageReady = (tab, selector) => tab.waitForFunction(selector =>
       [...document.querySelectorAll(selector)].some(image => image.complete && image.naturalWidth > 0), selector);
     const moveToBlank = async tab => {
@@ -82,24 +82,29 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
       const layout = await block.evaluate(mermaid => {
         const bounds = selector => mermaid.querySelector(selector)?.getBoundingClientRect();
         const shell = mermaid.closest(".sk-block-mermaid");
-        const frame = bounds(".sk-mermaid-panes"), controls = bounds(".sk-mermaid-panes > .sk-mermaid-views");
+        const frame = bounds(".sk-mermaid-panes"), controls = bounds(":scope > .sk-mermaid-views");
         const handle = shell.querySelector(":scope > .sk-block-gutter")?.getBoundingClientRect();
+        const previous = shell.previousElementSibling;
         const obstructs = rect => !!rect && controls.left < rect.right && rect.left < controls.right
           && controls.top < rect.bottom && rect.top < controls.bottom;
         return {
           frameTop: frame.top - shell.getBoundingClientRect().top,
           handleTop: handle?.top - frame.top,
-          controlsTop: controls.top - frame.top,
+          previousText: previous?.textContent,
+          previousGap: previous && frame.top - previous.getBoundingClientRect().bottom,
+          controlsGap: frame.top - controls.bottom,
           controlsRight: frame.right - controls.right,
-          controlsInside: controls.left >= frame.left && controls.bottom <= frame.bottom,
           copyObscured: obstructs(bounds(".sk-code-copy")),
           diagramObscured: obstructs(bounds(".sk-mermaid-preview img")),
         };
       });
       assert.ok(Math.abs(layout.frameTop) <= 1, "The frame starts at the top of the block");
+      assert.match(layout.previousText ?? "", /图表前一段/);
+      assert.ok(Math.abs(layout.previousGap - 6) <= 1,
+        `The preceding block should keep its 6px gap (measured ${layout.previousGap}px)`);
       if (checkHandle) assert.ok(Math.abs(layout.handleTop) <= 5, "The frame and block handle start together");
-      assert.ok(layout.controlsInside && layout.controlsTop >= 0 && layout.controlsTop <= 8
-        && layout.controlsRight >= 0 && layout.controlsRight <= 10, "The switch stays inside the upper-right corner");
+      assert.ok(Math.abs(layout.controlsGap) <= 1 && Math.abs(layout.controlsRight) <= 1,
+        "The switch floats above the frame and lines up with its right edge");
       assert.equal(layout.copyObscured, false, "The switch leaves the copy action unobscured");
       assert.equal(layout.diagramObscured, false, "The switch leaves the diagram unobscured");
     };
@@ -124,6 +129,7 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
 
     await openDocument(page, document.id);
     await moveToBlank(page);
+    await page.keyboard.insertText("图表前一段");
     await addFromToolbar(page, "Mermaid图表");
     const first = await checkEmptyChart(page, document.id);
     assert.equal(await first.getAttribute("data-view"), "diagram");
@@ -132,18 +138,33 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
     await openDocument(peer, document.id);
     await peer.locator(".sk-mermaid").getByText("输入 Mermaid 源码生成图表", { exact: true }).waitFor();
     const beforeView = updates.length;
-    await view(page, first, "双列");
-    assert.equal(await peer.locator(".sk-mermaid").first().getAttribute("data-view"), "diagram");
     const codeView = first.getByRole("button", { name: "纯代码", exact: true });
-    await codeView.focus();
-    await codeView.press("Enter");
+    await page.mouse.move(0, 0);
+    await waitForControls(page, false);
+    await first.getByRole("button", { name: "双列", exact: true }).focus();
+    await page.keyboard.press("Shift+Tab");
+    await waitForControls(page, true);
+    await page.keyboard.press("Enter");
     assert.equal(await first.locator("img").count(), 0);
     assert.equal(await first.locator(".sk-code-source-language").innerText(), "Mermaid");
     assert.equal(await first.locator(".sk-code-highlight").count(), 0);
     assert.equal(await first.locator("textarea").inputValue(), "");
     assert.ok(await codeView.evaluate(button => button === document.activeElement));
     await checkFrame(first);
-    await view(page, first, "双列");
+    await first.locator("textarea").focus();
+    await waitForControls(page, false);
+    const { x, y, width, height } = await first.locator(".sk-mermaid-views").boundingBox();
+    const switchX = x + width / 2, switchY = y + height / 2;
+    await page.mouse.move(switchX, y + height + 10);
+    await waitForControls(page, true);
+    await page.mouse.move(switchX, switchY, { steps: 8 });
+    await waitForControls(page, true);
+    await page.mouse.click(switchX, switchY);
+    assert.equal(await first.getAttribute("data-view"), "split");
+    assert.equal(await peer.locator(".sk-mermaid").first().getAttribute("data-view"), "diagram");
+    await page.mouse.move(0, 0);
+    await waitForControls(page, false);
+    pass("mode switching works with content hover, direct pointer movement and keyboard focus");
     assert.equal(updates.length, beforeView);
     const input = first.locator("textarea");
     await input.fill(mermaid);
@@ -161,7 +182,7 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
     await input.fill(mermaid);
     await first.locator(".sk-mermaid-preview:not(:disabled)").waitFor();
     await save(page);
-    await view(peer, peer.locator(".sk-mermaid").first(), "双列");
+    await view(peer.locator(".sk-mermaid").first(), "双列");
     await peer.waitForFunction(code => document.querySelector(".sk-mermaid textarea")?.value === code, mermaid);
     await peer.locator(".sk-mermaid textarea").first().focus();
     await peer.locator(".sk-mermaid textarea").first().press("End");
@@ -169,6 +190,7 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
     await first.getByRole("button", { name: "复制代码" }).click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), mermaid);
     await checkFrame(first);
+    await waitForControls(page, true);
     await page.screenshot({ path: output + "/rich-text-split.png" });
     assert.equal(await first.locator(".sk-mermaid-image-actions").count(), 0);
     const imageMenu = page.locator(".sk-media-context-menu");
@@ -211,23 +233,29 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
     assert.equal(scroll.gutterTop, -scroll.inputTop);
     assert.equal(scroll.lines, 42);
     await first.screenshot({ path: output + "/mermaid-short-preview-long-source.png" });
-    await view(page, first, "纯代码");
+    await view(first, "纯代码");
     await checkHeight(first, shortHeight);
     assert.ok(await input.evaluate(element => element.scrollHeight > element.clientHeight));
-    await view(page, first, "纯图表");
+    await view(first, "纯图表");
     await checkPreviewWidth(first);
     await checkHeight(first, shortHeight);
     pass("short preview fills its pane, source scrolls independently, and switching modes keeps the frame height");
 
-    await view(page, first, "纯代码");
+    await view(first, "纯代码");
     await input.fill(mermaid);
     await save(page);
-    await first.screenshot({ path: output + "/mermaid-code-only.png" });
+    await first.hover();
+    await waitForControls(page, true);
+    await page.screenshot({ path: output + "/mermaid-code-only.png" });
     await page.reload();
     await imageReady(page, ".sk-mermaid-preview img");
     assert.equal(await first.getAttribute("data-view"), "diagram");
     await first.hover();
+    await waitForControls(page, true);
     await checkFrame(first);
+    assert.equal(await first.locator(".sk-mermaid-panes").evaluate(frame => getComputedStyle(frame).backgroundColor),
+      "rgba(0, 0, 0, 0)", "The page background shows around the diagram");
+    await page.screenshot({ path: output + "/mermaid-diagram-only.png" });
     pass("native chart, three local modes, reload, code copy, peer source and cursor");
 
     const touchContext = await browser.newContext({
@@ -247,14 +275,14 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
       await checkFrame(touchChart, { checkHandle: false });
       assert.equal(await touchChart.locator(".sk-mermaid-panes").evaluate(frame =>
         getComputedStyle(frame).gridTemplateColumns.split(" ").length), 1);
-      await touchChart.screenshot({ path: output + "/mermaid-touch-split.png" });
+      await touch.screenshot({ path: output + "/mermaid-touch-split.png" });
       await touchChart.getByRole("button", { name: "纯代码" }).tap();
       await checkFrame(touchChart, { checkHandle: false });
       await checkHeight(touchChart, touchHeight);
     } finally {
       await touchContext.close();
     }
-    pass("frame and block handle align, mode controls stay inside on desktop and touch");
+    pass("frame starts beside its handle and the controls float above it on desktop and touch");
 
     assert.equal(await first.locator(".sk-mermaid-image-actions").count(), 0);
     await first.locator(".sk-mermaid-preview img").click({ button: "right" });
@@ -270,7 +298,33 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
     await page.locator(".document-image-preview").waitFor({ state: "hidden" });
     pass("shared image menu copies PNG, downloads SVG, and the chart opens in the viewer");
 
-    await view(page, first, "双列");
+    const paragraph = page.getByText("图表前一段", { exact: true });
+    const chartImage = first.locator(".sk-mermaid-preview img");
+    const selectedChart = first.locator(".sk-mermaid-figure.is-selected");
+    const viewer = page.locator(".document-image-preview");
+    const beforeSelection = updates.length;
+    for (const mode of ["双列", "纯图表"]) {
+      await view(first, mode);
+      await paragraph.click();
+      await chartImage.click();
+      await selectedChart.waitFor();
+      assert.equal(await viewer.count(), 0);
+      assert.equal(await selectedChart.evaluate(figure => getComputedStyle(figure).outlineColor), "rgb(51, 112, 255)");
+      await page.mouse.click(10, 25);
+      await selectedChart.waitFor({ state: "detached" });
+      await chartImage.click();
+      await selectedChart.waitFor();
+      assert.equal(await viewer.count(), 0);
+      await page.screenshot({ path: output + `/mermaid-selected-${await first.getAttribute("data-view")}.png` });
+      await chartImage.click();
+      await viewer.waitFor();
+      await page.keyboard.press("Escape");
+      await viewer.waitFor({ state: "hidden" });
+    }
+    assert.equal(updates.length, beforeSelection);
+    pass("the first click outlines the diagram, the second opens the viewer, and clicking away resets selection without content updates");
+
+    await view(first, "双列");
     await first.locator("textarea").fill(wideMermaid);
     await page.waitForFunction(() => {
       const viewport = document.querySelector(".sk-mermaid-scroll");
@@ -289,13 +343,13 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
       element.scrollTop = element.scrollHeight;
       return element.scrollTop > 0;
     }), "Tall diagrams should stay readable through vertical scrolling");
-    await view(page, first, "纯图表");
+    await view(first, "纯图表");
     await checkPreviewWidth(first);
     await checkHeight(first, tallHeight);
-    await view(page, first, "双列");
+    await view(first, "双列");
     await first.locator("textarea").fill(mermaid);
     await first.locator(".sk-mermaid-preview:not(:disabled)").waitFor();
-    await view(page, first, "纯图表");
+    await view(first, "纯图表");
     await save(page);
     pass("wide and tall diagrams stay readable inside a scrollable pane");
 
@@ -449,7 +503,7 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
       assert.ok(id, "The inserted Mermaid chart should have a stable block ID");
       sampleByBlockId.set(id, example);
       const block = getSampleBlock(id);
-      await view(samples, block, "双列");
+      await view(block, "双列");
       const code = example.source.join("\n");
       await block.locator("textarea").fill(code);
       await verifyExample(block, example);
@@ -458,7 +512,7 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
           "A four-participant sequence should fit the split preview");
         await block.screenshot({ path: output + "/sequence-split.png" });
       }
-      await view(samples, block, "纯图表");
+      await view(block, "纯图表");
     }
     await save(samples);
     const stored = await request("/ai/resources/" + gallery.id + "/preview");
@@ -475,6 +529,28 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
       assert.equal(await block.getAttribute("data-view"), "diagram");
     }
     pass(`common Mermaid sample renders and restores all ${examples.length} chart types`);
+
+    const [keyboardId, menuId] = sampleByBlockId.keys();
+    const keyboardBlock = getSampleBlock(keyboardId);
+    await keyboardBlock.locator(".sk-mermaid-preview img").click();
+    await keyboardBlock.locator(".sk-mermaid-figure.is-selected").waitFor();
+    await samples.keyboard.press("Delete");
+    await keyboardBlock.waitFor({ state: "detached" });
+
+    const menuBlock = getSampleBlock(menuId);
+    await samples.mouse.click(10, 25);
+    await menuBlock.locator(".sk-mermaid-figure.is-selected").waitFor({ state: "detached" });
+    await menuBlock.locator(".sk-mermaid-preview img").click();
+    await menuBlock.locator(".sk-mermaid-figure.is-selected").waitFor();
+    assert.equal(await samples.locator(".document-image-preview").count(), 0);
+    await samples.locator(`${sampleBlockSelector}[data-block-id="${menuId}"] > .sk-block-gutter .sk-grip`).click();
+    await samples.locator(".sk-block-menu-portal").getByRole("button", { name: "删除当前模块", exact: true }).click();
+    await menuBlock.waitFor({ state: "detached" });
+    await save(samples);
+    const remaining = (await request("/ai/resources/" + gallery.id + "/preview")).value
+      .filter(block => block.type === "mermaid").map(block => block.id);
+    assert.deepEqual(remaining.sort(), [...sampleByBlockId.keys()].slice(2).sort());
+    pass("Delete and the block menu each remove only the intended Mermaid block");
 
     assert.deepEqual(errors, []);
     await fs.writeFile(output + "/browser-report.json", JSON.stringify({

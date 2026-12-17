@@ -120,7 +120,9 @@ Yjs checkpoint 保存原 CRDT 的完整编码，不能用 JSON 投影重建并�
 
 评论作者/正文/回复/解决状态属于平台数据库。组件需提供 captureAnchor、resolveAnchor、renderAnchors、onAnchorClick。富文本是相对文本位置，Excel 应为稳定行列范围，随插删变换；完全删除或解决后不高亮。
 
-Slate 0.4.37 的 Yjs 运行时提供 `createCodeCommentAnchor` 和 `resolveTextCommentAnchor`。富文本代码选区沿用现有锚点字段和当前显示源码所在 Y.Text 的相对位置。服务端按指定块校验选区的两端，并生成引用文字。标题折叠只影响当前页面，产生零次正文更新。
+Slate 0.4.37 的 Yjs 运行时提供 `createCodeCommentAnchor` 和 `resolveTextCommentAnchor`。富文本代码选区沿用现有锚点字段和当前显示源码所在 Y.Text 的相对位置。服务端按指定块校验选区的两端，并生成引用文字。在 Slate 0.4.37 中，标题折叠只影响当前页面，产生零次正文更新。
+
+Slate 0.4.38 将编辑者主动设置的折叠状态记录为标题节点的字符串字段 `foldState`，取值为 `collapsed` 和 `expanded`。缺少该字段的标题显示为展开。Slate 通过现有 `slate-kit` schema 3 的 `setBlock` 操作、发件箱和提交回执同步。只读切换、导航和正在编辑的内容可在当前视图内临时揭示。收到该标题的新共享状态后，视图按新状态显示。打开旧文档或回退至 0.4.37 时保留检查点、增量、epoch 和后续正文。见[已确认的方案与验证](../specs/065-shared-heading-folds/spec.md)。
 
 当前表格包和宿主已实现区域评论，使用稳定行列身份、capture/resolve/reveal API、标记渲染、epoch 校验与删除目标处理。已支持的行列插入、排序和工作表变化由 `tests/editor-sessions.test.ts`、`tests/sheet-axis-sizes.test.ts`、`tests/sheet-collection.test.ts` 隔离测试覆盖。永久协议与临时单元格 presence 分开。
 

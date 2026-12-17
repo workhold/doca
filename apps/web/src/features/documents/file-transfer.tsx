@@ -14,36 +14,6 @@ import { notifyFeedback } from "@web/shared/components/feedback.js";
 import { useI18n } from "@web/shared/i18n.js";
 import "@web/features/documents/document-download.css";
 
-export const importFormats = {
-  presentation: {
-    label: "在线演示文稿",
-    accept: ".pptx",
-    description:
-      "PowerPoint（.pptx），最大 30 MB。支持基础文字、图形、表格和图片；复杂母版、动画等可能简化，不支持旧版 .ppt。",
-  },
-  rich_text: {
-    label: "在线文档",
-    accept: ".md,.markdown,.docx,.pdf",
-    description:
-      "Word（.docx）、Markdown 或 PDF；不支持旧版 .doc。复杂排版可能简化。",
-  },
-  spreadsheet: {
-    label: "在线表格",
-    accept: ".xlsx",
-    description: "Excel 工作簿（.xlsx）；图片、图表等不支持的内容会给出提示。",
-  },
-  markdown: {
-    label: "在线 Markdown",
-    accept: ".md,.markdown,.pdf",
-    description: "Markdown（.md / .markdown）或 PDF（转为 Markdown）",
-  },
-  canvas: {
-    label: "在线画板",
-    accept: ".png,.jpg,.jpeg,.webp,.svg",
-    description:
-      "PNG / JPEG / WebP / SVG，作为图片素材创建画板，不恢复原生图层。",
-  },
-} as const;
 export async function readImport(format: Resource["format"], file: File) {
   if (format === "markdown") {
     const { importMarkdownFile } = await import("@smartdoca/markdown");

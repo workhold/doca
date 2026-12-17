@@ -8,13 +8,19 @@ Describes host 0.2.23 source. Early development and temporary package records ar
 
 The creation menu provides rich text, Markdown, spreadsheets, slides, and canvas. All five have editors and independent collaboration codecs. Templates require installed providers; blank-document creation is available by default. Personal documents are independent pages; library documents use their library tree.
 
+**Import local file** opens the system file picker. A file that maps to one document type starts importing immediately. After selecting Markdown or PDF, choose rich text or Markdown. **Import from Doca files** opens the existing file browser. Imports create a document in the location where you opened the creation menu. [Supported formats and limits](editor-file-exchange-contract.md)
+
 Images and attachments use host uploads, asset IDs, and authorized downloads. Editing requires editor permission or above, and save confirmation follows database commit. Original checkpoints and unacknowledged edits persist in IndexedDB when browser storage succeeds. Reopening requires an available local replica and application assets; follow [offline limits and recovery](collaboration.md#save-reconnect-and-history) and any storage-error feedback. Tools, find/replace, presence, and comments vary by format; see [editor integration](editor-integration.md).
 
-In rich text, use the chevron beside a body heading to fold its section through the next heading of the same or higher level. Expand nested sections independently. Outline, find, and comment navigation expand enclosing sections when revealing a target. Folds last for the current page and exports include the complete document.
+In rich text, hover over a body heading or focus its chevron to show the fold control. Touch screens display the chevron directly. The control folds the section through the next heading of the same or higher level. An editor's toggle is saved and shared with collaborators. Reader toggles, outline, find, and comment navigation adjust the current view. Exports include the complete document. See [shared heading folds](../specs/065-shared-heading-folds/spec.md).
+
+When you paste Markdown source into the rich-text body, the original text appears first. A heading written with `##` through `#####`, a complete pipe table, a closed backtick code fence, or a combination of structural markers can show **Convert Markdown** centered below the toolbar for eight seconds. This works when the editor inserts the plain text from a clipboard that also carries HTML or RTF. Choose it to replace the pasted text with editable blocks. Hover or focus on the notice to pause the timer. Undo once to return to the pasted text. Pasting into an existing code block keeps the source text.
 
 The offline workspace source adds **Account menu → Offline documents** to the desktop client and browsers with the Doca frontend downloaded. Home shows this list when the backend is unreachable. Open a replica to edit under the last known permission and sync after the connection and access checks recover. See [how to enable offline documents](access-offline-events.md#离线文档入口).
 
 The Documents page scrolls through recent visits below its sticky filters. The Libraries page and the offline document directory can also scroll to the final item when their lists exceed the viewport.
+
+When the library directory and document appear side by side, drag the divider to adjust the directory width. You can also focus the divider and use the left and right arrow keys. The browser or desktop client remembers the width locally.
 
 ## Web reading
 

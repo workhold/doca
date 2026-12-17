@@ -12,6 +12,7 @@ import { NavigationArea, MoreNavigation, LeftNavigation, useNavigationLayout } f
 import { isAdminNavigationPath } from "@smartdoca/web-plugin-registry";
 import { WorkspaceHome } from "@web/features/workspace/home.js";
 import { FitPaneContext } from "@web/features/workspace/fit-pane.js";
+import { LibrarySidebarResize } from "@web/features/workspace/library-sidebar-resize.js";
 import { OfflineWorkspace } from "@web/features/workspace/offline-workspace.js";
 
 import {
@@ -49,6 +50,7 @@ import {
   createImportedDocument,
   type ImportProgress,
 } from "@web/features/documents/file-transfer.js";
+import { documentImportExtensions, documentImportTargets } from "@web/features/documents/document-import-formats.js";
 import { DocumentPeople } from "@web/features/documents/document-people.js";
 import { DocumentName } from "@web/features/documents/document-name.js";
 import {
@@ -168,6 +170,19 @@ const errorText = (e: unknown, fallback: string) => {
       : "";
   return code ? `${e.message}（${code}）` : e.message;
 };
+
+type ResourceCreation = {
+  kind: "document" | "library";
+  parentId: string | null;
+  libraryId: string | null;
+};
+type DocumentCreateRequest = {
+  rect: DOMRect;
+  destination: ResourceCreation;
+  route: string;
+  userId?: string;
+  selection?: { file: File; formats: readonly Resource["format"][] };
+};
 function temporarilyUnavailable(error: Error & { status?: number }) {
   if (error.status !== undefined) return error.status >= 500 || error.status === 408 || error.status === 429;
   return error.name === "TypeError" || error.name === "TimeoutError";
@@ -225,7 +240,10 @@ function WorkspaceApp() {
   const compactMoreMenu = useRef<HTMLDetailsElement>(null);
   useDismissibleDetails(compactCreateMenu);
   useDismissibleDetails(compactMoreMenu);
-  const [createAnchor, setCreateAnchor] = useState<DOMRect | null>(null);
+  const [createMenu, setCreateMenu] = useState<DocumentCreateRequest | null>(null);
+  const importInput = useRef<HTMLInputElement>(null);
+  const localImportRequest = useRef<DocumentCreateRequest | null>(null);
+  const importInFlight = useRef(false);
   const [templateFormat, setTemplateFormat] = useState<Resource["format"] | null>(null);
   const [siteLogoUrl, setSiteLogoUrl] = useState<string | null>(null),
     [fatal, setFatal] = useState(""),
@@ -252,7 +270,6 @@ function WorkspaceApp() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [importProgress, setImportProgress] = useState<ImportProgress | null>(null),
-    [createMode, setCreateMode] = useState<"create" | "import">("create"),
     [loading, setLoading] = useState(false),
     [modal, setModal] = useState(""),
     [resourceTitle, setResourceTitle] = useState(""),
@@ -260,11 +277,7 @@ function WorkspaceApp() {
     [shareInvitation, setShareInvitation] = useState<ShareInvitation | null>(null),
     [targets, setTargets] = useState<Resource[]>([]),
     [fileTrail, setFileTrail] = useState<FileLocation[]>([{ type: "system", id: "root", name: "我的文件夹" }]),
-    [creation, setCreation] = useState<{
-      kind: "document" | "library";
-      parentId: string | null;
-      libraryId: string | null;
-    }>({ kind: "document", parentId: null, libraryId: null });
+    [creation, setCreation] = useState<ResourceCreation>({ kind: "document", parentId: null, libraryId: null });
   const [compactChoice, setCompactChoice] = useState(readCompactTabChoice);
   const compactViewport = useSyncExternalStore(subscribeCompactViewport, isCompactViewport, () => false);
   const compactSticky = isCompactTab(compactChoice, compactViewport);
@@ -829,10 +842,13 @@ function WorkspaceApp() {
       }
     };
     const changed = () => {
-      setHash(location.hash);
+      const nextHash = location.hash;
+      setHash(nextHash);
+      setCreateMenu((menu) => menu?.route === nextHash ? menu : null);
+      if (localImportRequest.current?.route !== nextHash) localImportRequest.current = null;
       setNavigationOpen(false);
       setModal("");
-      const path = location.hash.replace(/^#/, "").split("?")[0] || "/home";
+      const path = nextHash.replace(/^#/, "").split("?")[0] || "/home";
       if (path === "/home" || path === "/offline") load();
       const matchedRoute = webPluginRegistry.resolveRoute(
         path.startsWith("/m/plugins/") ? path.slice(2) : path,
@@ -984,16 +1000,55 @@ function WorkspaceApp() {
     setScope(next);
   }
   function create(kind: "document" | "library", parent?: Resource, mode: "create" | "import" = "create", anchor?: HTMLElement) {
-    setCreateMode(mode);
-    setCreation({
+    const destination = {
       kind,
       parentId: parent?.kind === "document" ? parent.id : null,
       libraryId:
         parent?.kind === "library" ? parent.id : (parent?.library_id ?? null),
-    });
-    if (kind === "document")
-      setCreateAnchor(anchor?.getBoundingClientRect() ?? new DOMRect(window.innerWidth / 2, 80, 0, 0));
-    else setModal("create");
+    };
+    if (kind === "library") {
+      setCreation(destination);
+      setModal("create");
+      return;
+    }
+    const request = {
+      rect: anchor?.getBoundingClientRect() ?? new DOMRect(window.innerWidth / 2, 80, 0, 0),
+      destination,
+      route: location.hash,
+      userId: bootstrap?.user?.id,
+    };
+    if (mode === "import") pickLocalImport(request);
+    else setCreateMenu(request);
+  }
+  function pickLocalImport(request: DocumentCreateRequest) {
+    if (busy || importInFlight.current) return;
+    localImportRequest.current = request;
+    importInput.current?.click();
+  }
+  function selectImportFile(request: DocumentCreateRequest, file: File) {
+    if (request.route !== location.hash || request.userId !== bootstrap?.user?.id || busy || importInFlight.current) return;
+    const formats = documentImportTargets(file.name);
+    if (!formats.length) {
+      setError(t("create.unsupportedType", { name: file.name }));
+      return;
+    }
+    setError("");
+    setCreateMenu({ ...request, selection: { file, formats } });
+    if (formats.length === 1) importSelectedFile(request, formats[0]!, file);
+  }
+  function importSelectedFile(request: DocumentCreateRequest, format: Resource["format"], file: File) {
+    if (busy || importInFlight.current) return;
+    importInFlight.current = true;
+    setImportProgress({ phase: "parsing", message: t("shell.preparingImport") });
+    void act(async () => {
+      const resource = await createImportedDocument({
+        ...request.destination,
+        title: file.name.replace(/\.(canvas\.)?[^.]+$/, "").slice(0, 200) || t("shell.untitled"),
+        format,
+      }, file, setImportProgress);
+      setCreateMenu((active) => active?.rect === request.rect ? null : active);
+      if (location.hash === request.route) location.hash = "/r/" + resource.id;
+    }).finally(() => { importInFlight.current = false; });
   }
   async function prepareMove() {
     await act(async () => {
@@ -1333,6 +1388,11 @@ function WorkspaceApp() {
   // page states, so a compact tab keeps its shell on those routes too instead of
   // flashing the ordinary layout while plugin discovery settles.
   const compactWorkspace = compactMode;
+  const openCreateMenu = createMenu?.route === hash && createMenu.userId === user?.id ? createMenu : null;
+  const showSidebar = (user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell
+    && (!compactWorkspace || (!!currentLibraryId && compactTreeOpen));
+  const resizeLibrarySidebar = showSidebar && !!currentLibraryId && desktopNavigation
+    && !navigationCollapsed && !compactWorkspace && !workspaceOffline;
   // A compact document header keeps the way back to the documents with the title.
   const documentBack = (
     <BackLink
@@ -1363,10 +1423,11 @@ function WorkspaceApp() {
                 <Plus size={14} aria-hidden="true" />{t("home.newDocument")}
               </button>
               <button onClick={(event) => {
-                event.currentTarget.closest("details")?.removeAttribute("open");
-                create("document", undefined, "import", event.currentTarget);
+                const menu = event.currentTarget.closest("details");
+                menu?.removeAttribute("open");
+                create("document", undefined, "import", menu?.querySelector("summary") ?? event.currentTarget);
               }}>
-                <Upload size={14} aria-hidden="true" />{t("home.upload")}
+                <Upload size={14} aria-hidden="true" />{t("create.importLocal")}
               </button>
               <button onClick={(event) => {
                 event.currentTarget.closest("details")?.removeAttribute("open");
@@ -1435,11 +1496,10 @@ function WorkspaceApp() {
     <FitPaneContext.Provider value={compactWorkspace}>
     <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={() => setRefresh((n) => n + 1)}>
     <div
-      className={`app-shell ${mobileShell ? "mobile-editor-shell" : ""} ${(!user && !currentLibraryId) || sharedPersonalView ? "public-view" : ""} ${personalDocumentPage ? "personal-document-view" : ""} ${resourceId ? "document-view" : ""} ${["spreadsheet", "canvas", "presentation"].includes(detail?.resource.format ?? "") ? "spreadsheet-view surface-view" : ""} ${navigationOpen ? "navigation-expanded" : ""} ${navigationCollapsed ? "navigation-collapsed" : ""}`}
+      className={`app-shell ${mobileShell ? "mobile-editor-shell" : ""} ${(!user && !currentLibraryId) || sharedPersonalView ? "public-view" : ""} ${personalDocumentPage ? "personal-document-view" : ""} ${resourceId ? "document-view" : ""} ${["spreadsheet", "canvas", "presentation"].includes(detail?.resource.format ?? "") ? "spreadsheet-view surface-view" : ""} ${navigationOpen ? "navigation-expanded" : ""} ${navigationCollapsed ? "navigation-collapsed" : ""} ${resizeLibrarySidebar ? "library-split-view" : ""}`}
       data-workspace-layout={compactWorkspace ? "compact" : undefined}
     >
-      {(user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell
-        && (!compactWorkspace || (!!currentLibraryId && compactTreeOpen)) && (
+      {showSidebar && (
         <>
           {compactWorkspace && (
             <button
@@ -1451,7 +1511,7 @@ function WorkspaceApp() {
           )}
           <aside
             className={`sidebar ${currentLibraryId ? "library-sidebar" : ""} ${compactWorkspace ? "compact-sidebar-overlay" : ""}`}
-            id={compactWorkspace ? "compact-library-sidebar" : undefined}
+            id={compactWorkspace ? "compact-library-sidebar" : resizeLibrarySidebar ? "library-sidebar" : undefined}
             aria-label={compactWorkspace ? libraryTitle : undefined}
           >
           <div className="library-brand-row">
@@ -1567,6 +1627,7 @@ function WorkspaceApp() {
             changed={() => setRefresh((n) => n + 1)}
           />}
           </aside>
+          {resizeLibrarySidebar && <LibrarySidebarResize sidebarId="library-sidebar" />}
         </>
       )}
       <main className="workspace">
@@ -1768,6 +1829,7 @@ function WorkspaceApp() {
         {user && detail?.resource.kind === "document" && <PluginSlot slot="document.toolbar" scope="document" resource={detail.resource} />}
         {user && libraryInfo && <PluginSlot slot="library.toolbar" scope="library" resource={libraryInfo} />}
         {error && <Feedback message={error} tone="error" />}
+        {resourceId && <div id="editor-paste-notice-slot" />}
         <div className="plugin-content-layout">
         <div
           className={
@@ -1880,35 +1942,39 @@ function WorkspaceApp() {
         </div>
         </AIDocumentLayout>
       </main>
-      {createAnchor && (
+      {user && (
+        <input
+          ref={importInput}
+          type="file"
+          hidden
+          aria-label={t("create.importLocal")}
+          accept={documentImportExtensions.join(",")}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            const request = localImportRequest.current;
+            localImportRequest.current = null;
+            if (request && file) selectImportFile(request, file);
+          }}
+        />
+      )}
+      {openCreateMenu && (
         <CreatePopover
-          key={createMode}
-          initialMode={createMode}
-          rect={createAnchor}
-          close={() => setCreateAnchor(null)}
+          rect={openCreateMenu.rect}
+          close={() => setCreateMenu(null)}
+          selection={openCreateMenu.selection}
           busy={busy}
           progress={importProgress}
-          choose={(format, file) => {
-            if (!file) {
-              setCreateAnchor(null);
+          chooseLocal={() => pickLocalImport(openCreateMenu)}
+          selectFile={(file) => selectImportFile(openCreateMenu, file)}
+          choose={(format) => {
+            if (openCreateMenu.selection) {
+              importSelectedFile(openCreateMenu, format, openCreateMenu.selection.file);
+            } else {
+              setCreateMenu(null);
+              setCreation(openCreateMenu.destination);
               setTemplateFormat(format);
-              return;
             }
-            void act(async () => {
-              setImportProgress({ phase: "parsing", message: t("shell.preparingImport") });
-              const input = {
-                ...creation,
-                title:
-                  file.name.replace(/\.(canvas\.)?[^.]+$/, "").slice(0, 200) ||
-                  t("shell.untitled"),
-                format,
-              };
-              const r = await createImportedDocument(input, file, (next) =>
-                setImportProgress(next),
-              );
-              setCreateAnchor(null);
-              location.hash = "/r/" + r.id;
-            });
           }}
         />
       )}

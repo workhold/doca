@@ -25,20 +25,17 @@ import {
   FolderInput,
   Trash2,
   Upload,
-  ArrowLeft,
+  FolderOpen,
   ArrowRightLeft,
 } from "lucide-react";
-import {
-  importFormats,
-  type ImportProgress,
-} from "@web/features/documents/file-transfer.js";
-import { api, roleRank, type Detail, type Resource } from "@web/shared/api.js";
+import { documentImportExtensions, documentImportTargets } from "@web/features/documents/document-import-formats.js";
+import type { ImportProgress } from "@web/features/documents/file-transfer.js";
+import { api, fileUrl, roleRank, type Detail, type Resource } from "@web/shared/api.js";
 import { pageWidthLabel } from "@web/features/documents/document-page-width.js";
 import { Dialog } from "@web/features/documents/dialogs.js";
 import { FileIcon } from "@web/features/documents/document-controls.js";
 import { UserBadge } from "@web/shared/components/user-badge.js";
-import { FileSourceDialog, FolderFilePicker } from "@web/features/files/files.js";
-import { fileUrl, type FileItem } from "@web/shared/api.js";
+import { FolderFilePicker } from "@web/features/files/files.js";
 export function relativeTime(
   value: string | null,
   now = Date.now(),
@@ -159,27 +156,24 @@ const createTypeKey = {
   canvas: "shell.type.canvas",
   presentation: "shell.type.slides",
 } as const satisfies Record<Resource["format"], MessageKey>;
-const importDescKey = {
-  rich_text: "import.document.desc",
-  spreadsheet: "import.sheet.desc",
-  markdown: "import.markdown.desc",
-  canvas: "import.canvas.desc",
-  presentation: "import.presentation.desc",
-} as const satisfies Record<keyof typeof importFormats, MessageKey>;
 export function CreatePopover({
   rect,
   close,
   choose,
+  chooseLocal,
+  selectFile,
+  selection,
   busy,
   progress,
-  initialMode = "create",
 }: {
   rect: DOMRect;
   close: () => void;
-  choose: (format: Resource["format"], file?: File) => void;
+  choose: (format: Resource["format"]) => void;
+  chooseLocal: () => void;
+  selectFile: (file: File) => void;
+  selection?: { file: File; formats: readonly Resource["format"][] };
   busy: boolean;
   progress?: ImportProgress | null;
-  initialMode?: "create" | "import";
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
@@ -215,65 +209,56 @@ export function CreatePopover({
       window.removeEventListener("resize", place);
     };
   }, [rect]);
-  const [importing, setImporting] = useState(initialMode === "import");
-  const [target, setTarget] = useState<keyof typeof importFormats | null>(null);
-  const [sourceOpen, setSourceOpen] = useState(false);
-  const [folderPicker, setFolderPicker] = useState<boolean | "materials">(false);
-  const importInput = useRef<HTMLInputElement>(null);
+  const [folderPicker, setFolderPicker] = useState(false);
+  const [showImportHelp, setShowImportHelp] = useState(false);
+  const fileRequest = useRef<AbortController | null>(null);
+  function closeFolderPicker() {
+    fileRequest.current?.abort();
+    setFolderPicker(false);
+  }
+  useEffect(() => () => fileRequest.current?.abort(), []);
   useEffect(() => {
-    const fn = (e: Event) => {
-      if (!busy && !ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.(".file-source-backdrop,.folder-file-picker-backdrop")) close();
+    if (!busy && !folderPicker) ref.current?.querySelector("button")?.focus();
+  }, [busy, folderPicker, selection?.file]);
+
+  useEffect(() => {
+    const dismiss = (event: Event) => {
+      if (!busy && !folderPicker && !ref.current?.contains(event.target as Node)) close();
     };
-    const esc = (e: KeyboardEvent) => {
-      if (!busy && e.key === "Escape") close();
+    const esc = (event: KeyboardEvent) => {
+      if (busy || event.key !== "Escape") return;
+      if (folderPicker) closeFolderPicker();
+      else close();
     };
-    const scroll = (e: Event) => {
-      if (!busy && !ref.current?.contains(e.target as Node)) close();
-    };
-    document.addEventListener("scroll", scroll, true);
-    document.addEventListener("pointerdown", fn);
+    document.addEventListener("scroll", dismiss, true);
+    document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", esc);
-    ref.current?.querySelector("button")?.focus();
     return () => {
-      document.removeEventListener("scroll", scroll, true);
-      document.removeEventListener("pointerdown", fn);
+      document.removeEventListener("scroll", dismiss, true);
+      document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("keydown", esc);
     };
-  }, [busy]);
+  }, [busy, close, folderPicker]);
+
+  const needsChoice = selection && selection.formats.length > 1;
   return createPortal(
     <div
       ref={ref}
-      className="create-popover"
+      className={`create-popover${selection ? " create-import-popover" : ""}`}
       role="dialog"
-      aria-label={t("create.chooseType")}
+      aria-label={t(needsChoice && !busy ? "create.chooseTarget" : selection ? "create.import" : "create.chooseType")}
       style={{
         left: position?.left ?? 0,
         top: position?.top ?? 0,
         visibility: position ? "visible" : "hidden",
       }}
     >
-      {importing && (
-        <button
-          disabled={busy}
-          onClick={() => (target ? setTarget(null) : setImporting(false))}
-        >
-          <ArrowLeft size={16} />
-          {target
-            ? t("create.importAs", { name: t(createTypeKey[target]) })
-            : t("create.chooseTarget")}
-        </button>
-      )}
-      {target ? (
-        <div className="import-file-panel">
-          <p>{t(importDescKey[target])}</p>
-          <small>
-            {target === "markdown"
-              ? t("create.markdownLimit")
-              : target === "rich_text"
-                ? t("create.documentLimit")
-                : t("create.fileLimit")}{" "}
-            {t("create.newOnly")}
-          </small>
+      {selection ? (
+        <>
+          <div className="create-import-file">
+            <strong title={selection.file.name}>{selection.file.name}</strong>
+            {needsChoice && !busy && <small>{t("create.chooseTarget")}</small>}
+          </div>
           {busy && progress && (
             <div className="import-progress" role="status" aria-live="polite">
               <div className="import-progress-line">
@@ -296,59 +281,67 @@ export function CreatePopover({
               </div>
             </div>
           )}
-          {!busy && (
-            <button className="markdown-import-choice" onClick={() => setSourceOpen(true)}>
-              <Upload size={18} />
-              {t("create.chooseFile")}
-              <input
-                ref={importInput}
-                hidden
-                aria-label={t("create.importFile", {
-                  name: t(createTypeKey[target]),
-                })}
-                type="file"
-                accept={importFormats[target].accept}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) choose(target, file);
-                }}
-              />
-            </button>
-          )}
-        </div>
-      ) : (
-        (
-          (["rich_text", "spreadsheet", "markdown", "canvas", "presentation"] as const)
-          .map((format) => (
-            <button
-              key={format}
-              disabled={busy}
-              onClick={() => (importing ? setTarget(format) : choose(format))}
-            >
+          {!busy && selection.formats.map((format) => (
+            <button key={format} type="button" onClick={() => choose(format)}>
               <FileIcon r={{ kind: "document", format }} />
-              <span>
-                {importing
-                  ? t("create.importAs", { name: t(createTypeKey[format]) })
-                  : t(createTypeKey[format])}
-              </span>
+              <span>{needsChoice
+                ? t("create.importAs", { name: t(createTypeKey[format]) })
+                : t("shell.retry")}</span>
             </button>
-          ))
-        )
+          ))}
+        </>
+      ) : (
+        <>
+          {(Object.keys(createTypeKey) as (keyof typeof createTypeKey)[]).map((format) => (
+            <button key={format} type="button" disabled={busy} onClick={() => choose(format)}>
+              <FileIcon r={{ kind: "document", format }} /><span>{t(createTypeKey[format])}</span>
+            </button>
+          ))}
+          <div className="create-import-actions">
+            <button type="button" disabled={busy} onClick={chooseLocal}>
+              <span className="file-glyph" aria-hidden="true"><Upload size={19} /></span>
+              <span>{t("create.importLocal")}</span>
+            </button>
+            <button
+              type="button"
+              className="create-import-info"
+              aria-label={t("create.importHelp")}
+              title={t("create.importHelp")}
+              aria-expanded={showImportHelp}
+              onClick={() => setShowImportHelp((open) => !open)}
+            ><Info size={16} aria-hidden="true" /></button>
+          </div>
+          {showImportHelp && (
+            <div className="create-import-help">
+              <strong>{t("create.importHelp")}</strong>
+              <small>{documentImportExtensions.join(", ")}</small>
+            </div>
+          )}
+          <button type="button" disabled={busy} onClick={() => setFolderPicker(true)}>
+            <span className="file-glyph" aria-hidden="true"><FolderOpen size={19} /></span>
+            <span>{t("create.importFromDoca")}</span>
+          </button>
+        </>
       )}
-      {!importing && (
-        <button
-          disabled={busy}
-          onClick={() => setImporting(true)}
-        >
-          <span className="file-glyph" aria-hidden="true">
-            <Upload size={19} />
-          </span>
-          {t("create.import")}
-        </button>
+      {folderPicker && (
+        <FolderFilePicker
+          close={closeFolderPicker}
+          accept={(item) => documentImportTargets(item.name).length > 0}
+          select={async (item) => {
+            fileRequest.current?.abort();
+            const request = new AbortController();
+            fileRequest.current = request;
+            try {
+              const response = await fetch(fileUrl(item.id), { signal: request.signal });
+              if (!response.ok) throw new Error(t("create.readFailed"));
+              const blob = await response.blob();
+              if (!request.signal.aborted) selectFile(new File([blob], item.name, { type: item.mime }));
+            } finally {
+              if (fileRequest.current === request) fileRequest.current = null;
+            }
+          }}
+        />
       )}
-      {sourceOpen && <FileSourceDialog title={t("create.importAs", { name: t(createTypeKey[target!]) })} close={() => setSourceOpen(false)} chooseLocal={() => importInput.current?.click()} chooseDoca={source => setFolderPicker(source ?? true)} />}
-      {folderPicker && <FolderFilePicker initialSource={folderPicker === "materials" ? "materials" : "folders"} close={() => setFolderPicker(false)} select={async (item: FileItem) => { const response = await fetch(fileUrl(item.id)); if (!response.ok) throw new Error(t("create.readFailed")); choose(target!, new File([await response.blob()], item.name, { type: item.mime })); }} />}
     </div>,
     document.body,
   );

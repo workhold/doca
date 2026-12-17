@@ -2604,6 +2604,7 @@ export const zh = {
 
   "nav.loadingLibrary": "正在加载知识库…",
   "nav.contents": "目录",
+  "nav.resizeLibrarySidebar": "调整知识库目录栏宽度",
   "nav.newLibraryDocument": "新建知识库文档",
   "nav.folderPath": "文件夹路径",
   "nav.opening": "正在打开…",
@@ -2787,6 +2788,9 @@ export const zh = {
   "library.trigger.manual": "人工",
   "library.trigger.schedule": "定时",
 
+  "editor.markdownPaste.detected": "检测到 Markdown 内容",
+  "editor.markdownPaste.convert": "按 Markdown 转换",
+  "editor.markdownPaste.failed": "无法转换这段 Markdown，已保留粘贴的原文。",
   "editor.sync.connecting": "正在连接…",
   "editor.sync.saving": "正在保存…",
   "editor.sync.cloud": "已保存到云端",
@@ -3269,6 +3273,10 @@ export const zh = {
   "doc.replaceAll": "全部替换",
   "create.chooseType": "选择文档类型",
   "create.import": "导入",
+  "create.importLocal": "导入本地文件",
+  "create.importFromDoca": "从 Doca 文件导入",
+  "create.importHelp": "支持的导入格式",
+  "create.unsupportedType": "暂不支持导入「{name}」的文件格式。",
   "create.importAs": "导入为{name}",
   "create.chooseTarget": "选择导入目标",
   "create.chooseFile": "选择文件",
