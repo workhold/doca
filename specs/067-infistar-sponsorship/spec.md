@@ -2,7 +2,7 @@
 
 **Level**: standard
 
-**Status**: accepted
+**Status**: verified
 
 **Created**: 2026-12-17
 
@@ -35,14 +35,18 @@ Doca already accepts `provider: "compatible"` and an HTTPS `baseUrl` in the vend
 - [x] T001 Add Web preset metadata and website links, localize the labels, and document model setup. (AC-001, AC-002)
 - [x] T002 Add the supplied banners and copy to the repository READMEs. (AC-003)
 - [x] T003 Check the vendor form, saved connection, registration targets and README assets. (AC-001, AC-002, AC-003)
-- [ ] T004 Verify the patch on the current release baseline and update release notes, version fields and installation links. (AC-001, AC-002, AC-003, AC-004)
-- [ ] T005 Publish and verify the GitHub tag, Release assets and Docker Hub manifests. (AC-004, AC-005)
+- [x] T004 Verify the patch on the current release baseline and update release notes, version fields and installation links. (AC-001, AC-002, AC-003, AC-004)
+- [x] T005 Publish and verify the GitHub tag, Release assets and Docker Hub manifests. (AC-004, AC-005)
 
 ## Validation
 
-**Result**: partial
+**Result**: passed
 
 - **AC-001** passed in Chromium against the production Web build and an isolated SQLite instance. The Infistar option filled the supplied endpoint and saved a `compatible` vendor. Reopening recovered the preset, and the referral link stayed visible with a trailing slash. Entering a different host hid the referral link. The model catalog called the expected `/v1/models` URL with a fixture key and received a mocked response.
 - **AC-002** passed through all 17 entries in the vendor selector. The browser opened the exact Infistar referral URL in a new tab intercepted by the test harness. The form checks covered English, a 410 px Simplified Chinese viewport, and French with the English sponsor labels.
 - **AC-003** passed for all eight root READMEs. The verification compared each banner with the original attachment byte for byte, checked both 1280 × 640 dimensions, and confirmed the banner and text destinations. The seven non-Simplified Chinese sponsor sections match the English README.
 - Doca 0.3.23 with this change passed TypeScript, the Web build, `pnpm sdd:check`, `pnpm docs:check`, `git diff --check`, and 151 cases across `ai-providers`, `ai`, `i18n`, and `i18n-coverage`. The Chromium 159.0.8154.60 report and screenshots are under `artifacts/verification/infistar-sponsorship/`. Live registration and real-key requests are outside this verification run.
+- **AC-001**, **AC-002**, and **AC-003** passed again on the 0.3.25 candidate with the frozen lockfile, including all 151 focused tests, isolated Chromium, the full application build, and the editor source check. The published Web archive matches its GitHub SHA-256 digest and contains both Infistar URLs. The follow-up README change moved the same sponsor blocks after Docker quick start in all eight editions. [Release PR](https://github.com/workhold/doca/pull/258) · [README placement](https://github.com/workhold/doca/pull/259)
+- **AC-004** passed on the public GitHub release. The `v0.3.25` tag resolves to merged revision `51ba56b289ed2dc7a961f42bb2b07b145da6c562`. The release workflow published the Web, Compose, deployment, and SDK assets and passed both Debian 12 native smoke tests. Windows NSIS and MSI installers came from the successful Windows release job. The hosted macOS job stayed queued, so the universal DMG was built locally from the tag and checked for version 0.3.25, both Intel and Apple silicon architectures, and the bundled Infistar settings. All 18 attachments were present, and the eight SHA-256 sidecars matched the published asset digests. The standalone Compose file resolves to `docker.io/smartdoca/doca:0.3.25`. [GitHub Release](https://github.com/workhold/doca/releases/tag/v0.3.25) · [Release workflow](https://github.com/workhold/doca/actions/runs/50084072014) · [Desktop workflow](https://github.com/workhold/doca/actions/runs/50084071867)
+- **AC-005** passed against Docker Hub on 2026-12-17. `smartdoca/doca:0.3.25` and `smartdoca/doca:latest` serve image index `sha256:d2b8a1134b1fb5a9b97d7380b5d5245e5dbc18067c14ef227f55a0cc6619efd0`. The Linux AMD64 and ARM64 manifests match the accepted native runners' manifests and configs. Both images identify revision `51ba56b289ed2dc7a961f42bb2b07b145da6c562` and version `0.3.25`. [Container workflow](https://github.com/workhold/doca/actions/runs/50084072865) · [Docker Hub](https://hub.docker.com/r/smartdoca/doca/tags?name=0.3.25)
+- Raw verification receipts are under `artifacts/verification/release-0.3.25/`.
