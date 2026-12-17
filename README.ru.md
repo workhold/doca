@@ -28,7 +28,7 @@
 Подготовьте Docker Engine, Docker Compose и адрес сайта по HTTP(S). Скачайте файл Compose, задайте `DOCA_ORIGIN` и сгенерируйте отдельный мастер-ключ учётных данных. Затем запустите сервис.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.24/doca-compose-v0.3.24.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.25/doca-compose-v0.3.25.yaml -o compose.yaml
 ```
 
 ```sh
@@ -74,6 +74,16 @@ docker compose exec doca bash docker/admin.sh bootstrap
 ![Рабочая область настольной версии Doca с несколькими вкладками и выбором сервера](docs/images/ru/desktop-workspace.jpg)
 
 <p align="center"><sub>Рабочая область настольной версии Doca 0.3.0</sub></p>
+
+## Sponsor
+
+[![Doca × Infistar (无限星河AI) sponsor banner](docs/images/sponsors/infistar-bilingual.jpg)](https://www.infistar.cc/register?aff=DOCA&ref_source=link)
+
+**Doca × Infistar (无限星河AI)**｜低至官方 0.1 折 · Claude, GPT, Gemini, Grok, DeepSeek & more — one key, up to 99% off.
+
+100% 官方纯血可验真 / 1,000+ redundant routes with auto failover / 200+ models from 16 brands under one key / Recommended by 100+ top OSS / AI assistant, browser extension & MCP ready
+
+Sign up via [Doca’s referral link](https://www.infistar.cc/register?aff=DOCA&ref_source=link) for ¥5 free.
 
 ## Разработка из исходного кода
 

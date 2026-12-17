@@ -17,8 +17,11 @@
 
 在「管理后台 → AI」新增厂商，填写 API 基础地址和对应账号的密钥，再从厂商目录选择模型或填写模型 ID。基础地址填写到协议前缀，Doca 会拼接模型列表和推理路径。OpenAI 和 Azure 连接测试会识别 Responses API 或 Chat Completions。Claude 与 Gemini 使用各自原生协议，兼容厂商使用 Chat Completions。
 
+厂商表单提供所选预设的官网入口。选择 Infistar 后，可通过 Doca 专属链接注册并获取 API Key。
+
 | 厂商 | 新建连接填写方式 |
 | --- | --- |
+| Infistar 无限星河AI | 选择 Infistar，自动填入 `https://infistar.cc/v1`。填写注册后获取的 API Key，即可使用 OpenAI 兼容协议连接。[Doca 专属注册链接](https://www.infistar.cc/register?aff=DOCA&ref_source=link) |
 | DeepSeek | 使用 `https://api.deepseek.com`，模型可选 `deepseek-flash` 或 `deepseek-v4-pro`。[DeepSeek API](https://api-docs.deepseek.com/) |
 | 阿里云百炼 | 填写控制台给出的业务空间专属 Base URL，例如北京的 `https://your-workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。使用该业务空间及地域对应的密钥。[百炼 Base URL](https://help.aliyun.com/zh/model-studio/base-url) |
 | Azure OpenAI | 使用资源的 `/openai/v1` 基础地址与部署名称。v1 的 API 版本字段留空。[Microsoft Foundry 模型端点](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints) |

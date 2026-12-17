@@ -28,7 +28,7 @@
 Docker Engine, Docker Compose 및 사이트의 HTTP(S) 주소를 준비합니다. Compose 파일을 내려받고 `DOCA_ORIGIN`과 새로 생성한 자격 증명용 마스터 키를 설정한 뒤 실행합니다.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.24/doca-compose-v0.3.24.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.25/doca-compose-v0.3.25.yaml -o compose.yaml
 ```
 
 ```sh
@@ -74,6 +74,16 @@ docker compose exec doca bash docker/admin.sh bootstrap
 ![여러 탭과 서버 전환 메뉴가 있는 Doca 데스크톱 작업 공간](docs/images/ko/desktop-workspace.jpg)
 
 <p align="center"><sub>Doca 0.3.0 데스크톱 작업 공간</sub></p>
+
+## Sponsor
+
+[![Doca × Infistar (无限星河AI) sponsor banner](docs/images/sponsors/infistar-bilingual.jpg)](https://www.infistar.cc/register?aff=DOCA&ref_source=link)
+
+**Doca × Infistar (无限星河AI)**｜低至官方 0.1 折 · Claude, GPT, Gemini, Grok, DeepSeek & more — one key, up to 99% off.
+
+100% 官方纯血可验真 / 1,000+ redundant routes with auto failover / 200+ models from 16 brands under one key / Recommended by 100+ top OSS / AI assistant, browser extension & MCP ready
+
+Sign up via [Doca’s referral link](https://www.infistar.cc/register?aff=DOCA&ref_source=link) for ¥5 free.
 
 ## 소스 코드로 개발하기
 

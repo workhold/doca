@@ -28,7 +28,7 @@
 Docker Engine、Docker Compose、サイトを公開する HTTP(S) の URL を用意します。Compose ファイルをダウンロードし、`DOCA_ORIGIN` と専用に生成した資格情報用のマスターキーを設定してから起動します。
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.24/doca-compose-v0.3.24.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.25/doca-compose-v0.3.25.yaml -o compose.yaml
 ```
 
 ```sh
@@ -74,6 +74,16 @@ docker compose exec doca bash docker/admin.sh bootstrap
 ![複数のタブとサーバー切り替えが表示された Doca デスクトップ版の作業スペース](docs/images/ja/desktop-workspace.jpg)
 
 <p align="center"><sub>Doca 0.3.0 デスクトップ版の作業スペース</sub></p>
+
+## Sponsor
+
+[![Doca × Infistar (无限星河AI) sponsor banner](docs/images/sponsors/infistar-bilingual.jpg)](https://www.infistar.cc/register?aff=DOCA&ref_source=link)
+
+**Doca × Infistar (无限星河AI)**｜低至官方 0.1 折 · Claude, GPT, Gemini, Grok, DeepSeek & more — one key, up to 99% off.
+
+100% 官方纯血可验真 / 1,000+ redundant routes with auto failover / 200+ models from 16 brands under one key / Recommended by 100+ top OSS / AI assistant, browser extension & MCP ready
+
+Sign up via [Doca’s referral link](https://www.infistar.cc/register?aff=DOCA&ref_source=link) for ¥5 free.
 
 ## ソースコードから開発する
 
