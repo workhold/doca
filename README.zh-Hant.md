@@ -46,6 +46,16 @@ docker compose exec doca bash docker/admin.sh bootstrap
 
 ![Doca · 工作區](docs/images/zh-hant/workspace.jpg)
 
+## Sponsor
+
+[![Doca × Infistar (无限星河AI) sponsor banner](docs/images/sponsors/infistar-bilingual.jpg)](https://www.infistar.cc/register?aff=DOCA&ref_source=link)
+
+**Doca × Infistar (无限星河AI)**｜低至官方 0.1 折 · Claude, GPT, Gemini, Grok, DeepSeek & more — one key, up to 99% off.
+
+100% 官方纯血可验真 / 1,000+ redundant routes with auto failover / 200+ models from 16 brands under one key / Recommended by 100+ top OSS / AI assistant, browser extension & MCP ready
+
+Sign up via [Doca’s referral link](https://www.infistar.cc/register?aff=DOCA&ref_source=link) for ¥5 free.
+
 ## 五種協作編輯器
 
 即時共同編輯、留言和檢視版本記錄。用知識庫整理文件，也可以連接自己的 AI 模型來處理有權限存取的資料。
@@ -74,16 +84,6 @@ docker compose exec doca bash docker/admin.sh bootstrap
 ![Doca 桌面版的多分頁工作區與站台切換入口](docs/images/zh-hant/desktop-workspace.jpg)
 
 <p align="center"><sub>Doca 0.3.0 桌面版工作區</sub></p>
-
-## Sponsor
-
-[![Doca × Infistar (无限星河AI) sponsor banner](docs/images/sponsors/infistar-bilingual.jpg)](https://www.infistar.cc/register?aff=DOCA&ref_source=link)
-
-**Doca × Infistar (无限星河AI)**｜低至官方 0.1 折 · Claude, GPT, Gemini, Grok, DeepSeek & more — one key, up to 99% off.
-
-100% 官方纯血可验真 / 1,000+ redundant routes with auto failover / 200+ models from 16 brands under one key / Recommended by 100+ top OSS / AI assistant, browser extension & MCP ready
-
-Sign up via [Doca’s referral link](https://www.infistar.cc/register?aff=DOCA&ref_source=link) for ¥5 free.
 
 ## 從原始碼開發
 
