@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.25",
+        "0.3.25 · Infistar sponsorship",
+        "0.3.25 · Infistar 赞助接入",
+        true
+      ],
+      [
         "releases/0.3.24",
         "0.3.24 · Rich text and workspace",
         "0.3.24 · 富文本和工作台",

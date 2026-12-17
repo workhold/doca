@@ -25,12 +25,12 @@
 
 ## Docker 快速开始
 
-全新单机安装使用 SQLite、本地文件存储和一份 Compose 配置，需要 Docker Engine、Docker Compose 和 HTTP(S) 反向代理。已有部署更换版本前，先阅读[发行要求](https://workhold.github.io/doca/#/zh-cn/releases/0.3.24)，保留原项目名、持久卷、数据库、附件和主密钥。
+全新单机安装使用 SQLite、本地文件存储和一份 Compose 配置，需要 Docker Engine、Docker Compose 和 HTTP(S) 反向代理。已有部署更换版本前，先阅读[发行要求](https://workhold.github.io/doca/#/zh-cn/releases/0.3.25)，保留原项目名、持久卷、数据库、附件和主密钥。
 
 ```sh
 # 1. 在固定部署目录下载单文件配置
 mkdir doca && cd doca
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.24/doca-compose-v0.3.24.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.25/doca-compose-v0.3.25.yaml -o compose.yaml
 
 # 2. 用 openssl rand -hex 32 生成主密钥
 # 编辑 compose.yaml，填写 DOCA_ORIGIN 和 DOCA_CREDENTIAL_MASTER_KEY
@@ -151,10 +151,20 @@ Doca 的官方 DeepSeek Harness（DSH）插件把 Doca 带进 DSH 的对话：�
 - [部署与配置](https://workhold.github.io/doca/#/zh-cn/operations/deployment)
 - [插件开发](https://workhold.github.io/doca/#/zh-cn/plugins/plugin-development)
 - [HTTP API](https://workhold.github.io/doca/#/zh-cn/reference/api)，运行中的应用还提供 `/api/openapi.json`。
-- [发行记录](https://workhold.github.io/doca/#/zh-cn/releases/0.3.24)
+- [发行记录](https://workhold.github.io/doca/#/zh-cn/releases/0.3.25)
 - [文档源码](docs/README.zh-CN.md)
 
 预览文档时，执行 `pnpm docs:dev` 并打开 `http://127.0.0.1:39140/#/zh-cn/`。`pnpm docs:check` 校验语言版本和本地链接。GitHub Pages 设置见[文档维护](docs/documentation.zh-CN.md)。
+
+## 赞助商
+
+[![Doca × Infistar 无限星河AI 赞助横幅](docs/images/sponsors/infistar-zh-cn.jpg)](https://www.infistar.cc/register?aff=DOCA&ref_source=link)
+
+**Doca × Infistar 无限星河AI**｜Claude、GPT、Gemini、Grok、DeepSeek 等全家桶，一个 Key，官方价的零头。
+
+低至官方 0.1 折，省 99%。100% 官方纯血模型，每个模型都能验真。上千线路安全冗余自动切换。200+ 个模型、16 个品牌一个 Key 全搞定。100+ 顶级开源项目推荐。AI 助手、浏览器插件和 MCP 随时配模型。
+
+Doca 用户通过[专属链接](https://www.infistar.cc/register?aff=DOCA&ref_source=link)注册直接送 ¥5。
 
 ## 源码开发
 

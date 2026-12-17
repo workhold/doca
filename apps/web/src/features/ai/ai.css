@@ -990,6 +990,13 @@ body.ai-panel-resizing {
 .ai-config-dialog .ai-field-wide {
   grid-column: 1 / -1;
 }
+.ai-config-dialog .ai-provider-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  font-size: 13px;
+}
 .ai-config-dialog input,
 .ai-config-dialog select,
 .ai-config-dialog textarea {

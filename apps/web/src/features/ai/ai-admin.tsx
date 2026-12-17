@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from "react";
 import {
   Boxes,
+  ExternalLink,
   SlidersHorizontal,
   Plus,
   Sparkles,
@@ -26,12 +27,16 @@ import {
   type ImageOperation,
 } from "@core/modules/ai/image-model-catalog.js";
 import {
-  aiProviders,
   providerPreset,
   embeddingSource,
   embeddingApi,
   type AIProviderId,
 } from "@core/modules/ai/providers.js";
+import {
+  vendorPresetId,
+  vendorPresets,
+  type VendorPresetId,
+} from "./ai-vendor-presets.js";
 import { api } from "@web/shared/api.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { Dialog } from "@web/features/documents/dialogs.js";
@@ -154,27 +159,7 @@ function adminNotice(notice: AdminNotice, t: Translator, locale: Locale) {
 }
 export function AIAdmin() {
   const { t, locale } = useI18n();
-  const providerLabel = (id: string) => {
-    const key = {
-      openai: "aiAdmin.provider.openai",
-      anthropic: "aiAdmin.provider.anthropic",
-      google: "aiAdmin.provider.google",
-      azure: "aiAdmin.provider.azure",
-      deepseek: "aiAdmin.provider.deepseek",
-      qwen: "aiAdmin.provider.qwen",
-      doubao: "aiAdmin.provider.doubao",
-      moonshot: "aiAdmin.provider.moonshot",
-      zhipu: "aiAdmin.provider.zhipu",
-      minimax: "aiAdmin.provider.minimax",
-      mistral: "aiAdmin.provider.mistral",
-      groq: "aiAdmin.provider.groq",
-      openrouter: "aiAdmin.provider.openrouter",
-      siliconflow: "aiAdmin.provider.siliconflow",
-      ollama: "aiAdmin.provider.ollama",
-      compatible: "aiAdmin.provider.compatible",
-    }[id] as MessageKey | undefined;
-    return key ? t(key) : providerPreset(id).name;
-  };
+  const providerLabel = (id: VendorPresetId) => t(`aiAdmin.provider.${id}`);
 
   const [config, setConfig] = useState<any>(null),
     [revision, setRevision] = useState(0);
@@ -255,6 +240,11 @@ export function AIAdmin() {
   const vendor = config.vendors.find((v: any) => v.id === selected);
   const children = config.models.filter((m: any) => m.vendorId === selected);
   const d = edit?.draft;
+  const editingVendorPresetId =
+    edit?.type === "vendor" ? vendorPresetId(d) : undefined;
+  const editingVendorPreset = vendorPresets.find(
+    (preset) => preset.id === editingVendorPresetId,
+  );
   const modelVendor = config.vendors.find((v: any) => v.id === d?.vendorId);
   const modelProtocol = providerPreset(modelVendor?.provider).protocol;
   const suggestedModels = providerExamples[modelVendor?.provider as AIProviderId]?.models ?? [];
@@ -703,7 +693,7 @@ export function AIAdmin() {
                   <span className={`ai-status ${v.enabled ? "on" : ""}`}>
                     {v.enabled ? t("aiAdmin.enabled") : t("aiAdmin.disabled")}
                   </span>
-                  <small>{providerLabel(v.provider)}</small>
+                  <small>{providerLabel(vendorPresetId(v))}</small>
                   <span className="ai-card-url">{v.baseUrl}</span>
                   <span className="ai-muted">
                     {t("aiAdmin.vendorSummary", {
@@ -997,21 +987,24 @@ export function AIAdmin() {
                     {t("aiAdmin.vendorType")}
                     <Choice
                       label={t("aiAdmin.vendorType")}
-                      value={d.provider}
-                      onChange={(provider) => {
-                        const p = providerPreset(provider);
+                      value={editingVendorPresetId ?? d.provider}
+                      onChange={(id) => {
+                        const preset = vendorPresets.find(
+                          (entry) => entry.id === id,
+                        );
+                        if (!preset) return;
                         change({
-                          provider: p.id,
-                          baseUrl: p.baseUrl,
+                          provider: preset.provider,
+                          baseUrl: preset.baseUrl,
                           apiKey: "",
                           hasKey: false,
                           apiVersion: "",
-                          name: d.name || providerLabel(p.id),
+                          name: d.name || providerLabel(preset.id),
                         });
                       }}
-                      options={aiProviders.map((p) => ({
-                        value: p.id,
-                        label: providerLabel(p.id),
+                      options={vendorPresets.map((preset) => ({
+                        value: preset.id,
+                        label: providerLabel(preset.id),
                       }))}
                     />
                   </label>
@@ -1035,6 +1028,21 @@ export function AIAdmin() {
                       onChange={(e) => change({ baseUrl: e.target.value })}
                     />
                   </label>
+                  {editingVendorPreset?.website && (
+                    <a
+                      className="ai-field-wide ai-provider-link"
+                      href={editingVendorPreset.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink size={14} aria-hidden="true" />
+                      {t(
+                        editingVendorPreset.id === "infistar"
+                          ? "aiAdmin.infistarSignup"
+                          : "aiAdmin.vendorWebsite",
+                      )}
+                    </a>
+                  )}
                   <label className="ai-field-wide">
                     {t("aiAdmin.apiKey")}
                     <Input.Password

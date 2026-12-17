@@ -28,7 +28,7 @@
 Necesitas Docker Engine, Docker Compose y una dirección HTTP(S) para el sitio. Descarga el archivo Compose, configura `DOCA_ORIGIN` y genera una clave maestra de credenciales exclusiva antes de arrancar.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.24/doca-compose-v0.3.24.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.25/doca-compose-v0.3.25.yaml -o compose.yaml
 ```
 
 ```sh
@@ -74,6 +74,16 @@ Capturas de una instalación aislada de Doca 0.3.0 con la interfaz y los documen
 ![Espacio de trabajo de escritorio de Doca con varias pestañas y el selector de servidor](docs/images/es/desktop-workspace.jpg)
 
 <p align="center"><sub>Espacio de trabajo de escritorio de Doca 0.3.0</sub></p>
+
+## Sponsor
+
+[![Doca × Infistar (无限星河AI) sponsor banner](docs/images/sponsors/infistar-bilingual.jpg)](https://www.infistar.cc/register?aff=DOCA&ref_source=link)
+
+**Doca × Infistar (无限星河AI)**｜低至官方 0.1 折 · Claude, GPT, Gemini, Grok, DeepSeek & more — one key, up to 99% off.
+
+100% 官方纯血可验真 / 1,000+ redundant routes with auto failover / 200+ models from 16 brands under one key / Recommended by 100+ top OSS / AI assistant, browser extension & MCP ready
+
+Sign up via [Doca’s referral link](https://www.infistar.cc/register?aff=DOCA&ref_source=link) for ¥5 free.
 
 ## Desarrollo desde el código fuente
 
