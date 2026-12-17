@@ -120,6 +120,74 @@
 .editor-content .rich-editor {
   min-height: 400px;
 }
+#editor-paste-notice-slot {
+  position: relative;
+  z-index: 25;
+  flex: none;
+}
+.markdown-paste-position {
+  position: absolute;
+  inset: 12px 0 auto;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding-inline: 12px;
+}
+.markdown-paste-notice {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid light-dark(#d6e2fa, var(--doca-dark-blue-line, #556f9c));
+  border-radius: 10px;
+  background: light-dark(#f5f8ff, var(--doca-dark-surface, #1b1d20));
+  color: light-dark(#34476a, var(--doca-dark-text, #f0f1f3));
+  box-shadow: 0 3px 14px #172a4b21;
+  font-size: 13px;
+  pointer-events: auto;
+}
+.markdown-paste-notice > svg {
+  flex: none;
+  color: light-dark(#2d62c7, var(--doca-dark-blue-text, #a3c2ff));
+}
+.markdown-paste-notice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.markdown-paste-notice button:focus-visible {
+  outline: 2px solid light-dark(#3a6bd0, var(--doca-dark-blue-text, #a3c2ff));
+  outline-offset: 2px;
+}
+.markdown-paste-convert {
+  padding: 6px 12px;
+  font: inherit;
+  font-weight: 600;
+  box-shadow: 0 1px 2px #172a4b33;
+}
+.markdown-paste-convert:active:not(:disabled) {
+  box-shadow: none;
+}
+.markdown-paste-convert:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.markdown-paste-dismiss {
+  flex: none;
+  width: 30px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+.markdown-paste-dismiss:hover {
+  background: light-dark(#e1ebff, var(--doca-dark-blue-bg, #263653));
+}
 .document-outline {
   position: sticky;
   top: 18px;

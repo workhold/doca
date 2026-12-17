@@ -3,6 +3,31 @@
   .app-shell:not(.public-view) {
     grid-template-columns: 260px minmax(0, 1fr);
   }
+  .app-shell.library-split-view {
+    position: relative;
+    grid-template-columns: var(--library-sidebar-width, 260px) minmax(0, 1fr);
+  }
+}
+.library-sidebar-resize {
+  position: absolute;
+  z-index: 30;
+  inset: 0 auto 0 calc(var(--library-sidebar-width, 260px) - 6px);
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.library-sidebar-resize::before {
+  content: "";
+  position: absolute;
+  inset: 0 5px;
+}
+.library-sidebar-resize:is(:hover, :focus-visible, [data-dragging])::before {
+  background: var(--brand);
+}
+.library-split-view:has(.library-sidebar-resize[data-dragging]) {
+  cursor: col-resize;
+  user-select: none;
 }
 .sidebar .sidebar-tree-heading {
   margin: 24px 8px 8px;

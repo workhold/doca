@@ -103,6 +103,7 @@ import { publicWorkspaceUrl } from "@web/shared/desktop-context.js";
 import { mentionPlugin, DocumentMentions } from "@web/features/documents/document-mentions.js";
 import { DocaYjsDocument as YjsDocument } from "@core/modules/documents/codecs/rich-runtime.js";
 import { pluginElementPlugin, RichPluginElements } from "./rich-plugin-elements.js";
+import { useMarkdownPaste } from "./markdown-paste-prompt.js";
 const documentPlugins = [mentionPlugin, documentLinkPlugin, pluginElementPlugin];
 type Anchor = RichAnchor;
 export function DocumentEditor({
@@ -236,6 +237,7 @@ function RichDocument({
   const [toolbarHandle, setToolbarHandle] =
     useState<RichTextEditorHandle | null>(null);
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
+  const [pasteNoticeSlot, setPasteNoticeSlot] = useState<HTMLElement | null>(null);
   const unsaved = useRef(false);
   const epoch = useRef<string | undefined>(undefined);
   const [selectionRevision, setSelectionRevision] = useState(0);
@@ -371,6 +373,7 @@ function RichDocument({
   useEffect(() => {
     setLiveInfo(document.getElementById("document-live-info"));
     setToolbarSlot(document.getElementById("editor-toolbar-slot"));
+    setPasteNoticeSlot(document.getElementById("editor-paste-notice-slot"));
     const measure = () => {
       const root = shell.current;
       if (!root) return;
@@ -615,6 +618,9 @@ function RichDocument({
   );
   const editable =
     !reading && ready && rank >= 3 && !presenting && !blocked && (connected || localReady);
+  const markdownPaste = useMarkdownPaste(handle, contentHost, editable, revision, session.runtime.undoManager);
+  const pastePlugin = markdownPaste.plugin;
+  const liveDocumentPlugins = useMemo(() => [...documentPlugins, pastePlugin], [pastePlugin]);
   useEffect(() => {
     let frame = 0;
     const update = () => {
@@ -783,6 +789,7 @@ function RichDocument({
       className={`document-editor-shell ${compact ? "compact-document" : ""}`}
       onKeyDownCapture={(e) => {
         if ((e.target as HTMLElement).closest(".rich-comment-composer")) return;
+        if (e.key === "Escape") markdownPaste.dismiss();
         if (
           (e.metaKey || e.ctrlKey) &&
           e.altKey &&
@@ -893,6 +900,9 @@ function RichDocument({
           />,
           toolbarSlot,
         )}
+      {pasteNoticeSlot &&
+        markdownPaste.notice &&
+        createPortal(markdownPaste.notice, pasteNoticeSlot)}
       {liveInfo &&
         createPortal(
           <span className="document-live-details">
@@ -1059,6 +1069,7 @@ function RichDocument({
             }
           }}
           onPasteCapture={(e) => {
+            markdownPaste.capture(e.nativeEvent);
             if (editable && (e.target as HTMLElement).closest("[data-slate-editor]") && e.clipboardData.files.length) {
               const problem = Array.from(e.clipboardData.files).map(documentUploadProblem).find(Boolean);
               if (problem) {
@@ -1134,7 +1145,7 @@ function RichDocument({
                   onChange={selectionChanged}
                   firstLineTitle
                   headingFolding={!presenting}
-                  plugins={documentPlugins}
+                  plugins={liveDocumentPlugins}
                   initialValue={session.runtime.getValue()}
                   collaboration={adapter}
                   resources={resources}

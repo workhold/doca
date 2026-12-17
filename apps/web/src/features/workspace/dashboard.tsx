@@ -396,7 +396,7 @@ export function Dashboard({
             <button onClick={(event) => upload(event.currentTarget)}>
               <span className="quick-icon"><Upload size={22} /></span>
               <span>
-                <strong>{t("home.upload")}</strong>
+                <strong>{t("create.importLocal")}</strong>
                 <small>{t("home.uploadHint")}</small>
               </span>
               <ArrowUpRight size={17} />

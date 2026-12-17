@@ -28,7 +28,7 @@
 .create-popover {
   position: fixed;
   z-index: 120;
-  width: 210px;
+  width: 242px;
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
@@ -100,6 +100,41 @@
 }
 .create-popover button:hover {
   background: light-dark(#f0f4ff, var(--doca-dark-hover, #2a2e35));
+}
+.create-import-popover {
+  width: 280px;
+}
+.create-import-file {
+  padding: 8px 9px;
+}
+.create-import-file strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.create-import-actions {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--line-soft);
+}
+.create-import-actions > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.create-import-actions .create-import-info {
+  width: auto;
+  padding: 7px;
+}
+.create-import-help {
+  margin: 0 4px 4px;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--hover);
+}
+.create-import-help small {
+  font-size: 12px;
+  line-height: 1.5;
 }
 .modal.modal-gallery {
   width: min(1080px, 100%);
