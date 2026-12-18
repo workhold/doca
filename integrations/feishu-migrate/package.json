@@ -1,0 +1,48 @@
+{
+  "name": "@smartdoca/feishu-migrate",
+  "version": "0.1.164",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/workhold/doca.git",
+    "directory": "integrations/feishu-migrate"
+  },
+  "description": "Feishu to Doca migration plugin",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "node build.mjs",
+    "check": "pnpm typecheck && pnpm test && node --check web/index.js && pnpm build && pnpm --dir ../.. test:feishu-migrate:host"
+  },
+  "devDependencies": {
+    "@smartdoca/plugin-sdk": "workspace:*",
+    "@smartdoca/sheet": "0.2.24",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "fflate": "^0.8.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.11",
+    "@types/node": "^26.4.1",
+    "esbuild": "^0.28.2"
+  },
+  "doca": {
+    "dataVersion": "3",
+    "storage": "host",
+    "manifest": "./manifest.json",
+    "server": "./dist/server.js",
+    "web": {
+      "directory": "./web",
+      "entry": "./index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "manifest.json",
+    "web",
+    "README.md"
+  ]
+}

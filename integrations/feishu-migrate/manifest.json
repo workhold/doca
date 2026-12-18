@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "doca.feishu-migrate",
+  "version": "0.1.164",
+  "displayName": "飞书迁移",
+  "description": "将飞书云文档、表格、素材与历史评论迁移到 Doca",
+  "sdkRange": "^0.2.0"
+}
