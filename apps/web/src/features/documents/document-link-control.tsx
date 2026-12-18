@@ -107,6 +107,7 @@ export function DocumentLinkControl({
           if (menu.current) menu.current.open = false;
           setError("");
           setUrl("");
+          handle.commands.focus();
         }}
       >
         <input

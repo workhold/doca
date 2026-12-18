@@ -41,8 +41,12 @@ type ShareState = {
   sharingEnabled: boolean;
   supportsDescendants: boolean;
 };
-const linkUrl = (l: ShareLink) =>
-  publicWorkspaceUrl(`#/s/${l.token}`);
+type LinkSettings = Partial<
+  Pick<ShareLink, "role" | "includeDescendants" | "maxMembers" | "expiresAt">
+>;
+type CopyableLink = Pick<ShareLink, "id" | "token">;
+const linkUrl = (l: CopyableLink) =>
+  l.token ? publicWorkspaceUrl(`#/s/${l.token}`) : null;
 export function ShareLinkSettings({
   id,
   changed,
@@ -61,13 +65,10 @@ export function ShareLinkSettings({
   const { t, locale } = useI18n();
   const [items, setItems] = useState<ShareLink[]>([]),
     [revokedItems, setRevokedItems] = useState<ShareLink[]>([]),
-    [role, setRole] = useState("reader"),
-    [includeDescendants, setIncludeDescendants] = useState(true),
     [supportsDescendants, setSupportsDescendants] = useState(true),
-    [maxMembers, setMaxMembers] = useState<number | null>(1),
     [limitOpen, setLimitOpen] = useState(false),
     [draftMaxMembers, setDraftMaxMembers] = useState("1"),
-    [expires, setExpires] = useState(""),
+    [draftExpiry, setDraftExpiry] = useState<string | null>(null),
     [recordsOpen, setRecordsOpen] = useState(false),
     [recordTab, setRecordTab] = useState<"active" | "revoked">("active"),
     [expandedMembers, setExpandedMembers] = useState<string | null>(null),
@@ -81,7 +82,22 @@ export function ShareLinkSettings({
     [fallback, setFallback] = useState("");
   const limitMenu = useRef<HTMLDivElement>(null);
   const limitTrigger = useRef<HTMLButtonElement>(null);
+  const mutationPending = useRef(false);
   const [limitPosition, setLimitPosition] = useState({ top: 0, left: 0 });
+  const currentLink = items.find(
+    (link) => link.enabled && !link.expired && allowedRoles.includes(link.role),
+  );
+  const role = currentLink?.role ?? "reader";
+  const includeDescendants =
+    supportsDescendants && (currentLink?.includeDescendants ?? true);
+  const maxMembers = currentLink ? currentLink.maxMembers : 1;
+  const expiresAt = currentLink?.expiresAt ?? null;
+  const expiryDate = expiresAt ? new Date(expiresAt) : null;
+  const localExpiry = expiryDate
+    ? new Date(expiryDate.getTime() - expiryDate.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, -1)
+    : "";
   useEffect(() => {
     if (inheritedEnabled !== undefined) setEnabled(inheritedEnabled);
   }, [inheritedEnabled]);
@@ -130,7 +146,6 @@ export function ShareLinkSettings({
     setRevokedItems(r.revokedItems);
     setEnabled(r.sharingEnabled);
     setSupportsDescendants(r.supportsDescendants);
-    return r.items;
   }
   useEffect(() => {
     let alive = true;
@@ -142,6 +157,7 @@ export function ShareLinkSettings({
     setRecordsOpen(false);
     setRecordTab("active");
     setExpandedMembers(null);
+    setDraftExpiry(null);
     void api<ShareState>(`${basePath}/share-link`)
       .then((r) => {
         if (alive) {
@@ -149,22 +165,6 @@ export function ShareLinkSettings({
           setRevokedItems(r.revokedItems);
           setEnabled(r.sharingEnabled);
           setSupportsDescendants(r.supportsDescendants);
-          const first = r.items.find(
-            (l) => l.enabled && !l.expired && allowedRoles.includes(l.role),
-          );
-          setRole(first?.role ?? "reader");
-          setIncludeDescendants(
-            r.supportsDescendants && (first?.includeDescendants ?? true),
-          );
-          setMaxMembers(first ? first.maxMembers : 1);
-          const end = first?.expiresAt ? new Date(first.expiresAt) : null;
-          setExpires(
-            end
-              ? new Date(end.getTime() - end.getTimezoneOffset() * 60000)
-                  .toISOString()
-                  .slice(0, -1)
-              : "",
-          );
           setReady(true);
         }
       })
@@ -174,28 +174,35 @@ export function ShareLinkSettings({
     return () => {
       alive = false;
     };
-  }, [id]);
-  async function toggle(next: boolean) {
+  }, [basePath]);
+  async function mutateLink(action: () => Promise<void>) {
+    if (mutationPending.current) return;
+    mutationPending.current = true;
     setBusy(true);
     setError("");
+    setCopied("");
+    setFallback("");
     try {
-      await api(`${basePath}/share-links/enabled`, "PUT", {
-        enabled: next,
-      });
-      setAdvanced(false);
-      setCopied("");
-      setFallback("");
-      setConfirm("");
+      await action();
       await load();
       await changed?.();
     } catch (e) {
       setError((e as Error).message);
       await load().catch(() => {});
     } finally {
+      mutationPending.current = false;
       setBusy(false);
     }
   }
-  async function copy(l: ShareLink) {
+  async function toggle(next: boolean) {
+    await mutateLink(async () => {
+      await api(`${basePath}/share-links/enabled`, "PUT", { enabled: next });
+      setAdvanced(false);
+      setConfirm("");
+    });
+  }
+  async function copy(l: CopyableLink) {
+    setError("");
     try {
       const url = linkUrl(l);
       if (!url) throw new Error(t("sharingUi.noPublicAddress"));
@@ -207,32 +214,22 @@ export function ShareLinkSettings({
       setError(t("sharingUi.manualCopyHelp"));
     }
   }
-  async function share() {
-    setBusy(true);
-    setError("");
-    try {
-      const l = await api<ShareLink>(`${basePath}/share-link`, "PUT", {
-        version: null,
+  async function saveLink(settings: LinkSettings, createAndCopy = false) {
+    if (!ready || !enabled) return;
+    const target = createAndCopy ? undefined : currentLink;
+    await mutateLink(async () => {
+      const link = await api<CopyableLink>(`${basePath}/share-link`, "PUT", {
+        version: target?.version ?? null,
         enabled: true,
         role,
-        includeDescendants: supportsDescendants && includeDescendants,
-        maxMembers,
-        expiresAt: expires ? new Date(expires).toISOString() : null,
+        ...(target ? {} : { includeDescendants, maxMembers, expiresAt }),
+        ...settings,
       });
-      await load();
-      await changed?.();
-      await copy(l);
-    } catch (e) {
-      setError((e as Error).message);
-      await load().catch(() => {});
-    } finally {
-      setBusy(false);
-    }
+      if (createAndCopy) await copy(link);
+    });
   }
   async function change(l: ShareLink, revoke = false) {
-    setBusy(true);
-    setError("");
-    try {
+    await mutateLink(async () => {
       if (revoke)
         await api(`${basePath}/share-links/${l.id}/revoke`, "POST", {
           version: l.version,
@@ -246,32 +243,29 @@ export function ShareLinkSettings({
           maxMembers: l.maxMembers,
         });
       setConfirm("");
-      setCopied("");
-      await load();
-      await changed?.();
-    } catch (e) {
-      setError((e as Error).message);
-      await load().catch(() => {});
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   function openLimitDialog() {
     setDraftMaxMembers(maxMembers === null ? "1" : String(maxMembers));
     setLimitOpen(true);
   }
   function applyLimit(selected?: number | null) {
-    if (selected !== undefined) {
-      setMaxMembers(selected);
-      setCopied("");
-      setLimitOpen(false);
+    const value = selected === undefined ? Number(draftMaxMembers) : selected;
+    if (value !== null && (!Number.isSafeInteger(value) || value < 1)) return;
+    setLimitOpen(false);
+    if (value !== maxMembers || !currentLink)
+      void saveLink({ maxMembers: value });
+  }
+  function applyExpiry() {
+    if (draftExpiry === null) return;
+    const next = draftExpiry ? new Date(draftExpiry) : null;
+    if (next && !Number.isFinite(next.getTime())) {
+      setError(t("sharingUi.settingsFailed"));
       return;
     }
-    const value = Number.parseInt(draftMaxMembers, 10);
-    if (!Number.isInteger(value) || value < 1) return;
-    setMaxMembers(value);
-    setCopied("");
-    setLimitOpen(false);
+    setDraftExpiry(null);
+    const value = next?.toISOString() ?? null;
+    if (value !== expiresAt) void saveLink({ expiresAt: value });
   }
   const recordItems = recordTab === "active" ? items : revokedItems;
   return (
@@ -363,7 +357,7 @@ export function ShareLinkSettings({
                         type="button"
                         className="permissions-link-limit-apply"
                         disabled={
-                          !Number.isInteger(Number(draftMaxMembers)) ||
+                          !Number.isSafeInteger(Number(draftMaxMembers)) ||
                           Number(draftMaxMembers) < 1
                         }
                         onClick={() => applyLimit()}
@@ -388,10 +382,7 @@ export function ShareLinkSettings({
               aria-label={t("sharingUi.linkAccess")}
               value={role}
               disabled={busy || !ready}
-              onChange={(e) => {
-                setRole(e.target.value);
-                setCopied("");
-              }}
+              onChange={(e) => void saveLink({ role: e.target.value })}
             >
               {allowedRoles.map((r) => (
                 <option key={r} value={r}>
@@ -402,7 +393,9 @@ export function ShareLinkSettings({
             <button
               className="primary"
               disabled={busy || !ready}
-              onClick={() => void share()}
+              onClick={() =>
+                currentLink ? void copy(currentLink) : void saveLink({}, true)
+              }
             >
               <Copy size={14} />
               {copied ? t("sharingUi.copied") : t("sharingUi.copyLink")}
@@ -414,11 +407,10 @@ export function ShareLinkSettings({
                 <input
                   type="checkbox"
                   checked={includeDescendants}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setIncludeDescendants(e.target.checked);
-                    setCopied("");
-                  }}
+                  disabled={busy || !ready}
+                  onChange={(e) =>
+                    void saveLink({ includeDescendants: e.target.checked })
+                  }
                 />
                 {t("role.scope.descendants")}
               </label>
@@ -434,21 +426,44 @@ export function ShareLinkSettings({
           </div>
           {advanced && (
             <div className="permissions-link-settings">
-              <label>
-                {t("sharingUi.newExpiry")}
-                <input
-                  type="datetime-local"
-                  step="0.001"
-                  aria-label={t("sharingUi.expiry")}
-                  value={expires}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setExpires(e.target.value);
-                    setCopied("");
-                  }}
-                />
-              </label>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  applyExpiry();
+                }}
+              >
+                <label>
+                  {t("sharingUi.newExpiry")}
+                  <input
+                    type="datetime-local"
+                    step="0.001"
+                    aria-label={t("sharingUi.expiry")}
+                    value={draftExpiry ?? localExpiry}
+                    disabled={busy || !ready}
+                    onChange={(e) => setDraftExpiry(e.target.value)}
+                  />
+                </label>
+                {draftExpiry !== null && (
+                  <button
+                    type="submit"
+                    className="permissions-text-button"
+                    disabled={busy || !ready}
+                  >
+                    {t("common.confirm")}
+                  </button>
+                )}
+              </form>
               <p className="subtle">{t("sharingUi.expiryHelp")}</p>
+              {currentLink && (
+                <button
+                  type="button"
+                  className="permissions-text-button"
+                  disabled={busy}
+                  onClick={() => void saveLink({}, true)}
+                >
+                  {t("sharingUi.copyNewLink")}
+                </button>
+              )}
               <button
                 type="button"
                 className="permissions-share-records-toggle"
@@ -611,7 +626,12 @@ export function ShareLinkSettings({
                           </button>
                         )}
                         <button
-                          disabled={busy || l.expired || l.revoked || !allowedRoles.includes(l.role)}
+                          disabled={
+                            busy ||
+                            l.expired ||
+                            l.revoked ||
+                            !allowedRoles.includes(l.role)
+                          }
                           onClick={() => void change(l)}
                         >
                           {l.revoked
@@ -621,7 +641,9 @@ export function ShareLinkSettings({
                               : t("sharingUi.enable")}
                         </button>
                         <button
-                          disabled={busy || l.revoked || !allowedRoles.includes(l.role)}
+                          disabled={
+                            busy || l.revoked || !allowedRoles.includes(l.role)
+                          }
                           onClick={() => setConfirm(l.id)}
                         >
                           {t("sharingUi.revoke")}
