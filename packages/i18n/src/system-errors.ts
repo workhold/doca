@@ -35,6 +35,9 @@ export function decodeSystemError(value: string): SystemErrorReason | undefined 
 type Translator = (key: MessageKey, values?: MessageValues) => string;
 
 const reasonKeys = {
+  invalid_member_batch: "permissionsUi.batchInvalid",
+  invalid_admin_document_directory: "admin.documentViewInvalidDirectory",
+  admin_document_preview_unsupported: "admin.documentViewUnsupported",
   plugin_policies_unavailable: "error.system.pluginPoliciesUnavailable",
   group_invalid: "groups.error.invalid",
   group_unavailable: "groups.error.unavailable",

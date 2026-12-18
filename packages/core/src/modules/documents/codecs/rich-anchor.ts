@@ -18,7 +18,7 @@ export type ResolvedRichAnchor = {
   inputRange?: [number, number];
 };
 type Runtime = Pick<YjsDocument, "createCommentAnchor" | "createCodeCommentAnchor" | "resolveTextCommentAnchor" | "getValue">;
-export const RICH_BLOCK_ANCHOR_TYPES = new Set(["image", "video", "attachment", "flowchart", "mindmap"]);
+export const RICH_BLOCK_ANCHOR_TYPES = new Set(["image", "video", "attachment", "flowchart", "mindmap", "mermaid"]);
 const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const decode = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 
@@ -55,6 +55,7 @@ export function richBlockQuote(node: Record<string, unknown>) {
     const data = node.mindData as { nodeData?: { topic?: unknown } } | undefined;
     return (textOf(data?.nodeData?.topic) || "思维导图").slice(0, 200);
   }
+  if (type === "mermaid") return (textOf(node.code) || "Mermaid").slice(0, 200);
   const label =
     type === "attachment"
       ? textOf(node.name) || "附件"

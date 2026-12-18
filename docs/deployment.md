@@ -54,7 +54,7 @@ Edit `.env` before the first start.
 
 File storage also requires `DOCA_FILE_STORE_ID` and `DOCA_FILE_STORES_JSON`, as provided by `docker.env.example`. Backend paths and credentials are read from the environment; the administration page is read-only. See [file storage](storage.md).
 
-The current host uses generation `doca-2026-10-12-book-payload-storage-v1`. Startup automatically aligns released 0.1.22 databases on `doca-2026-10-09-history-storage-v1` through current-DDL review/reconciliation and records the new generation. All old rows remain, including SQL book outcomes; no body conversion, cleanup or old-body adapter is added. Residual old book records can require manual handling. Existing 0.1.23 object data remains. See [database structure evolution](database-schema-evolution.md) and [current release requirements](releases/0.3.25.md). The exact 0.1.13 baseline `doca-2026-10-08-knowledge-books-v2` still needs the explicit history upgrade below. Preserve databases, private objects, configuration and the original credential master key.
+The current host uses generation `doca-2026-10-12-book-payload-storage-v1`. Startup automatically aligns released 0.1.22 databases on `doca-2026-10-09-history-storage-v1` through current-DDL review/reconciliation and records the new generation. All old rows remain, including SQL book outcomes; no body conversion, cleanup or old-body adapter is added. Residual old book records can require manual handling. Existing 0.1.23 object data remains. See [database structure evolution](database-schema-evolution.md) and [current release requirements](releases/0.3.26.md). The exact 0.1.13 baseline `doca-2026-10-08-knowledge-books-v2` still needs the explicit history upgrade below. Preserve databases, private objects, configuration and the original credential master key.
 
 `DOCA_ORIGIN` is the origin users type in the browser. HTTP and HTTPS are accepted, including in production. Use only the origin without a subpath, query, or fragment; a root trailing slash is normalized.
 
@@ -176,6 +176,10 @@ bash scripts/reset-admin-password.sh
 ```
 
 This does not create an account and it is not available over HTTP. If the database file is locked, run `docker compose stop`, reset the password, then `docker compose up -d`. Do not write the login or password into `.env`.
+
+## Directory response compression
+
+Doca negotiates gzip for successful directory JSON responses of at least 1 KiB on the paged tree and path endpoints and the whole-tree resource query with `tree=true` and `libraryId`. Verify it with `Accept-Encoding: gzip` and the response's `Content-Encoding`. The response varies by `Accept-Encoding` and keeps `Cache-Control: no-store`. Reverse proxies can forward the negotiated response and its cache headers. See the [library directory contract](large-list-audit.md#知识库目录接口).
 
 ## Static assets
 

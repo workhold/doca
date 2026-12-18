@@ -37,11 +37,13 @@ export default function SurfacePreview({
   surface,
   trash = false,
   audit = false,
+  resolveAssetUrl,
 }: {
   id: string;
   surface: SurfacePreviewData;
   trash?: boolean;
   audit?: boolean;
+  resolveAssetUrl?: (id: string) => string;
 }) {
   const { t, locale } = useI18n();
   const colorMode = useEditorColorMode();
@@ -60,6 +62,7 @@ export default function SurfacePreview({
   const attachmentPreview = useAttachmentPreview({
     trash,
     audit,
+    resolveAssetUrl,
     imageResources: () =>
       model instanceof CanvasModel
         ? canvasImageGallery(model.getValue().scene)
@@ -115,7 +118,7 @@ export default function SurfacePreview({
   }, [surface]);
   const resolve = (id: string) =>
     /^[a-f0-9-]{36}$/.test(id)
-      ? assetUrl(id) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : "")
+      ? resolveAssetUrl?.(id) ?? (assetUrl(id) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : ""))
       : "";
   return (
     <div className="surface-editor" style={{ height: "65vh" }}>
@@ -148,7 +151,7 @@ export default function SurfacePreview({
             resolveUrl: resolve,
             resolveDownloadUrl: (path) => {
               const url = resolve(path);
-              return url ? `${url}${trash || audit ? "&" : "?"}download=1` : "";
+              return url ? `${url}${url.includes("?") ? "&" : "?"}download=1` : "";
             },
           }}
           onResourcePreview={attachmentPreview.onCanvasResourcePreview}

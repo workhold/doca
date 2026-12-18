@@ -292,14 +292,15 @@ function RichDocument({
   const navigateOutline = (blockId: string) => {
     revealBlock(blockId)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  const revealCommentAnchor = useCallback((stored: string | null | undefined, scroll: boolean) => {
+  const revealCommentAnchor = useCallback((stored: string | null | undefined, navigation?: { scroll: boolean }) => {
     if (!stored) return;
     try {
       const resolved = resolveRichAnchor(session.runtime, JSON.parse(stored))[0];
       if (!resolved) return;
       const block = revealBlock(resolved.blockId);
-      if (!scroll) return;
+      if (!navigation) return;
       const code = resolved.inputRange && handle.current?.revealCodeRange(resolved.blockId, ...resolved.inputRange);
+      if (!navigation.scroll) return;
       if (code) scrollCommentIntoView(code.element, "center", "smooth", code.rect);
       else scrollCommentIntoView(block, "center");
     } catch {}
@@ -307,7 +308,7 @@ function RichDocument({
   const activateComment = (comment: Detail["comments"][number], scroll: boolean) => {
     setActiveThread(comment.id);
     highlightComment(comment.id);
-    revealCommentAnchor(comment.anchor, scroll);
+    revealCommentAnchor(comment.anchor, { scroll });
   };
   useEffect(() => {
     if (!revealComment || !detail.comments.some(comment => comment.id === revealComment)) return;
@@ -327,7 +328,7 @@ function RichDocument({
       ? detail.comments.find((c) => c.id === target.parent_id)
       : target;
     if (!root?.anchor || root.resolved || root.deleted_at) return;
-    revealCommentAnchor(root.anchor, false);
+    revealCommentAnchor(root.anchor);
     setActiveThread(root.id);
     setCommentsOpen(true);
     const t = setTimeout(

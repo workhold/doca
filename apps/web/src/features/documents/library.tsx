@@ -21,16 +21,31 @@ export const librarySystemUrl = (id: string) => `#/r/${id}?view=system`;
 export function LibraryLanding({
   resource,
   create,
+  paged,
 }: {
   resource: Resource;
+  paged: boolean | null;
   create: (anchor: HTMLElement) => void;
 }) {
   const { locale, t } = useI18n();
   const [empty, setEmpty] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
+    if (paged === null) return;
     const c = new AbortController();
+    setError("");
+    setEmpty(false);
     void (async () => {
+      if (paged) {
+        const entry = await api<{ id: string | null }>(
+          `/resources/${resource.id}/tree/entry?locale=${encodeURIComponent(locale)}`,
+          "GET", undefined, c.signal,
+        );
+        if (c.signal.aborted) return;
+        if (entry.id) location.replace(`#/r/${entry.id}`);
+        else setEmpty(true);
+        return;
+      }
       const all: Resource[] = [];
       let cursor: string | undefined;
       do {
@@ -54,10 +69,10 @@ export function LibraryLanding({
       if (first) location.replace(`#/r/${first.id}`);
       else setEmpty(true);
     })().catch((e) => {
-      if (e.name !== "AbortError") setError(e.message);
+      if (!c.signal.aborted) setError(e.message);
     });
     return () => c.abort();
-  }, [resource.id]);
+  }, [resource.id, paged, locale]);
   return (
     <div className="empty">
       {error ? (

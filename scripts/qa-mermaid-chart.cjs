@@ -2,6 +2,7 @@
 if (process.env.DOCA_QA_ISOLATED !== "1") throw new Error("Isolated fixture only");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const { setTimeout: delay } = require("node:timers/promises");
 const { chromium } = require("playwright-core");
 const examples = require("../tests/fixtures/mermaid-diagrams.json");
 
@@ -126,6 +127,26 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
         "The rendered diagram preserves its aspect ratio");
       return size;
     };
+    const checkFittedPreview = async block => {
+      const layout = await block.locator(".sk-mermaid-preview:not(:disabled) img").evaluate(async image => {
+        await image.decode();
+        const pane = image.closest(".sk-mermaid-scroll");
+        pane.scrollLeft = pane.scrollTop = 1000;
+        return {
+          fit: getComputedStyle(image).objectFit,
+          width: image.getBoundingClientRect().width - pane.clientWidth,
+          height: image.getBoundingClientRect().height - pane.clientHeight,
+          scrollX: pane.scrollLeft, scrollY: pane.scrollTop,
+          overflowX: pane.scrollWidth - pane.clientWidth,
+          overflowY: pane.scrollHeight - pane.clientHeight,
+        };
+      });
+      assert.equal(layout.fit, "contain");
+      assert.ok(Math.abs(layout.width) <= 1 && Math.abs(layout.height) <= 1, JSON.stringify(layout));
+      assert.equal(layout.scrollX, 0);
+      assert.equal(layout.scrollY, 0);
+      assert.ok(layout.overflowX <= 1 && layout.overflowY <= 1, JSON.stringify(layout));
+    };
 
     await openDocument(page, document.id);
     await moveToBlank(page);
@@ -237,7 +258,7 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
     await checkHeight(first, shortHeight);
     assert.ok(await input.evaluate(element => element.scrollHeight > element.clientHeight));
     await view(first, "纯图表");
-    await checkPreviewWidth(first);
+    await checkFittedPreview(first);
     await checkHeight(first, shortHeight);
     pass("short preview fills its pane, source scrolls independently, and switching modes keeps the frame height");
 
@@ -267,7 +288,7 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
       touch.on("pageerror", error => errors.push(error.message));
       await openDocument(touch, document.id);
       const touchChart = touch.locator(".sk-mermaid").first();
-      await checkPreviewWidth(touchChart);
+      await checkFittedPreview(touchChart);
       const touchHeight = await measureHeight(touchChart);
       await touchChart.getByRole("button", { name: "双列" }).tap();
       await checkPreviewWidth(touchChart);
@@ -336,6 +357,10 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
       element.scrollLeft = element.scrollWidth;
       return element.scrollLeft > 0;
     }), "Wide diagrams should stay readable through horizontal scrolling");
+    await view(first, "纯图表");
+    await checkFittedPreview(first);
+    await page.screenshot({ path: output + "/mermaid-wide-fitted.png" });
+    await view(first, "双列");
     await first.locator("textarea").fill(tallMermaid);
     await checkPreviewWidth(first);
     const tallHeight = await measureHeight(first);
@@ -344,14 +369,179 @@ const tallMermaid = wideMermaid.replace("flowchart LR", "flowchart TD");
       return element.scrollTop > 0;
     }), "Tall diagrams should stay readable through vertical scrolling");
     await view(first, "纯图表");
-    await checkPreviewWidth(first);
+    await checkFittedPreview(first);
     await checkHeight(first, tallHeight);
+    await page.screenshot({ path: output + "/mermaid-tall-fitted.png" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkFittedPreview(first);
+    await page.setViewportSize({ width: 1440, height: 960 });
     await view(first, "双列");
     await first.locator("textarea").fill(mermaid);
     await first.locator(".sk-mermaid-preview:not(:disabled)").waitFor();
     await view(first, "纯图表");
     await save(page);
-    pass("wide and tall diagrams stay readable inside a scrollable pane");
+    pass("wide and tall diagrams scroll in split mode and fit in diagram-only mode on desktop and narrow screens");
+
+    const sourceQuote = "评论应跟随源码 🙂";
+    const source = [mermaid, ...Array.from({ length: 40 }, (_, i) => `  %% ${i + 1}`), `  %% ${sourceQuote}`].join("\n");
+    const commentDoc = await request("/resources", {
+      title: "Mermaid 评论验收", kind: "document", format: "rich_text",
+      initialContent: { schemaVersion: 2, children: [
+        { id: "comment-title", type: "paragraph", title: "h1", children: [{ text: "Mermaid 评论验收" }] },
+        { id: "numbered-heading", type: "paragraph", title: "h2", list: "ol", children: [{ text: "标题与编号" }] },
+        { id: "comment-chart", type: "mermaid", code: source, children: [{ text: "" }] },
+        { id: "comment-tail", type: "paragraph", children: [{ text: "图表后方的文字" }] },
+      ] },
+    }, "POST");
+    const rolePassword = "isolated-mermaid-comment-role-2026";
+    const reviewer = await request("/admin/users", { login: "mermaid-reviewer", password: rolePassword, displayName: "Reviewer" }, "POST");
+    const viewerUser = await request("/admin/users", { login: "mermaid-reader", password: rolePassword, displayName: "Reader" }, "POST");
+    await request(`/resources/${commentDoc.id}/permissions`, {
+      version: commentDoc.version, accessMode: "custom", visibility: "invited",
+      grants: [{ userId: reviewer.id, role: "commenter" }, { userId: viewerUser.id, role: "reader" }],
+    }, "PUT");
+    const ownerTab = await context.newPage();
+    const otherContexts = [];
+    const commentUpdates = [];
+    const observeComments = tab => {
+      tab.on("pageerror", error => errors.push(error.message));
+      tab.on("websocket", socket => socket.on("framesent", ({ payload }) => {
+        try { if (JSON.parse(String(payload)).type === "update") commentUpdates.push(tab); } catch {}
+      }));
+    };
+    const openWithRole = async login => {
+      const roleContext = await browser.newContext({ locale: "zh-CN", viewport: { width: 1440, height: 960 } });
+      otherContexts.push(roleContext);
+      const result = await roleContext.request.post(origin + "/api/v1/auth/login", {
+        headers: { origin }, data: { login, password: rolePassword },
+      });
+      assert.equal(result.status(), 200, await result.text());
+      const tab = await roleContext.newPage();
+      observeComments(tab);
+      await tab.goto(origin + "/#/r/" + commentDoc.id);
+      return tab;
+    };
+    const commentChart = tab => tab.locator('[data-block-id="comment-chart"] .sk-mermaid');
+    const sidebar = tab => tab.locator("aside.content-comments");
+    const selectSource = async (tab, quote) => {
+      const input = commentChart(tab).locator("textarea");
+      await input.focus();
+      await input.evaluate((element, quote) => {
+        const start = element.value.indexOf(quote);
+        if (start < 0) throw new Error("Missing source quote");
+        element.setSelectionRange(start, start + quote.length);
+        if (start > element.value.length / 2) element.scrollTop = element.scrollHeight;
+      }, quote);
+      return input;
+    };
+    const submit = async (tab, message) => {
+      await sidebar(tab).getByRole("textbox", { name: "评论内容" }).fill(message);
+      await sidebar(tab).getByRole("button", { name: "发送评论", exact: true }).click();
+      const thread = sidebar(tab).locator("[data-anchor]").filter({ hasText: message });
+      await thread.waitFor();
+      return thread;
+    };
+    try {
+      observeComments(ownerTab);
+      await openDocument(ownerTab, commentDoc.id);
+      const observedAt = Date.now();
+      const reviewTab = await openWithRole("mermaid-reviewer");
+      const readerTab = await openWithRole("mermaid-reader");
+      for (const tab of [ownerTab, reviewTab]) {
+        const typography = await tab.locator('[data-block-id="numbered-heading"] .sk-attribute-list').evaluate(list => ({
+          number: getComputedStyle(list.querySelector("span")).fontSize,
+          title: getComputedStyle(list.querySelector("h2")).fontSize,
+          align: getComputedStyle(list).alignItems,
+        }));
+        assert.equal(typography.number, typography.title);
+        assert.equal(typography.align, "baseline");
+      }
+      await view(commentChart(ownerTab), "双列");
+      await selectSource(ownerTab, sourceQuote);
+      await ownerTab.locator(".code-comment-floating .doca-comment-trigger").click();
+      const sourceThread = await submit(ownerTab, "Mermaid 源码评论");
+      const sourceAnchor = JSON.parse(await sourceThread.getAttribute("data-anchor"));
+      assert.equal(sourceAnchor.quote, sourceQuote);
+      assert.equal(sourceAnchor.blockId, "comment-chart");
+
+      await view(commentChart(reviewTab), "纯代码");
+      const readonlyInput = await selectSource(reviewTab, "审核");
+      assert.ok(await readonlyInput.evaluate(element => element.readOnly));
+      await reviewTab.keyboard.press("ControlOrMeta+Alt+m");
+      await submit(reviewTab, "阅读态源码评论");
+      await view(commentChart(reviewTab), "纯图表");
+      await commentChart(reviewTab).locator(".sk-mermaid-preview:not(:disabled)").click({ modifiers: ["Shift"] });
+      await reviewTab.locator(".selection-comment-floating .doca-comment-trigger").click();
+      const wholeThread = await submit(reviewTab, "Mermaid 整图评论");
+      const wholeAnchor = JSON.parse(await wholeThread.getAttribute("data-anchor"));
+      assert.equal(wholeAnchor.kind, "block");
+      assert.equal(wholeAnchor.blockId, "comment-chart");
+      assert.equal(wholeAnchor.quote, source.slice(0, 200));
+
+      await view(commentChart(readerTab), "纯代码");
+      await selectSource(readerTab, "审核");
+      const readerAction = readerTab.locator(".code-comment-floating .doca-comment-trigger");
+      await readerAction.waitFor();
+      assert.ok(await readerAction.isDisabled());
+      const denied = await readerTab.request.post(`${origin}/api/v1/resources/${commentDoc.id}/comments`, {
+        headers: { origin }, data: {
+          richBody: { version: 1, blocks: [{ type: "paragraph", children: [{ type: "text", text: "Reader must be denied" }] }] },
+          parentId: null, anchor: JSON.stringify(sourceAnchor),
+        },
+      });
+      assert.equal(denied.status(), 403);
+
+      await ownerTab.reload();
+      await commentChart(ownerTab).waitFor();
+      if (!(await sidebar(ownerTab).isVisible())) {
+        await ownerTab.getByRole("button", { name: "展开内容评论", exact: true }).click();
+      }
+      const wholeQuote = sidebar(ownerTab).locator("[data-anchor]").filter({ hasText: "Mermaid 整图评论" }).locator(".comment-quote");
+      await wholeQuote.click();
+      assert.equal(await commentChart(ownerTab).getAttribute("data-view"), "diagram");
+      await sourceThread.locator(".comment-quote").click();
+      const revealed = commentChart(ownerTab).locator("textarea");
+      assert.equal(await commentChart(ownerTab).getAttribute("data-view"), "code");
+      assert.ok(await revealed.evaluate(element => element.scrollTop > 0));
+      const sourceMark = ownerTab.locator(".comment-range-mark.active").first();
+      await sourceMark.waitFor();
+      await ownerTab.screenshot({ path: output + "/mermaid-source-comment.png" });
+      const { x, y, width, height } = await sourceMark.boundingBox();
+      await sidebar(ownerTab).getByText("Mermaid 整图评论", { exact: true }).click();
+      await ownerTab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await ownerTab.mouse.click(x + width / 2, y + height / 2);
+      await sourceThread.and(ownerTab.locator(".selection-thread.active")).waitFor();
+      await delay(Math.max(0, 60_000 - (Date.now() - observedAt)));
+      assert.equal(commentUpdates.length, 0, "Views, selections and threads preserve document content");
+
+      const editorPeer = await context.newPage();
+      await openDocument(editorPeer, commentDoc.id);
+      await view(commentChart(editorPeer), "纯代码");
+      const editorSource = commentChart(editorPeer).locator("textarea");
+      await editorSource.fill("%% peer prefix\n" + source);
+      await save(editorPeer);
+      await ownerTab.waitForFunction(() => document.querySelector(".sk-mermaid textarea")?.value.startsWith("%% peer prefix"));
+      await sourceThread.locator(".comment-quote").click();
+      await ownerTab.locator(".comment-range-mark.active").first().waitFor();
+      await editorSource.fill("%% peer prefix\n" + source.replace(sourceQuote, ""));
+      await save(editorPeer);
+      await sourceThread.waitFor({ state: "detached" });
+      await sidebar(ownerTab).getByText("Mermaid 整图评论", { exact: true }).waitFor();
+      await view(commentChart(editorPeer), "纯图表");
+      await editorPeer.locator('[data-block-id="comment-tail"]').click();
+      await commentChart(editorPeer).locator(".sk-mermaid-preview:not(:disabled)").click();
+      await commentChart(editorPeer).locator(".sk-mermaid-figure.is-selected").waitFor();
+      await editorPeer.keyboard.press("Delete");
+      await commentChart(editorPeer).waitFor({ state: "detached" });
+      await save(editorPeer);
+      await sidebar(ownerTab).getByText("Mermaid 整图评论", { exact: true }).waitFor({ state: "detached" });
+      await editorPeer.close();
+      assert.equal(commentUpdates.length, 0, "Remote source edits produce zero client writes");
+      pass("numbered heading typography, Mermaid source and block threads, authorization, navigation and peer edits");
+    } finally {
+      await ownerTab.close();
+      await Promise.all(otherContexts.map(roleContext => roleContext.close()));
+    }
 
     const slashDoc = await request("/resources", { title: "Mermaid 斜杠菜单验收", kind: "document", format: "rich_text" }, "POST");
     const slash = await context.newPage();

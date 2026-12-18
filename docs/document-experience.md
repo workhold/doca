@@ -52,7 +52,9 @@ Open the document's **More** menu to favorite or pin it, or select **Rename** if
 
 The sharing panel manages visibility, invitations, member authorization sources, and links. Changes check a version or revision; refresh after a 409 conflict. Management and ownership operations follow their own authorization rules; see [permissions](permission-inheritance.md).
 
-Links use `#/s/{token}` for signed-in preview and acceptance. The global link switch, individual link disable/expiry, and member-source revocation are distinct actions; removing one source leaves other valid sources intact. Public reading, discovery, collections, and favorites are separate; collecting grants no access, and system administrators do not automatically gain private-content access.
+The member limit, role, scope and expiration update the current share link. Role and scope changes apply to future invitations accepted through the link. Existing members keep their grants. **Copy link** uses the existing address. With sharing enabled, saving the first setting or copying before a link exists creates one. **Copy a new link** in **Link settings** creates another address with its own admission count. The global switch, individual link disable or expiration, and member-source revocation each apply to their respective sharing settings.
+
+Links use `#/s/{token}` for signed-in preview and acceptance. Signed-in visitors whose existing permissions cover the link go straight to the resource without using a seat. The service continues to prompt visitors for acceptance when an invitation requires it. Public reading, discovery, collections, and favorites use their own access rules. Collecting grants no access, and system administrators do not automatically gain private-content access.
 
 ## History and restore
 

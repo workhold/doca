@@ -8,7 +8,7 @@ This is the integration source document for all five editors; subpackages consum
 
 | Format | Installed package | Host entry |
 | --- | --- | --- |
-| Rich text | @smartdoca/slate 0.4.38 | document-editor.tsx |
+| Rich text | @smartdoca/slate 0.4.39 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Spreadsheet | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | Canvas | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
@@ -18,7 +18,7 @@ Entries are in the [document feature](https://github.com/workhold/doca/blob/main
 
 The host and all five editors support the same eight [interface languages](https://github.com/workhold/doca/blob/main/docs/i18n.md). Sheet also applies the matching Univer locale to its native dialogs and menus.
 
-Doca enables Slate 0.4.38's `headingFolding` in the live rich-text view. The chevron appears in the gutter on hover or keyboard focus and stays visible on touch screens. An editor's toggle saves and shares the heading's fold state. Reader toggles and navigation reveals apply to the current view. Presentation and export include the complete document.
+Doca enables Slate's `headingFolding` in the live rich-text view. The chevron appears in the gutter on hover or keyboard focus and stays visible on touch screens. An editor's toggle saves and shares the heading's fold state. Reader toggles and navigation reveals apply to the current view. Presentation and export include the complete document.
 
 ## Mermaid charts and import
 
@@ -26,11 +26,11 @@ Slate exposes the native `mermaid` block, `commands.insertMermaid()`, and genera
 
 The rich-text flowchart editor has a labeled Mermaid button near the start of its toolbar. Canvas places the same action next to the upper-left menu and inside that menu. Both editors accept pasted `flowchart LR` or `graph LR` syntax and append editable native nodes and links on confirmation. The Canvas import uses the existing scene model and collaboration transaction.
 
-Native charts follow the editor's light or dark appearance and carry their background into image exports. Readers can scroll wide diagrams inside the block. The PDF projection fits wide charts to the page. The installed Markdown renderer keeps its own settings.
+Native charts follow the editor's light or dark appearance and carry their background into image exports. The PDF projection fits wide charts to the page. The installed Markdown renderer keeps its own settings.
 
 Mermaid source uses a plain, line-numbered editor with a copy action. In Doca, the content starts beside the block handle in all three modes and follows the normal spacing between document blocks. The view controls float above its right edge while the pointer is over the content or controls, or when a control has visible keyboard focus. They stay visible on touch screens. Split mode places the source and preview in one frame with a divider. Code-only mode identifies the block with a Mermaid label. The area around a rendered diagram in diagram-only mode uses the page background.
 
-The diagram aspect ratio and block width determine a shared height for all three modes. The image fills the preview width at its original proportions. Oversize diagrams scroll in the preview pane, and long source scrolls within the source pane.
+The diagram aspect ratio and block width determine a shared height for all three modes. In [Slate 0.4.39](https://github.com/workhold/doca/blob/main/specs/073-mermaid-comments-and-layout/spec.md), diagram-only mode fits the complete image to the frame’s available width or height at its original proportions. Oversize charts in split mode and long source scroll within their own panes. Ordered list numbers on body headings use the heading’s font size and baseline.
 
 In edit mode, click a Mermaid diagram once to select and outline it, then click it again to open the shared image viewer. Click elsewhere in the document to clear the selection. Use Delete or the block menu's delete action to remove the selected block. In reading mode, click once to open the viewer. Right-click a Mermaid image to copy or download it using the native flowchart and mind-map image menu.
 
@@ -101,6 +101,8 @@ Import creates a new document and lineage and rebinds authorized assets; it neve
 Permanent anchors differ from live cursors. All five formats provide content comments. Spreadsheet uses stable row/column IDs and native capture/resolve/reveal methods; structural changes and deleted targets are validated. Unknown plugin elements retain opaque data with an unsupported placeholder, never automatic conversion or deletion.
 
 Rich-text code comments use the existing host composer. Doca captures the native code selection and measures it through Slate's handle. Slate's Yjs entry point validates relative positions against the existing collaborative source text.
+
+Slate 0.4.39 extends the same code selection methods to native Mermaid source. Activating a source comment can open the source pane in the current view. Doca also uses the existing media comment action and whole-block anchor for the full chart.
 
 Installed providers contribute templates, materials, and document elements, with zero default providers. Rich atomic inline and spreadsheet whole-cell elements are implemented; general blocks and floating spreadsheet objects are unavailable. See [element contract](https://github.com/workhold/doca/blob/main/docs/plugin-editor-elements.md) and [creation resources](https://github.com/workhold/doca/blob/main/docs/creation-resources.md).
 

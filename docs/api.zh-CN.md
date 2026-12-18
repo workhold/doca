@@ -32,6 +32,9 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 | `GET /admin/stats` | 聚合统计，不授予内容权限 |
 | `GET /admin/release-check` | 读取本地版本检查状态，仅限系统管理员 |
 | `PUT /admin/release-check` | 用 `{enabled: boolean}` 修改部署级开关并返回状态，仅限系统管理员 |
+| `GET /admin/document-resources` | 管理员查看当前知识库或个人文档清单，按 `kind` 指定类型，支持 `q` 和 `cursor`。查询知识库内的文档需指定 `libraryId`，可用 `parentId` 展开子文档。 |
+| `GET /admin/document-resources/:id/preview` | 管理员只读预览当前正文，查看记录写入安全审计。 |
+| `GET /admin/document-resources/:id/assets/:assetId` | 管理员读取绑定到当前文档的附件。支持 `download=1`，读取记录写入安全审计。 |
 | `GET /admin/users/:id/resource-handover` | 停用账号的资源清单，仅管理员可用 |
 | `POST /admin/users/:id/resource-handover/preview`、`POST /admin/users/:id/resource-handover/execute` | 预览／确认所选所有权和授权变更，见[资源交接](admin-resource-handover.zh-CN.md) |
 
@@ -45,6 +48,7 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 | `POST /resources` | 创建文档或知识库；文档格式为 rich_text/markdown/spreadsheet/presentation/canvas |
 | `PATCH /resources/:id` | 带 version 修改元数据 |
 | `PUT /resources/:id/permissions` | 带 version 配置权限 |
+| `POST /resources/:id/member-invitations` | 一次最多添加 50 人。请求体为 `{revision, members: [{userId, role, includeDescendants?}], message?}`。返回当前 `revision` 和逐人的 `items`，含 `userId` 和 `status`（`granted`、`invited`、`existing`、`pending` 或 `unavailable`）。权限修订过期时返回 409。 |
 | `POST /resources/:id/transfer`、`POST /resources/:id/move` | 所有权转移 / 移动 |
 | `POST /resources/:id/copy` | 创建独立副本 |
 | `POST /resources/:id/trash`、`POST /resources/:id/restore` | 回收站删除 / 恢复 |

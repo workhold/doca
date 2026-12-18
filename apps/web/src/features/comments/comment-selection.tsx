@@ -11,6 +11,11 @@ import type { Comment } from "@web/shared/api.js";
 import { resolveRichAnchor } from "@core/modules/documents/codecs/rich-anchor.js";
 import { slatePoint } from "@web/features/documents/editor-presence.js";
 import { richBlockElement } from "./rich-block-element.js";
+
+const mediaCommentTargets = [".sk-image", ".sk-video", ".sk-attachment", ".sk-diagram-figure", ".sk-mermaid-figure"];
+const mediaSelector = mediaCommentTargets.join(", ");
+const selectedMediaSelector = mediaCommentTargets.map(target => `${target}.is-selected`).join(", ");
+
 // Readonly Slate does not always mirror the browser selection into editor.selection.
 export function selectedTextRange(
   editor: RichTextEditorHandle["editor"],
@@ -50,7 +55,6 @@ export function SelectionCommentAction({
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null),
     [rect, setRect] = useState<{ left: number; top: number; code?: CodeSelection } | null>(null);
   const picked = useRef<HTMLElement | null>(null);
-  const mediaSelector = ".sk-image, .sk-video, .sk-attachment, .sk-diagram-figure";
   const selectMedia = (el: HTMLElement) => {
     const editor = handle.current?.editor;
     if (!editor) return;
@@ -88,10 +92,7 @@ export function SelectionCommentAction({
       }
       const held =
         picked.current && h.contains(picked.current) ? picked.current : null;
-      const media =
-        h.querySelector<HTMLElement>(
-          ".sk-image.is-selected, .sk-video.is-selected, .sk-attachment.is-selected, .sk-diagram-figure.is-selected",
-        ) ?? held;
+      const media = h.querySelector<HTMLElement>(selectedMediaSelector) ?? held;
       if (media) {
         const r = media.getBoundingClientRect();
         setRect(
@@ -148,14 +149,17 @@ export function SelectionCommentAction({
       picked.current = el;
       // The image click focuses the editor after selecting the void, which
       // drops the selection. Put it back once that focus settles.
-      requestAnimationFrame(() => selectMedia(el));
+      requestAnimationFrame(() => {
+        if (picked.current === el && host.current?.contains(el)) selectMedia(el);
+      });
       schedule();
     };
     const clearMedia = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
       if (
         target?.closest(mediaSelector) ||
-        target?.closest(".selection-comment-floating")
+        target?.closest(".selection-comment-floating") ||
+        (picked.current?.matches(".sk-mermaid-figure") && target?.closest(".document-image-preview"))
       )
         return;
       if (!picked.current) return;
@@ -210,9 +214,7 @@ export function SelectionCommentAction({
     </div>
   ) : null;
   const mediaSelected = Boolean(
-    host.current?.querySelector(
-      ".sk-image.is-selected, .sk-video.is-selected, .sk-attachment.is-selected, .sk-diagram-figure.is-selected",
-    ) ||
+    host.current?.querySelector(selectedMediaSelector) ||
       (picked.current && host.current?.contains(picked.current)),
   );
   return (rect?.code || mediaSelected) && floating
@@ -253,7 +255,7 @@ export function CommentHighlights({
   latest.current = select;
   useEffect(() => {
     let frame = 0;
-    let hits: { id: string; rect: DOMRect }[] = [];
+    let hits: { id: string; rect: DOMRect; wholeBlock?: boolean }[] = [];
     const draw = () => {
       const h = host.current;
       const slate = handle.current;
@@ -267,7 +269,7 @@ export function CommentHighlights({
           for (const p of resolveRichAnchor(runtime, a)) {
             if (p.kind === "block") {
               const rect = richBlockElement(h, p.blockId)?.getBoundingClientRect();
-              if (rect && rect.width > 0) hits.push({ id: c.id, rect });
+              if (rect && rect.width > 0) hits.push({ id: c.id, rect, wholeBlock: true });
               continue;
             }
             if (p.inputRange) {
@@ -300,16 +302,20 @@ export function CommentHighlights({
     const click = (event: PointerEvent) => {
       const code = handle.current?.getCodeSelection();
       if (event.target === document.activeElement && code && code.end > code.start) return;
-      const found = hits.find(
+      // Focusing the input can rerender the host before the next measurement frame.
+      if (!hits.length && (comments.length || transientAnchor)) draw();
+      const candidates = hits.filter(
         (x) =>
           event.clientX >= x.rect.left &&
           event.clientX <= x.rect.right &&
           event.clientY >= x.rect.top &&
           event.clientY <= x.rect.bottom,
       );
+      const found = candidates.find((candidate) => !candidate.wholeBlock) ?? candidates[0];
       if (found?.id !== "ai-reference") latest.current(found?.id ?? null);
     };
     const selectionChanged = () => {
+      if (handle.current?.getCodeSelection()) return;
       const selection = window.getSelection();
       if (
         !selection?.anchorNode ||
@@ -337,12 +343,15 @@ export function CommentHighlights({
     document.addEventListener("selectionchange", selectionChanged);
     const o = new ResizeObserver(schedule);
     if (h) o.observe(h);
+    const views = new MutationObserver(schedule);
+    if (h) views.observe(h, { subtree: true, attributes: true, attributeFilter: ["data-view"] });
     runtime.doc.on("update", schedule);
     document.addEventListener("scroll", schedule, true);
     schedule();
     return () => {
       cancelAnimationFrame(frame);
       o.disconnect();
+      views.disconnect();
       h?.removeEventListener("pointerup", click);
       document.removeEventListener("selectionchange", selectionChanged);
       runtime.doc.off("update", schedule);

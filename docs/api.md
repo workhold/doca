@@ -32,6 +32,9 @@ Metadata `version`, configuration `revision`, and content `seq`/`epochId` have d
 | `GET /admin/stats` | Aggregate statistics without content permission |
 | `GET /admin/release-check` | Read locally stored server version check status. System administrators only |
 | `PUT /admin/release-check` | Set `{enabled: boolean}` for the deployment and return its status. System administrators only |
+| `GET /admin/document-resources` | Administrator listing of current knowledge bases or personal documents. Use `kind`, optional `q` and `cursor`. To list knowledge base documents, specify `libraryId` and optionally `parentId`. |
+| `GET /admin/document-resources/:id/preview` | Administrator-only current native document preview. The request records a security audit entry. |
+| `GET /admin/document-resources/:id/assets/:assetId` | Administrator-only read of a current attachment bound to the document. Supports `download=1` and records a security audit entry. |
 | `GET /admin/users/:id/resource-handover` | Disabled-account resource inventory; administrator only |
 | `POST /admin/users/:id/resource-handover/preview`, `POST /admin/users/:id/resource-handover/execute` | Preview / confirm selected ownership and grants; see [resource handover](admin-resource-handover.md) |
 
@@ -45,6 +48,7 @@ Contact verification, recovery, identity linking, security verification, account
 | `POST /resources` | Create document/library; document format is rich_text/markdown/spreadsheet/presentation/canvas |
 | `PATCH /resources/:id` | Metadata update with version |
 | `PUT /resources/:id/permissions` | Permission configuration with version |
+| `POST /resources/:id/member-invitations` | Add up to 50 people with `{revision, members: [{userId, role, includeDescendants?}], message?}`. Returns the current `revision` and per-person `items` with `userId` and `status` (`granted`, `invited`, `existing`, `pending`, or `unavailable`). A stale revision returns 409. |
 | `POST /resources/:id/transfer`, `POST /resources/:id/move` | Ownership transfer / move |
 | `POST /resources/:id/copy` | Independent copy |
 | `POST /resources/:id/trash`, `POST /resources/:id/restore` | Trash / restore |

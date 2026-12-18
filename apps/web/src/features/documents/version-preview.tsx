@@ -13,14 +13,16 @@ export default function VersionPreview({
   value,
   trash = false,
   audit = false,
+  resolveAssetUrl,
 }: {
   value: EditorValue;
   trash?: boolean;
   audit?: boolean;
+  resolveAssetUrl?: (id: string) => string;
 }) {
   const { locale } = useI18n();
   const colorMode = useEditorColorMode();
-  const attachmentPreview = useAttachmentPreview({ trash, audit });
+  const attachmentPreview = useAttachmentPreview({ trash, audit, resolveAssetUrl });
   return (
     <div className="history-editor-preview">
       {attachmentPreview.dialog}
@@ -35,7 +37,7 @@ export default function VersionPreview({
         resources={{
           resolveUrl: (path) =>
             /^[a-f0-9-]{36}$/.test(path)
-              ? assetUrl(path) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : "")
+              ? resolveAssetUrl?.(path) ?? (assetUrl(path) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : ""))
               : "",
         }}
       />

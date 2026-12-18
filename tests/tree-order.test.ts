@@ -75,6 +75,10 @@ it("projects the persisted sibling order and only offers valid mobile destinatio
   expect(flattened.map(({ item, depth }) => [item.id, depth])).toEqual([
     [parent.id, 0], [editor.id, 1], [source.id, 1], [child.id, 2], [reader.id, 0],
   ]);
+  const paged = orderedTree(reversed, new Set([parent.id, source.id]), new Set([source.id, null]));
+  expect(paged.map((entry) => entry.item ? entry.item.id : [entry.parentId, entry.depth])).toEqual([
+    parent.id, editor.id, source.id, child.id, [source.id, 2], reader.id, [null, 0],
+  ]);
   expect(placementAllowed(items, source, reader, "before")).toBe(true);
   expect(placementAllowed(items, source, reader, "inside")).toBe(false);
   expect(placementAllowed(items, source, editor, "inside")).toBe(true);

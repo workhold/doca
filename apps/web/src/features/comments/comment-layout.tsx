@@ -94,14 +94,18 @@ export function CommentCards({
       if (editor) observer.observe(editor);
     }
     runtime.doc.on("update", schedule);
-    contentHost.current?.addEventListener("scroll", codeScrolled, true);
+    const content = contentHost.current;
+    const views = new MutationObserver(schedule);
+    if (content) views.observe(content, { subtree: true, attributes: true, attributeFilter: ["data-view"] });
+    content?.addEventListener("scroll", codeScrolled, true);
     window.addEventListener("resize", schedule);
     schedule();
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      views.disconnect();
       runtime.doc.off("update", schedule);
-      contentHost.current?.removeEventListener("scroll", codeScrolled, true);
+      content?.removeEventListener("scroll", codeScrolled, true);
       window.removeEventListener("resize", schedule);
     };
   }, [children, contentHost, handle, runtime]);

@@ -10,11 +10,11 @@ Slate 提供原生 `mermaid` 块、`commands.insertMermaid()` 和生成式 Merma
 
 富文本流程图工具栏左侧有带名称的 Mermaid 导入按钮。画布左上角菜单旁和菜单内都有同一入口。两处都接受 `flowchart LR` 或 `graph LR` 源码，确认后追加可编辑的节点和连线。
 
-原生图表随编辑器明暗主题切换。导出的图片带有图表背景，宽图可在图块内横向滚动，PDF 导出时适配页宽。Markdown 渲染沿用自己的设置。
+原生图表随编辑器明暗主题切换。导出的图片带有图表背景，PDF 导出时适配页宽。Markdown 渲染沿用自己的设置。
 
 Mermaid 源码面板使用带行号的普通等宽文字，并提供复制入口。在 Doca 中，三种模式的内容顶部都与左侧操作手柄对齐，并沿用文档的正常块间距。模式按钮悬浮在内容右上方，鼠标悬停于内容或按钮上，或者按钮获得可见的键盘焦点时显示。触屏上始终显示按钮。双列共用边框，中间用细线分隔。纯代码视图显示 Mermaid 标识。纯图表视图中的留白沿用页面底色。
 
-图表宽高比和图块宽度决定三种模式共用的高度。图表保持原比例并填满预览栏宽度，较大的图表和较长的源码可分别在各自栏位滚动。
+图表宽高比和图块宽度决定三种模式共用的高度。[Slate 0.4.39](../specs/073-mermaid-comments-and-layout/spec.md) 的纯图表模式会按原比例完整显示图表，图表撑满容器可用的宽度或高度。双列模式的大图和较长的源码可在各自栏位滚动。正文标题内的有序列表编号与标题字号一致，并按基线对齐。
 
 编辑态单击 Mermaid 图表会显示选中边框，再单击即可打开大图。点击文档其他位置可以取消选中。选中后可按 Delete，或通过块菜单删除该图块。阅读态单击即可打开大图。右键点击 Mermaid 图片可复制或下载，菜单与流程图、思维导图一致。
 
@@ -30,7 +30,7 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 
 | 格式 | 当前安装包 | 宿主入口 |
 | --- | --- | --- |
-| 富文本 | @smartdoca/slate 0.4.38 | document-editor.tsx |
+| 富文本 | @smartdoca/slate 0.4.39 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | 画布 | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
@@ -40,7 +40,7 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 
 宿主和五种编辑器支持相同的八种[界面语言](i18n.zh-CN.md)。原生表格菜单和对话框使用对应的 Univer 语言。
 
-Doca 在实时富文本视图中开启 Slate 0.4.38 的 `headingFolding`。编辑者切换正文标题折叠时会保存并同步。只读切换和导航揭示只影响当前视图。演示和导出包含全部内容。见[标题协同折叠](../specs/065-shared-heading-folds/spec.md)。
+Doca 在实时富文本视图中开启 Slate 的 `headingFolding`。编辑者切换正文标题折叠时会保存并同步。只读切换和导航揭示只影响当前视图。演示和导出包含全部内容。见[标题协同折叠](../specs/065-shared-heading-folds/spec.md)。
 
 ## 文档外观
 
@@ -103,6 +103,8 @@ Sheet 0.2.11 实际导出 `SpreadsheetViewPreferences`、`isSpreadsheetViewPrefe
 永久锚点与在线光标不同。五种格式按各自协议提供内容评论；表格使用稳定行列 ID 与原生 capture/resolve/reveal 方法，校验结构变化与已删除目标。未知插件元素保留原有不透明数据并展示错误占位，不自动转换或删除。
 
 富文本代码评论复用宿主评论输入框。宿主从代码输入框获取选区，用 Slate 协同源码中的相对位置保存锚点，并从语法高亮层获取绘制标记和定位所需的位置。
+
+Slate 0.4.39 的 Mermaid 原生源码沿用这套代码选区方法。点击源码评论可以在当前页面打开源码面板并定位。整幅图沿用宿主的媒体评论入口和整块锚点。
 
 模板、素材和文档元素由已安装提供者贡献，默认没有提供者。富文本原子行内和表格整单元格插件元素已实现，不提供通用块或表格浮动对象。见[元素契约](plugin-editor-elements.zh-CN.md)和[模板素材](creation-resources.zh-CN.md)。
 
