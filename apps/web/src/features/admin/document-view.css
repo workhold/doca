@@ -147,7 +147,7 @@
 
 .admin-document-table .admin-document-owner,
 .admin-document-table .admin-document-modified {
-  width: clamp(108px, 16%, 180px);
+  width: 16%;
 }
 
 .admin-document-table td:not(.admin-document-title),
