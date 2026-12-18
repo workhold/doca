@@ -32,6 +32,8 @@ Mermaid source uses a plain, line-numbered editor with a copy action. In Doca, t
 
 The diagram aspect ratio and block width determine a shared height for all three modes. The image fills the preview width at its original proportions. Oversize diagrams scroll in the preview pane, and long source scrolls within the source pane.
 
+In the [Mermaid comments and layout candidate](../specs/068-mermaid-comments-and-layout/spec.md), diagram-only mode fits the complete image to the frame’s available width or height at its original proportions. Oversize charts in split mode and long source scroll within their own panes. Ordered list numbers on body headings use the heading’s font size and baseline.
+
 In edit mode, click a Mermaid diagram once to select and outline it, then click it again to open the shared image viewer. Click elsewhere in the document to clear the selection. Use Delete or the block menu's delete action to remove the selected block. In reading mode, click once to open the viewer. Right-click a Mermaid image to copy or download it using the native flowchart and mind-map image menu.
 
 ## Document appearance
@@ -101,6 +103,8 @@ Import creates a new document and lineage and rebinds authorized assets; it neve
 Permanent anchors differ from live cursors. All five formats provide content comments. Spreadsheet uses stable row/column IDs and native capture/resolve/reveal methods; structural changes and deleted targets are validated. Unknown plugin elements retain opaque data with an unsupported placeholder, never automatic conversion or deletion.
 
 Rich-text code comments use the existing host composer. Doca captures the native code selection and measures it through Slate's handle. Slate's Yjs entry point validates relative positions against the existing collaborative source text.
+
+The Mermaid candidate extends the same code selection methods to native Mermaid source. Activating a source comment can open the source pane in the current view. Doca also uses the existing media comment action and whole-block anchor for the full chart.
 
 Installed providers contribute templates, materials, and document elements, with zero default providers. Rich atomic inline and spreadsheet whole-cell elements are implemented; general blocks and floating spreadsheet objects are unavailable. See [element contract](plugin-editor-elements.md) and [creation resources](creation-resources.md).
 
