@@ -177,6 +177,10 @@ bash scripts/reset-admin-password.sh
 
 This does not create an account and it is not available over HTTP. If the database file is locked, run `docker compose stop`, reset the password, then `docker compose up -d`. Do not write the login or password into `.env`.
 
+## Directory response compression
+
+Doca negotiates gzip for successful directory JSON responses of at least 1 KiB on the paged tree and path endpoints and the whole-tree resource query with `tree=true` and `libraryId`. Verify it with `Accept-Encoding: gzip` and the response's `Content-Encoding`. The response varies by `Accept-Encoding` and keeps `Cache-Control: no-store`. Reverse proxies can forward the negotiated response and its cache headers. See the [library directory contract](large-list-audit.md#知识库目录接口).
+
 ## Static assets
 
 The HTML page and the API stay on `DOCA_ORIGIN`. `DOCA_ASSET_BASE` changes only `/assets/...` URLs inside that HTML.

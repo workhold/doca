@@ -245,3 +245,12 @@
   padding-block: 3px;
   font-size: 13px;
 }
+
+.tree-page-control {
+  padding-block: 4px;
+}
+
+.tree-page-error {
+  margin: 0 4px 4px 0;
+  overflow-wrap: anywhere;
+}

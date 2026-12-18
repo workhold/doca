@@ -7,6 +7,7 @@ const compressGzip = promisify(gzip);
 
 export function contentEncoding(
   header: string | undefined,
+  supported: readonly Encoding[] = ["br", "gzip"],
 ): Encoding | "identity" | undefined {
   if (!header?.trim()) return "identity";
   const qualities = new Map<string, number>();
@@ -27,7 +28,7 @@ export function contentEncoding(
     qualities.set(name, q);
   }
   const wildcard = qualities.get("*") ?? 0;
-  const candidates = (["br", "gzip"] as const)
+  const candidates = supported
     .map((encoding) => ({ encoding, q: qualities.get(encoding) ?? wildcard }))
     .filter(({ q }) => q > 0)
     .sort((a, b) => b.q - a.q);

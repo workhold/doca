@@ -1,5 +1,5 @@
 import { createThemedStyles, useMobileColors } from "./theme";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { useMemo, useRef, useState } from "react";
@@ -7,12 +7,13 @@ import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from
 import { GestureDetector } from "react-native-gesture-handler";
 import { Button, Dialog, List, Portal, Text } from "react-native-paper";
 import Animated from "react-native-reanimated";
-import { api } from "./api";
+import { api, isAccessDenied } from "./api";
 import { useAuth } from "./auth";
 import { EmptyState, LoadingState } from "./chrome";
 import { DocumentRowMetadata } from "./document-row-metadata";
 import { relativeTime } from "./format";
 import { refreshResources } from "./library-data";
+import { useLibraryDirectory } from "./library-directory-data";
 import { treeBottomPadding, treeExpandWidth, useLibraryDrag } from "./library-drag";
 import { canDragDocument, orderedTree, placementAllowed, placements, type Placement, type TreeDocument } from "./library-order";
 import { useI18n } from "./locale";
@@ -39,20 +40,22 @@ export function LibraryTree({ libraryId, canArrange, refreshLibrary }: { library
   const [moving, setMoving] = useState(false);
   const movingRef = useRef(false);
   const [error, setError] = useState("");
-  const query = useQuery({
-    queryKey: ["library-tree", session?.origin, libraryId],
-    enabled: !!session && !!libraryId,
-    queryFn: ({ signal }) =>
-      api<{ items: TreeDocument[]; truncated: boolean }>(
-        `/resources?${new URLSearchParams({ scope: "all", libraryId, tree: "true" })}`,
-        { session, signal },
-      ),
-  });
-  const pull = usePull(() => Promise.all([query.refetch(), refreshLibrary()]));
-  const rows = useMemo(() => orderedTree(query.data?.items ?? [], expanded), [expanded, query.data?.items]);
-  const items = useMemo(() => new Map(query.data?.items.map((item) => [item.id, item])), [query.data?.items]);
-  const available = canArrange && !query.isError;
-  const draggableRows = useMemo(() => rows.map(({ item }) => available && !picked && !moving && canDragDocument(item)), [rows, available, picked, moving]);
+  const directory = useLibraryDirectory(libraryId, session, expanded);
+  const root = directory.branchStates.get(null)!;
+  const pull = usePull(() => Promise.all([directory.refresh(), refreshLibrary()]));
+  const { rows, items } = useMemo(() => {
+    const nodes = new Map<string, TreeDocument>();
+    const controls = new Set<string | null>();
+    for (const [parent, branch] of directory.branchStates) {
+      for (const item of branch.items) nodes.set(item.id, item);
+      if (branch.query.isPending || branch.query.isError || branch.query.data?.nextCursor)
+        controls.add(parent);
+    }
+    return { rows: orderedTree([...nodes.values()], expanded, directory.paged ? controls : undefined), items: nodes };
+  }, [directory.branchStates, directory.paged, expanded]);
+  const available = canArrange && !root.query.isError &&
+    ![...directory.branchStates.values()].some((branch) => branch.query.isFetching || branch.loadingMore);
+  const draggableRows = useMemo(() => rows.map(({ item }) => !!item && available && !picked && !moving && canDragDocument(item)), [rows, available, picked, moving]);
   const dragSource = useRef<TreeDocument | null>(null);
 
   async function arrange(source: TreeDocument, destination: Target) {
@@ -91,7 +94,7 @@ export function LibraryTree({ libraryId, canArrange, refreshLibrary }: { library
   const drag = useLibraryDrag({
     draggableRows, rowHeight,
     start(index) {
-      dragSource.current = draggableRows[index] ? rows[index]!.item : null;
+      dragSource.current = draggableRows[index] ? rows[index]?.item ?? null : null;
       setDragged(dragSource.current);
       setError("");
     },
@@ -112,22 +115,25 @@ export function LibraryTree({ libraryId, canArrange, refreshLibrary }: { library
     },
   });
 
-  if (query.isLoading) return <LoadingState label={t("common.loading")} />;
-  if (query.isError && !query.data) {
+  const errorBeforeDisplay = isAccessDenied(root.query.error) ? root.query.error
+    : !root.query.data ? directory.capability.error || root.query.error : null;
+  if (errorBeforeDisplay) {
     return (
       <View style={styles.page}>
-        <EmptyState title={query.error.message} />
+        <EmptyState title={errorBeforeDisplay.message} />
         <Button onPress={pull.onRefresh}>{t("shell.retry")}</Button>
       </View>
     );
   }
+  if (!root.query.data) return <LoadingState label={t("common.loading")} />;
+  const queryError = directory.capability.error || root.query.error;
 
   const tapPlacements = picked && tapTarget ? placements.filter((placement) => placementAllowed(items, picked, tapTarget, placement)) : [];
   return (
     <View style={styles.page}>
-      {moving || error || query.isError || query.data?.truncated ? (
-        <Text accessibilityLiveRegion="polite" style={[styles.status, (error || query.isError) && styles.error]}>
-          {moving ? t("tree.arranging") : error || query.error?.message || t("tree.tooLarge")}
+      {moving || error || queryError || root.query.data.truncated ? (
+        <Text accessibilityLiveRegion="polite" style={[styles.status, (error || queryError) && styles.error]}>
+          {moving ? t("tree.arranging") : error || queryError?.message || t("tree.tooLarge")}
         </Text>
       ) : null}
       {picked ? (
@@ -143,7 +149,7 @@ export function LibraryTree({ libraryId, canArrange, refreshLibrary }: { library
           <Animated.FlatList
             ref={drag.list}
             data={rows}
-            keyExtractor={({ item }) => item.id}
+            keyExtractor={(row) => row.item ? row.item.id : "page:" + (row.parentId ?? "root")}
             getItemLayout={(_, index) => ({ index, length: rowHeight, offset: rowHeight * index })}
             contentContainerStyle={styles.listContent}
             onScroll={drag.onScroll}
@@ -152,6 +158,22 @@ export function LibraryTree({ libraryId, canArrange, refreshLibrary }: { library
             refreshControl={<RefreshControl enabled={!picked && !moving && !dragged} refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
             ListEmptyComponent={<EmptyState title={t("library.emptyTitle")} />}
             renderItem={({ item: row, index }) => {
+              if (!row.item) {
+                const branch = directory.branchStates.get(row.parentId)!;
+                const loading = branch.query.isPending || branch.loadingMore;
+                const failure = branch.query.error || branch.continuationError;
+                return (
+                  <View style={[styles.row, { height: rowHeight, paddingLeft: 6 + Math.min(row.depth, 6) * 13 }]}>
+                    {failure && <Text numberOfLines={2} style={styles.pageError}>{failure.message}</Text>}
+                    <Button disabled={loading || !!dragged || moving} onPress={() => {
+                      if (branch.query.isError) void branch.query.refetch();
+                      else void directory.loadMore(row.parentId);
+                    }}>
+                      {t(loading ? "common.loading" : failure ? "shell.retry" : "common.more")}
+                    </Button>
+                  </View>
+                );
+              }
               const { item } = row;
               const { icon, text } = splitTitleIcon(item.title);
               const title = text || t("shell.untitled");
@@ -245,6 +267,7 @@ export function LibraryTree({ libraryId, canArrange, refreshLibrary }: { library
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.card },
   list: { flex: 1 },
+  pageError: { flex: 1, color: colors.danger },
   listContent: { paddingBottom: treeBottomPadding },
   row: {
     flexDirection: "row", alignItems: "center",

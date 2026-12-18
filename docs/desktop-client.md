@@ -60,6 +60,8 @@ The host stores only a hash of the desktop bearer and checks account status on e
 
 The desktop package serves its own Web build through a local loopback transport. It forwards only `/api/v1/` HTTP and WebSocket traffic to the selected host, supplies that host's desktop bearer, strips WebView cookies and upstream `Set-Cookie`, rewrites the upstream Origin, and requires a random HttpOnly capability cookie with matching Host and Origin. The workspace WebView has no Tauri IPC permission and cannot read the bearer. Public links use the selected host's origin.
 
+The bundled Web client uses the host's bootstrap capability to select the [library directory query](large-list-audit.md#知识库目录接口). Paged directory responses and the whole-tree response can use gzip when the WebView advertises it. The loopback proxy forwards their encoding to the WebView.
+
 The switch-backend control uses a private `POST /_doca/manager` loopback action that requires the proxy capability and exact local Origin; it returns no credential and never forwards the request to the selected host. Browser Web pages do not show this control.
 
 ## Session data and restoration
