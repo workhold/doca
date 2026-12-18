@@ -2,7 +2,7 @@
 
 **Level**: standard
 
-**Status**: accepted
+**Status**: verified
 
 **Created**: 2026-12-18
 
@@ -30,12 +30,12 @@ Install the verified npm artifact with the workspace lockfile and rerun integrat
 - [x] T001 Assemble the tested changes and align versioned installation links and release notes. AC-001, AC-002.
 - [x] T002 Publish Slate, verify npm archive integrity and install it from the registry lockfile. AC-001.
 - [x] T003 Check the integrated host and targeted browser paths. AC-002.
-- [ ] T004 Publish and verify the release assets and container index. AC-003.
-- [ ] T005 Reply to the corresponding issues and discussions. AC-004.
+- [x] T004 Publish and verify the release assets and container index. AC-003.
+- [x] T005 Reply to the corresponding issues and discussions. AC-004.
 
 ## Validation
 
-**Result**: partial
+**Result**: passed
 
 ### AC-001 · Published editor package
 
@@ -49,4 +49,19 @@ Isolated Chromium confirmed private previews, the personal document search bound
 
 A full run on the local combined preview reported 3,835 passed, 11 skipped and one AI canvas delivery wait timeout. The 53 AI tests passed in a one-worker rerun against the published editor package.
 
-Distribution checks follow the release tag.
+The complete registry-candidate suite then passed 3,836 tests with 11 skipped. GitHub checks passed for the application, SDD, documentation, DSH integration, PostgreSQL 17 and PostgreSQL 18.
+
+### AC-003 · Release distribution
+
+GitHub tag `v0.3.26` resolves to `3b5562486dea244800760ad9be6832cbf00144ae`. The release includes the Web, Compose, deployment and SDK bundles. Both native Linux archives passed Debian 12 smoke checks. [GitHub Release](https://github.com/workhold/doca/releases/tag/v0.3.26) · [Release workflow](https://github.com/workhold/doca/actions/runs/50347688327)
+
+The Windows NSIS and MSI installers came from the Windows release job. The macOS runner was still queued when the universal DMG was built from the same source tree on macOS. A read-only mount verified version 0.3.26, both Intel and Apple silicon architectures, and the bundled Web entry and script. All 18 Release assets are uploaded, and each of the eight SHA-256 sidecars agrees with its published asset digest. The Compose bundle resolves to `docker.io/smartdoca/doca:0.3.26`. The queued desktop workflow was cancelled after the verified installers were attached. [Desktop workflow](https://github.com/workhold/doca/actions/runs/50347688343)
+
+Docker Hub serves index `sha256:b454bb61f45c3a93fed3be46bc96e85a47ef07bf97463631d239344b233ff8ef` under both `smartdoca/doca:0.3.26` and `smartdoca/doca:latest`. Both `linux/amd64` and `linux/arm64` configs report the tagged revision and version. Each native runner verified its application and rendering checks before the index was published. [Docker Hub](https://hub.docker.com/r/smartdoca/doca/tags?name=0.3.26) · [Container workflow](https://github.com/workhold/doca/actions/runs/50347697689)
+
+### AC-004 · Issue and idea replies
+
+The release outcomes and installation links were posted to six issues and four Ideas discussions.
+
+- Issues [#237](https://github.com/workhold/doca/issues/237#issuecomment-7848279038) · [#247](https://github.com/workhold/doca/issues/247#issuecomment-7848280764) · [#255](https://github.com/workhold/doca/issues/255#issuecomment-7848285208) · [#261](https://github.com/workhold/doca/issues/261#issuecomment-7848286890) · [#262](https://github.com/workhold/doca/issues/262#issuecomment-7848289039) · [#263](https://github.com/workhold/doca/issues/263#issuecomment-7848291581).
+- Ideas [#223](https://github.com/workhold/doca/discussions/223#discussioncomment-20522868) · [#238](https://github.com/workhold/doca/discussions/238#discussioncomment-20522871) · [#240](https://github.com/workhold/doca/discussions/240#discussioncomment-20522878) · [#256](https://github.com/workhold/doca/discussions/256#discussioncomment-20522887).
