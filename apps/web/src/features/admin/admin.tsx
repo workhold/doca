@@ -2,6 +2,7 @@ import { McpSettings } from "@web/features/mcp/mcp-settings.js";
 import { NavigationArea } from "@web/plugins/navigation.js";
 import { NavigationSettings } from "./navigation.js";
 import { Plugins } from "./plugins.js";
+import { AdminDocumentView } from "./document-view.js";
 import { ResourceHandoverDialog } from "./resource-handover.js";
 import {
   loginMethodLabel,
@@ -194,6 +195,7 @@ const platformSections: [string, MessageKey][] = [
 const accessSections: [string, MessageKey][] = [
   ["permissions", "admin.contentAccess"],
   ["directory", "admin.directory"],
+  ["document-view", "admin.documentView"],
 ];
 type AdminRoute = {
   tab: string;
@@ -974,6 +976,7 @@ export function Admin({
               </div>
               {accessTab === "permissions" && <DistributionSettings />}
               {accessTab === "directory" && <DirectorySettings />}
+              {accessTab === "document-view" && <AdminDocumentView />}
             </>
           )}
           {tab === "plugins" && <Plugins />}

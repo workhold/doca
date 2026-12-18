@@ -24,6 +24,7 @@ import { useI18n } from "@web/shared/i18n.js";
 import { RequestAccess } from "@web/features/documents/access-tasks.js";
 import { ShareLinkSettings } from "@web/features/documents/sharing.js";
 import { PersonPicker } from "@web/features/documents/person-picker.js";
+import { BatchCollaboratorInvite } from "./batch-collaborator-invite.js";
 import { UserBadge } from "@web/shared/components/user-badge.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { Select } from "@web/shared/components/select.js";
@@ -116,7 +117,7 @@ export function PermissionDialog({
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
   const [trail, setTrail] = useState<Array<keyof typeof pageTitles>>(["main"]);
-  const [inviteKind, setInviteKind] = useState<"person" | "group">("person");
+  const [inviteKind, setInviteKind] = useState<"person" | "batch" | "group">("person");
   const page = trail[trail.length - 1] ?? "main";
   const [person, setPerson] = useState<{
       id: string;
@@ -489,6 +490,13 @@ export function PermissionDialog({
             </button>
             <button
               type="button"
+              className={inviteKind === "batch" ? "active" : ""}
+              onClick={() => setInviteKind("batch")}
+            >
+              {t("permissionsUi.batchInvite")}
+            </button>
+            <button
+              type="button"
               className={inviteKind === "group" ? "active" : ""}
               onClick={() => setInviteKind("group")}
             >
@@ -511,6 +519,23 @@ export function PermissionDialog({
                 await load();
                 await saved();
               }}
+            />
+          )}
+        {data?.canManage &&
+          page === "invite" &&
+          inviteKind === "batch" &&
+          !adapter && (
+            <BatchCollaboratorInvite
+              key={id}
+              basePath={basePath}
+              revision={data.authzRevision}
+              roles={memberRoles(data.isOwner)}
+              supportsDescendants={supportsDescendants}
+              refresh={async () => {
+                await load();
+                await saved();
+              }}
+              cancel={() => navigate("main")}
             />
           )}
         {data?.canManage &&

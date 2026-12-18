@@ -9,6 +9,7 @@ import { fail } from "../../shared/errors.js";
 import { distributionPolicy } from "../deployment/policies.js";
 import type { Actor } from "../identity/passwords.js";
 import { validateNewMentions } from "../interactions/community.js";
+import { createUserDirectory } from "../discovery/users.js";
 import {
   check,
   createResourceRunner,
@@ -17,7 +18,7 @@ import {
   update,
   type Context,
 } from "../resources/context.js";
-import { replaceInvitations, invitationState, touchAccess } from "./invitations.js";
+import { writeInvitations, invitationState, touchAccess } from "./invitations.js";
 import {
   permission,
   namedPermission,
@@ -26,6 +27,13 @@ import {
   isResourceOwnerLike,
   type Grant,
 } from "./policy.js";
+type MemberGrant = {
+  userId: string;
+  role: Grant["role"];
+  includeDescendants?: boolean;
+};
+type BatchStatus = "granted" | "invited" | "existing" | "pending" | "unavailable";
+
 type Input = {
   version: number;
   accessMode?: Resource["access_mode"];
@@ -34,11 +42,7 @@ type Input = {
   publicRole?: "reader" | "commenter" | "editor";
   discoverable?: boolean;
   historyReaders?: boolean;
-  grants?: {
-    userId: string;
-    role: Grant["role"];
-    includeDescendants?: boolean;
-  }[];
+  grants?: MemberGrant[];
   invitationMessage?: string;
   resetFields?: PolicyField[];
   directUserId?: string;
@@ -204,15 +208,17 @@ export function createAccessManagement(
       fail(400, "公开权限不能设置为管理");
     const policy = await distributionPolicy(ctx.tx, r.kind);
     const recipients = desired
-      ? await replaceInvitations(
+      ? await writeInvitations(
           ctx.tx,
           id,
           desired,
           policy.grantMode,
           actor,
-          input.invitationMessage,
-          input.directUserId,
-          input.directUserIds ?? current.map((g) => g.user_id),
+          {
+            message: input.invitationMessage,
+            directUserId: input.directUserId,
+            directUserIds: input.directUserIds ?? current.map((g) => g.user_id),
+          },
         )
       : { invited: [], direct: [] };
     await update(ctx, r, {
@@ -230,6 +236,116 @@ export function createAccessManagement(
   return {
     permissions(actor: Actor, id: string, input: Input) {
       return run(actor, [id], (ctx) => apply(ctx, actor, id, input));
+    },
+    addMembers(
+      actor: Actor,
+      id: string,
+      input: { revision: number; members: MemberGrant[]; message?: string },
+    ) {
+      return run(actor, [id], async (ctx) => {
+        const resource = get(ctx, id, "manage_sharing");
+        if (input.revision !== (resource.authz_revision ?? 1))
+          fail(409, "权限已变化，请刷新");
+        const ids = input.members.map((member) => member.userId);
+        if (!ids.length || ids.length > 50 || new Set(ids).size !== ids.length)
+          fail(400, "invalid_member_batch", { code: "invalid_member_batch" });
+
+        const visible = new Set(
+          (await createUserDirectory(ctx.tx).resolve(actor, { ids })).map(
+            (user) => user.id,
+          ),
+        );
+        const pending = new Set(
+          (
+            await ctx.tx
+              .selectFrom("access_invitations")
+              .selectAll()
+              .where("resource_id", "=", id)
+              .where("user_id", "in", ids)
+              .execute()
+          )
+            .filter((invitation) => invitationState(invitation) === "pending")
+            .map((invitation) => invitation.user_id),
+        );
+        const mayGrantManager = isResourceOwnerLike(
+          resource,
+          actor,
+          ctx.resources,
+        );
+        const supportsDescendants =
+          resource.kind === "library" || !!resource.library_id;
+        const results = new Map<string, BatchStatus>();
+        const additions: MemberGrant[] = [];
+        for (const member of input.members) {
+          const userId = member.userId;
+          if (
+            !visible.has(userId) ||
+            (!mayGrantManager && member.role === "manager")
+          ) {
+            results.set(userId, "unavailable");
+          } else if (pending.has(userId)) {
+            results.set(userId, "pending");
+          } else if (
+            userId === resource.owner_id ||
+            namedPermission(
+              resource,
+              { id: userId, display_name: "", admin: 0 },
+              ctx.resources,
+              ctx.grants,
+            ) > 0 ||
+            ctx.grants.some(
+              (grant) =>
+                grant.user_id === userId &&
+                grant.resource_id === id &&
+                (grant.source_type === "direct" ||
+                  grant.source_type === "parent_override"),
+            )
+          ) {
+            results.set(userId, "existing");
+          } else {
+            additions.push({
+              ...member,
+              includeDescendants:
+                supportsDescendants && (member.includeDescendants ?? true),
+            });
+          }
+        }
+        let revision = input.revision;
+        if (additions.length) {
+          const policy = await distributionPolicy(ctx.tx, resource.kind);
+          const { invited, direct, denied } = await writeInvitations(
+            ctx.tx,
+            id,
+            additions,
+            policy.grantMode,
+            actor,
+            { message: input.message?.trim(), scope: "add" },
+          );
+          for (const userId of invited) results.set(userId, "invited");
+          for (const userId of direct) results.set(userId, "granted");
+          for (const userId of denied) results.set(userId, "unavailable");
+          if (invited.length || direct.length) {
+            revision += 1;
+            await update(ctx, resource, { authz_revision: revision });
+            if (invited.length)
+              await event(ctx, resource, "resource.invited", invited);
+            if (direct.length)
+              await event(
+                ctx,
+                resource,
+                "resource.permissions_changed",
+                direct,
+              );
+          }
+        }
+        return {
+          revision,
+          items: ids.map((userId) => ({
+            userId,
+            status: results.get(userId) ?? "unavailable",
+          })),
+        };
+      });
     },
     member(
       actor: Actor,

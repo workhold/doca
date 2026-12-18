@@ -1050,3 +1050,26 @@
 .permissions-panel .permissions-inherit-control input {
   margin: 0;
 }
+
+.permissions-batch-people {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.permissions-batch-people li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, auto) auto;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 5px 0;
+}
+
+.permissions-batch-people small {
+  display: block;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
