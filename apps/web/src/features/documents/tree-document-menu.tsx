@@ -1,3 +1,4 @@
+import type { LibraryTreeNode } from "@core/shared/library-directory.js";
 import { PluginSlot } from "@web/plugins/extensions.js";
 import { useAI } from "@web/features/ai/ai-context.js";
 import { createPortal } from "react-dom";
@@ -10,13 +11,13 @@ import { useI18n } from "@web/shared/i18n.js";
 import "@web/features/documents/tree-document-menu.css";
 
 export function TreeDocumentMenu({
-  resource,
+  resource: node,
   trigger,
   close,
   changed,
   remove,
 }: {
-  resource: Resource;
+  resource: LibraryTreeNode;
   trigger: HTMLElement;
   close(): void;
   changed(): void;
@@ -25,6 +26,7 @@ export function TreeDocumentMenu({
   const { t } = useI18n();
   const ai = useAI();
   const panel = useRef<HTMLDivElement>(null);
+  const [resource, setResource] = useState<Resource | null>(null);
   const [favorite, setFavorite] = useState<boolean | null>(null);
   const [pinned, setPinned] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,12 +35,14 @@ export function TreeDocumentMenu({
   useEffect(() => {
     const controller = new AbortController();
     void api<Detail>(
-      `/resources/${resource.id}`,
+      `/resources/${node.id}`,
       "GET",
       undefined,
       controller.signal,
     )
       .then((d) => {
+        if (controller.signal.aborted) return;
+        setResource(d.resource);
         setFavorite(d.favorite);
         setPinned(d.pinned);
       })
@@ -84,22 +88,22 @@ export function TreeDocumentMenu({
     try {
       if (action === "copy") {
         const result = await api<{ id: string }>(
-          `/resources/${resource.id}/copy`,
+          `/resources/${node.id}/copy`,
           "POST",
           {
-            parentId: resource.parent_id,
-            libraryId: resource.library_id,
+            parentId: node.parent_id,
+            libraryId: node.library_id,
             includeChildren: true,
           },
         );
         changed();
         location.hash = "/r/" + result.id;
-      } else {
+      } else if (resource) {
         const enabled = action === "pin" ? !pinned : !favorite;
         const patch = action === "pin" ? { pinned: enabled } : { favorite: enabled };
         publishReaction({ id: resource.id, ...patch, resource: { ...resource, ...patch } });
         try {
-          await api(`/resources/${resource.id}/reaction`, "PUT", {
+          await api(`/resources/${node.id}/reaction`, "PUT", {
             kind: action,
             enabled,
           });
@@ -121,7 +125,7 @@ export function TreeDocumentMenu({
       ref={panel}
       className="tree-document-menu"
       role="menu"
-      aria-label={t("doc.menu", { title: resource.title })}
+      aria-label={t("doc.menu", { title: node.title })}
       style={{
         left: Math.max(8, Math.min(rect.left, window.innerWidth - 208)),
         top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 250)),
@@ -151,8 +155,8 @@ export function TreeDocumentMenu({
         }
       }}
     >
-      <PluginSlot slot="library.nodeMenu" scope="library" resource={resource} />
-      {ai?.userId && resource.kind === "document" && (
+      {resource && <PluginSlot slot="library.nodeMenu" scope="library" resource={resource} />}
+      {ai?.userId && resource && resource.kind === "document" && (
         <button
           role="menuitem"
           disabled={favorite === null }
@@ -165,8 +169,8 @@ export function TreeDocumentMenu({
           {t("doc.cite")}
         </button>
       )}
-      {resource.kind === "document" && (
-        <button role="menuitem" onClick={() => { window.dispatchEvent(new CustomEvent("doca-subscribe-library", { detail: { kind: "document", id: resource.id, title: resource.title } })); close(); }}>
+      {node.kind === "document" && (
+        <button role="menuitem" onClick={() => { window.dispatchEvent(new CustomEvent("doca-subscribe-library", { detail: { kind: "document", id: node.id, title: node.title } })); close(); }}>
           <Share2 size={16} />
           {t("doc.collect")}
         </button>
@@ -180,7 +184,7 @@ export function TreeDocumentMenu({
         <Copy size={16} />
         {t("doc.copy")}
       </button>
-      {resource.kind === "document" && (
+      {node.kind === "document" && (
         <button
           role="menuitem"
           disabled={busy || pinned === null}
@@ -203,7 +207,7 @@ export function TreeDocumentMenu({
       <button
         role="menuitem"
         className="danger"
-        disabled={busy || !(resource.can_remove ?? resource.role === "owner")}
+        disabled={busy || !(node.can_remove ?? node.role === "owner")}
         onClick={() => {
           close();
           remove();

@@ -2,7 +2,9 @@ import { pluginServices } from "@core/shared/plugin-services.js";
 import { registerGroups } from "../routes/groups.js";
 import { createUserDirectory } from "@core/modules/discovery/users.js";
 import { HOST_VERSION } from "./version.js";
-import { defaultLocale, locales } from "@doca/i18n";
+import { defaultLocale, htmlLang, locales, type Locale } from "@doca/i18n";
+import { libraryDirectoryCapability } from "@core/shared/library-directory.js";
+import { gzipDirectoryJson } from "../services/directory-compression.js";
 import { createHistoryWorker } from "../jobs/history-worker.js";
 import { sessionDurations } from "./session-policy.js";
 import {
@@ -675,6 +677,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
           oidcProvider: false,
           hooks: true,
           integrationEventStream: true,
+          [libraryDirectoryCapability]: true,
         },
         plugins: scopedPlugins.has(req) ? pluginComposition.plugins.filter(p=>p.id===scopedPlugins.get(req)) : pluginComposition.plugins,
       };
@@ -1225,6 +1228,8 @@ export async function createApp(db: DB, options: CreateAppOptions) {
   }>(
     "/api/v1/resources",
     {
+      onSend: async (req, reply, payload) => req.query.tree && req.query.libraryId
+        ? gzipDirectoryJson(req, reply, payload) : payload,
       schema: {
         summary: "按权限过滤的文档/知识库列表和标题检索",
         tags: ["Content"],
@@ -1288,6 +1293,44 @@ export async function createApp(db: DB, options: CreateAppOptions) {
         ...req.query,
         includeAncestors: req.query.tree,
       }),
+  );
+  api.get<{ Params: { id: string }; Querystring: { parentId?: string; cursor?: string } }>(
+    "/api/v1/resources/:id/tree",
+    {
+      onSend: gzipDirectoryJson,
+      schema: {
+        summary: "按同级分页读取知识库目录",
+        tags: ["Content"],
+        params: object({ id }),
+        querystring: object({ parentId: optional(id), cursor: optional(Type.String({ maxLength: 2048 })) }),
+      },
+    },
+    (req) => library.libraryTreePage(actor(req), req.params.id, req.query),
+  );
+  api.get<{ Params: { id: string }; Querystring: { documentId: string } }>(
+    "/api/v1/resources/:id/tree/path",
+    {
+      onSend: gzipDirectoryJson,
+      schema: {
+        summary: "读取文档在知识库目录中的路径",
+        tags: ["Content"],
+        params: object({ id }),
+        querystring: object({ documentId: id }),
+      },
+    },
+    (req) => library.libraryTreePath(actor(req), req.params.id, req.query.documentId),
+  );
+  api.get<{ Params: { id: string }; Querystring: { locale: Locale } }>(
+    "/api/v1/resources/:id/tree/entry",
+    {
+      schema: {
+        summary: "按界面语言定位知识库中首个可读文档",
+        tags: ["Content"],
+        params: object({ id }),
+        querystring: object({ locale: Type.Union(locales.map((locale) => Type.Literal(locale))) }),
+      },
+    },
+    (req) => library.libraryTreeEntry(actor(req), req.params.id, htmlLang(req.query.locale)),
   );
   api.get<{ Params: { id: string } }>(
     "/api/v1/resources/:id",

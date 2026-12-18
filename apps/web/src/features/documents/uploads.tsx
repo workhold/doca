@@ -112,7 +112,7 @@ export function ResourceActionDialog({
   close,
   saved,
 }: {
-  resource: Resource;
+  resource: Pick<Resource, "id" | "title" | "kind" | "version" | "knowledgeBook">;
   action: "rename" | "trash" | "restore";
   close: () => void;
   saved: () => void;

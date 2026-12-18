@@ -27,6 +27,8 @@ export function canManageLibrary(resource?: LibraryResource) {
 }
 
 export async function refreshResources(client: QueryClient, origin: string, libraryId?: string) {
+  if (libraryId)
+    await client.cancelQueries({ queryKey: ["library-tree-continuation", origin, libraryId] });
   await Promise.all([
     client.invalidateQueries({ queryKey: ["resources", origin] }),
     ...(libraryId ? [

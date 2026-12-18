@@ -175,6 +175,10 @@ bash scripts/reset-admin-password.sh
 
 这不会创建账号，也不能通过 HTTP 调用。如果数据库文件被锁住，先执行 `docker compose stop`，重置密码，再执行 `docker compose up -d`。不要把账号或密码写进 `.env`。
 
+## 目录响应压缩
+
+Doca 为至少 1 KiB 的成功目录 JSON 响应协商 gzip，覆盖分页目录、路径查询和带 `tree=true` 与 `libraryId` 的整树查询。可用请求头 `Accept-Encoding: gzip` 和响应头 `Content-Encoding` 验证。响应使用 `Vary: Accept-Encoding` 并保留 `Cache-Control: no-store`。反向代理可转发上游编码和缓存响应头。目录接口见[知识库目录接口](large-list-audit.md#知识库目录接口)。
+
 ## 静态资源
 
 HTML 页面和接口留在 `DOCA_ORIGIN`。`DOCA_ASSET_BASE` 只改写这份 HTML 里的 `/assets/...` 地址。

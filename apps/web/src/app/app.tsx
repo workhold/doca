@@ -1,3 +1,4 @@
+import { libraryDirectoryCapability } from "@core/shared/library-directory.js";
 import { BrowserClipperConnect } from "@web/features/browser-clipper/browser-clipper-connect.js";
 import { DesktopConnect } from "@web/features/auth/desktop-connect.js";
 import { BrowserClipperSettings } from "@web/features/browser-clipper/browser-clipper-settings.js";
@@ -405,6 +406,9 @@ function WorkspaceApp() {
     else if (libraryIdFromDetail !== undefined) setHeldLibraryId(libraryIdFromDetail);
   }, [resourceId, libraryIdFromDetail]);
   const currentLibraryId = containingLibraryId || undefined;
+  const directoryPaging = bootstrapVerified
+    ? bootstrap?.capabilities?.[libraryDirectoryCapability] === true
+    : null;
   const libraryView = new URLSearchParams(hash.split("?")[1]).get("view");
   const libraryRole =
     libraryInfo && libraryInfo.id === currentLibraryId
@@ -999,7 +1003,7 @@ function WorkspaceApp() {
     location.hash = path;
     setScope(next);
   }
-  function create(kind: "document" | "library", parent?: Resource, mode: "create" | "import" = "create", anchor?: HTMLElement) {
+  function create(kind: "document" | "library", parent?: Pick<Resource, "id" | "kind" | "library_id">, mode: "create" | "import" = "create", anchor?: HTMLElement) {
     const destination = {
       kind,
       parentId: parent?.kind === "document" ? parent.id : null,
@@ -1615,11 +1619,12 @@ function WorkspaceApp() {
               <Plus size={17} />
             </button>}
           </div>}
-          {currentLibraryId && !workspaceOffline && <DocumentTree
-            key={(user?.id ?? "anonymous") + ":" + currentLibraryId}
+          {currentLibraryId && !workspaceOffline && directoryPaging !== null && <DocumentTree
+            key={(user?.id ?? "anonymous") + ":" + currentLibraryId + ":" + directoryPaging}
+            paged={directoryPaging}
             refresh={refresh}
             userId={user?.id ?? "anonymous"}
-            selected={resourceId}
+            selected={currentDetail?.resource.id}
             libraryId={currentLibraryId}
             knowledgeEnabled={false}
             accountActions={!!user}
@@ -1883,6 +1888,7 @@ function WorkspaceApp() {
                     <LibrarySystemPage detail={currentDetail} changed={reload} />
                   ) : (
                     <LibraryLanding
+                      paged={directoryPaging}
                       resource={currentDetail.resource}
                       create={(anchor) => create("document", currentDetail.resource, "create", anchor)}
                     />

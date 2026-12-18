@@ -1,38 +1,46 @@
 import { ranks, type Role } from "../../../packages/core/src/modules/access/roles";
-import type { Resource } from "./api";
+import { compareLibraryNodes, type LibraryTreeNode } from "../../../packages/core/src/shared/library-directory";
 
-export type TreeDocument = Resource & {
-  created_at: string;
-  tree_order: number | null;
-  access_mode: "inherit" | "custom";
-};
+export type TreeDocument = LibraryTreeNode;
 export type TreeRow = { item: TreeDocument; depth: number; hasChildren: boolean; expanded: boolean };
+type BranchControl = { item: null; parentId: string | null; depth: number };
 export type Placement = "before" | "inside" | "after";
 export const placements: Placement[] = ["before", "inside", "after"];
 
-export function orderedTree(items: TreeDocument[], expanded: Set<string>): TreeRow[] {
+export function orderedTree(items: TreeDocument[], expanded: Set<string>): TreeRow[];
+export function orderedTree(
+  items: TreeDocument[], expanded: Set<string>, controls: ReadonlySet<string | null> | undefined,
+): (TreeRow | BranchControl)[];
+export function orderedTree(
+  items: TreeDocument[], expanded: Set<string>, controls?: ReadonlySet<string | null>,
+): (TreeRow | BranchControl)[] {
   const children = new Map<string | null, TreeDocument[]>();
   const ids = new Set(items.map((item) => item.id));
   for (const item of items) {
-    const parent = item.parent_id && ids.has(item.parent_id) ? item.parent_id : null;
-    const siblings = children.get(parent) ?? [];
-    siblings.push(item);
-    children.set(parent, siblings);
+    const parent = controls || ids.has(item.parent_id ?? "") ? item.parent_id : null;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(item);
+    else children.set(parent, [item]);
   }
-  for (const siblings of children.values()) {
-    siblings.sort((a, b) => (a.tree_order ?? 0) - (b.tree_order ?? 0)
-      || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  for (const siblings of children.values()) siblings.sort(compareLibraryNodes);
+  const rows: (TreeRow | BranchControl)[] = [];
+  const stack: ({ item: TreeDocument; depth: number } | BranchControl)[] = [];
+  function pushChildren(parentId: string | null, depth: number) {
+    if (controls?.has(parentId)) stack.push({ item: null, parentId, depth });
+    const nested = children.get(parentId) ?? [];
+    for (let i = nested.length - 1; i >= 0; i--) stack.push({ item: nested[i]!, depth });
   }
-  const rows: TreeRow[] = [];
-  const stack = (children.get(null) ?? []).map((item) => ({ item, depth: 0 })).reverse();
+  pushChildren(null, 0);
   while (stack.length) {
-    const { item, depth } = stack.pop()!;
-    const nested = children.get(item.id) ?? [];
-    const open = expanded.has(item.id);
-    rows.push({ item, depth, hasChildren: nested.length > 0, expanded: open });
-    if (open) {
-      for (let i = nested.length - 1; i >= 0; i--) stack.push({ item: nested[i]!, depth: depth + 1 });
+    const next = stack.pop()!;
+    if (!next.item) {
+      rows.push(next);
+      continue;
     }
+    const { item, depth } = next;
+    const open = expanded.has(item.id);
+    rows.push({ item, depth, hasChildren: !!item.hasChildren || !!children.get(item.id)?.length, expanded: open });
+    if (open) pushChildren(item.id, depth + 1);
   }
   return rows;
 }
