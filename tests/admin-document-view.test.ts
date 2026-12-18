@@ -114,6 +114,19 @@ it("lists private libraries and nested pages, searches by title, and reads every
     private: true,
   });
   const get = (url: string) => app.inject({ url, headers });
+  expect((await get(endpoint + "?kind=document")).json().items).toEqual([
+    expect.objectContaining({ id: personal.id }),
+  ]);
+  expect(
+    (await get(endpoint + "?kind=document&q=Internal")).json().items,
+  ).toEqual([]);
+  expect(
+    (
+      await get(
+        endpoint + "?kind=document&libraryId=" + library.id + "&q=Internal",
+      )
+    ).json().items,
+  ).toEqual([expect.objectContaining({ id: parent.id })]);
   expect((await get(endpoint + "?kind=library")).json().items).toEqual([
     expect.objectContaining({ id: library.id, ownerName: "Member" }),
   ]);

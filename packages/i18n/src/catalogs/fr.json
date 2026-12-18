@@ -3419,6 +3419,7 @@
   "admin.search": "Rechercher",
   "admin.platformTabs": "Paramètres du site et du service",
   "admin.documentView": "Consultation des ressources",
+  "admin.documentViewPersonal": "Documents personnels",
   "admin.documentViewReadOnly": "Aperçu en lecture seule. La consultation est consignée dans le journal de sécurité.",
   "admin.documentViewSearch": "Rechercher par titre",
   "admin.documentViewNoContent": "Ce document ne contient aucun contenu enregistré.",

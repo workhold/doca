@@ -3419,6 +3419,7 @@
   "admin.search": "Buscar",
   "admin.platformTabs": "Configuración del sitio y del servicio",
   "admin.documentView": "Consulta de recursos",
+  "admin.documentViewPersonal": "Documentos personales",
   "admin.documentViewReadOnly": "Vista previa de solo lectura. La consulta se registra en la auditoría de seguridad.",
   "admin.documentViewSearch": "Buscar por título",
   "admin.documentViewNoContent": "Este documento no tiene contenido guardado.",

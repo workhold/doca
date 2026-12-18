@@ -3419,6 +3419,7 @@
   "admin.search": "Поиск",
   "admin.platformTabs": "Настройки сайта и сервиса",
   "admin.documentView": "Просмотр ресурсов",
+  "admin.documentViewPersonal": "Личные документы",
   "admin.documentViewReadOnly": "Предпросмотр только для чтения. Просмотр записывается в журнал безопасности.",
   "admin.documentViewSearch": "Поиск по названию",
   "admin.documentViewNoContent": "В документе нет сохранённого содержимого.",

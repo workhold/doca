@@ -3468,6 +3468,7 @@ export const zh = {
   "admin.search": "搜索与发现",
   "admin.platformTabs": "站点与服务设置分类",
   "admin.documentView": "资源查看",
+  "admin.documentViewPersonal": "个人文档",
   "admin.documentViewReadOnly": "只读预览。查看记录会写入安全审计。",
   "admin.documentViewSearch": "按标题搜索",
   "admin.documentViewNoContent": "此文档暂无已保存的正文。",

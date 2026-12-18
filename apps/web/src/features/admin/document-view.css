@@ -141,10 +141,6 @@
   padding: 24px 14px;
 }
 
-.admin-document-table .admin-document-location {
-  width: 21%;
-}
-
 .admin-document-table .admin-document-owner,
 .admin-document-table .admin-document-modified {
   width: 16%;
@@ -246,12 +242,7 @@
     flex: 1 1 190px;
   }
 
-  .admin-document-table
-    :is(
-      .admin-document-location,
-      .admin-document-owner,
-      .admin-document-modified
-    ) {
+  .admin-document-table :is(.admin-document-owner, .admin-document-modified) {
     display: none;
   }
 

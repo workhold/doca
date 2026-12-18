@@ -3695,6 +3695,7 @@ export const en = {
   "admin.search": "Search",
   "admin.platformTabs": "Site and service settings",
   "admin.documentView": "Resource viewing",
+  "admin.documentViewPersonal": "Personal documents",
   "admin.documentViewReadOnly": "Read-only preview. Access is recorded in the security audit.",
   "admin.documentViewSearch": "Search by title",
   "admin.documentViewNoContent": "This document has no saved content.",

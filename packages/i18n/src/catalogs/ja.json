@@ -3419,6 +3419,7 @@
   "admin.search": "検索",
   "admin.platformTabs": "サイトとサービスの設定",
   "admin.documentView": "リソースの閲覧",
+  "admin.documentViewPersonal": "個人文書",
   "admin.documentViewReadOnly": "読み取り専用のプレビューです。閲覧はセキュリティ監査に記録されます。",
   "admin.documentViewSearch": "タイトルで検索",
   "admin.documentViewNoContent": "この文書には保存済みの本文がありません。",
