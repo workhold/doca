@@ -29,7 +29,7 @@ Install the verified npm artifact with the workspace lockfile and rerun integrat
 
 - [x] T001 Assemble the tested changes and align versioned installation links and release notes. AC-001, AC-002.
 - [x] T002 Publish Slate, verify npm archive integrity and install it from the registry lockfile. AC-001.
-- [ ] T003 Check the integrated host and targeted browser paths. AC-002.
+- [x] T003 Check the integrated host and targeted browser paths. AC-002.
 - [ ] T004 Publish and verify the release assets and container index. AC-003.
 - [ ] T005 Reply to the corresponding issues and discussions. AC-004.
 
@@ -43,4 +43,10 @@ Slate 0.4.39 passed type checking, 277 tests, the library build and the Node ESM
 
 ### AC-002 · Registry candidate
 
-The Web build, 113 targeted tests, the SDD checks, the documentation checks and the Docsify build passed. The deployment bundle resolves to `docker.io/smartdoca/doca:0.3.26`. Distribution checks follow the release tag.
+Web and mobile TypeScript checks, the Web build, 113 targeted tests, the SDD checks, the documentation checks and the Docsify build passed. The deployment bundle resolves to `docker.io/smartdoca/doca:0.3.26`.
+
+Isolated Chromium confirmed private previews, the personal document search boundary, knowledge base traversal, batch invites, and the sharing link settings. Chrome 159 and WebKit 26.5 verified two-replica link editing, long code inputs, scrolling and selection geometry. The scroll assertion measures the computed translation of the syntax layer. Thirteen compiled Chromium Mermaid scenarios passed, including source and whole-chart comments, preview fit and numbered headings. Directory route tests exercised the paged reads and gzip responses.
+
+A full run on the local combined preview reported 3,835 passed, 11 skipped and one AI canvas delivery wait timeout. The 53 AI tests passed in a one-worker rerun against the published editor package.
+
+Distribution checks follow the release tag.

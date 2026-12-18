@@ -471,15 +471,18 @@ async function verifyEditor(browser: Browser, owner: Actor, chrome: boolean) {
   });
   await waitFor(
     () =>
-      input.evaluate(
-        (element) =>
-          element.scrollLeft === 180 &&
-          (
-            element.parentElement!.querySelector(
-              ".sk-code-highlight",
-            ) as HTMLElement
-          ).style.transform === "translateX(-180px)",
-      ),
+      input.evaluate((element) => {
+        const highlight =
+          element.parentElement?.querySelector(".sk-code-highlight");
+        if (!highlight || element.scrollLeft !== 180) return false;
+        const transform = new DOMMatrixReadOnly(
+          getComputedStyle(highlight).transform,
+        );
+        return (
+          Math.abs(transform.m41 + element.scrollLeft) < 1 &&
+          Math.abs(transform.m42 + element.scrollTop) < 1
+        );
+      }),
     `${engine} horizontal highlight alignment`,
   );
   console.log(
