@@ -296,28 +296,16 @@ function WorkspaceApp() {
     }
     if (!token || !bootstrap?.user) return;
     let active = true;
-    void api<{ id: string; kind?: string; pending?: false; alreadyHasAccess?: boolean } | ShareInvitation>(
+    void api<{ id: string; pending?: false } | ShareInvitation>(
       "/share/redeem",
       "POST",
       { token, accept: false },
     )
-      .then(async (r) => {
+      .then((r) => {
         if (active) {
           if (r.pending) {
             setShareInvitation(r);
           } else {
-            if (r.alreadyHasAccess) {
-              const consume = window.confirm(
-                "你已经拥有不低于此链接的权限。是否登记为此分享链接的成员？",
-              );
-              if (consume) {
-                r = await api<{ id: string; kind?: string }>("/share/redeem", "POST", {
-                  token,
-                  accept: true,
-                  consume: true,
-                });
-              }
-            }
             try { sessionStorage.removeItem("doca.pending-share-token"); } catch {}
             location.hash = "/r/" + r.id;
           }
