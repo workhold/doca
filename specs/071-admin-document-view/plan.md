@@ -14,6 +14,7 @@ Administration endpoints verify the current active administrator and exclude tra
 | AC-001 | Admin search, directory and format previews | Browser and isolated format checks |
 | AC-002 | Admin routes and ownership-bound attachment lookup | Role revocation, scoped assets, cache and deleted-resource checks |
 | AC-003 | Existing security audit and read-only restoration | Audit, ACL, and state isolation checks |
+| AC-004 | Personal documents tab and server-side library scope | Verify standalone and library title results independently |
 
 ## Evidence and recovery
 

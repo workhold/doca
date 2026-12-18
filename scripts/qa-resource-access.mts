@@ -188,8 +188,14 @@ try {
     .click();
   await page
     .locator(".admin-document-toolbar")
-    .getByRole("button", { name: "在线文档", exact: true })
+    .getByRole("button", { name: "个人文档", exact: true })
     .click();
+  const personalSearch = page.getByRole("searchbox", { name: "按标题搜索" });
+  await personalSearch.fill("Private parent");
+  await personalSearch.press("Enter");
+  await page.getByText("没有找到资源。", { exact: true }).waitFor();
+  await personalSearch.fill("");
+  await personalSearch.press("Enter");
   for (const format of ["spreadsheet", "canvas", "presentation"]) {
     await page
       .getByRole("button", { name: new RegExp("QA " + format) })

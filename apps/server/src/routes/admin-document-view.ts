@@ -194,7 +194,6 @@ export function registerAdminDocumentView(
             "r.format",
             "r.kind",
             "r.updated_at",
-            "library.title as libraryTitle",
             "owner.display_name as ownerName",
           ])
           .select((eb) =>
@@ -210,10 +209,9 @@ export function registerAdminDocumentView(
               .as("hasChildren"),
           )
           .where("r.kind", "=", kind)
+          .where("r.library_id", libraryId ? "=" : "is", libraryId ?? null)
           .$if(!!libraryId, (query) =>
-            query
-              .where("r.library_id", "=", libraryId!)
-              .where("r.parent_id", parentId ? "=" : "is", parentId ?? null),
+            query.where("r.parent_id", parentId ? "=" : "is", parentId ?? null),
           )
           .$if(!!q, (query) =>
             query.where(

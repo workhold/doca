@@ -3420,6 +3420,7 @@
   "admin.search": "검색",
   "admin.platformTabs": "사이트 및 서비스 설정",
   "admin.documentView": "리소스 열람",
+  "admin.documentViewPersonal": "개인 문서",
   "admin.documentViewReadOnly": "읽기 전용 미리보기입니다. 열람 내역은 보안 감사에 기록됩니다.",
   "admin.documentViewSearch": "제목으로 검색",
   "admin.documentViewNoContent": "이 문서에는 저장된 내용이 없습니다.",

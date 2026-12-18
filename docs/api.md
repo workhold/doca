@@ -32,7 +32,7 @@ Metadata `version`, configuration `revision`, and content `seq`/`epochId` have d
 | `GET /admin/stats` | Aggregate statistics without content permission |
 | `GET /admin/release-check` | Read locally stored server version check status. System administrators only |
 | `PUT /admin/release-check` | Set `{enabled: boolean}` for the deployment and return its status. System administrators only |
-| `GET /admin/document-resources` | Administrator listing of current knowledge bases or documents. Use `kind`, optional `q` and `cursor`, and `libraryId` with optional `parentId` to browse a knowledge base. |
+| `GET /admin/document-resources` | Administrator listing of current knowledge bases or personal documents. Use `kind`, optional `q` and `cursor`. To list knowledge base documents, specify `libraryId` and optionally `parentId`. |
 | `GET /admin/document-resources/:id/preview` | Administrator-only current native document preview. The request records a security audit entry. |
 | `GET /admin/document-resources/:id/assets/:assetId` | Administrator-only read of a current attachment bound to the document. Supports `download=1` and records a security audit entry. |
 | `GET /admin/users/:id/resource-handover` | Disabled-account resource inventory; administrator only |

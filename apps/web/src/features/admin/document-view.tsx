@@ -31,7 +31,6 @@ type Row = {
   format: Resource["format"];
   updated_at: string;
   ownerName: string;
-  libraryTitle: string | null;
   hasChildren: boolean;
 };
 type Page = { items: Row[]; nextCursor: string | null };
@@ -116,12 +115,10 @@ function DocumentPreview({ row, back }: { row: Row; back: () => void }) {
 
 function ResourceList({
   rows,
-  showLocation,
   openResource,
   openChildren,
 }: {
   rows: Row[];
-  showLocation: boolean;
   openResource: (row: Row) => void;
   openChildren?: (row: Row) => void;
 }) {
@@ -136,11 +133,6 @@ function ResourceList({
         <thead>
           <tr>
             <th scope="col">{t("home.titleColumn")}</th>
-            {showLocation && (
-              <th scope="col" className="admin-document-location">
-                {t("home.location")}
-              </th>
-            )}
             <th scope="col" className="admin-document-owner">
               {t("home.owner")}
             </th>
@@ -152,16 +144,12 @@ function ResourceList({
         <tbody>
           {rows.length === 0 && (
             <tr>
-              <td
-                className="admin-document-list-empty"
-                colSpan={showLocation ? 4 : 3}
-              >
+              <td className="admin-document-list-empty" colSpan={3}>
                 {t("admin.documentViewEmpty")}
               </td>
             </tr>
           )}
           {rows.map((row) => {
-            const location = row.libraryTitle ?? t("home.personalDoc");
             const updated = listTime(row.updated_at, now, locale);
             const timestamp = new Date(row.updated_at).toLocaleString(
               htmlLang(locale),
@@ -199,7 +187,6 @@ function ResourceList({
                     )}
                   </div>
                   <div className="admin-document-compact-details">
-                    {showLocation && <span title={location}>{location}</span>}
                     {row.ownerName && (
                       <span title={row.ownerName}>{row.ownerName}</span>
                     )}
@@ -208,11 +195,6 @@ function ResourceList({
                     </time>
                   </div>
                 </td>
-                {showLocation && (
-                  <td className="admin-document-location" title={location}>
-                    {location}
-                  </td>
-                )}
                 <td className="admin-document-owner" title={row.ownerName}>
                   {row.ownerName || "—"}
                 </td>
@@ -328,7 +310,11 @@ export function AdminDocumentView() {
                   openDirectory([]);
                 }}
               >
-                {t(tab === "library" ? "nav.libraries" : "nav.documents")}
+                {t(
+                  tab === "library"
+                    ? "nav.libraries"
+                    : "admin.documentViewPersonal",
+                )}
               </button>
             ))}
           </div>
@@ -368,7 +354,6 @@ export function AdminDocumentView() {
         <>
           <ResourceList
             rows={current.result.items}
-            showLocation={!library && kind === "document"}
             openResource={(row) => {
               if (row.kind === "library") openDirectory([row]);
               else setSelected(row);

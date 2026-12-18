@@ -3420,6 +3420,7 @@
   "admin.search": "搜尋與發現",
   "admin.platformTabs": "站點與服務設定分類",
   "admin.documentView": "資源檢視",
+  "admin.documentViewPersonal": "個人文件",
   "admin.documentViewReadOnly": "唯讀預覽。檢視記錄會寫入安全稽核。",
   "admin.documentViewSearch": "依標題搜尋",
   "admin.documentViewNoContent": "此文件尚無已儲存的內文。",
