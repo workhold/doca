@@ -24,11 +24,13 @@ import {
 export function useAttachmentPreview({
   trash = false,
   audit = false,
+  resolveAssetUrl,
   imageResources,
   sheetImages,
 }: {
   trash?: boolean;
   audit?: boolean;
+  resolveAssetUrl?: (id: string) => string;
   imageResources?: () => readonly CanvasResource[];
   sheetImages?: () => readonly SpreadsheetImageGalleryItem[];
 } = {}) {
@@ -51,28 +53,29 @@ export function useAttachmentPreview({
   getImages.current = imageResources;
   const getSheetImages = useRef(sheetImages);
   getSheetImages.current = sheetImages;
+  const previewAssetUrl = useCallback((id: string) =>
+    resolveAssetUrl?.(id) ?? (assetUrl(id) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : "")),
+    [resolveAssetUrl, audit, trash],
+  );
   const imageSource = useCallback(
     (resource: CanvasImageResource): PreviewSource => ({
-      url:
-        assetUrl(resource.path) +
-        (audit ? "?audit=1" : trash ? "?trashPreview=1" : ""),
+      url: previewAssetUrl(resource.path),
       name: resource.name ?? resource.path,
       mime: resource.mimeType || "image/png",
     }),
-    [audit, trash],
+    [previewAssetUrl],
   );
   const open = useCallback(
     (id: string | undefined, name: string, mime?: string) => {
       if (!id || !/^[a-f0-9-]{36}$/i.test(id)) return;
       previewImage(null);
       previewFile({
-        url:
-          assetUrl(id) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : ""),
+        url: previewAssetUrl(id),
         name,
         mime: guessMime(name, mime),
       });
     },
-    [audit, trash],
+    [previewAssetUrl],
   );
   const onRichAttachmentPreview = useCallback<
     NonNullable<RichTextEditorProps["onAttachmentPreview"]>

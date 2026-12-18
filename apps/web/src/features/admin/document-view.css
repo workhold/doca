@@ -1,0 +1,83 @@
+.admin-document-view {
+  min-width: 0;
+}
+
+.admin-document-toolbar,
+.admin-document-path,
+.admin-document-search,
+.admin-document-search-submit,
+.admin-document-back,
+.admin-document-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-document-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.admin-document-path {
+  flex-wrap: wrap;
+}
+
+.admin-document-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-document-results li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-block-end: 1px solid var(--line);
+}
+
+.admin-document-result {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  text-align: start;
+  background: transparent;
+  border: 0;
+}
+
+.admin-document-result > span {
+  min-width: 0;
+}
+
+.admin-document-result strong,
+.admin-document-result small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.admin-document-result small {
+  color: var(--text-muted);
+}
+
+.admin-document-pages {
+  justify-content: end;
+  margin-top: 12px;
+}
+
+.admin-document-preview {
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.admin-document-empty {
+  padding: 0 12px;
+}
+
+.admin-document-toolbar .platform-settings-tabs {
+  margin: 0;
+}

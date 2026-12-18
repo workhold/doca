@@ -3,7 +3,7 @@ import { checkMemberAdmission } from "../access/operation-policy.js";
 import type { Transaction } from "kysely";
 import type { DB, Schema } from "../../../../db/src/index.js";
 import { transact } from "../../../../db/src/transactions.js";
-import { fail } from "../../shared/errors.js";
+import { AppError, fail } from "../../shared/errors.js";
 import { setEntry } from "../discovery/entries.js";
 import type { Actor } from "../identity/passwords.js";
 import { isResourceOwnerLike, ranks, type Grant } from "./policy.js";
@@ -64,8 +64,8 @@ export async function touchAccess(tx: DB, id: string) {
     .where("id", "=", id)
     .execute();
 }
-/** Only pending invitations are controlled by their issuer; accepted permissions follow ACL rules. */
-export async function replaceInvitations(
+/** Pending invitations follow issuer permissions. Accepted permissions follow resource ACLs. */
+export async function writeInvitations(
   tx: Transaction<Schema>,
   resourceId: string,
   desired: {
@@ -75,9 +75,17 @@ export async function replaceInvitations(
   }[],
   mode: "direct" | "invite",
   actor: Actor,
-  message = "",
-  directUserId?: string,
-  directUserIds: readonly string[] = [],
+  {
+    message = "",
+    directUserId,
+    directUserIds = [],
+    scope = "replace",
+  }: {
+    message?: string;
+    directUserId?: string;
+    directUserIds?: readonly string[];
+    scope?: "replace" | "add";
+  } = {},
 ) {
   const r = await tx
     .selectFrom("resources")
@@ -109,17 +117,27 @@ export async function replaceInvitations(
     .execute();
   const invited: string[] = [],
     direct: string[] = [];
-  for (const userId of new Set([
-    ...current.map((g) => g.user_id),
-    ...invitations
-      .filter((i) => invitationState(i) === "pending")
-      .map((i) => i.user_id),
-    ...desired.map((g) => g.userId),
-  ])) {
+  const denied: string[] = [];
+  const selected = desired.map((grant) => grant.userId);
+  const affected =
+    scope === "add"
+      ? selected
+      : [
+          ...current.map((g) => g.user_id),
+          ...invitations
+            .filter((i) => invitationState(i) === "pending")
+            .map((i) => i.user_id),
+          ...selected,
+        ];
+  for (const userId of new Set(affected)) {
     const target = desired.find((g) => g.userId === userId),
       existing = current.find((g) => g.user_id === userId),
       old = invitations.find((i) => i.user_id === userId);
     const pending = old && invitationState(old) === "pending";
+    if (scope === "add" && (existing || pending)) {
+      denied.push(userId);
+      continue;
+    }
     if (
       (pending &&
         target?.role === old.role &&
@@ -140,7 +158,18 @@ export async function replaceInvitations(
     if (target && (!existing || ranks[target.role] > ranks[existing.role])) {
       await requireCapability(tx, actor.id, "sharing.invite");
       await requireCapability(tx, r.owner_id, "sharing.invite");
-      await checkMemberAdmission(tx, resourceId, userId);
+      try {
+        await checkMemberAdmission(tx, resourceId, userId);
+      } catch (error) {
+        if (
+          scope !== "add" ||
+          !(error instanceof AppError) ||
+          error.status !== 403
+        )
+          throw error;
+        denied.push(userId);
+        continue;
+      }
     }
     if (!target) {
       if (existing)
@@ -259,7 +288,7 @@ export async function replaceInvitations(
     }
     await syncInvitationTicket(tx, resourceId, userId, actor.id, message);
   }
-  return { invited, direct };
+  return { invited, direct, denied };
 }
 export async function respondInvitation(
   db: DB,

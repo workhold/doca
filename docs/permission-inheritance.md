@@ -67,3 +67,11 @@ Source-detail entries also use `PermissionGrantRow`: the source label stays on t
 Mutation callbacks return success or failure: failure keeps the confirmation open, and only success closes it. Deleting a source and clearing an inheritance override have different confirmation copy; clearing an override resumes parent evaluation and must not be described as simply revoking access. Server-side ownership, management floors, invitation consent and scope checks remain authoritative.
 
 The mobile client offers the same permission operations in native screens for documents, libraries, and shared folders. It reads the same permission overviews and uses the same resource, folder, member, group, link, and ticket APIs as the Web panel. The server determines which actions each role can take. Document settings include permission inheritance and access to history. Shared folders publish and share from the shared root. If an update conflicts with another edit, the app refreshes the server revision and keeps the form input for review and retry. [Mobile permission acceptance](../specs/044-mobile-permission-parity/spec.md)
+
+## Batch addition of collaborators
+
+Web and desktop offer **Add multiple people** under **Invite collaborators** for documents, knowledge bases and knowledge books. Selections persist across searches. Set a default role and child-document scope, then adjust individual roles as needed. Direct mode grants access immediately. Invitation mode creates an invitation for each eligible recipient. Existing named access, explicit local restrictions and pending invitations are preserved. The service checks the current permission revision, user directory and resource policies before writing.
+
+## Administrator document viewing
+
+System administrators can use **Administration → Permissions → Resource viewing** to search current knowledge bases and documents, browse nested pages and preview the latest saved content. Document and document-bound attachment reads use dedicated administrator endpoints and write security audit entries. The preview includes independent personal documents and excludes trash, version history, knowledge books and standalone files. Normal document access and every editing or sharing action follow the resource ACL.

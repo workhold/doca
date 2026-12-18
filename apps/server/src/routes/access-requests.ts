@@ -62,6 +62,38 @@ export function registerTasks(
     (req) =>
       content.member(auth(req), req.params.id, req.params.userId, req.body),
   );
+  api.post<{
+    Params: { id: string };
+    Body: Parameters<typeof content.addMembers>[2];
+  }>(
+    "/api/v1/resources/:id/member-invitations",
+    {
+      schema: {
+        tags: ["Content"],
+        summary: "Add or invite multiple people to a resource",
+        params,
+        body: Type.Object(
+          {
+            revision: Type.Integer({ minimum: 1 }),
+            message: Type.Optional(Type.String({ maxLength: 1000 })),
+            members: Type.Array(
+              Type.Object(
+                {
+                  userId: uid,
+                  role,
+                  includeDescendants: Type.Optional(Type.Boolean()),
+                },
+                { additionalProperties: false },
+              ),
+              { minItems: 1, maxItems: 50 },
+            ),
+          },
+          { additionalProperties: false },
+        ),
+      },
+    },
+    (req) => content.addMembers(auth(req), req.params.id, req.body),
+  );
   api.put<{
     Params: { id: string; userId: string };
     Body: {

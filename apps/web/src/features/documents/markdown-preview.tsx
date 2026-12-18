@@ -15,6 +15,7 @@ function Preview({
   value,
   trash = false,
   audit = false,
+  resolveAssetUrl,
   interaction,
   onImagePreview,
   resolveImageUrl: providedResolver,
@@ -23,21 +24,22 @@ function Preview({
 }: MarkdownPreviewProps & {
   trash?: boolean;
   audit?: boolean;
+  resolveAssetUrl?: (id: string) => string;
 }) {
   const { locale } = useI18n();
   const workspaceColorMode = useEditorColorMode();
   const colorMode = providedMode ?? workspaceColorMode;
-  const attachmentPreview = useAttachmentPreview({ trash, audit });
+  const attachmentPreview = useAttachmentPreview({ trash, audit, resolveAssetUrl });
   // The package rebuilds its Markdown renderers when this callback changes.
   // Reader outline updates must not remount Mermaid and clear its SVG.
   const resolveImageUrl = useCallback(
     (path: string) => {
       const id = platformAssetId(path);
       return id
-        ? assetUrl(id) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : "")
+        ? resolveAssetUrl?.(id) ?? (assetUrl(id) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : ""))
         : "";
     },
-    [audit, trash],
+    [resolveAssetUrl, audit, trash],
   );
   return (
     <div className="doca-markdown markdown-preview-only">
