@@ -50,4 +50,6 @@ On 2026-12-18, [browser QA](../../scripts/qa-document-link-and-code-editing.mts)
 | AC-002 | Clipboard copied the existing address with zero PUT requests. A stale revision returned 409 and the panel loaded the server's 11-person limit. The explicit new-link action created a second independent link. |
 | AC-003 | The signed-in owner entered directly with zero browser dialogs and unchanged seat count. A guest covered by invitation policy explicitly accepted and acquired a seat. |
 
-The focused Doca permission, experience, i18n, selection and editor package suites passed 134 tests. Browser QA exercised the shared Web workspace. Publication was deferred.
+The focused Doca permission, experience, i18n, selection and editor package suites passed 134 tests. The full Doca run reported 3,819 passed and 11 skipped. Eight PDF cases reported an unavailable source renderer. After configuring the pinned WeasyPrint 70.0 environment and its macOS library path, a standalone Vitest run of the PDF suite passed all 10 tests. The two runs are recorded separately.
+
+Browser QA passed again on the clean local candidate built from `fbb77c2b`. It exercised the shared Web workspace. Publication was deferred.

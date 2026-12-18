@@ -56,4 +56,4 @@ The [Doca browser check](../../scripts/qa-document-link-and-code-editing.mts) pa
 
 The code-comment cases from the existing browser fixture passed against the candidate. After 60 seconds of selection, scrolling, resizing and commenting, the content sequence and content update counts stayed at their initial values. Peer edits moved the comment anchor and deleting its text hid the range. The fixture's historical local-fold cases were outside this run.
 
-The archive, compiled workspace, baseline probes and screenshots are under `artifacts/verification/issues-255-261-262-263/`. Verification covered the shared Web workspace on macOS. Native desktop installers and a Linux runtime were outside this run.
+The final assembled Web build from Doca revision `fbb77c2b`, browser log, Slate archive, baseline probes and screenshots are under `artifacts/verification/issues-255-261-262-263/`. Verification covered the shared Web workspace on macOS. Native desktop installers and a Linux runtime were outside this run.
