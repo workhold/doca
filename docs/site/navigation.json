@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.26",
+        "0.3.26 · Document access and editing",
+        "0.3.26 · 文档查看与编辑",
+        true
+      ],
+      [
         "releases/0.3.25",
         "0.3.25 · Infistar sponsorship",
         "0.3.25 · Infistar 赞助接入",

@@ -51,7 +51,7 @@ A retry of the same unacknowledged write keeps the original bytes and message id
 
 A native Mermaid block stores its original source in `code`. The Slate collaboration codec projects the source from the existing code-text slot keyed by block ID. Local view switches and rendered images belong to the viewer. The current schema 3 handshake and existing checkpoint and outbox forms apply. On rollback, Slate 0.4.29 uses its existing projection for unknown blocks. The new reader can recover the retained Mermaid code-text updates.
 
-The [Mermaid comment candidate](../specs/073-mermaid-comments-and-layout/spec.md) uses relative positions in this source slot for range comments and the stable block ID for whole-chart comments. The server validates both source endpoints against the indicated block and derives each quote from authorized document content. Revealing a source range switches an image-only view to code locally.
+[Mermaid comments](../specs/073-mermaid-comments-and-layout/spec.md) use relative positions in this source slot for range comments and the stable block ID for whole-chart comments. The server validates both source endpoints against the indicated block and derives each quote from authorized document content. Revealing a source range switches an image-only view to code locally.
 
 ## 4. Save state
 
