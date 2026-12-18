@@ -32,7 +32,7 @@ Mermaid source uses a plain, line-numbered editor with a copy action. In Doca, t
 
 The diagram aspect ratio and block width determine a shared height for all three modes. The image fills the preview width at its original proportions. Oversize diagrams scroll in the preview pane, and long source scrolls within the source pane.
 
-In the [Mermaid comments and layout candidate](https://github.com/workhold/doca/blob/main/specs/068-mermaid-comments-and-layout/spec.md), diagram-only mode fits the complete image to the frame’s available width or height at its original proportions. Oversize charts in split mode and long source scroll within their own panes. Ordered list numbers on body headings use the heading’s font size and baseline.
+In the [Mermaid comments and layout candidate](https://github.com/workhold/doca/blob/main/specs/073-mermaid-comments-and-layout/spec.md), diagram-only mode fits the complete image to the frame’s available width or height at its original proportions. Oversize charts in split mode and long source scroll within their own panes. Ordered list numbers on body headings use the heading’s font size and baseline.
 
 In edit mode, click a Mermaid diagram once to select and outline it, then click it again to open the shared image viewer. Click elsewhere in the document to clear the selection. Use Delete or the block menu's delete action to remove the selected block. In reading mode, click once to open the viewer. Right-click a Mermaid image to copy or download it using the native flowchart and mind-map image menu.
 

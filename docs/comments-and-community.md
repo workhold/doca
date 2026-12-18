@@ -42,7 +42,7 @@ The browser selection maps to a Slate range, then to the editor's Yjs relative p
 
 In a rich-text code block, select code on one or more lines and use the comment icon or Ctrl/Command+Alt+M. The thread quotes the selected code and follows its relative positions as edits move the range. Choosing the thread or its quote reveals the code, expanding any enclosing folded section.
 
-In the [Mermaid candidate](../specs/068-mermaid-comments-and-layout/spec.md), the same actions comment on the source in code and split views. Choosing a source thread can open its code pane. To comment on the whole chart, select the image and click the floating comment icon. In reading mode, Shift-click the image to select it directly, or open and close the viewer to reach the same action.
+In the [Mermaid candidate](../specs/073-mermaid-comments-and-layout/spec.md), the same actions comment on the source in code and split views. Choosing a source thread can open its code pane. To comment on the whole chart, select the image and click the floating comment icon. In reading mode, Shift-click the image to select it directly, or open and close the viewer to reach the same action.
 
 Each unresolved root thread whose original text still exists is its own card. The default mark is a yellow underline. Clicking the text or the card highlights both. Position is measured again on scroll, zoom, and collaboration updates.
 
