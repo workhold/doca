@@ -1,11 +1,15 @@
 import { lazy, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BookOpen, FileText, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight, Search } from "lucide-react";
+import { htmlLang } from "@doca/i18n";
 import type { EditorValue } from "@smartdoca/slate";
 import type { SurfacePreviewData } from "@web/features/documents/surface-preview.js";
-import { api } from "@web/shared/api.js";
+import { FileIcon } from "@web/features/documents/document-controls.js";
+import { api, type Resource } from "@web/shared/api.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { LazyContent } from "@web/shared/components/lazy-content.js";
 import { useI18n } from "@web/shared/i18n.js";
+import { listTime } from "@web/shared/utils/list-time.js";
+import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import "./document-view.css";
 
 const VersionPreview = lazy(
@@ -24,6 +28,8 @@ type Row = {
   id: string;
   kind: Kind;
   title: string;
+  format: Resource["format"];
+  updated_at: string;
   ownerName: string;
   libraryTitle: string | null;
   hasChildren: boolean;
@@ -108,6 +114,122 @@ function DocumentPreview({ row, back }: { row: Row; back: () => void }) {
   );
 }
 
+function ResourceList({
+  rows,
+  showLocation,
+  openResource,
+  openChildren,
+}: {
+  rows: Row[];
+  showLocation: boolean;
+  openResource: (row: Row) => void;
+  openChildren?: (row: Row) => void;
+}) {
+  const { t, locale } = useI18n();
+  const now = Date.now();
+  return (
+    <div className="admin-document-list">
+      <table
+        className="admin-document-table"
+        aria-label={t("admin.documentView")}
+      >
+        <thead>
+          <tr>
+            <th scope="col">{t("home.titleColumn")}</th>
+            {showLocation && (
+              <th scope="col" className="admin-document-location">
+                {t("home.location")}
+              </th>
+            )}
+            <th scope="col" className="admin-document-owner">
+              {t("home.owner")}
+            </th>
+            <th scope="col" className="admin-document-modified">
+              {t("home.modified")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 && (
+            <tr>
+              <td
+                className="admin-document-list-empty"
+                colSpan={showLocation ? 4 : 3}
+              >
+                {t("admin.documentViewEmpty")}
+              </td>
+            </tr>
+          )}
+          {rows.map((row) => {
+            const location = row.libraryTitle ?? t("home.personalDoc");
+            const updated = listTime(row.updated_at, now, locale);
+            const timestamp = new Date(row.updated_at).toLocaleString(
+              htmlLang(locale),
+            );
+            return (
+              <tr
+                key={row.id}
+                className="admin-document-row"
+                onClick={(event) => {
+                  if (!(event.target as Element).closest("button"))
+                    openResource(row);
+                }}
+              >
+                <td className="admin-document-title">
+                  <div className="admin-document-title-cell">
+                    <button
+                      type="button"
+                      className="admin-document-result"
+                      onClick={() => openResource(row)}
+                    >
+                      <FileIcon r={row} />
+                      <span title={row.title}>
+                        {splitTitleIcon(row.title).text}
+                      </span>
+                    </button>
+                    {openChildren && row.hasChildren && (
+                      <button
+                        type="button"
+                        className="admin-document-children"
+                        onClick={() => openChildren(row)}
+                      >
+                        {t("permissionsUi.children")}
+                        <ChevronRight size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="admin-document-compact-details">
+                    {showLocation && <span title={location}>{location}</span>}
+                    {row.ownerName && (
+                      <span title={row.ownerName}>{row.ownerName}</span>
+                    )}
+                    <time dateTime={row.updated_at} title={timestamp}>
+                      {updated}
+                    </time>
+                  </div>
+                </td>
+                {showLocation && (
+                  <td className="admin-document-location" title={location}>
+                    {location}
+                  </td>
+                )}
+                <td className="admin-document-owner" title={row.ownerName}>
+                  {row.ownerName || "—"}
+                </td>
+                <td className="admin-document-modified">
+                  <time dateTime={row.updated_at} title={timestamp}>
+                    {updated}
+                  </time>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function AdminDocumentView() {
   const { t } = useI18n();
   const [kind, setKind] = useState<Kind>("library");
@@ -160,34 +282,41 @@ export function AdminDocumentView() {
 
   const current = page?.path === path ? page : null;
   return (
-    <section className="admin-document-view">
+    <section className="admin-document-view admin-document-list-view">
       <div className="admin-document-toolbar">
         {library ? (
           <nav
             className="admin-document-path"
             aria-label={t("admin.documentView")}
           >
-            <button
-              type="button"
-              className="quiet-button"
-              onClick={() => openDirectory([])}
-            >
+            <button type="button" onClick={() => openDirectory([])}>
               {t("nav.libraries")}
             </button>
             {trail.map((node, index) => (
-              <button
-                type="button"
-                className="quiet-button"
-                key={node.id}
-                aria-current={index === trail.length - 1 ? "page" : undefined}
-                onClick={() => openDirectory(trail.slice(0, index + 1))}
-              >
-                {node.title}
-              </button>
+              <div className="admin-document-path-segment" key={node.id}>
+                <ChevronRight size={14} aria-hidden="true" />
+                {index === trail.length - 1 ? (
+                  <span aria-current="page" title={node.title}>
+                    {node.title}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    title={node.title}
+                    onClick={() => openDirectory(trail.slice(0, index + 1))}
+                  >
+                    {node.title}
+                  </button>
+                )}
+              </div>
             ))}
           </nav>
         ) : (
-          <div className="platform-settings-tabs">
+          <div
+            className="home-tabs resource-filter-tabs admin-document-tabs"
+            role="group"
+            aria-label={t("home.type")}
+          >
             {(["library", "document"] as const).map((tab) => (
               <button
                 type="button"
@@ -205,13 +334,20 @@ export function AdminDocumentView() {
           </div>
         )}
         <form
-          className="admin-document-search"
+          className="search-field admin-document-search"
           onSubmit={(event) => {
             event.preventDefault();
             setQuery(search.trim());
             setCursors([]);
           }}
         >
+          <button
+            type="submit"
+            className="admin-document-search-submit"
+            aria-label={t("common.search")}
+          >
+            <Search size={16} aria-hidden="true" />
+          </button>
           <input
             type="search"
             maxLength={160}
@@ -220,13 +356,6 @@ export function AdminDocumentView() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <button
-            type="submit"
-            className="quiet-button admin-document-search-submit"
-            aria-label={t("common.search")}
-          >
-            <Search size={17} />
-          </button>
         </form>
       </div>
       {!current && (
@@ -237,47 +366,17 @@ export function AdminDocumentView() {
       <Feedback message={current?.error ?? ""} tone="error" />
       {current?.result && (
         <>
-          {current.result.items.length === 0 ? (
-            <p className="subtle">{t("admin.documentViewEmpty")}</p>
-          ) : (
-            <ul className="admin-document-results">
-              {current.result.items.map((row) => (
-                <li key={row.id}>
-                  <button
-                    className="admin-document-result"
-                    type="button"
-                    onClick={() => {
-                      if (row.kind === "library") openDirectory([row]);
-                      else setSelected(row);
-                    }}
-                  >
-                    {row.kind === "library" ? (
-                      <BookOpen size={17} />
-                    ) : (
-                      <FileText size={17} />
-                    )}
-                    <span>
-                      <strong>{row.title}</strong>
-                      <small>
-                        {[row.ownerName, !library && row.libraryTitle]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </small>
-                    </span>
-                  </button>
-                  {!!library && row.hasChildren && (
-                    <button
-                      type="button"
-                      className="quiet-button"
-                      onClick={() => openDirectory([...trail, row])}
-                    >
-                      {t("permissionsUi.children")}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+          <ResourceList
+            rows={current.result.items}
+            showLocation={!library && kind === "document"}
+            openResource={(row) => {
+              if (row.kind === "library") openDirectory([row]);
+              else setSelected(row);
+            }}
+            openChildren={
+              library ? (row) => openDirectory([...trail, row]) : undefined
+            }
+          />
           <div className="admin-document-pages">
             {!!cursors.length && (
               <button
