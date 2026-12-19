@@ -275,11 +275,14 @@ it("lists private libraries and nested pages, searches by title, and reads every
 
 it("shows the owner's public user ID when the nickname is empty", async () => {
   const publicId = "owner-without-nickname";
-  const ownerWithoutNickname = await createUser(
-    db,
-    { login: publicId, displayName: "", password },
-    { actor: admin },
-  );
+  const ownerWithoutNickname: Actor = {
+    ...(await createUser(
+      db,
+      { login: publicId, displayName: "", password },
+      { actor: admin },
+    )),
+    admin: 0,
+  };
   const library = await content.create(ownerWithoutNickname, {
     kind: "library",
     title: "Library without an owner nickname",
