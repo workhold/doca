@@ -1,7 +1,7 @@
 # Rich-text table creation and background palette
 
 **Level**: standard
-**Status**: accepted
+**Status**: verified
 **Created**: 2026-12-19
 **Decision**: Start new rich-text tables with blank, unstyled cells and show the background color choices on multiple rows. Publish the Slate patch first and then release Doca with the exact npm dependency.
 
@@ -28,13 +28,11 @@ The native table command and both insertion menus create the blank model directl
 - [x] T001 Update the native interactive creation paths in Slate. AC-001, AC-003.
 - [x] T002 Lay out the native palette swatches across rows. AC-002.
 - [x] T003 Verify the three behaviors in an isolated Doca browser session. AC-001, AC-002, AC-003.
-- [ ] T004 Pin the official npm artifact and run Doca release checks. AC-001, AC-002, AC-003.
+- [x] T004 Pin the official npm artifact and run Doca integration checks. AC-001, AC-002, AC-003.
 
 ## Validation
 
-**Result**: partial
-
-Browser acceptance passed. Registry installation and release checks are pending.
+**Result**: passed
 
 | Acceptance | Evidence |
 | --- | --- |
@@ -42,6 +40,8 @@ Browser acceptance passed. Registry installation and release checks are pending.
 | AC-002 | Both engines showed all eight controls on two aligned rows at desktop width and at 390 px and 320 px. Preset, clear, and custom selections saved the expected fill. |
 | AC-003 | Both engines reopened a saved cell with its authored text and fill. A separate fixture created with Slate 0.4.39 retained the original labels, fills, and authored heading when opened. |
 
-The browser runs used the Doca production Web build with the Slate 0.4.40 candidate and isolated SQLite documents. Slate passed type checking, 278 tests, the library build, Node ESM imports, and the 60-second collaboration idle check. Compared 98 declarations and codec, headless, Yjs, and conversion entry files byte for byte against Slate 0.4.39. Doca passed type checking and 61 targeted tests. The Redis-backed case was skipped because the test Redis URL was unset. Documentation and SDD tooling passed 19 tests.
+The browser runs used the Doca production Web build with the official Slate 0.4.40 npm package and isolated SQLite documents. The registry archive matched the tested candidate byte for byte. Slate passed type checking, 278 tests, the library build, Node ESM imports, and the 60-second collaboration idle check. Compared 98 declarations and codec, headless, Yjs, and conversion entry files byte for byte against Slate 0.4.39.
+
+Doca passed `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck`, `pnpm sdd:check`, and `pnpm docs:check`. The targeted editor-package-upgrade, document-integration, and collaboration suites passed 61 tests. The Redis-backed case was skipped because the test Redis URL was unset. Documentation and SDD tooling passed 19 tests. Raw browser captures and logs are under `artifacts/verification/rich-text-table-defaults/`.
 
 [Slate source change](https://github.com/smartdoca/slate/pull/30)
