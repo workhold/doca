@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { resolve } from "node:path";
+import { randomBytes, randomUUID } from "node:crypto";
+import { join, resolve } from "node:path";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { chromium, type BrowserContext, type Page } from "playwright-core";
+import {
+  chromium,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "playwright-core";
 import { createEditorDocument } from "@smartdoca/slate/headless";
 import { openDatabase } from "@db/index.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { distributionDefaults } from "@core/modules/deployment/policies.js";
+import { createKnowledgeBook } from "@core/modules/knowledge-books/management.js";
 import { createContent } from "@core/workflows/resources.js";
 import { createApp } from "@server/app/create-app.js";
 import { storageRuntime } from "@server/adapters/storage.js";
@@ -14,7 +20,10 @@ import { provisionSurface } from "@core/modules/documents/codecs/surfaces.js";
 import { storeNewMarkdown } from "@core/modules/documents/codecs/markdown.js";
 import { transact } from "@db/transactions.js";
 import sharp from "sharp";
-const output = resolve("artifacts/verification/discussions-238-256");
+const output = resolve(
+  process.env.DOCA_RESOURCE_ACCESS_QA_OUTPUT ??
+    "artifacts/verification/resource-access",
+);
 await mkdir(output, { recursive: true });
 const storageRoot = await mkdtemp(output + "/store-");
 const port = Number(process.env.DOCA_RESOURCE_ACCESS_QA_PORT || "39657");
@@ -34,10 +43,12 @@ const content = createContent(db);
 const app = await createApp(db, {
   origin,
   storage,
+  pluginDirectory: join(storageRoot, "plugins"),
   staticDirectory: resolve("apps/web/dist"),
   ai: { memory: { driver: "sqlite", url: ":memory:" } },
 });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
+console.log(`Browser: Chrome ${browser.version()}`);
 let page: Page | undefined;
 async function login(context: BrowserContext, login: string) {
   const response = await context.request.post(origin + "/api/v1/auth/login", {
@@ -67,12 +78,25 @@ try {
     };
   }
   const owner = await add("doc-owner", "Private owner");
+  const single = await add("invite-solo", "Solo collaborator");
   const first = await add("batch-alpha", "Alpha collaborator");
   const second = await add("batch-beta", "Beta collaborator");
   const library = await content.create(owner, {
     kind: "library",
     format: "rich_text",
     title: "Private product library",
+    private: true,
+  });
+  await content.create(owner, {
+    kind: "library",
+    format: "markdown",
+    title: "Reference archive",
+    private: true,
+  });
+  await content.create(owner, {
+    kind: "document",
+    format: "markdown",
+    title: "Private product personal note",
     private: true,
   });
   const doc = await content.create(owner, {
@@ -99,6 +123,23 @@ try {
     viewport: { width: 1210, height: 920 },
   });
   await login(userContext, "doc-owner");
+  const book = await createKnowledgeBook(db, owner, "Invitation handbook");
+  const folderId = randomUUID();
+  const now = new Date().toISOString();
+  await db
+    .insertInto("file_folders")
+    .values({
+      id: folderId,
+      owner_id: owner.id,
+      parent_id: "shared",
+      name: "Invitation files",
+      version: 1,
+      created_at: now,
+      updated_at: now,
+      deleted_at: null,
+      delete_batch: null,
+    })
+    .execute();
   const nested = await content.create(owner, {
     kind: "document",
     format: "markdown",
@@ -145,6 +186,49 @@ try {
   page = await adminContext.newPage();
   page.setDefaultTimeout(10000);
   await page.goto(origin + "/#/admin?tab=access&access=document-view");
+  const toolbar = page.locator(".admin-document-toolbar");
+  const librarySearch = toolbar.getByRole("searchbox", {
+    name: "按知识库名称搜索",
+  });
+  const results = page.locator(".admin-document-result");
+  await results.filter({ hasText: "Reference archive" }).waitFor();
+  const searchBounds = await librarySearch.boundingBox();
+  const tabsBounds = await toolbar
+    .locator(".admin-document-tabs")
+    .boundingBox();
+  assert(
+    searchBounds &&
+      tabsBounds &&
+      searchBounds.y + searchBounds.height <= tabsBounds.y,
+    "search sits above the directory tabs",
+  );
+  await librarySearch.fill("private product");
+  await librarySearch.press("Enter");
+  await results
+    .filter({ hasText: "Reference archive" })
+    .waitFor({ state: "hidden" });
+  await results.filter({ hasText: "Private product library" }).waitFor();
+  assert.deepEqual(await results.allTextContents(), [
+    "Private product library",
+  ]);
+  await page.screenshot({ path: join(output, "admin-library-search.png") });
+  await librarySearch.fill("QA canvas");
+  await librarySearch.press("Enter");
+  await page.getByText("没有找到资源。", { exact: true }).waitFor();
+  await librarySearch.fill("");
+  await results.filter({ hasText: "Reference archive" }).waitFor();
+  await librarySearch.fill("Private product");
+  await librarySearch.press("Enter");
+  await results
+    .filter({ hasText: "Reference archive" })
+    .waitFor({ state: "hidden" });
+  await toolbar.getByRole("button", { name: "个人文档", exact: true }).click();
+  const personalSearch = toolbar.getByRole("searchbox", { name: "按标题搜索" });
+  await results.filter({ hasText: "QA canvas" }).waitFor();
+  assert.equal(await personalSearch.inputValue(), "");
+  await toolbar.getByRole("button", { name: "知识库", exact: true }).click();
+  await results.filter({ hasText: "Reference archive" }).waitFor();
+  assert.equal(await librarySearch.inputValue(), "");
   await page.getByRole("button", { name: /Private product library/ }).click();
   await page.getByRole("button", { name: /Private parent/ }).click();
   await page
@@ -190,12 +274,19 @@ try {
     .locator(".admin-document-toolbar")
     .getByRole("button", { name: "个人文档", exact: true })
     .click();
-  const personalSearch = page.getByRole("searchbox", { name: "按标题搜索" });
+  await results.filter({ hasText: "QA canvas" }).waitFor();
+  await personalSearch.fill("private product");
+  await personalSearch.press("Enter");
+  await results.filter({ hasText: "QA canvas" }).waitFor({ state: "hidden" });
+  await results.filter({ hasText: "Private product personal note" }).waitFor();
+  assert.deepEqual(await results.allTextContents(), [
+    "Private product personal note",
+  ]);
+  await page.screenshot({ path: join(output, "admin-personal-search.png") });
   await personalSearch.fill("Private parent");
   await personalSearch.press("Enter");
   await page.getByText("没有找到资源。", { exact: true }).waitFor();
   await personalSearch.fill("");
-  await personalSearch.press("Enter");
   for (const format of ["spreadsheet", "canvas", "presentation"]) {
     await page
       .getByRole("button", { name: new RegExp("QA " + format) })
@@ -209,8 +300,90 @@ try {
     await page.locator(".admin-document-back").click();
   }
   console.log(
-    "Administrator UI: private library and nested pages, rich text, Markdown with scoped image, and all three native surface previews",
+    "Administrator UI: scoped knowledge base and personal document searches, private library and nested pages, Markdown with scoped image, and all three native surface previews",
   );
+
+  page = await userContext.newPage();
+  page.setDefaultTimeout(10000);
+  const targets = [
+    {
+      kind: "library",
+      id: library.id,
+      path: `/#/r/${library.id}?view=settings`,
+    },
+    { kind: "document", id: doc.id, path: `/#/r/${doc.id}` },
+    {
+      kind: "folder",
+      id: folderId,
+      path: `/#/shared-files/${folderId}?name=Invitation%20files`,
+    },
+    { kind: "book", id: book.id, path: `/#/knowledge-books/${book.id}` },
+  ] as const;
+
+  async function openInvite(
+    page: Page,
+    target: (typeof targets)[number],
+    locale: "zh" | "en",
+  ) {
+    await page.goto(origin + target.path);
+    await page.locator(`html[lang^="${locale}"]`).waitFor();
+    if (target.kind !== "library")
+      await page.locator("[data-permissions-trigger]").click();
+    await page.locator(".permissions-invite-entry").click();
+    const tabs = page.locator(".group-invite-tabs");
+    const users = locale === "zh" ? "用户" : "Users";
+    const groups = locale === "zh" ? "用户组" : "User groups";
+    await tabs.getByRole("button", { name: users, exact: true }).waitFor();
+    assert.equal(await tabs.locator("button.active").innerText(), users);
+    assert.deepEqual(await tabs.getByRole("button").allTextContents(), [
+      users,
+      groups,
+    ]);
+    return page.locator(".permissions-invite-form");
+  }
+
+  async function selectPerson(form: Locator, login: string, name: string) {
+    await form
+      .getByRole("textbox", { name: /查找用户|Find people/ })
+      .fill(login);
+    await form
+      .locator(".person-result")
+      .getByText(name, { exact: true })
+      .click();
+    await form
+      .locator(".permissions-batch-people")
+      .getByText(name, { exact: true })
+      .waitFor();
+  }
+
+  for (const target of targets) {
+    const form = await openInvite(page, target, "zh");
+    await selectPerson(form, "invite-solo", "Solo collaborator");
+    if (target.kind !== "folder")
+      await form.getByRole("checkbox", { name: "包含子文档" }).uncheck();
+    await form.getByRole("button", { name: "添加所选（1）" }).click();
+    await form.getByText("已授权", { exact: true }).waitFor();
+    const grant =
+      target.kind === "folder"
+        ? await db
+            .selectFrom("file_folder_shares")
+            .select("role")
+            .where("folder_id", "=", target.id)
+            .where("user_id", "=", single.id)
+            .executeTakeFirstOrThrow()
+        : await db
+            .selectFrom("grants")
+            .select(["role", "include_descendants"])
+            .where("resource_id", "=", target.id)
+            .where("user_id", "=", single.id)
+            .executeTakeFirstOrThrow();
+    assert.equal(grant.role, "reader", target.kind);
+    if ("include_descendants" in grant)
+      assert.equal(grant.include_descendants, 0, target.kind);
+    await page.screenshot({
+      path: join(output, `${target.kind}-single-grant-zh.png`),
+    });
+  }
 
   await db
     .updateTable("distribution_settings")
@@ -218,53 +391,146 @@ try {
       config: JSON.stringify({ ...distributionDefaults, grantMode: "invite" }),
     })
     .execute();
-  page = await userContext.newPage();
-  page.setDefaultTimeout(10000);
-  await page.goto(origin + "/#/r/" + doc.id);
-  await page.getByRole("button", { name: "分享与权限", exact: true }).click();
-  await page.locator(".permissions-invite-entry").click();
-  await page.getByRole("button", { name: "批量添加", exact: true }).click();
-  const search = page.getByRole("textbox", { name: "查找用户" });
-  await search.fill("batch-alpha");
-  await page
-    .locator(".person-result")
-    .getByText("Alpha collaborator", { exact: true })
-    .click();
-  await search.fill("batch-beta");
-  await page
-    .locator(".person-result")
-    .getByText("Beta collaborator", { exact: true })
-    .click();
-  await page
-    .getByRole("combobox", { name: "Beta collaborator 的权限" })
-    .click();
-  await page.getByRole("option", { name: /编辑/ }).click();
-  await page.getByRole("checkbox", { name: "包含子文档" }).uncheck();
-  await page.screenshot({ path: output + "/batch-invitation-selection.png" });
-  await page.getByRole("button", { name: "添加所选（2）" }).click();
-  await page.getByText("待接受", { exact: true }).first().waitFor();
-  assert.equal(await page.getByText("待接受", { exact: true }).count(), 2);
-  const invitations = await db
-    .selectFrom("access_invitations")
-    .selectAll()
-    .where("resource_id", "=", doc.id)
-    .execute();
-  assert.equal(
-    invitations.find((item) => item.user_id === first.id)?.role,
-    "reader",
+  const localeUpdate = await userContext.request.put(
+    origin + "/api/v1/me/page-state",
+    {
+      headers: { origin },
+      data: { key: "ui.locale", value: "en", version: 0 },
+    },
   );
-  assert.equal(
-    invitations.find((item) => item.user_id === second.id)?.role,
-    "editor",
-  );
-  assert.ok(
-    invitations.every(
-      (item) => !item.include_descendants && item.state === "pending",
-    ),
-  );
-  await page.screenshot({ path: output + "/batch-invitation-result.png" });
+  assert.equal(localeUpdate.status(), 200, await localeUpdate.text());
+  assert.equal((await localeUpdate.json()).item?.value, "en");
+  await page.reload();
+
+  for (const target of targets) {
+    const form = await openInvite(page, target, "en");
+    await selectPerson(form, "batch-alpha", "Alpha collaborator");
+    await selectPerson(form, "batch-beta", "Beta collaborator");
+    await form
+      .getByRole("combobox", { name: "Role for Beta collaborator" })
+      .click();
+    await page
+      .getByRole("option", {
+        name: target.kind === "folder" ? "Can manage" : "Can edit",
+        exact: true,
+      })
+      .click();
+    if (target.kind !== "folder")
+      await form
+        .getByRole("checkbox", { name: "Including subdocuments" })
+        .uncheck();
+    await form.getByRole("button", { name: "Add selected (2)" }).click();
+    await form
+      .getByText("Awaiting acceptance", { exact: true })
+      .nth(1)
+      .waitFor();
+    const invitees = [first.id, second.id];
+    const invitations =
+      target.kind === "folder"
+        ? await db
+            .selectFrom("file_folder_invitations")
+            .select(["user_id", "role", "state"])
+            .where("folder_id", "=", target.id)
+            .where("user_id", "in", invitees)
+            .execute()
+        : await db
+            .selectFrom("access_invitations")
+            .select(["user_id", "role", "state", "include_descendants"])
+            .where("resource_id", "=", target.id)
+            .where("user_id", "in", invitees)
+            .execute();
+    assert.equal(invitations.length, 2, target.kind);
+    assert.equal(
+      invitations.find((item) => item.user_id === first.id)?.role,
+      "reader",
+      target.kind,
+    );
+    assert.equal(
+      invitations.find((item) => item.user_id === second.id)?.role,
+      target.kind === "folder" ? "admin" : "editor",
+      target.kind,
+    );
+    for (const invite of invitations) {
+      assert.equal(invite.state, "pending", target.kind);
+      if ("include_descendants" in invite)
+        assert.equal(invite.include_descendants, 0, target.kind);
+    }
+    await page.screenshot({
+      path: join(output, `${target.kind}-multiple-invites-en.png`),
+    });
+  }
   console.log(
-    "Batch invitation UI: chose people across searches, adjusted one role, applied scope, submitted and displayed distinct pending invitations",
+    "Invitation UI: one direct grant and two pending invitations with distinct roles on a knowledge base, document, shared folder, and knowledge book",
+  );
+
+  const available = await add("invite-available", "Available collaborator");
+  const retry = await add("invite-retry", "Retry collaborator");
+  const folder = targets.find((target) => target.kind === "folder")!;
+  const form = await openInvite(page, folder, "en");
+  await selectPerson(form, "invite-available", "Available collaborator");
+  await selectPerson(form, "invite-retry", "Retry collaborator");
+  await db
+    .updateTable("users")
+    .set({ status: "disabled" })
+    .where("id", "=", retry.id)
+    .execute();
+  const folderRequests: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "PUT" &&
+      new URL(request.url()).pathname ===
+        `/api/v1/files/folders/${folderId}/shares`
+    )
+      folderRequests.push(request.postDataJSON().userId);
+  });
+  await form.getByRole("button", { name: "Add selected (2)" }).click();
+  const selectedRows = form.locator(".permissions-batch-people li");
+  await selectedRows
+    .filter({ hasText: "Available collaborator" })
+    .getByText("Awaiting acceptance", { exact: true })
+    .waitFor();
+  await selectedRows
+    .filter({ hasText: "Retry collaborator" })
+    .locator("small")
+    .waitFor();
+  assert.deepEqual(folderRequests, [available.id, retry.id]);
+  const retryInvitations = () =>
+    db
+      .selectFrom("file_folder_invitations")
+      .select(["user_id", "state"])
+      .where("folder_id", "=", folderId)
+      .where("user_id", "in", [available.id, retry.id])
+      .execute();
+  assert.deepEqual(await retryInvitations(), [
+    { user_id: available.id, state: "pending" },
+  ]);
+  await page.screenshot({ path: join(output, "folder-partial-invite.png") });
+  await db
+    .updateTable("users")
+    .set({ status: "active" })
+    .where("id", "=", retry.id)
+    .execute();
+  await form.getByRole("button", { name: "Add selected (1)" }).click();
+  await selectedRows
+    .filter({ hasText: "Retry collaborator" })
+    .getByText("Awaiting acceptance", { exact: true })
+    .waitFor();
+  assert.deepEqual(folderRequests, [available.id, retry.id, retry.id]);
+  assert.deepEqual(
+    new Map(
+      (await retryInvitations()).map((invite) => [
+        invite.user_id,
+        invite.state,
+      ]),
+    ),
+    new Map([
+      [available.id, "pending"],
+      [retry.id, "pending"],
+    ]),
+  );
+  await page.screenshot({ path: join(output, "folder-retried-invite.png") });
+  console.log(
+    "Shared folder retry: retained the successful invitation and submitted only the previously disabled recipient after reactivation",
   );
 } catch (error) {
   if (page) {

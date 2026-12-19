@@ -1699,7 +1699,7 @@ export const en = {
   "permissionsUi.search":
     "Search username or display name to invite collaborators",
   "permissionsUi.batchInvalid": "Select 1 to 50 different people.",
-  "permissionsUi.batchInvite": "Add multiple people",
+  "permissionsUi.batchInvite": "Users",
   "permissionsUi.batchDefaultRole": "Default role",
   "permissionsUi.batchPersonRole": "Role for {name}",
   "permissionsUi.batchUseDefault": "Use default role",
@@ -3698,6 +3698,7 @@ export const en = {
   "admin.documentView": "Resource viewing",
   "admin.documentViewPersonal": "Personal documents",
   "admin.documentViewReadOnly": "Read-only preview. Access is recorded in the security audit.",
+  "admin.documentViewLibrarySearch": "Search by knowledge base name",
   "admin.documentViewSearch": "Search by title",
   "admin.documentViewNoContent": "This document has no saved content.",
   "admin.documentViewInvalidDirectory": "The document directory is invalid.",

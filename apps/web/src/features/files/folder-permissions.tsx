@@ -23,7 +23,10 @@ import { publicWorkspaceUrl } from "@web/shared/desktop-context.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { UserBadge } from "@web/shared/components/user-badge.js";
 import { Select } from "@web/shared/components/select.js";
-import { PersonPicker } from "@web/features/documents/person-picker.js";
+import {
+  BatchCollaboratorInvite,
+  type BatchInvitationOutcome,
+} from "@web/features/documents/batch-collaborator-invite.js";
 import "@web/features/documents/permissions.css";
 
 type ShareRole = "admin" | "reader";
@@ -83,14 +86,9 @@ export function FolderPermissionPanel({
     name: string;
     sources: { type: string; role: string; groupName?: string }[];
   } | null>(null);
-  const [inviteKind, setInviteKind] = useState<"person" | "group">("person");
+  const [inviteKind, setInviteKind] = useState<"users" | "group">("users");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [link, setLink] = useState<ShareLink | null>(null);
-  const [person, setPerson] = useState<{
-    id: string;
-    display_name: string;
-  } | null>(null);
-  const [role, setRole] = useState<ShareRole>("reader");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -99,7 +97,6 @@ export function FolderPermissionPanel({
   const [limitPosition, setLimitPosition] = useState({ top: 0, left: 0 });
   const limitTrigger = useRef<HTMLButtonElement>(null);
   const limitMenu = useRef<HTMLDivElement>(null);
-  const [invitationMessage, setInvitationMessage] = useState("");
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -154,27 +151,6 @@ export function FolderPermissionPanel({
     void load().catch((e) => setError(e.message));
   }, [folder.id]);
 
-  async function addMember() {
-    if (!person) return;
-    setBusy(true);
-    setError("");
-    try {
-      await api(`/files/folders/${folder.id}/shares`, "PUT", {
-        userId: person.id,
-        role,
-        message: invitationMessage.trim(),
-      });
-      setPerson(null);
-      setInvitationMessage("");
-      setNotice(t("permissionsUi.invited"));
-      setPage("main");
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("sharingUi.addFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
   async function updateMember(member: Member, nextRole: ShareRole | null) {
     setBusy(true);
     setError("");
@@ -427,7 +403,11 @@ export function FolderPermissionPanel({
                 <button
                   type="button"
                   className="permissions-invite-entry"
-                  onClick={() => setPage("invite")}
+                  onClick={() => {
+                    setInviteKind("users");
+                    setNotice("");
+                    setPage("invite");
+                  }}
                 >
                   <Search size={16} />
                   <span>{t("groups.inviteCollaborator")}</span>
@@ -598,13 +578,15 @@ export function FolderPermissionPanel({
           <div className="group-invite-tabs">
             <button
               type="button"
-              className={inviteKind === "person" ? "active" : ""}
-              onClick={() => setInviteKind("person")}
+              aria-pressed={inviteKind === "users"}
+              className={inviteKind === "users" ? "active" : ""}
+              onClick={() => setInviteKind("users")}
             >
-              {t("groups.person")}
+              {t("permissionsUi.batchInvite")}
             </button>
             <button
               type="button"
+              aria-pressed={inviteKind === "group"}
               className={inviteKind === "group" ? "active" : ""}
               onClick={() => setInviteKind("group")}
             >
@@ -624,68 +606,46 @@ export function FolderPermissionPanel({
         )}
         {overview?.canManage &&
           page === "invite" &&
-          inviteKind === "person" && (
-            <form
-              className="permissions-invite-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void addMember();
+          inviteKind === "users" && (
+            <BatchCollaboratorInvite
+              key={folder.id}
+              roles={overview.isOwner ? ["reader", "admin"] : ["reader"]}
+              roleLabel={(role) =>
+                role === "admin" ? labels.admin : labels.reader
+              }
+              invite={async ({ members, message }) => {
+                const items: BatchInvitationOutcome[] = [];
+                for (const { userId, role } of members) {
+                  try {
+                    const result = await api<{
+                      pending: boolean;
+                      ticketId?: string;
+                    }>(
+                      `/files/folders/${folder.id}/shares`,
+                      "PUT",
+                      { userId, role, message },
+                    );
+                    const status = result.pending
+                      ? "invited"
+                      : result.ticketId
+                        ? "granted"
+                        : "existing";
+                    items.push({ userId, status });
+                  } catch (error) {
+                    items.push({
+                      userId,
+                      status: "unavailable",
+                      error: error instanceof Error ? error.message : undefined,
+                    });
+                  }
+                }
+                return { items };
               }}
-            >
-              <fieldset className="permissions-form" disabled={busy}>
-                <div className="permissions-invite-recipient">
-                  <h3>{t("dialog.chooseCollaborator")}</h3>
-                  <PersonPicker
-                    autoFocus
-                    selected={person}
-                    clear={() => setPerson(null)}
-                    select={setPerson}
-                  />
-                </div>
-                <label>
-                  {t("permissionsUi.grant")}
-                  <Select
-                    aria-label={t("permissionsUi.inviteAccess")}
-                    value={role}
-                    onChange={(event) =>
-                      setRole(event.target.value as ShareRole)
-                    }
-                  >
-                    <option value="reader">{labels.reader}</option>
-                    {overview.isOwner && (
-                      <option value="admin">{labels.admin}</option>
-                    )}
-                  </Select>
-                </label>
-                <label>
-                  {t("ticket.inviteNote")}
-                  <textarea
-                    aria-label={t("ticket.inviteNote")}
-                    placeholder={t("permissionsUi.noteHint")}
-                    maxLength={1000}
-                    rows={3}
-                    value={invitationMessage}
-                    onChange={(event) =>
-                      setInvitationMessage(event.target.value)
-                    }
-                  />
-                </label>
-                <footer>
-                  <button type="button" onClick={() => setPage("main")}>
-                    {t("common.cancel")}
-                  </button>
-                  <button
-                    className="primary"
-                    type="submit"
-                    disabled={!person || busy}
-                  >
-                    {busy
-                      ? t("sharingUi.adding")
-                      : t("sharingUi.addCollaborator")}
-                  </button>
-                </footer>
-              </fieldset>
-            </form>
+              refresh={async () => {
+                await load();
+              }}
+              cancel={() => setPage("main")}
+            />
           )}
         {overview?.canManage && page === "members" && (
           <>
