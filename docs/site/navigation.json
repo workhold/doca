@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.29",
+        "0.3.29 · Fix collaborator search input",
+        "0.3.29 · 修复邀请协作者的用户搜索输入",
+        true
+      ],
+      [
         "releases/0.3.28",
         "0.3.28 · Shared permissions for invited users",
         "0.3.28 · 邀请用户统一设置权限",

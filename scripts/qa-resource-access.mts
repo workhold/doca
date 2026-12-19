@@ -78,7 +78,7 @@ try {
     };
   }
   const owner = await add("doc-owner", "Private owner");
-  const single = await add("invite-solo", "Solo collaborator");
+  const single = await add("invite-solo", "单人协作者");
   const first = await add("batch-alpha", "Alpha collaborator");
   const second = await add("batch-beta", "Beta collaborator");
   const library = await content.create(owner, {
@@ -351,15 +351,29 @@ try {
       .filter({ hasText: name });
   }
 
+  function collaboratorInput(form: Locator) {
+    return form
+      .locator(".permissions-user-select")
+      .getByRole("combobox", { name: /^(选择协作者|Choose a collaborator)$/ });
+  }
+
+  function collaboratorOption(form: Locator, name: string) {
+    return form.page().getByRole("option", { name: new RegExp(name) });
+  }
+
   async function selectPerson(form: Locator, login: string, name: string) {
-    const picker = form.locator(".permissions-user-select");
-    await picker
-      .getByRole("combobox", { name: /^(选择协作者|Choose a collaborator)$/ })
-      .fill(login);
-    await form
-      .page()
-      .getByRole("option", { name: new RegExp(name) })
-      .click();
+    const input = collaboratorInput(form);
+    await input.click();
+    await input.pressSequentially(login[0]);
+    assert.equal(
+      await input.inputValue(),
+      login[0],
+      "the first keystroke is retained",
+    );
+    assert.equal(await input.getAttribute("aria-expanded"), "false");
+    await input.pressSequentially(login.slice(1));
+    assert.equal(await input.inputValue(), login);
+    await collaboratorOption(form, name).click();
     await selectedPerson(form, name).waitFor();
   }
 
@@ -372,7 +386,48 @@ try {
 
   for (const target of targets) {
     const form = await openInvite(page, target, "zh");
-    await selectPerson(form, "invite-solo", "Solo collaborator");
+    if (target.kind === "library") {
+      const input = collaboratorInput(form);
+      const option = collaboratorOption(form, "单人协作者");
+      const ime = await userContext.newCDPSession(page);
+      try {
+        await input.click();
+        await ime.send("Input.imeSetComposition", {
+          text: "单",
+          selectionStart: 1,
+          selectionEnd: 1,
+        });
+        assert.equal(await input.inputValue(), "单");
+        assert.equal(await input.getAttribute("aria-expanded"), "false");
+        await ime.send("Input.imeSetComposition", {
+          text: "单人",
+          selectionStart: 2,
+          selectionEnd: 2,
+        });
+        await option.waitFor();
+        await ime.send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Enter",
+          code: "Enter",
+          windowsVirtualKeyCode: 229,
+        });
+        assert.equal(await selectedPerson(form, "单人协作者").count(), 0);
+        await ime.send("Input.insertText", { text: "单人" });
+        await ime.send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Enter",
+          code: "Enter",
+          windowsVirtualKeyCode: 13,
+        });
+        assert.equal(await input.inputValue(), "单人");
+        await option.click();
+        await selectedPerson(form, "单人协作者").waitFor();
+      } finally {
+        await ime.detach();
+      }
+    } else {
+      await selectPerson(form, "invite-solo", "单人协作者");
+    }
     await sharedPermission(form, "授予权限");
     if (target.kind !== "folder")
       await form.getByRole("checkbox", { name: "包含子文档" }).uncheck();

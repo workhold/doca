@@ -1,5 +1,6 @@
 import { Select } from "antd";
 import { useEffect, useState } from "react";
+import { composingKey } from "@web/features/search/composition.js";
 import { api } from "@web/shared/api.js";
 import { useI18n } from "@web/shared/i18n.js";
 
@@ -79,6 +80,8 @@ export function CollaboratorPicker({
         label: user.display_name,
       }))}
       showSearch={{
+        // Keep partial input while the results popup waits for two characters.
+        autoClearSearchValue: false,
         filterOption: false,
         searchValue: search,
         onSearch: (value) => {
@@ -110,7 +113,8 @@ export function CollaboratorPicker({
             )
       }
       onInputKeyDown={(event) => {
-        if (event.key === "Enter") event.preventDefault();
+        if (composingKey(event.nativeEvent)) event.stopPropagation();
+        else if (event.key === "Enter") event.preventDefault();
       }}
       onChange={(values: { value: string }[]) => {
         change(values.flatMap(({ value }) => users.get(value) ?? []));
