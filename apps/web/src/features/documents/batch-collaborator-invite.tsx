@@ -1,19 +1,22 @@
 import { useState } from "react";
 import { X } from "lucide-react";
-import { api } from "@web/shared/api.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { Select } from "@web/shared/components/select.js";
 import { UserBadge } from "@web/shared/components/user-badge.js";
 import { useI18n } from "@web/shared/i18n.js";
-import { accessText } from "./access-management.js";
 import { PersonPicker } from "./person-picker.js";
 
 type Status = "granted" | "invited" | "existing" | "pending" | "unavailable";
+export type BatchInvitationOutcome = {
+  userId: string;
+  status: Status;
+  error?: string;
+};
 type Person = {
   id: string;
   display_name: string;
   role?: string;
-  status?: Status;
+  outcome?: BatchInvitationOutcome;
 };
 const statuses = {
   granted: "permissionsUi.batchGranted",
@@ -24,17 +27,20 @@ const statuses = {
 } as const;
 
 export function BatchCollaboratorInvite({
-  basePath,
-  revision,
   roles,
+  roleLabel,
   supportsDescendants,
+  invite,
   refresh,
   cancel,
 }: {
-  basePath: string;
-  revision: number;
   roles: readonly string[];
-  supportsDescendants: boolean;
+  roleLabel: (role: string) => string;
+  supportsDescendants?: boolean;
+  invite: (input: {
+    message: string;
+    members: { userId: string; role: string; includeDescendants: boolean }[];
+  }) => Promise<{ items: BatchInvitationOutcome[] }>;
   refresh: () => Promise<void>;
   cancel: () => void;
 }) {
@@ -46,7 +52,7 @@ export function BatchCollaboratorInvite({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const editable = (person: Person) =>
-    !person.status || person.status === "unavailable";
+    !person.outcome || person.outcome.status === "unavailable";
   const pending = people.filter(editable);
 
   async function submit() {
@@ -54,27 +60,22 @@ export function BatchCollaboratorInvite({
     setBusy(true);
     setError("");
     try {
-      const result = await api<{ items: { userId: string; status: Status }[] }>(
-        `${basePath}/member-invitations`,
-        "POST",
-        {
-          revision,
-          message: message.trim(),
-          members: pending.map((person) => ({
-            userId: person.id,
-            role: person.role ?? role,
-            includeDescendants: supportsDescendants && includeDescendants,
-          })),
-        },
-      );
+      const result = await invite({
+        message: message.trim(),
+        members: pending.map((person) => ({
+          userId: person.id,
+          role: person.role ?? role,
+          includeDescendants: !!supportsDescendants && includeDescendants,
+        })),
+      });
       const outcomes = new Map(
-        result.items.map((item) => [item.userId, item.status]),
+        result.items.map((item) => [item.userId, item]),
       );
       setPeople((list) =>
         list.map((person) => {
-          const status = outcomes.get(person.id);
-          return status
-            ? { ...person, role: person.role ?? role, status }
+          const outcome = outcomes.get(person.id);
+          return outcome
+            ? { ...person, role: person.role ?? role, outcome }
             : person;
         }),
       );
@@ -124,7 +125,7 @@ export function BatchCollaboratorInvite({
           >
             {roles.map((option) => (
               <option key={option} value={option}>
-                {accessText(t, option)}
+                {roleLabel(option)}
               </option>
             ))}
           </Select>
@@ -139,7 +140,11 @@ export function BatchCollaboratorInvite({
                     id={person.id}
                     name={person.display_name}
                   />
-                  {person.status && <small>{t(statuses[person.status])}</small>}
+                  {person.outcome && (
+                    <small>
+                      {person.outcome.error || t(statuses[person.outcome.status])}
+                    </small>
+                  )}
                 </div>
                 {editable(person) ? (
                   <Select
@@ -163,15 +168,15 @@ export function BatchCollaboratorInvite({
                     </option>
                     {roles.map((option) => (
                       <option key={option} value={option}>
-                        {accessText(t, option)}
+                        {roleLabel(option)}
                       </option>
                     ))}
                   </Select>
                 ) : (
                   <span className="subtle">
-                    {(person.status === "granted" ||
-                      person.status === "invited") &&
-                      accessText(t, person.role ?? role)}
+                    {(person.outcome?.status === "granted" ||
+                      person.outcome?.status === "invited") &&
+                      roleLabel(person.role ?? role)}
                   </span>
                 )}
                 <button

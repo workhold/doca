@@ -24,6 +24,11 @@
   margin-bottom: 12px;
 }
 
+.admin-document-toolbar-root {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .admin-document-toolbar .admin-document-tabs {
   margin: 0;
 }
@@ -73,6 +78,16 @@
   max-width: 100%;
   padding-inline: 6px 10px;
   gap: 5px;
+}
+
+.admin-document-toolbar-root .admin-document-search {
+  flex: none;
+  width: min(260px, 100%);
+}
+
+.admin-document-search input {
+  min-width: 0;
+  width: 100%;
 }
 
 .admin-document-search-submit {
@@ -238,7 +253,7 @@
 }
 
 @container (max-width: 620px) {
-  .admin-document-toolbar .admin-document-search {
+  .admin-document-toolbar:not(.admin-document-toolbar-root) .admin-document-search {
     flex: 1 1 190px;
   }
 

@@ -131,6 +131,12 @@ it("lists private libraries and nested pages, searches by title, and reads every
     expect.objectContaining({ id: library.id, ownerName: "Member" }),
   ]);
   expect(
+    (await get(endpoint + "?kind=library&q=%20TERNAL%20")).json().items,
+  ).toEqual([expect.objectContaining({ id: library.id })]);
+  expect(
+    (await get(endpoint + "?kind=library&q=Nested")).json().items,
+  ).toEqual([]);
+  expect(
     (await get(endpoint + "?kind=document&libraryId=" + library.id)).json()
       .items,
   ).toEqual([expect.objectContaining({ id: parent.id, hasChildren: true })]);

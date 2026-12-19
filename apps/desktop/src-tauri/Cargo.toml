@@ -1,6 +1,6 @@
 [package]
 name = "doca-desktop"
-version = "0.3.26"
+version = "0.3.27"
 description = "Doca desktop client"
 authors = ["Doca"]
 edition = "2021"

@@ -8,7 +8,7 @@ Owners and administrators invite people through the existing user directory or s
 
 Only the owner appoints/removes administrators, transfers ownership or dissolves the group. Administrators invite and remove ordinary members, but cannot manage other administrators or the owner. Owners transfer to an existing active member before leaving; others can leave directly.
 
-Documents, libraries and knowledge books share host resource permissions. Shared folders and their files also receive group permissions. Invite collaborators has Person and Group tabs with name search/selection above the permission field. The members page manages existing personal/group grants without displaying a new-grant search form. Plugin-owned permission adapters do not automatically gain group APIs.
+Documents, libraries and knowledge books share host resource permissions. Shared folders and their files also receive group permissions. On Web and desktop, open **Invite collaborators** and select one or more recipients under **Users**, or find a group under **User groups**. The members page manages existing personal and group grants. Plugin-owned permission adapters do not automatically gain group APIs.
 
 Each active group grant previews three active members as avatars. Hovering or activating an avatar opens the existing user profile card. More (+count) opens a paged avatar popover without increasing the grant row height. Every roster read rechecks resource management access and the current group grant; an unaccepted new group invitation reveals no roster. Roster responses contain only display identities and avatar fields; profile cards use the existing profile endpoint without opening foreign group management.
 

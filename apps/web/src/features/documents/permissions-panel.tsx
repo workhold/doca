@@ -117,7 +117,7 @@ export function PermissionDialog({
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
   const [trail, setTrail] = useState<Array<keyof typeof pageTitles>>(["main"]);
-  const [inviteKind, setInviteKind] = useState<"person" | "batch" | "group">("person");
+  const [inviteKind, setInviteKind] = useState<"users" | "group">("users");
   const page = trail[trail.length - 1] ?? "main";
   const [person, setPerson] = useState<{
       id: string;
@@ -156,6 +156,7 @@ export function PermissionDialog({
     };
   }, [id]);
   function navigate(next: keyof typeof pageTitles) {
+    if (next === "invite") setInviteKind("users");
     setTrail((current) => {
       if (current[current.length - 1] === next) return current;
       if (next === "main") return ["main"];
@@ -483,20 +484,15 @@ export function PermissionDialog({
           <div className="group-invite-tabs">
             <button
               type="button"
-              className={inviteKind === "person" ? "active" : ""}
-              onClick={() => setInviteKind("person")}
-            >
-              {t("groups.person")}
-            </button>
-            <button
-              type="button"
-              className={inviteKind === "batch" ? "active" : ""}
-              onClick={() => setInviteKind("batch")}
+              aria-pressed={inviteKind === "users"}
+              className={inviteKind === "users" ? "active" : ""}
+              onClick={() => setInviteKind("users")}
             >
               {t("permissionsUi.batchInvite")}
             </button>
             <button
               type="button"
+              aria-pressed={inviteKind === "group"}
               className={inviteKind === "group" ? "active" : ""}
               onClick={() => setInviteKind("group")}
             >
@@ -523,14 +519,19 @@ export function PermissionDialog({
           )}
         {data?.canManage &&
           page === "invite" &&
-          inviteKind === "batch" &&
+          inviteKind === "users" &&
           !adapter && (
             <BatchCollaboratorInvite
               key={id}
-              basePath={basePath}
-              revision={data.authzRevision}
               roles={memberRoles(data.isOwner)}
+              roleLabel={(role) => accessText(t, role)}
               supportsDescendants={supportsDescendants}
+              invite={(input) =>
+                api(`${basePath}/member-invitations`, "POST", {
+                  ...input,
+                  revision: data.authzRevision,
+                })
+              }
               refresh={async () => {
                 await load();
                 await saved();
@@ -540,7 +541,7 @@ export function PermissionDialog({
           )}
         {data?.canManage &&
           page === "invite" &&
-          (inviteKind === "person" || !!adapter) && (
+          adapter && (
             <form
               className="permissions-invite-form"
               onSubmit={async (e) => {

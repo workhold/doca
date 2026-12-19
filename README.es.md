@@ -28,7 +28,7 @@
 Necesitas Docker Engine, Docker Compose y una dirección HTTP(S) para el sitio. Descarga el archivo Compose, configura `DOCA_ORIGIN` y genera una clave maestra de credenciales exclusiva antes de arrancar.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.26/doca-compose-v0.3.26.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.27/doca-compose-v0.3.27.yaml -o compose.yaml
 ```
 
 ```sh

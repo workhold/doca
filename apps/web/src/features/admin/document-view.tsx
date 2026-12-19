@@ -263,10 +263,21 @@ export function AdminDocumentView() {
     );
 
   const current = page?.path === path ? page : null;
+  const searchLabel = t(
+    !library && kind === "library"
+      ? "admin.documentViewLibrarySearch"
+      : "admin.documentViewSearch",
+  );
   return (
     <section className="admin-document-view admin-document-list-view">
-      <div className="admin-document-toolbar">
-        {library ? (
+      <div
+        className={
+          library
+            ? "admin-document-toolbar"
+            : "admin-document-toolbar admin-document-toolbar-root"
+        }
+      >
+        {library && (
           <nav
             className="admin-document-path"
             aria-label={t("admin.documentView")}
@@ -293,7 +304,39 @@ export function AdminDocumentView() {
               </div>
             ))}
           </nav>
-        ) : (
+        )}
+        <form
+          className="search-field admin-document-search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setQuery(search.trim());
+            setCursors([]);
+          }}
+        >
+          <button
+            type="submit"
+            className="admin-document-search-submit"
+            aria-label={t("common.search")}
+          >
+            <Search size={16} aria-hidden="true" />
+          </button>
+          <input
+            type="search"
+            maxLength={160}
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+            value={search}
+            onChange={(event) => {
+              const value = event.target.value;
+              setSearch(value);
+              if (query && !value.trim()) {
+                setQuery("");
+                setCursors([]);
+              }
+            }}
+          />
+        </form>
+        {!library && (
           <div
             className="home-tabs resource-filter-tabs admin-document-tabs"
             role="group"
@@ -319,30 +362,6 @@ export function AdminDocumentView() {
             ))}
           </div>
         )}
-        <form
-          className="search-field admin-document-search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setQuery(search.trim());
-            setCursors([]);
-          }}
-        >
-          <button
-            type="submit"
-            className="admin-document-search-submit"
-            aria-label={t("common.search")}
-          >
-            <Search size={16} aria-hidden="true" />
-          </button>
-          <input
-            type="search"
-            maxLength={160}
-            aria-label={t("admin.documentViewSearch")}
-            placeholder={t("admin.documentViewSearch")}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </form>
       </div>
       {!current && (
         <p role="status" className="subtle">

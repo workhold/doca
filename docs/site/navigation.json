@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.27",
+        "0.3.27 · Collaborator invitations and resource search",
+        "0.3.27 · 协作者邀请与资源搜索",
+        true
+      ],
+      [
         "releases/0.3.26",
         "0.3.26 · Document access and editing",
         "0.3.26 · 文档查看与编辑",
