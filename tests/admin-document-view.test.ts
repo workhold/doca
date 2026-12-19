@@ -273,6 +273,39 @@ it("lists private libraries and nested pages, searches by title, and reads every
   ).toBe(400);
 });
 
+it("shows the owner's public user ID when the nickname is empty", async () => {
+  const publicId = "owner-without-nickname";
+  const ownerWithoutNickname = await createUser(
+    db,
+    { login: publicId, displayName: "", password },
+    { actor: admin },
+  );
+  const library = await content.create(ownerWithoutNickname, {
+    kind: "library",
+    title: "Library without an owner nickname",
+    format: "rich_text",
+    private: true,
+  });
+  const document = await content.create(ownerWithoutNickname, {
+    kind: "document",
+    title: "Document without an owner nickname",
+    format: "rich_text",
+    private: true,
+  });
+  const headers = await login("admin-viewer");
+
+  for (const resource of [library, document]) {
+    const response = await app.inject({
+      url: `${endpoint}?kind=${resource.kind}`,
+      headers,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().items).toMatchObject([
+      { id: resource.id, ownerName: publicId },
+    ]);
+  }
+});
+
 it("scope-checks document attachments and denies non-admin or revoked sessions", async () => {
   const adminHeaders = await login("admin-viewer");
   const ownerHeaders = await login("private-owner");
