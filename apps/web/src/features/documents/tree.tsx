@@ -15,6 +15,7 @@ import { treePlacement, type TreePlacement } from "@web/features/documents/tree-
 export function DocumentTree({
   paged,
   refresh,
+  suspended,
   userId,
   selected,
   create,
@@ -25,6 +26,7 @@ export function DocumentTree({
 }: {
   paged: boolean;
   refresh: number;
+  suspended: boolean;
   userId: string;
   libraryId?: string;
   knowledgeEnabled?: boolean;
@@ -120,10 +122,10 @@ export function DocumentTree({
     setDrop(null);
   }, [libraryId, userId]);
   const revision = refresh + localRefresh;
-  const { branches, load, refreshBranches } = useDirectoryPages(libraryId, paged, revision);
+  const { branches, load, refreshBranches, rootAccessDenied } = useDirectoryPages(libraryId, paged && !suspended, revision);
   const [pathRevision, setPathRevision] = useState(0);
   const [selectionPath, setSelectionPath] = useState<{
-    id: string; revision: number; pathRevision: number; items: LibraryTreeNode[];
+    id: string; items: LibraryTreeNode[];
   } | null>(null);
   const [pathError, setPathError] = useState("");
   const pages = useMemo(() => new Map([...branches.values()].flatMap(
@@ -140,23 +142,27 @@ export function DocumentTree({
     return false;
   }, [pages, selected]);
   useEffect(() => {
+    if (!paged || suspended) return;
     setPathError("");
-    if (!paged || !libraryId || !selected || selected === libraryId || selectedInPages) return;
+    if (rootAccessDenied || !libraryId || !selected || selected === libraryId || selectedInPages) {
+      setSelectionPath(null);
+      return;
+    }
     const controller = new AbortController();
     void api<{ items: LibraryTreeNode[] }>(
       `/resources/${libraryId}/tree/path?documentId=${encodeURIComponent(selected)}`,
       "GET", undefined, controller.signal,
     ).then(({ items }) => {
-      if (!controller.signal.aborted) setSelectionPath({ id: selected, revision, pathRevision, items });
+      if (!controller.signal.aborted) setSelectionPath({ id: selected, items });
     }).catch((error) => {
       if (controller.signal.aborted) return;
       setSelectionPath(null);
       setPathError(error.message);
     });
     return () => controller.abort();
-  }, [paged, libraryId, selected, selectedInPages, revision, pathRevision]);
-  const pathItems = selectionPath?.id === selected && selectionPath?.revision === revision &&
-    selectionPath?.pathRevision === pathRevision ? selectionPath.items : undefined;
+  }, [paged, suspended, rootAccessDenied, libraryId, selected, selectedInPages, revision, pathRevision]);
+  const pathItems = !rootAccessDenied && !selectedInPages && selectionPath?.id === selected
+    ? selectionPath?.items : undefined;
   const pathParents = useMemo(() => new Set(pathItems?.slice(0, -1).map((item) => item.id)), [pathItems]);
   const available = useMemo(() => paged
     ? new Map([...(pathItems ?? []).map((item) => [item.id, item] as const), ...pages])
@@ -204,7 +210,7 @@ export function DocumentTree({
     if (!paged) return null;
     const branch = branches.get(parent);
     const loading = branch?.loading || (!branch && (parent === null || !pathParents.has(parent)));
-    if (branch?.ready && !branch.nextCursor && !loading && !branch.error) return null;
+    if (branch?.ready && !branch.nextCursor && !branch.error) return null;
     return (
       <div className="tree-page-control" style={{ paddingLeft: 12 + Math.min(depth, 6) * 12 }}>
         {branch?.error && <p className="tree-page-error" role="alert">{branch.error.message}</p>}
@@ -405,7 +411,7 @@ export function DocumentTree({
   }
   const roots = children.get(null) ?? [];
   return (
-    <div className="document-tree">
+    <div className="document-tree" inert={suspended}>
       {menu && <TreeDocumentMenu key={menu.resource.id} {...menu} close={() => setMenu(null)} changed={() => { setLocalRefresh(n => n + 1); changed?.(); }} remove={() => setTrash(menu.resource)} />}
       {trash && <ResourceActionDialog resource={trash} action="trash" close={() => setTrash(null)} saved={() => { setLocalRefresh(n => n + 1); changed?.(); }} />}
       {(error || pathError) && <Feedback message={error || pathError} tone="error" />}
