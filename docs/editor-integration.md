@@ -8,7 +8,7 @@ This is the integration source document for all five editors; subpackages consum
 
 | Format | Installed package | Host entry |
 | --- | --- | --- |
-| Rich text | @smartdoca/slate 0.4.39 | document-editor.tsx |
+| Rich text | @smartdoca/slate 0.4.41 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Spreadsheet | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | Canvas | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
@@ -19,6 +19,8 @@ Entries are in the [document feature](../apps/web/src/features/documents). Packa
 The host and all five editors support the same eight [interface languages](i18n.md). Sheet also applies the matching Univer locale to its native dialogs and menus.
 
 Doca enables Slate's `headingFolding` in the live rich-text view. The chevron appears in the gutter on hover or keyboard focus and stays visible on touch screens. An editor's toggle saves and shares the heading's fold state. Reader toggles and navigation reveals apply to the current view. Presentation and export include the complete document.
+
+New rich-text tables added from the toolbar, slash menu, or block menu start with empty cells and no preset fill. The cell background palette shows ten presets, a clear option, and a custom color control in three rows. [Table behavior and verification](../specs/079-rich-text-table-defaults/spec.md)
 
 ## Mermaid charts and import
 

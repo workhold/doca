@@ -22,6 +22,8 @@ Mermaid 源码面板使用带行号的普通等宽文字，并提供复制入口
 
 ## 文档外观
 
+从工具栏、斜杠菜单或块菜单新建富文本表格时，所有单元格默认留空且无底色。单元格背景色色板分三行显示十种预设色、清除底色和自定义颜色入口。[表格行为与验证](../specs/079-rich-text-table-defaults/spec.md)
+
 Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 `colorMode?: "light" | "dark"`。省略时使用浅色。宿主在个人设置保存外观，并将同一模式传给编辑、只读、预览和移动端 WebView。柔和外观使用浅色编辑器。
 
 深色外观在渲染时调整正文、底色和网格，图片保留原色。切换外观沿用现有编辑器和协作会话，文档数据和导出颜色保留作者设置。通过浅色投影生成 PDF 和打印预览。
@@ -30,7 +32,7 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 
 | 格式 | 当前安装包 | 宿主入口 |
 | --- | --- | --- |
-| 富文本 | @smartdoca/slate 0.4.39 | document-editor.tsx |
+| 富文本 | @smartdoca/slate 0.4.41 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | 画布 | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |

@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.31",
+        "0.3.31 · Rich-text table improvements",
+        "0.3.31 · 富文本表格改进",
+        true
+      ],
+      [
         "releases/0.3.30",
         "0.3.30 · Keep library sidebars stable",
         "0.3.30 · 修复知识库侧栏闪空",

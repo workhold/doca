@@ -12,7 +12,7 @@
 
 | フォーマット | パッケージのインストール | ホストエントリ |
 | --- | --- | --- |
-| リッチテキスト | @smartdoca/slate 0.4.39 | document-editor.tsx |
+| リッチテキスト | @smartdoca/slate 0.4.41 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | スプレッドシート | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | キャンバス | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
