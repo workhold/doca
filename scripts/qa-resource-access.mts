@@ -305,6 +305,9 @@ try {
 
   page = await userContext.newPage();
   page.setDefaultTimeout(10000);
+  const pickerPopup = page.locator(
+    ".ant-select-dropdown [data-permissions-popup]:visible",
+  );
   const targets = [
     {
       kind: "library",
@@ -342,23 +345,35 @@ try {
     return page.locator(".permissions-invite-form");
   }
 
+  function selectedPerson(form: Locator, name: string) {
+    return form
+      .locator(".permissions-user-select .ant-select-selection-item")
+      .filter({ hasText: name });
+  }
+
   async function selectPerson(form: Locator, login: string, name: string) {
-    await form
-      .getByRole("textbox", { name: /查找用户|Find people/ })
+    const picker = form.locator(".permissions-user-select");
+    await picker
+      .getByRole("combobox", { name: /^(选择协作者|Choose a collaborator)$/ })
       .fill(login);
     await form
-      .locator(".person-result")
-      .getByText(name, { exact: true })
+      .page()
+      .getByRole("option", { name: new RegExp(name) })
       .click();
-    await form
-      .locator(".permissions-batch-people")
-      .getByText(name, { exact: true })
-      .waitFor();
+    await selectedPerson(form, name).waitFor();
+  }
+
+  async function sharedPermission(form: Locator, label: string) {
+    const permission = form.getByRole("combobox", { name: label, exact: true });
+    await permission.waitFor();
+    assert.equal(await form.getByRole("combobox").count(), 2);
+    return permission;
   }
 
   for (const target of targets) {
     const form = await openInvite(page, target, "zh");
     await selectPerson(form, "invite-solo", "Solo collaborator");
+    await sharedPermission(form, "授予权限");
     if (target.kind !== "folder")
       await form.getByRole("checkbox", { name: "包含子文档" }).uncheck();
     await form.getByRole("button", { name: "添加所选（1）" }).click();
@@ -404,11 +419,17 @@ try {
 
   for (const target of targets) {
     const form = await openInvite(page, target, "en");
+    const note = "Please review the shared materials.";
     await selectPerson(form, "batch-alpha", "Alpha collaborator");
     await selectPerson(form, "batch-beta", "Beta collaborator");
-    await form
-      .getByRole("combobox", { name: "Role for Beta collaborator" })
-      .click();
+    const betaChip = selectedPerson(form, "Beta collaborator");
+    await betaChip.locator(".ant-select-selection-item-remove").click();
+    await betaChip.waitFor({ state: "hidden" });
+    await selectedPerson(form, "Alpha collaborator").waitFor();
+    await form.getByRole("button", { name: "Add selected (1)" }).waitFor();
+    await selectPerson(form, "batch-beta", "Beta collaborator");
+    await pickerPopup.waitFor({ state: "hidden" });
+    await (await sharedPermission(form, "Granted access")).click();
     await page
       .getByRole("option", {
         name: target.kind === "folder" ? "Can manage" : "Can edit",
@@ -419,11 +440,17 @@ try {
       await form
         .getByRole("checkbox", { name: "Including subdocuments" })
         .uncheck();
+    await form.getByRole("textbox", { name: /^Note/ }).fill(note);
+    await pickerPopup.waitFor({ state: "hidden" });
+    await page.screenshot({
+      path: join(output, `${target.kind}-multiple-selected-en.png`),
+    });
     await form.getByRole("button", { name: "Add selected (2)" }).click();
     await form
       .getByText("Awaiting acceptance", { exact: true })
       .nth(1)
       .waitFor();
+    await pickerPopup.waitFor({ state: "hidden" });
     const invitees = [first.id, second.id];
     const invitations =
       target.kind === "folder"
@@ -439,28 +466,37 @@ try {
             .where("resource_id", "=", target.id)
             .where("user_id", "in", invitees)
             .execute();
-    assert.equal(invitations.length, 2, target.kind);
-    assert.equal(
-      invitations.find((item) => item.user_id === first.id)?.role,
-      "reader",
+    assert.equal(invitations.length, invitees.length, target.kind);
+    assert.deepEqual(
+      new Set(invitations.map((invite) => invite.user_id)),
+      new Set(invitees),
       target.kind,
     );
-    assert.equal(
-      invitations.find((item) => item.user_id === second.id)?.role,
-      target.kind === "folder" ? "admin" : "editor",
-      target.kind,
-    );
+    const sharedRole = target.kind === "folder" ? "admin" : "editor";
     for (const invite of invitations) {
+      assert.equal(invite.role, sharedRole, target.kind);
       assert.equal(invite.state, "pending", target.kind);
       if ("include_descendants" in invite)
         assert.equal(invite.include_descendants, 0, target.kind);
     }
+    const notes = await db
+      .selectFrom("tickets")
+      .select("message")
+      .where("kind", "=", "invitation")
+      .where("resource_id", "=", target.id)
+      .where("user_id", "in", invitees)
+      .execute();
+    assert.deepEqual(
+      notes.map((ticket) => ticket.message),
+      [note, note],
+      target.kind,
+    );
     await page.screenshot({
       path: join(output, `${target.kind}-multiple-invites-en.png`),
     });
   }
   console.log(
-    "Invitation UI: one direct grant and two pending invitations with distinct roles on a knowledge base, document, shared folder, and knowledge book",
+    "Invitation UI: one direct grant and two pending invitations sharing one permission on a knowledge base, document, shared folder, and knowledge book. The same picker selected, removed, and reselected recipients.",
   );
 
   const available = await add("invite-available", "Available collaborator");
@@ -484,15 +520,11 @@ try {
       folderRequests.push(request.postDataJSON().userId);
   });
   await form.getByRole("button", { name: "Add selected (2)" }).click();
-  const selectedRows = form.locator(".permissions-batch-people li");
-  await selectedRows
-    .filter({ hasText: "Available collaborator" })
-    .getByText("Awaiting acceptance", { exact: true })
-    .waitFor();
-  await selectedRows
-    .filter({ hasText: "Retry collaborator" })
-    .locator("small")
-    .waitFor();
+  await form.getByText("Awaiting acceptance", { exact: true }).waitFor();
+  await selectedPerson(form, "Retry collaborator").waitFor();
+  await selectedPerson(form, "Available collaborator").waitFor({
+    state: "hidden",
+  });
   assert.deepEqual(folderRequests, [available.id, retry.id]);
   const retryInvitations = () =>
     db
@@ -511,10 +543,7 @@ try {
     .where("id", "=", retry.id)
     .execute();
   await form.getByRole("button", { name: "Add selected (1)" }).click();
-  await selectedRows
-    .filter({ hasText: "Retry collaborator" })
-    .getByText("Awaiting acceptance", { exact: true })
-    .waitFor();
+  await form.getByText("Awaiting acceptance", { exact: true }).nth(1).waitFor();
   assert.deepEqual(folderRequests, [available.id, retry.id, retry.id]);
   assert.deepEqual(
     new Map(
