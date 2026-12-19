@@ -194,7 +194,9 @@ export function registerAdminDocumentView(
             "r.format",
             "r.kind",
             "r.updated_at",
-            "owner.display_name as ownerName",
+            sql<string>`coalesce(nullif(owner.display_name, ''), owner.public_id, owner.login)`.as(
+              "ownerName",
+            ),
           ])
           .select((eb) =>
             eb
