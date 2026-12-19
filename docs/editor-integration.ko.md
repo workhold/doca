@@ -12,7 +12,7 @@
 
 | 포맷 | 패키지 설치됨 | 호스트 항목 |
 | --- | --- | --- |
-| 서식 있는 텍스트 | @smartdoca/slate 0.4.40 | document-editor.tsx |
+| 서식 있는 텍스트 | @smartdoca/slate 0.4.41 | document-editor.tsx |
 | 마크다운 | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | 스프레드시트 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | 캔버스 | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
