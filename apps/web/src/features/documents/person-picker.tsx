@@ -6,14 +6,12 @@ import { UserBadge } from "@web/shared/components/user-badge.js";
 export function PersonPicker({
   select,
   selected,
-  selectedIds,
   clear,
   actions,
   autoFocus = false,
 }: {
   select: (u: { id: string; display_name: string }) => void;
   selected?: { id: string; display_name: string } | null;
-  selectedIds?: ReadonlySet<string>;
   clear?: () => void;
   actions?: ReactNode;
   autoFocus?: boolean;
@@ -100,19 +98,16 @@ const { t } = useI18n();
               className="person-result"
               type="button"
               key={u.id}
-              disabled={selectedIds?.has(u.id)}
               onClick={() => {
                 select(u);
-                if (!selectedIds) {
-                  setItems([]);
-                  setQ("");
-                }
+                setItems([]);
+                setQ("");
               }}
             >
               <UserBadge passive id={u.id} name={u.display_name} />
               <small>@{u.public_id ?? u.id}</small>
               <span className="person-select-hint">
-                {t(selectedIds?.has(u.id) ? "personPicker.selected" : "fileManager.select")}
+                {t("fileManager.select")}
               </span>
             </button>
           ))}

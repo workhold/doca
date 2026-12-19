@@ -1051,6 +1051,21 @@
   margin: 0;
 }
 
+.permissions-user-select {
+  width: 100%;
+}
+
+.permissions-user-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.permissions-user-option small {
+  color: var(--text-muted);
+}
+
 .permissions-batch-people {
   display: grid;
   gap: 6px;
@@ -1060,16 +1075,14 @@
 }
 
 .permissions-batch-people li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(90px, auto) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   border-bottom: 1px solid var(--line);
   padding: 5px 0;
 }
 
 .permissions-batch-people small {
-  display: block;
   color: var(--text-muted);
-  margin-top: 3px;
 }

@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { X } from "lucide-react";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { Select } from "@web/shared/components/select.js";
 import { UserBadge } from "@web/shared/components/user-badge.js";
 import { useI18n } from "@web/shared/i18n.js";
-import { PersonPicker } from "./person-picker.js";
+import {
+  CollaboratorPicker,
+  type Collaborator,
+} from "./collaborator-picker.js";
 
 type Status = "granted" | "invited" | "existing" | "pending" | "unavailable";
 export type BatchInvitationOutcome = {
@@ -12,10 +14,7 @@ export type BatchInvitationOutcome = {
   status: Status;
   error?: string;
 };
-type Person = {
-  id: string;
-  display_name: string;
-  role?: string;
+type Person = Collaborator & {
   outcome?: BatchInvitationOutcome;
 };
 const statuses = {
@@ -51,9 +50,12 @@ export function BatchCollaboratorInvite({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const editable = (person: Person) =>
-    !person.outcome || person.outcome.status === "unavailable";
-  const pending = people.filter(editable);
+  const complete = people.filter(
+    (person) => person.outcome && person.outcome.status !== "unavailable",
+  );
+  const submitted = new Set(complete.map((person) => person.id));
+  const pending = people.filter((person) => !submitted.has(person.id));
+  const outcomes = people.filter((person) => person.outcome);
 
   async function submit() {
     if (!pending.length || busy) return;
@@ -64,19 +66,15 @@ export function BatchCollaboratorInvite({
         message: message.trim(),
         members: pending.map((person) => ({
           userId: person.id,
-          role: person.role ?? role,
+          role,
           includeDescendants: !!supportsDescendants && includeDescendants,
         })),
       });
-      const outcomes = new Map(
-        result.items.map((item) => [item.userId, item]),
-      );
+      const results = new Map(result.items.map((item) => [item.userId, item]));
       setPeople((list) =>
         list.map((person) => {
-          const outcome = outcomes.get(person.id);
-          return outcome
-            ? { ...person, role: person.role ?? role, outcome }
-            : person;
+          const outcome = results.get(person.id);
+          return outcome ? { ...person, outcome } : person;
         }),
       );
       await refresh();
@@ -100,26 +98,20 @@ export function BatchCollaboratorInvite({
       <fieldset className="permissions-form" disabled={busy}>
         <div className="permissions-invite-recipient">
           <h3>{t("dialog.chooseCollaborator")}</h3>
-          {people.length < 50 ? (
-            <PersonPicker
-              autoFocus
-              selectedIds={new Set(people.map((person) => person.id))}
-              select={(user) =>
-                setPeople((list) =>
-                  list.some((person) => person.id === user.id)
-                    ? list
-                    : [...list, user],
-                )
-              }
-            />
-          ) : (
+          <CollaboratorPicker
+            selected={pending}
+            submitted={submitted}
+            disabled={busy}
+            change={(users) => setPeople([...complete, ...users])}
+          />
+          {pending.length === 50 && (
             <p className="subtle">{t("permissionsUi.batchLimit")}</p>
           )}
         </div>
         <label>
-          {t("permissionsUi.batchDefaultRole")}
+          {t("permissionsUi.grant")}
           <Select
-            aria-label={t("permissionsUi.batchDefaultRole")}
+            aria-label={t("permissionsUi.grant")}
             value={role}
             onChange={(event) => setRole(event.target.value)}
           >
@@ -130,73 +122,6 @@ export function BatchCollaboratorInvite({
             ))}
           </Select>
         </label>
-        {!!people.length && (
-          <ul className="permissions-batch-people" aria-live="polite">
-            {people.map((person) => (
-              <li key={person.id}>
-                <div>
-                  <UserBadge
-                    passive
-                    id={person.id}
-                    name={person.display_name}
-                  />
-                  {person.outcome && (
-                    <small>
-                      {person.outcome.error || t(statuses[person.outcome.status])}
-                    </small>
-                  )}
-                </div>
-                {editable(person) ? (
-                  <Select
-                    aria-label={t("permissionsUi.batchPersonRole", {
-                      name: person.display_name,
-                    })}
-                    value={person.role ?? ""}
-                    onChange={(event) => {
-                      const value = event.target.value || undefined;
-                      setPeople((list) =>
-                        list.map((entry) =>
-                          entry.id === person.id
-                            ? { ...entry, role: value }
-                            : entry,
-                        ),
-                      );
-                    }}
-                  >
-                    <option value="">
-                      {t("permissionsUi.batchUseDefault")}
-                    </option>
-                    {roles.map((option) => (
-                      <option key={option} value={option}>
-                        {roleLabel(option)}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <span className="subtle">
-                    {(person.outcome?.status === "granted" ||
-                      person.outcome?.status === "invited") &&
-                      roleLabel(person.role ?? role)}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label={t("permissionsUi.batchRemovePerson", {
-                    name: person.display_name,
-                  })}
-                  onClick={() =>
-                    setPeople((list) =>
-                      list.filter((entry) => entry.id !== person.id),
-                    )
-                  }
-                >
-                  <X size={16} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
         {supportsDescendants && (
           <label className="permissions-check">
             <input
@@ -219,6 +144,18 @@ export function BatchCollaboratorInvite({
             onChange={(event) => setMessage(event.target.value)}
           />
         </label>
+        {!!outcomes.length && (
+          <ul className="permissions-batch-people" aria-live="polite">
+            {outcomes.map(({ id, display_name, outcome }) => (
+              <li key={id}>
+                <UserBadge passive id={id} name={display_name} />
+                {outcome && (
+                  <small>{outcome.error || t(statuses[outcome.status])}</small>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         <Feedback message={error} tone="error" />
         <footer>
           <button type="button" onClick={cancel}>

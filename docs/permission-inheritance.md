@@ -70,9 +70,9 @@ The mobile client offers the same permission operations in native screens for do
 
 ## Invite users
 
-In Web and desktop, **Invite collaborators** opens the **Users** tab for documents, knowledge bases, shared folders and knowledge books. Select one or more people across searches, set a default role and adjust individual roles as needed. The **User groups** tab is for inviting groups.
+In Web and desktop, **Invite collaborators** opens the **Users** tab for documents, knowledge bases, shared folders and knowledge books. Use the same field to search for and select one or more people. Selected users stay in the field as removable tags across searches. The permission, note, and child-document scope where available apply to everyone selected when you submit. Use the **User groups** tab to invite groups.
 
-Documents, knowledge bases and knowledge books use the resource batch operation even for a single recipient. Set the child-document scope where it applies. Direct mode grants access immediately. Invitation mode creates an invitation for each eligible recipient. Existing named access, explicit local restrictions and pending invitations are preserved. The service checks the current permission revision, user directory and resource policies before writing.
+Documents, knowledge bases and knowledge books use the resource batch operation even for a single recipient. Direct mode grants access immediately. Invitation mode creates an invitation for each eligible recipient. Existing named access, explicit local restrictions and pending invitations are preserved. The service checks the current permission revision, user directory and resource policies before writing.
 
 Shared folders submit each selected recipient through the existing folder share operation with the applicable folder role and invitation policy. The form shows each recipient's outcome and keeps unsuccessful selections available for retry.
 
