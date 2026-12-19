@@ -279,6 +279,11 @@ function WorkspaceApp() {
     [targets, setTargets] = useState<Resource[]>([]),
     [fileTrail, setFileTrail] = useState<FileLocation[]>([{ type: "system", id: "root", name: "我的文件夹" }]),
     [creation, setCreation] = useState<ResourceCreation>({ kind: "document", parentId: null, libraryId: null });
+  const [directoryRevision, setDirectoryRevision] = useState(0);
+  const refreshResources = useCallback(() => {
+    setRefresh((n) => n + 1);
+    setDirectoryRevision((n) => n + 1);
+  }, []);
   const [compactChoice, setCompactChoice] = useState(readCompactTabChoice);
   const compactViewport = useSyncExternalStore(subscribeCompactViewport, isCompactViewport, () => false);
   const compactSticky = isCompactTab(compactChoice, compactViewport);
@@ -527,11 +532,22 @@ function WorkspaceApp() {
     const path = encodeURIComponent(JSON.stringify(nextTrail));
     location.hash = `${sharedFolderId ? `/shared-files/${sharedFolderId}` : "/files"}?path=${path}`;
   }
+  const previousDetail = useRef<{ id: string; title: string } | null>(null);
+  const detailId = detail?.resource.id;
+  const detailTitle = detail?.resource.title;
   useEffect(() => {
-    if (!detail?.resource.id) return;
-    const timer = setTimeout(() => setRefresh((n) => n + 1), 1500);
+    if (!detailId || detailTitle === undefined) {
+      previousDetail.current = null;
+      return;
+    }
+    const titleChanged = previousDetail.current?.id === detailId && previousDetail.current.title !== detailTitle;
+    previousDetail.current = { id: detailId, title: detailTitle };
+    const timer = setTimeout(() => {
+      setRefresh((n) => n + 1);
+      if (titleChanged) setDirectoryRevision((n) => n + 1);
+    }, 1500);
     return () => clearTimeout(timer);
-  }, [detail?.resource.id, detail?.resource.title]);
+  }, [detailId, detailTitle]);
   const refreshMe = useCallback(async () => {
     const account = bootstrapRef.current?.user?.id;
     if (!account) return;
@@ -574,7 +590,7 @@ function WorkspaceApp() {
   useEffect(
     () =>
       realtime.subscribe((m) => {
-        if (m.type === "policy.changed") setRefresh((n) => n + 1);
+        if (m.type === "policy.changed") refreshResources();
         if (m.type === "preferences.changed" || m.type === "connected")
           void refreshMe().catch(() => {});
         if (m.metadata && m.room) {
@@ -591,7 +607,7 @@ function WorkspaceApp() {
           );
         }
       }),
-    [refreshMe],
+    [refreshMe, refreshResources],
   );
   useEffect(() => {
     if (!bootstrap?.user?.id) return;
@@ -716,9 +732,7 @@ function WorkspaceApp() {
       .catch(() => {});
     return () => c.abort();
   }, [containingLibraryId, refresh, bootstrap?.user?.id]);
-  const reload = async () => {
-    setRefresh((n) => n + 1);
-  };
+  const reload = async () => { refreshResources(); };
   useEffect(() => {
     if (!bootstrapVerified || !bootstrap) return;
     let active = true;
@@ -814,7 +828,7 @@ function WorkspaceApp() {
       discardSession();
     };
     const reloadBootstrap = () => load();
-    const online = () => { load(); setRefresh(n => n + 1); };
+    const online = () => { load(); refreshResources(); };
     const offline = () => setServiceUnavailable(true);
     retryConnection.current = online;
     let live = false;
@@ -879,7 +893,7 @@ function WorkspaceApp() {
       window.removeEventListener("offline", offline);
       window.removeEventListener("storage", storage);
     };
-  }, []);
+  }, [refreshResources]);
   useEffect(() => {
     const path = hash.replace(/^#/, "").split("?")[0] || "/home";
     const route = webPluginRegistry.resolveRoute(path);
@@ -1383,8 +1397,9 @@ function WorkspaceApp() {
   const openCreateMenu = createMenu?.route === hash && createMenu.userId === user?.id ? createMenu : null;
   const showSidebar = (user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell
     && (!compactWorkspace || (!!currentLibraryId && compactTreeOpen));
+  const showLibraryDirectory = !!currentLibraryId && (!workspaceOffline || (directoryPaging === true && !!currentDetail));
   const resizeLibrarySidebar = showSidebar && !!currentLibraryId && desktopNavigation
-    && !navigationCollapsed && !compactWorkspace && !workspaceOffline;
+    && !navigationCollapsed && !compactWorkspace && showLibraryDirectory;
   // A compact document header keeps the way back to the documents with the title.
   const documentBack = (
     <BackLink
@@ -1486,7 +1501,7 @@ function WorkspaceApp() {
   return (
     <DocumentModeContext.Provider value={documentMode}>
     <FitPaneContext.Provider value={compactWorkspace}>
-    <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={() => setRefresh((n) => n + 1)}>
+    <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={refreshResources}>
     <div
       className={`app-shell ${mobileShell ? "mobile-editor-shell" : ""} ${(!user && !currentLibraryId) || sharedPersonalView ? "public-view" : ""} ${personalDocumentPage ? "personal-document-view" : ""} ${resourceId ? "document-view" : ""} ${["spreadsheet", "canvas", "presentation"].includes(detail?.resource.format ?? "") ? "spreadsheet-view surface-view" : ""} ${navigationOpen ? "navigation-expanded" : ""} ${navigationCollapsed ? "navigation-collapsed" : ""} ${resizeLibrarySidebar ? "library-split-view" : ""}`}
       data-workspace-layout={compactWorkspace ? "compact" : undefined}
@@ -1593,7 +1608,7 @@ function WorkspaceApp() {
               <LeftNavigation />
             </nav>
           )}
-          {currentLibraryId && !workspaceOffline && <div className="sidebar-tree-heading">
+          {showLibraryDirectory && <div className="sidebar-tree-heading" inert={workspaceOffline}>
             <button
               onClick={() => { location.hash = "/r/" + currentLibraryId; }}
             >
@@ -1607,10 +1622,11 @@ function WorkspaceApp() {
               <Plus size={17} />
             </button>}
           </div>}
-          {currentLibraryId && !workspaceOffline && directoryPaging !== null && <DocumentTree
+          {showLibraryDirectory && directoryPaging !== null && <DocumentTree
             key={(user?.id ?? "anonymous") + ":" + currentLibraryId + ":" + directoryPaging}
             paged={directoryPaging}
-            refresh={refresh}
+            refresh={directoryPaging ? directoryRevision : refresh}
+            suspended={workspaceOffline}
             userId={user?.id ?? "anonymous"}
             selected={currentDetail?.resource.id}
             libraryId={currentLibraryId}
@@ -1708,7 +1724,7 @@ function WorkspaceApp() {
                     <DocumentName
                       key={resourceId}
                       resource={detail.resource}
-                      changed={() => setRefresh((n) => n + 1)}
+                      changed={refreshResources}
                     />
                   ) : (
                     <strong title={headerTitle}>{headerTitle}</strong>
@@ -1889,7 +1905,7 @@ function WorkspaceApp() {
                       targetComment={targetComment}
                       loadMoreComments={loadMoreComments}
                       user={user}
-                      changed={() => setRefresh((n) => n + 1)}
+                      changed={refreshResources}
                       discussion={!["spreadsheet", "canvas", "presentation"].includes(currentDetail.resource.format) && (
                         <Comments
                           key={currentDetail.resource.id}
@@ -1928,7 +1944,7 @@ function WorkspaceApp() {
               preferences={me?.preferences}
               create={(kind, anchor) => create(kind, undefined, "create", anchor)}
               upload={(anchor) => create("document", undefined, "import", anchor)}
-              changed={() => setRefresh((n) => n + 1)}
+              changed={refreshResources}
             />
           )}
         </div>
@@ -1980,7 +1996,7 @@ function WorkspaceApp() {
           close={() => setTemplateFormat(null)}
           created={(id) => {
             setTemplateFormat(null);
-            setRefresh((n) => n + 1);
+            refreshResources();
             location.hash = "/r/" + id;
           }}
         />
@@ -1996,7 +2012,7 @@ function WorkspaceApp() {
         <CoverDialog
           resource={detail.resource}
           close={() => setModal("")}
-          saved={() => setRefresh((n) => n + 1)}
+          saved={refreshResources}
         />
       )}
       {modal === "trash" && detail && (
@@ -2004,9 +2020,7 @@ function WorkspaceApp() {
           resource={detail.resource}
           action="trash"
           close={() => setModal("")}
-          saved={() => {
-            setRefresh((n) => n + 1);
-          }}
+          saved={refreshResources}
         />
       )}
       {(modal === "create" || modal === "rename") && (

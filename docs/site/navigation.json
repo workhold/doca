@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.30",
+        "0.3.30 · Keep library sidebars stable",
+        "0.3.30 · 修复知识库侧栏闪空",
+        true
+      ],
+      [
         "releases/0.3.29",
         "0.3.29 · Fix collaborator search input",
         "0.3.29 · 修复邀请协作者的用户搜索输入",
