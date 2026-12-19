@@ -22,6 +22,7 @@ Implementation notes, proposals and historical acceptance records have distinct 
 
 ## Design and upgrade records
 
+- [Rich-text table creation and background palette](../specs/079-rich-text-table-defaults/spec.md)
 - [Plugin startup isolation (2026-11-01)](../specs/003-plugin-startup-isolation/spec.md)
 - [Tiered SDD adoption (2026-11-01)](../specs/001-sdd-adoption/spec.md)
 

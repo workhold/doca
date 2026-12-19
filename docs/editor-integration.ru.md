@@ -12,7 +12,7 @@
 
 | Формат | Установлен пакет | Вход host |
 | --- | --- | --- |
-| Форматированный текст | @smartdoca/slate 0.4.39 | document-editor.tsx |
+| Форматированный текст | @smartdoca/slate 0.4.40 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Электронная таблица | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | Холст | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
