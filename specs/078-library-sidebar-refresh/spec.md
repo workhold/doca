@@ -2,7 +2,7 @@
 
 **Level**: standard
 
-**Status**: accepted
+**Status**: verified
 
 **Created**: 2026-12-19
 
@@ -28,10 +28,20 @@ Keep directory invalidation separate from the delayed document refresh and detai
 
 ## Tasks
 
-- [ ] T001 Scope sidebar invalidation and preserve the mounted paged tree during a brief outage (AC-001, AC-003).
-- [ ] T002 Revalidate loaded page ranges and selected paths, including error and cancellation handling (AC-002, AC-003).
-- [ ] T003 Reproduce the baseline and verify the release with isolated browser data and repository checks (AC-001–AC-003).
+- [x] T001 Scope sidebar invalidation and preserve the mounted paged tree during a brief outage (AC-001, AC-003).
+- [x] T002 Revalidate loaded page ranges and selected paths, including error and cancellation handling (AC-002, AC-003).
+- [x] T003 Reproduce the baseline and verify the release with isolated browser data and repository checks (AC-001–AC-003).
 
 ## Validation
 
-**Result**: pending
+**Result**: passed
+
+Verified the local Web scope on 2026-12-19.
+
+| Acceptance | Evidence |
+| --- | --- |
+| AC-001 | The 0.3.26 and 0.3.29 baseline runs discarded five continuation rows and re-requested three branches about 1.6 seconds after navigation. The 0.3.30 production Web build kept all 110 rows and requested zero directory pages on the same switch in Chromium and WebKit. |
+| AC-002 | Both engines preserved the 1,300 px scroll position and the continuation page across a real policy event, then displayed the updated title from that page. A second, separately signed-in reader lost the outline after its library grant was revoked, while its directly shared document stayed readable. Scope changes unmount the keyed directory and cancel outstanding requests. |
+| AC-003 | Both engines preserved the tree while offline and revalidated the four loaded pages after going back online. A WebSocket-only reconnect sent zero directory queries. Creating a Markdown document from a sidebar branch displayed the new child and kept the preloaded continuation page. |
+
+Node.js 26.0.0 and pnpm 11.25.0, with isolated SQLite and synthetic documents. Ran `pnpm typecheck`, `pnpm build`, `pnpm sdd:check`, `pnpm docs:check`, `pnpm exec vitest run tests/library-directory.test.ts tests/library-tree.test.ts tests/tree-order.test.ts` (22 passed), and `pnpm exec tsx scripts/qa-library-sidebar-refresh.mts` in both engines. Raw run output stays under `artifacts/verification/issue-237-sidebar-refresh/`. Packaged desktop and registry publication are verified separately from these browser runs.

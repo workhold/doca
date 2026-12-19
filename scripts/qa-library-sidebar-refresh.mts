@@ -201,18 +201,57 @@ try {
   assert(online.minRows === null || online.minRows === readyRows);
   assert.equal(online.scrollTopAfter, sidebarScroll);
 
-  // The real directory endpoint denies reads when the fixture library is no longer available.
-  await db.updateTable("resources").set({ deleted_at: new Date().toISOString() })
-    .where("id", "=", library.id).executeTakeFirstOrThrow();
-  const denied = await observe("directoryDenied", async () => {
-    const response = page.waitForResponse((response) =>
-      new URL(response.url()).pathname === treeUrl && !new URL(response.url()).search &&
-      [403, 404].includes(response.status()));
-    await setPolicy();
-    await response;
-    await page.locator(".document-tree .tree-row").first().waitFor({ state: "detached" });
-  }, 600);
-  assert.equal(denied.rowsAfter, 0);
+  await row(otherBranch.id).hover();
+  await row(otherBranch.id).locator(".hover-add").click();
+  await page.locator(".create-popover").getByRole("button", { name: "Markdown", exact: true }).click();
+  const created = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/v1/resources" && response.request().method() === "POST");
+  await page.locator(".template-blank").click();
+  const creation = await created;
+  assert.equal(creation.status(), 200);
+  const { id: newId } = await creation.json();
+  await row(newId).locator('[aria-current="page"]').waitFor();
+  assert.equal(await row(extra.at(-1)!.id).count(), 1);
+  const newRow = await db.selectFrom("resources").select("parent_id").where("id", "=", newId).executeTakeFirstOrThrow();
+  assert.equal(newRow.parent_id, otherBranch.id);
+  scenarios.createDocument = { listedUnderParent: true, continuationStillVisible: true };
+
+  // A directly shared document remains readable when its library permission is revoked.
+  const reader = await createUser(db, { login: "sidebarreader", displayName: "Sidebar Reader", password }, { actor: owner });
+  const leaf = extra.at(-1)!;
+  const grant = async (id: string, role: "reader" | null) => {
+    const row = await db.selectFrom("resources").select("authz_revision").where("id", "=", id).executeTakeFirstOrThrow();
+    await content.member(owner, id, reader.id, { revision: row.authz_revision!, role, includeDescendants: false });
+  };
+  await grant(library.id, "reader");
+  await grant(leaf.id, "reader");
+  const readerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const login = await readerContext.request.post(origin + "/api/v1/auth/login", {
+    headers: { origin }, data: { login: "sidebarreader", password },
+  });
+  assert.equal(login.status(), 200, await login.text());
+  const readerPage = await readerContext.newPage();
+  let readerReady = false;
+  readerPage.on("websocket", (socket) => {
+    socket.on("framereceived", ({ payload }) => {
+      if (typeof payload === "string" && payload.includes('"type":"ready"')) readerReady = true;
+    });
+  });
+  await readerPage.goto(origin + "/#/r/" + leaf.id);
+  const leafRow = readerPage.locator('.document-tree .tree-row[data-resource-id="' + leaf.id + '"]');
+  await leafRow.waitFor();
+  assert(readerReady);
+  await grant(library.id, null);
+  const denied = readerPage.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === treeUrl && !url.search && response.status() === 404;
+  });
+  await setPolicy();
+  await denied;
+  await leafRow.waitFor({ state: "detached" });
+  assert.equal(await readerPage.locator(".document-tree .tree-row").count(), 0);
+  assert.equal((await readerContext.request.get(origin + "/api/v1/resources/" + leaf.id)).status(), 200);
+  scenarios.directoryDenied = { rowsAfter: 0, directlySharedDocumentStatus: 200 };
 
   const result = { engine, readyRows, sidebarScrollBeforePolicy: sidebarScroll, scenarios };
   await mkdir(output, { recursive: true });
