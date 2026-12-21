@@ -1,4 +1,5 @@
 // Run against the production Web build with a synthetic SQLite library.
+import { checkOutline, checkWideLibrary } from "./qa-library-sidebar-completeness.mjs";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -106,6 +107,7 @@ try {
   assert.equal(await pathRows.count(), 110);
   assert.equal(reads.includes(otherBranch.id), false);
   assert.equal(reads.filter((read) => read === branch.id + ":more").length, 1);
+  await checkOutline(direct, db, library.id, [branch.id, extra.at(-1)!.id]);
   await direct.close();
 
   const collapse = await fixture.newPage();
@@ -134,6 +136,7 @@ try {
   await collapse.locator('[data-resource-id="' + extra.at(-2)!.id + '"]').waitFor();
   assert.equal(attempts, 3);
   assert.equal(await collapse.locator(".tree-page-control button").count(), 0);
+  await checkOutline(collapse, db, library.id, [branch.id, extra.at(-1)!.id]);
   await fixture.close();
 
   const page = await context.newPage();
@@ -179,6 +182,9 @@ try {
   assert.equal(continuations, 1);
   assert.equal(await page.locator(".tree-page-control button").count(), 0);
 
+  const checkBoth = () => checkOutline(page, db, library.id, [branch.id, otherBranch.id]);
+  await checkBoth();
+
   type Sample = { time: number; rows: number };
   type SidebarTest = { updates: Sample[]; scroller: HTMLElement };
   type TestWindow = Window & { sidebarTest: SidebarTest };
@@ -221,6 +227,8 @@ try {
       continuationStillVisible: !!await row(extra.at(-1)!.id).count(),
       frames: frames.slice(frameIndex).filter((frame) => frame === "policy.changed" || frame === "ready"),
     };
+    if (name === "refreshWithSelectedBranchCollapsed") await checkOutline(page, db, library.id, [otherBranch.id]);
+    else await checkBoth();
     scenarios[name] = observed;
     return observed;
   };
@@ -314,6 +322,7 @@ try {
   assert.equal(await row(extra.at(-1)!.id).count(), 1);
   const newRow = await db.selectFrom("resources").select("parent_id").where("id", "=", newId).executeTakeFirstOrThrow();
   assert.equal(newRow.parent_id, otherBranch.id);
+  await checkBoth();
   scenarios.createDocument = { listedUnderParent: true, continuationStillVisible: true };
 
   // A directly shared document remains readable when its library permission is revoked.
@@ -358,6 +367,13 @@ try {
   assert.equal(await readerPage.locator(".document-tree .tree-row").count(), 0);
   assert.equal((await readerContext.request.get(origin + "/api/v1/resources/" + leaf.id)).status(), 200);
   scenarios.directoryDenied = { rowsAfter: 0, directlySharedDocumentStatus: 200 };
+
+  await readerContext.close();
+  await page.close();
+  const wide = await content.create(owner, { kind: "library", format: "rich_text", title: "Full outline QA" });
+  const wideContext = await browser.newContext({ storageState: await context.storageState(), serviceWorkers: "block" });
+  scenarios.completeness = await checkWideLibrary(await wideContext.newPage(), db, origin, wide.id, firstChild.id, setPolicy);
+  await wideContext.close();
 
   const result = { engine, readyRows, sidebarScrollBeforePolicy: sidebarScroll, scenarios };
   await mkdir(output, { recursive: true });

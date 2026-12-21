@@ -51,7 +51,7 @@ export function useDirectoryPages(libraryId: string | undefined, enabled: boolea
     const controller = new AbortController();
     requests.current.set(parent, controller);
     const save = (branch: Branch) => publish(new Map(current.current).set(parent, branch));
-    save({ ...previous, loading: true, error: undefined });
+    save({ ...previous, loading: true, stale: !more && previous.pages > 0, error: undefined });
     try {
       const items = new Map<string, LibraryTreeNode>();
       if (more) {
@@ -121,11 +121,14 @@ export function useDirectoryPages(libraryId: string | undefined, enabled: boolea
         next ??= new Map(current.current);
         if (parents.has(parent)) next.set(parent, { ...branch, stale: true, loading: false, error: undefined });
         else next.delete(parent);
-      } else if (!parents.has(parent) && branch.loading) {
+      } else if (!parents.has(parent) && (branch.loading || branch.stale)) {
         requests.current.get(parent)?.abort();
         requests.current.delete(parent);
         next ??= new Map(current.current);
-        next.set(parent, { ...branch, loading: false });
+        // A refreshed parent can become a leaf before its old children finish
+        // revalidating. Those stale rows must not shadow a move to another branch.
+        if (branch.stale) next.delete(parent);
+        else next.set(parent, { ...branch, loading: false });
       }
     }
     if (next) publish(next);

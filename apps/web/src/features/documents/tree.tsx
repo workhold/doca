@@ -129,7 +129,10 @@ export function DocumentTree({
   const available = useMemo(() => {
     if (!paged) return new Map(legacyItems.map((item) => [item.id, item]));
     const rows = new Map<string, LibraryTreeNode>();
-    for (const branch of branches.values()) {
+    // During a move the same ID can occur in a pending and a refreshed branch.
+    // Always prefer the refreshed location, regardless of request order.
+    const ordered = [...branches.values()].sort((a, b) => Number(!!b.stale) - Number(!!a.stale));
+    for (const branch of ordered) {
       for (const item of branch.items) rows.set(item.id, item);
       for (const item of branch.pathItems ?? []) rows.set(item.id, item);
     }
