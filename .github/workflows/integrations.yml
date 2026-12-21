@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "integrations/dsh-doca/**"
+      - "integrations/feishu-migrate/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -41,3 +42,21 @@ jobs:
         run: pnpm test:dsh-doca
       - name: Build
         run: pnpm build:dsh-doca
+
+  feishu-migrate:
+    name: Feishu migration plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Enable pnpm
+        run: corepack enable && corepack prepare pnpm@11.25.0 --activate
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check plugin
+        run: pnpm check:feishu-migrate
