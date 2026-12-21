@@ -277,7 +277,11 @@ function WorkspaceApp() {
     [resourceTitle, setResourceTitle] = useState(""),
     [searchSeed, setSearchSeed] = useState(""),
     [shareInvitation, setShareInvitation] = useState<ShareInvitation | null>(null),
-    [targets, setTargets] = useState<Resource[]>([]),
+    [moveRequest, setMoveRequest] = useState<{
+      resource: Resource;
+      targets: Resource[];
+      account: string;
+    } | null>(null),
     [fileTrail, setFileTrail] = useState<FileLocation[]>([{ type: "system", id: "root", name: "我的文件夹" }]),
     [creation, setCreation] = useState<ResourceCreation>({ kind: "document", parentId: null, libraryId: null });
   const [directoryRevision, setDirectoryRevision] = useState(0);
@@ -879,6 +883,7 @@ function WorkspaceApp() {
       setCreateMenu((menu) => menu?.route === nextHash ? menu : null);
       if (localImportRequest.current?.route !== nextHash) localImportRequest.current = null;
       setNavigationOpen(false);
+      setMoveRequest(null);
       setModal("");
       const path = nextHash.replace(/^#/, "").split("?")[0] || "/home";
       if (path === "/home" || path === "/offline") load();
@@ -1082,7 +1087,10 @@ function WorkspaceApp() {
       if (location.hash === request.route) location.hash = "/r/" + resource.id;
     }).finally(() => { importInFlight.current = false; });
   }
-  async function prepareMove() {
+  async function prepareMove(resource: Resource) {
+    const account = bootstrapRef.current?.user?.id;
+    if (!account) return;
+    const route = location.hash;
     await act(async () => {
       const rows: Resource[] = [];
       let cursor: string | undefined;
@@ -1093,7 +1101,8 @@ function WorkspaceApp() {
         rows.push(...p.items);
         cursor = p.nextCursor ?? undefined;
       } while (cursor);
-      setTargets(rows);
+      if (route !== location.hash || bootstrapRef.current?.user?.id !== account) return;
+      setMoveRequest({ resource, targets: rows, account });
       setModal("move");
     });
   }
@@ -1658,6 +1667,7 @@ function WorkspaceApp() {
             libraryId={currentLibraryId}
             knowledgeEnabled={false}
             accountActions={!!user}
+            move={prepareMove}
             create={(r, anchor) => create("document", r, "create", anchor)}
             changed={() => setRefresh((n) => n + 1)}
           />}
@@ -1836,7 +1846,7 @@ function WorkspaceApp() {
                             await reload();
                           }}
                           detail={detail}
-                          move={() => void prepareMove()}
+                          move={prepareMove}
                           transfer={() => setModal("transfer")}
                           remove={() => setModal("trash")}
                         />
@@ -2134,11 +2144,12 @@ function WorkspaceApp() {
           }}
         />
       )}
-      {modal === "move" && detail && (
+      {modal === "move" && moveRequest && moveRequest.account === user?.id && (
         <MoveDialog
-          resource={detail.resource}
-          targets={targets}
-          close={() => setModal("")}
+          key={moveRequest.resource.id}
+          resource={moveRequest.resource}
+          targets={moveRequest.targets}
+          close={() => { setModal(""); setMoveRequest(null); }}
           saved={reload}
         />
       )}
@@ -2231,6 +2242,7 @@ function Comments({
           key={c.id}
         >
           <CommentMessage
+            resourceId={r.id}
             comment={c}
             user={user}
             rank={rank}

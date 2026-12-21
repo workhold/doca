@@ -6,6 +6,7 @@ import {
   type CommentReaction,
 } from "@core/modules/interactions/comment-emoji.js";
 import { useI18n } from "@web/shared/i18n.js";
+import { ReactionGroup } from "./reaction-people.js";
 
 const quickEmoji = commentEmoji.slice(0, 6);
 const moreEmoji = commentEmoji.slice(quickEmoji.length);
@@ -15,6 +16,7 @@ export const CommentReactionContext = createContext<
 >(null);
 
 export function useCommentReactions(
+  resourceId: string,
   id: string,
   reactions: CommentReaction[],
   editable: boolean,
@@ -132,24 +134,15 @@ export function useCommentReactions(
     <>
       {reactions.length > 0 && (
         <div className="comment-reactions" aria-busy={pending}>
-          {reactions.map(({ emoji, count, names, mine }) => {
-            const label = t("comment.reactionCount", { emoji, count });
-            const people = names.join(", ");
-            return (
-              <button
-                key={emoji}
-                type="button"
-                aria-pressed={mine}
-                title={[people, label].filter(Boolean).join(" · ")}
-                disabled={!canReact || pending}
-                onClick={() => void toggle(emoji)}
-              >
-                <span>{emoji}</span>
-                {people && <span className="reaction-names">{people}</span>}
-                {(count > 1 || !people) && <span>{count}</span>}
-              </button>
-            );
-          })}
+          {reactions.map((reaction) => (
+            <ReactionGroup
+              key={reaction.emoji}
+              reaction={reaction}
+              messagePath={`/resources/${resourceId}/comments/${id}`}
+              disabled={!canReact || pending}
+              toggle={() => void toggle(reaction.emoji)}
+            />
+          ))}
         </div>
       )}
       {failed && (

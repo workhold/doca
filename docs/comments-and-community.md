@@ -52,7 +52,11 @@ Full-document comments and selection comments share the rich composer: @ search,
 
 Press Enter to send a new comment or reply, or to save an edit. Shift+Enter inserts a line break. Enter confirms the current input method candidate or highlighted @ suggestion first. The send button remains available.
 
-Use the thumbs-up button beside a message to choose a reaction. The first six emoji are shortcuts. Expand the picker for all 30. Click an existing reaction to join it or withdraw your own. Each message has its own groups with up to three display names, a total for multiple reactions and a highlight for your choices. Readers can see the groups. The resolved content thread dialog is read-only for reactions. A reaction leaves the comment version, mentions, document likes and content unchanged. Other open sessions refresh through the existing document change event.
+In Web comments and replies, links to documents in the current workspace use the same icon and title as rich-text references. Click to open the linked document in a new tab. When the title is unavailable, the link shows a generic document label. Editing preserves the original address. Other sites remain plain text.
+
+The quote row on a content comment offers previous and next controls in document order. They stop at the first and last open threads. The author with comment access and document managers can resolve the thread from the same row. Whole-document comments keep the resolve action beside the message.
+
+Use the thumbs-up button beside a message to choose a reaction. The first six emoji are shortcuts. Expand the picker for all 30. Click an existing reaction to join it or withdraw your own. Each emoji appears once per message. Groups wrap as units, with up to three names and a +N count for additional people. Long names truncate while the count stays visible. Hover or focus to see the total and scroll through all participants. Your own choices are highlighted. Readers can see the groups. The resolved content thread dialog is read-only for reactions. A reaction leaves the comment version, mentions, document likes and content unchanged. Other open sessions refresh through the existing document change event.
 
 The delete icon first opens a confirmation bubble; canceling sends no deletion request. Replies use compact spacing while preserving authors, timestamps, and mentions.
 

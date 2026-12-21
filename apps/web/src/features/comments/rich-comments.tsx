@@ -1,3 +1,4 @@
+import { CommentText } from "./comment-text.js";
 import { useCommentReactions } from "./comment-reactions.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { composeComment } from "@web/features/comments/comment-body.js";
@@ -70,7 +71,7 @@ export function parsedComment(
     throw new Error("评论结构无效");
   return body;
 }
-export function CommentContent({ comment }: { comment: Comment }) {
+export function CommentContent({ comment, viewer }: { comment: Comment; viewer: string }) {
   const { t } = useI18n();
   const preview = useAttachmentPreview();
   if (comment.deleted_at)
@@ -104,7 +105,7 @@ export function CommentContent({ comment }: { comment: Comment }) {
           <p key={i}>
             {b.children.map((n, j) =>
               n.type === "text" ? (
-                <span key={j}>{n.text}</span>
+                <CommentText key={j} text={n.text} viewer={viewer} />
               ) : (
                 <UserMention
                   key={j}
@@ -540,6 +541,7 @@ export function CommentComposer({
   );
 }
 export function CommentMessage({
+  resourceId,
   comment: c,
   user,
   rank,
@@ -547,6 +549,7 @@ export function CommentMessage({
   edit,
   act,
 }: {
+  resourceId: string;
   comment: Comment;
   user: User | null;
   rank: number;
@@ -556,7 +559,7 @@ export function CommentMessage({
 }) {
   const { t } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const reactions = useCommentReactions(c.id, c.reactions, !!user && rank >= 2 && !c.deleted_at);
+  const reactions = useCommentReactions(resourceId, c.id, c.reactions, !!user && rank >= 2 && !c.deleted_at);
   return (
     <div className={`comment-message${confirmDelete ? " is-confirming" : ""}`} data-comment-id={c.id}
       onKeyDown={event => {
@@ -612,7 +615,7 @@ export function CommentMessage({
                         <Trash2 size={14} />
                       </button>
                     </Popconfirm>
-                    {!c.parent_id && (
+                    {!c.anchor && !c.parent_id && (
                       <button
                         title={
                           c.resolved
@@ -639,7 +642,7 @@ export function CommentMessage({
             )}
           </span>
         </div>
-        <CommentContent comment={c} />
+        <CommentContent comment={c} viewer={user?.id ?? ""} />
         {!c.deleted_at && reactions.summary}
       </div>
     </div>

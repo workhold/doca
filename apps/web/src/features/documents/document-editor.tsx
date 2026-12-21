@@ -9,7 +9,7 @@ import { captureRichCodeSelection, resolveRichAnchor, type RichAnchor } from "@c
 import { useDocumentEditorMode } from "@web/features/documents/document-mode.js";
 import { useFitPane } from "@web/features/workspace/fit-pane.js";
 import { DocumentFind } from "@web/features/documents/document-find.js";
-import { CommentNavigation } from "@web/features/comments/comment-navigation.js";
+import { CommentNavigation, CommentThreadHeading } from "@web/features/comments/comment-navigation.js";
 import { ResolvedComments } from "@web/features/comments/resolved-comments.js";
 import { useCommentPages } from "@web/features/comments/use-comment-pages.js";
 import { useCommentHighlight } from "@web/features/comments/use-comment-highlight.js";
@@ -733,6 +733,14 @@ function RichDocument({
       );
     });
   }
+  function selectThread(comment: Detail["comments"][number]) {
+    activateComment(comment, true);
+    // The narrow bottom sheet scrolls separately from the document.
+    const sheet = shell.current?.querySelector(".comments-sheet > .content-comments");
+    if (sheet && sheet.scrollHeight > sheet.clientHeight) {
+      scrollCommentIntoView(sheet.querySelector(`[data-thread-id="${comment.id}"] .comment-quote`), "center");
+    }
+  }
   const [publication, setPublication] = useState<CommentPublication | null>(null);
   async function saveComment(richBody: CommentBody) {
     setBusy(true);
@@ -1218,12 +1226,9 @@ function RichDocument({
                   catch { return t("comment.quoteDeleted"); }
                 }} />
               <CommentNavigation
-                ids={roots.map((c) => c.id)}
-                active={activeThread}
-                select={(id) => {
-                  const c = roots.find((c) => c.id === id)!;
-                  activateComment(c, true);
-                }}
+                roots={roots}
+                index={roots.findIndex((c) => c.id === activeThread)}
+                select={selectThread}
               />
               <button
                 className="icon comment-control"
@@ -1244,7 +1249,7 @@ function RichDocument({
               contentHost={contentHost}
               runtime={session.runtime}
             >
-              {roots.map((c) => {
+              {roots.map((c, index) => {
                 let quote = t("comment.quoteDeleted");
                 try {
                   const a = JSON.parse(c.anchor!);
@@ -1257,24 +1262,29 @@ function RichDocument({
                     data-thread-id={c.id}
                     onClick={(event) => {
                       const target = event.target as HTMLElement;
-                      if (target.closest("button:not(.comment-quote),a,input,textarea,select,[contenteditable]")) return;
-                      activateComment(c, Boolean(target.closest(".comment-quote")));
+                      if (target.closest("button,a,input,textarea,select,[contenteditable]")) return;
+                      activateComment(c, false);
                     }}
                     key={c.id}
                     data-anchor={c.anchor}
                     aria-label={t("comment.thread", { quote })}
                   >
-                    <button
-                      type="button"
-                      className="comment-quote"
-                      title={quote}
-                    >
-                      {quote}
-                    </button>
+                    <CommentThreadHeading
+                      roots={roots}
+                      index={index}
+                      select={selectThread}
+                      quote={quote}
+                      resourceId={id}
+                      user={user}
+                      rank={rank}
+                      changed={changed}
+                      onError={setError}
+                    />
                     {[c, ...detail.comments.filter((x) => x.parent_id === c.id)]
                       .map((item) => (
                         <CommentMessage
                           key={item.id}
+                          resourceId={id}
                           comment={item}
                           user={user}
                           rank={rank}

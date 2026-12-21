@@ -61,6 +61,7 @@ const web = await createServer({
 await web.listen();
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const context = await browser.newContext({
+  deviceScaleFactor: 2,
   viewport: { width: 1600, height: 1000 },
 });
 const errors: string[] = [];
@@ -95,6 +96,19 @@ try {
     { login: "chen", displayName: "陈雨", password: "isolated-peer-password" },
     { actor: owner },
   );
+  const readers = await Promise.all(
+    ["周宁", "何希"].map((displayName, i) =>
+      createUser(
+        db,
+        {
+          login: `reader${i}`,
+          displayName,
+          password: "isolated-reader-password",
+        },
+        { actor: owner },
+      ),
+    ),
+  );
   const peer = await browser.newPage({
     viewport: { width: 1420, height: 900 },
   });
@@ -118,7 +132,10 @@ try {
     version: (await content.detail(owner, doc.id)).resource.version,
     visibility: "invited",
     accessMode: "custom",
-    grants: [{ userId: other.id, role: "commenter" }],
+    grants: [other, ...readers].map(({ id }) => ({
+      userId: id,
+      role: "commenter" as const,
+    })),
   });
   const loaded = await restoreDocument(db, doc.id);
   const editor = createEditor();
@@ -135,6 +152,28 @@ try {
     null,
     JSON.stringify(anchor),
   );
+  const reference = await content.create(owner, {
+    kind: "document",
+    format: "rich_text",
+    title: "搜索上线验收清单",
+  });
+  const longReference = await content.create(owner, {
+    kind: "document",
+    format: "rich_text",
+    title: "新版搜索项目上线前准备工作、灰度发布计划与上线后注意事项汇总",
+  });
+  const url = `${origin}/#/r/${reference.id}?mode=read`;
+  const referencePath = `/api/v1/resources/${reference.id}`;
+  const visits: string[] = [];
+  const lookups: string[] = [];
+  for (const client of [page, peer]) {
+    client.on("request", (request) => {
+      if (new URL(request.url()).pathname === referencePath + "/visit")
+        visits.push(request.url());
+      if (client === page && new URL(request.url()).pathname === referencePath)
+        lookups.push(request.url());
+    });
+  }
   const before = await state(doc.id);
   for (const [p, login, password] of [
     [page, "lin", "isolated-comment-check"],
@@ -187,6 +226,18 @@ try {
   assert.equal(await first.locator(".comment-reactions").count(), 0);
   await choose(first, "👍");
   assert.equal(await first.getByRole("alert").count(), 0);
+  assert.equal(
+    await first.getByRole("button", { name: "解决评论" }).count(),
+    0,
+  );
+  assert.equal(
+    await thread.locator(".comment-thread-heading .comment-resolve").count(),
+    1,
+  );
+  assert.equal(
+    await peer.locator(".comment-thread-heading .comment-resolve").count(),
+    0,
+  );
   const peerPill = peer.locator(
     `[data-comment-id="${root.id}"] .comment-reactions button`,
   );
@@ -197,7 +248,14 @@ try {
     .locator(".comment-reactions button")
     .filter({ hasText: "陈雨" });
   await joined.waitFor();
-  assert.match(await joined.innerText(), /2/);
+  assert.equal(await first.locator(".comment-reactions button").count(), 1);
+  assert.equal(await joined.locator(".reaction-emoji").innerText(), "👍");
+  assert.equal(
+    await joined.locator(".reaction-names").innerText(),
+    "林晓、陈雨",
+  );
+  assert.match((await joined.getAttribute("aria-label"))!, /2/);
+  await thread.screenshot({ path: resolve(output, "joined.png") });
   await joined.click();
   await first
     .locator('.comment-reactions button[aria-pressed="false"]')
@@ -205,14 +263,53 @@ try {
   await first.hover();
   await first.getByRole("button", { name: "回复", exact: true }).click();
   const reply = thread.locator("textarea");
-  await reply.fill("已确认");
+  await reply.fill("@chen");
+  await page.getByRole("option", { name: /陈雨/ }).first().waitFor();
+  await reply.press("Enter");
+  await page.keyboard.insertText("已确认");
   await reply.press("Shift+Enter");
-  await reply.pressSequentially("16:00");
-  assert.equal(await reply.inputValue(), "已确认\n16:00");
+  await page.keyboard.insertText(`16:00，请看${url}。`);
+  const draft = `@chen 已确认\n16:00，请看${url}。`;
+  assert.equal(await reply.inputValue(), draft);
   await reply.press("Enter");
   const second = thread.locator(".comment-message").nth(1);
   await second.waitFor();
+  const link = second.locator(".document-inline-reference a");
+  await link.getByText(reference.title).waitFor();
+  assert.equal(
+    await link.getAttribute("href"),
+    `#/r/${reference.id}?mode=read`,
+  );
+  assert.equal(await link.getAttribute("target"), "_blank");
+  assert.equal(await link.locator("svg").count(), 1);
+  assert.equal(await second.locator(".comment-mention").count(), 1);
+  assert.equal(lookups.length, 1);
+  const peerLink = peer.locator(
+    `[data-thread-id="${root.id}"] .document-inline-reference a`,
+  );
+  await peerLink.getByText("文档", { exact: true }).waitFor();
+  assert.equal((await peer.request.get(origin + referencePath)).status(), 404);
+  await second.hover();
+  await second.getByRole("button", { name: "编辑评论" }).click();
+  assert.equal(await thread.locator("textarea").first().inputValue(), draft);
+  await thread.locator("textarea").first().press("Enter");
+  await link.getByText(reference.title).waitFor();
   await choose(second, "🎉", true);
+  await first.locator(".comment-reactions button").click();
+  await joined.locator(".reaction-names").filter({ hasText: "林晓" }).waitFor();
+  await page.mouse.move(10, 10);
+  await page
+    .locator(".comment-emoji-grid:visible")
+    .waitFor({ state: "hidden" });
+  await delay(250);
+  await thread.screenshot({ path: resolve(output, "references.png") });
+  const opened = context.waitForEvent("page");
+  await link.click();
+  const target = await opened;
+  await target.waitForURL(url);
+  await target.locator(".sk-editable").waitFor();
+  await target.close();
+  assert.equal(await peerLink.innerText(), "文档");
   await second.hover();
   await second.getByRole("button", { name: "添加表情回应" }).click();
   await page.locator(".comment-emoji-grid:visible").waitFor();
@@ -268,9 +365,68 @@ try {
   await posted.getByText("周五上线", { exact: true }).waitFor();
   await posted.hover();
   await posted.getByRole("button", { name: "回复", exact: true }).click();
-  await posted.locator("textarea").fill("收到");
+  const longUrl = `${origin}/#/r/${longReference.id}`;
+  await posted.locator("textarea").fill(`收到（${longUrl}），${longUrl}。`);
   await posted.locator("textarea").press("Enter");
   await choose(page.locator(".whole-comment.reply"), "👌");
+  const wholeLinks = page.locator(
+    ".whole-comment.reply .document-inline-reference a",
+  );
+  await wholeLinks.nth(1).scrollIntoViewIfNeeded();
+  await wholeLinks.nth(1).getByText(longReference.title).waitFor();
+  assert.equal(await wholeLinks.count(), 2);
+  for (const reader of readers)
+    await content.commentReaction(reader, doc.id, root.id, "👍", true);
+  // Seed a tied timestamp and repeated names across page boundaries.
+  const stamp = new Date(Date.now() + 1000).toISOString();
+  const crowd = Array.from({ length: 38 }, (_, i) => ({
+    id: `20000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    login: "crowd-" + i,
+    public_id: "crowd-" + i,
+    display_name:
+      i === 0
+        ? "周宁"
+        : i === 37
+          ? "搜索与推荐业务团队用户体验设计组"
+          : "测试成员 " + i,
+    admin: 0,
+    status: "active",
+    password_hash: "",
+    created_at: stamp,
+  }));
+  await db.insertInto("users").values(crowd).execute();
+  await db
+    .insertInto("comment_reactions")
+    .values(
+      crowd.map((member) => ({
+        comment_id: root.id,
+        user_id: member.id,
+        emoji: "👍",
+        created_at: stamp,
+      })),
+    )
+    .execute();
+  for (const emoji of ["👌", "🎉", "❤️", "👀"])
+    await content.commentReaction(other, doc.id, root.id, emoji, true);
+  await db
+    .insertInto("comment_reactions")
+    .values(
+      crowd
+        .slice(-3)
+        .reverse()
+        .map((member, i) => ({
+          comment_id: root.id,
+          user_id: member.id,
+          emoji: "👀",
+          created_at: new Date(Date.now() + 2000 + i).toISOString(),
+        })),
+    )
+    .execute();
+  const peopleRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes(`/comments/${root.id}/reaction-people?`))
+      peopleRequests.push(request.url());
+  });
   await page.reload();
   await page
     .locator(".whole-comment.reply .comment-reactions button")
@@ -280,6 +436,75 @@ try {
   // The narrow drawer overlays the lower part of the page until explicitly closed.
   const drawer = page.locator(".document-comments-drawer");
   await drawer.waitFor();
+  await link.getByText(reference.title).waitFor();
+  assert(
+    await link.evaluate(
+      (a) =>
+        a.getBoundingClientRect().right <=
+        a.closest(".rich-comment-body")!.getBoundingClientRect().right + 1,
+    ),
+  );
+  const buttons = first.locator(".comment-reactions button");
+  assert.equal(await buttons.count(), 5);
+  const likes = buttons.filter({ hasText: "👍" });
+  assert.equal(await likes.locator(".reaction-more").innerText(), "+39");
+  assert.match((await likes.getAttribute("aria-label"))!, /42/);
+  const longGroup = buttons.filter({ hasText: "👀" });
+  assert.equal(await longGroup.locator(".reaction-more").innerText(), "+1");
+  assert(
+    await longGroup.evaluate((button) => {
+      const names = button.querySelector(".reaction-names")!;
+      const more = button.querySelector(".reaction-more")!;
+      return (
+        names.scrollWidth > names.clientWidth &&
+        more.getBoundingClientRect().right <=
+          button.getBoundingClientRect().right
+      );
+    }),
+  );
+  const rows = await buttons.evaluateAll((items) =>
+    items.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return {
+        y: rect.y,
+        right: rect.right,
+        limit: button.closest(".comment-reactions")!.getBoundingClientRect()
+          .right,
+      };
+    }),
+  );
+  assert(new Set(rows.map((item) => item.y)).size > 1);
+  assert(rows.every((item) => item.right <= item.limit + 1));
+  await thread.screenshot({ path: resolve(output, "narrow-references.png") });
+  assert.equal(peopleRequests.length, 0);
+  await likes.locator(".reaction-names").hover();
+  const list = page.locator(".reaction-people:visible ul");
+  await list
+    .locator("li")
+    .nth(19)
+    .waitFor({ state: "attached", timeout: 4500 });
+  assert.equal(await list.locator("li").count(), 20);
+  await list.hover();
+  await delay(300);
+  await page.screenshot({ path: resolve(output, "reaction-people.png") });
+  for (const size of [40, 42]) {
+    await list.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await list
+      .locator("li")
+      .nth(size - 1)
+      .waitFor({ state: "attached" });
+    assert.equal(await list.locator("li").count(), size);
+  }
+  const people = await list.locator("li").allTextContents();
+  assert.deepEqual(
+    people.slice(4),
+    crowd.map((member) => member.display_name),
+  );
+  assert.equal(peopleRequests.length, 3);
+  await page.mouse.move(2, 2);
+  await list.waitFor({ state: "hidden" });
   await second.hover();
   await second.getByRole("button", { name: "添加表情回应" }).click();
   await page.locator(".comment-emoji-grid:visible").waitFor();
@@ -288,6 +513,19 @@ try {
   await page.keyboard.press("Escape");
   await drawer.getByRole("button", { name: "收起内容评论" }).click();
   const narrow = page.locator(".whole-comment.reply");
+  await wholeLinks.first().scrollIntoViewIfNeeded();
+  await wholeLinks.first().getByText(longReference.title).waitFor();
+  assert(
+    await wholeLinks.first().evaluate((a) => {
+      const label = a.querySelector("span")!;
+      return (
+        label.scrollWidth > label.clientWidth &&
+        a.getBoundingClientRect().right <=
+          a.closest(".rich-comment-body")!.getBoundingClientRect().right + 1
+      );
+    }),
+  );
+  await narrow.screenshot({ path: resolve(output, "long-titles.png") });
   await narrow.hover();
   await narrow.getByRole("button", { name: "添加表情回应" }).click();
   const palette = page.locator(".comment-emoji-grid:visible");
@@ -323,11 +561,33 @@ try {
   await page.screenshot({ path: resolve(output, "narrow-send.png") });
   const stored = (await content.detail(owner, doc.id)).comments;
   assert.equal(stored.length, 4);
-  assert(stored.every((c) => c.reactions.length === 1));
+  assert(
+    stored.every((c) => c.reactions.length === (c.id === root.id ? 5 : 1)),
+  );
   assert.equal(
     stored.find((c) => c.parent_id === root.id)?.body,
-    "已确认\n16:00",
+    draft.replace("@chen", "@陈雨"),
   );
+  await content.permissions(owner, doc.id, {
+    version: (await content.detail(owner, doc.id)).resource.version,
+    visibility: "invited",
+    accessMode: "custom",
+    grants: [{ userId: other.id, role: "reader" }],
+  });
+  await peer.reload();
+  const readOnly = peerPill.filter({ hasText: "👍" });
+  await readOnly.waitFor();
+  assert.equal(await readOnly.getAttribute("aria-disabled"), "true");
+  await readOnly.focus();
+  const readList = peer.locator(".reaction-people:visible ul");
+  await readList.locator("li").nth(19).waitFor({ state: "attached" });
+  await readOnly.press("ArrowDown");
+  await delay(300);
+  assert(await readList.isVisible());
+  assert((await readList.evaluate((el) => el.scrollTop)) > 0);
+  await peer.keyboard.press("Escape");
+  await readList.waitFor({ state: "hidden" });
+  assert.deepEqual(visits, []);
   assert.deepEqual(await state(doc.id), before);
   assert.equal(writes.length, 0);
   assert.deepEqual(errors, []);

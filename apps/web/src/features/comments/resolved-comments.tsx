@@ -52,7 +52,7 @@ export function ResolvedComments({ detail, user, rank, changed, loadMore, quote 
                 onClick={() => void restore(root)}>{t("comment.restore")}</Button>}
           </div>
           {[root, ...detail.comments.filter(c => c.parent_id === root.id)].map(comment =>
-            <CommentMessage key={comment.id} comment={comment} user={user} rank={0} edit={() => {}} act={() => {}} />)}
+            <CommentMessage resourceId={detail.resource.id} key={comment.id} comment={comment} user={user} rank={0} edit={() => {}} act={() => {}} />)}
         </article>)}
         {detail.commentsNextCursor && loadMore && <Button className="resolved-comments-more" loading={pending === "more"} disabled={pending !== null}
           onClick={async () => {

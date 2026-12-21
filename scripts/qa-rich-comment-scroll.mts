@@ -334,6 +334,20 @@ try {
     const navigation = await geometry();
     assert(navigation.sourceScroll > 500);
     assert.equal(navigation.panelScroll, 0);
+    const cards = page.locator(".content-comments .selection-thread");
+    const previous = (index: number) => cards.nth(index).getByRole("button", { name: "上一条评论" });
+    const next = (index: number) => cards.nth(index).getByRole("button", { name: "下一条评论" });
+    assert(await previous(0).isDisabled());
+    assert(await next(2).isDisabled());
+    await previous(1).click();
+    await cards.nth(0).and(page.locator(".active")).waitFor();
+    await delay(650);
+    assert((await geometry()).sourceScroll < navigation.sourceScroll);
+    await next(0).click();
+    await cards.nth(1).and(page.locator(".active")).waitFor();
+    await delay(650);
+    assert((await geometry()).sourceScroll > 500);
+    assert.equal(await input.inputValue(), "Scroll verification draft");
     results.push({ navigation });
     results.push({ composer: true, draftPreserved: true });
     const empty = await content.create(owner, {

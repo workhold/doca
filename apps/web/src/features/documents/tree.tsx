@@ -7,7 +7,7 @@ import { ChevronRight, LoaderCircle, MoreHorizontal, Plus } from "lucide-react";
 import { TreeDocumentMenu } from "@web/features/documents/tree-document-menu.js";
 import { ResourceActionDialog } from "@web/features/documents/uploads.js";
 import { FileIcon } from "@web/features/documents/document-controls.js";
-import { api, roleRank, type Page } from "@web/shared/api.js";
+import { api, roleRank, type Page, type Resource } from "@web/shared/api.js";
 import { compareLibraryNodes, type LibraryTreeNode } from "@core/shared/library-directory.js";
 import { useDirectoryPages } from "./use-directory-pages.js";
 import { treePlacement, type TreePlacement } from "@web/features/documents/tree-order.js";
@@ -19,6 +19,7 @@ export function DocumentTree({
   userId,
   selected,
   create,
+  move,
   libraryId,
   knowledgeEnabled,
   accountActions = true,
@@ -32,6 +33,7 @@ export function DocumentTree({
   knowledgeEnabled?: boolean;
   accountActions?: boolean;
   selected?: string;
+  move(resource: Resource): void;
   create: (parent: LibraryTreeNode, anchor: HTMLElement) => void;
   changed?: () => void;
 }) {
@@ -437,7 +439,7 @@ export function DocumentTree({
   const roots = children.get(null) ?? [];
   return (
     <div ref={tree} className="document-tree" inert={suspended} style={paged ? { overflowAnchor: "none" } : undefined}>
-      {menu && <TreeDocumentMenu key={menu.resource.id} {...menu} close={() => setMenu(null)} changed={() => { setLocalRefresh(n => n + 1); changed?.(); }} remove={() => setTrash(menu.resource)} />}
+      {menu && <TreeDocumentMenu key={menu.resource.id} {...menu} move={move} close={() => setMenu(null)} changed={() => { setLocalRefresh(n => n + 1); changed?.(); }} remove={() => setTrash(menu.resource)} />}
       {trash && <ResourceActionDialog resource={trash} action="trash" close={() => setTrash(null)} saved={() => { setLocalRefresh(n => n + 1); changed?.(); }} />}
       {(error || pathError) && <Feedback message={error || pathError} tone="error" />}
       {pathError && <button type="button" className="link subtle" onClick={() => setPathRevision((n) => n + 1)}>{t("shell.retry")}</button>}

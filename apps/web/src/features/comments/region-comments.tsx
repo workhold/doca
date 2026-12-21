@@ -18,7 +18,7 @@ import {
 import type { CommentBody } from "@core/modules/interactions/community.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { placeCommentCards, commentRailHeight } from "@web/features/comments/comment-position.js";
-import { CommentNavigation } from "@web/features/comments/comment-navigation.js";
+import { CommentNavigation, CommentThreadHeading } from "@web/features/comments/comment-navigation.js";
 import { scrollCommentIntoView } from "@web/features/comments/comment-scroll.js";
 import { isRegionCommentInteraction } from "@web/features/comments/region-comment-interaction.js";
 import { useI18n } from "@web/shared/i18n.js";
@@ -106,6 +106,26 @@ export function RegionComments({
       return false;
     }
   });
+  if (open && controller?.position) {
+    const order = new Map<string, number>();
+    for (const root of roots) {
+      try {
+        order.set(root.id, controller.position(JSON.parse(root.anchor!), root.id)?.order ?? 0);
+      } catch {
+        // A native surface can be between layouts.
+      }
+    }
+    roots.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0) || a.id.localeCompare(b.id));
+  }
+  function selectThread(comment: Detail["comments"][number]) {
+    setActive(comment.id);
+    onHighlightChange(comment.id);
+    controller?.reveal(JSON.parse(comment.anchor!), "comment");
+    // Ordered rails follow the source scroll. Their pre-layout positions are stale.
+    if (!controller?.position) requestAnimationFrame(() =>
+      scrollCommentIntoView(panel.current?.querySelector(`[data-thread-id="${comment.id}"]`)),
+    );
+  }
   useEffect(() => {
     if (!open || !controller?.position) return;
     let frame = 0;
@@ -367,33 +387,9 @@ export function RegionComments({
                   catch { return t("comment.quoteDeleted"); }
                 }} />
               <CommentNavigation
-                ids={[...roots]
-                  .sort((a, b) => {
-                    if (!controller?.position) return 0;
-                    try {
-                      return (
-                        (controller.position(JSON.parse(a.anchor!), a.id)
-                          ?.order ?? 0) -
-                        (controller.position(JSON.parse(b.anchor!), b.id)
-                          ?.order ?? 0)
-                      );
-                    } catch {
-                      return 0;
-                    }
-                  })
-                  .map((c) => c.id)}
-                active={active}
-                select={(id) => {
-                  const comment = roots.find((c) => c.id === id)!;
-                  setActive(id);
-                  onHighlightChange(id);
-                  controller?.reveal(JSON.parse(comment.anchor!), "comment");
-                  // Ordered rails follow the source scroll; do not race it with
-                  // a second scroll towards a card's pre-layout position.
-                  if (!controller?.position) requestAnimationFrame(() =>
-                    scrollCommentIntoView(panel.current?.querySelector(`[data-thread-id="${id}"]`)),
-                  );
-                }}
+                roots={roots}
+                index={roots.findIndex((c) => c.id === active)}
+                select={selectThread}
               />
               <button
                 className="icon comment-control"
@@ -440,21 +436,7 @@ export function RegionComments({
             </article>
           )}
           <div ref={rail} className="comment-cards">
-            {[...roots]
-              .sort((a, b) => {
-                if (!controller?.position) return 0;
-                try {
-                  return (
-                    (controller.position(JSON.parse(a.anchor!), a.id)?.order ??
-                      0) -
-                    (controller.position(JSON.parse(b.anchor!), b.id)?.order ??
-                      0)
-                  );
-                } catch {
-                  return 0;
-                }
-              })
-              .map((root) => (
+            {roots.map((root, index) => (
                 <article
                   key={root.id}
                   data-thread-id={root.id}
@@ -472,9 +454,17 @@ export function RegionComments({
                     controller?.reveal(JSON.parse(root.anchor!), "comment");
                   }}
                 >
-                  <div className="comment-quote">
-                    {controller?.label(JSON.parse(root.anchor!))}
-                  </div>
+                  <CommentThreadHeading
+                    roots={roots}
+                    index={index}
+                    select={selectThread}
+                    quote={controller?.label(JSON.parse(root.anchor!)) ?? t("comment.quoteDeleted")}
+                    resourceId={detail.resource.id}
+                    user={user}
+                    rank={rank}
+                    changed={changed}
+                    onError={setError}
+                  />
                   {[
                     root,
                     ...detail.comments.filter((c) => c.parent_id === root.id),
@@ -482,6 +472,7 @@ export function RegionComments({
                     .map((c) => (
                       <CommentMessage
                         key={c.id}
+                        resourceId={detail.resource.id}
                         comment={c}
                         user={user}
                         rank={rank}

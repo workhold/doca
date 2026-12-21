@@ -29,6 +29,29 @@ import { createResourceRunner, event, get } from "../resources/context.js";
 import { normalizeComment, notify } from "./community.js";
 import { commentEmoji } from "./comment-emoji.js";
 import { commentReactions, withCommentReactions } from "./comment-reactions.js";
+async function requireReactionTarget(
+  db: DB,
+  id: string,
+  commentId: string,
+  emoji: string,
+) {
+  if (!commentEmoji.includes(emoji)) fail(400, "invalid_comment_emoji");
+  const target = await db
+    .selectFrom("comments as c")
+    .leftJoin("comments as parent", "parent.id", "c.parent_id")
+    .select("c.id")
+    .where("c.resource_id", "=", id)
+    .where("c.id", "=", commentId)
+    .where("c.deleted_at", "is", null)
+    .where("parent.deleted_at", "is", null)
+    .where((eb) => eb.or([
+      eb("c.parent_id", "is", null),
+      eb("parent.resource_id", "=", id),
+    ]))
+    .executeTakeFirst();
+  if (!target) fail(404, "评论不存在");
+}
+
 export function createInteractions(
   db: DB,
   run: ReturnType<typeof createResourceRunner>,
@@ -137,6 +160,42 @@ export function createInteractions(
         };
       });
     },
+    commentReactionPeople(
+      actor: Actor | null,
+      id: string,
+      commentId: string,
+      emoji: string,
+      cursor?: string,
+    ) {
+      return run(actor, [id], async (ctx) => {
+        get(ctx, id, "read_content");
+        await requireReactionTarget(ctx.tx, id, commentId, emoji);
+        const fingerprint = cursorFingerprint({
+          kind: "comment-reaction-people", id, commentId, emoji,
+        });
+        let query = ctx.tx
+          .selectFrom("comment_reactions as r")
+          .innerJoin("users as u", "u.id", "r.user_id")
+          .select(["r.created_at", "r.user_id", "u.display_name"])
+          .where("r.comment_id", "=", commentId)
+          .where("r.emoji", "=", emoji);
+        if (cursor !== undefined) {
+          const c = decodePageCursor(cursor, fingerprint);
+          query = query.where((eb) => eb.or([
+            eb("r.created_at", ">", c.value),
+            eb.and([eb("r.created_at", "=", c.value), eb("r.user_id", ">", c.id)]),
+          ]));
+        }
+        const rows = await query.orderBy("r.created_at").orderBy("r.user_id").limit(21).execute();
+        const last = rows[19];
+        return {
+          items: rows.slice(0, 20).map((row) => row.display_name),
+          nextCursor: rows.length > 20 && last
+            ? encodePageCursor(fingerprint, last.created_at, last.user_id)
+            : null,
+        };
+      });
+    },
     commentReaction(
       actor: Actor,
       id: string,
@@ -146,18 +205,7 @@ export function createInteractions(
     ) {
       return run(actor, [id], async (ctx) => {
         const resource = get(ctx, id, "comment");
-        if (!commentEmoji.includes(emoji)) fail(400, "invalid_comment_emoji");
-        const target = await ctx.tx
-          .selectFrom("comments as c")
-          .leftJoin("comments as parent", "parent.id", "c.parent_id")
-          .select("c.id")
-          .where("c.resource_id", "=", id)
-          .where("c.id", "=", commentId)
-          .where("c.deleted_at", "is", null)
-          .where("parent.deleted_at", "is", null)
-          .executeTakeFirst();
-        if (!target) fail(404, "评论不存在");
-
+        await requireReactionTarget(ctx.tx, id, commentId, emoji);
         const key = { comment_id: commentId, user_id: actor.id, emoji };
         const changed = enabled
           ? (
