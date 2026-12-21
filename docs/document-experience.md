@@ -20,6 +20,8 @@ The offline workspace source adds **Account menu → Offline documents** to the 
 
 The Documents page scrolls through recent visits below its sticky filters. The Libraries page and the offline document directory can also scroll to the final item when their lists exceed the viewport.
 
+In the Web workspace, choose **More → Copy link** on a document row, in the library tree or in the document header. A row or tree item copies that document's address without opening it. The header copies the open document's address. Recipients still need access to the document. Copying the address creates no sharing invitation.
+
 When the library directory and document appear side by side, drag the divider to adjust the directory width. You can also focus the divider and use the left and right arrow keys. The browser or desktop client remembers the width locally.
 
 ## Web reading

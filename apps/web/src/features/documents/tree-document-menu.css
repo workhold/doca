@@ -21,6 +21,8 @@
   position: fixed;
   z-index: 120;
   width: 200px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--line, #dee0e3);
   border-radius: 8px;
