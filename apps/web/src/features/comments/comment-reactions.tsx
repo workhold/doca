@@ -19,7 +19,7 @@ export function useCommentReactions(
   reactions: CommentReaction[],
   editable: boolean,
 ) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const update = useContext(CommentReactionContext);
   const grid = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -134,19 +134,25 @@ export function useCommentReactions(
         <div className="comment-reactions" aria-busy={pending}>
           {reactions.map(({ emoji, count, names, mine }) => {
             const label = t("comment.reactionCount", { emoji, count });
-            const people = names.join(", ");
+            const people = names.join(
+              locale.startsWith("zh") || locale === "ja" ? "、" : ", ",
+            );
+            const description = [people, label].filter(Boolean).join(" · ");
             return (
               <button
                 key={emoji}
                 type="button"
                 aria-pressed={mine}
-                title={[people, label].filter(Boolean).join(" · ")}
+                aria-label={description}
+                title={description}
                 disabled={!canReact || pending}
                 onClick={() => void toggle(emoji)}
               >
-                <span>{emoji}</span>
-                {people && <span className="reaction-names">{people}</span>}
-                {(count > 1 || !people) && <span>{count}</span>}
+                <span className="reaction-emoji">{emoji}</span>
+                <span className="reaction-names">{people || count}</span>
+                {people && count > names.length && (
+                  <span className="reaction-more">+{count - names.length}</span>
+                )}
               </button>
             );
           })}

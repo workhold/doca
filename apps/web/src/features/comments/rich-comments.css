@@ -109,6 +109,26 @@
   font-size: 14px;
   color: light-dark(#1f2329, var(--doca-dark-text, #f0f1f3));
 }
+.rich-comment-body .document-inline-reference {
+  display: inline-block;
+  /* Leave room for closing punctuation after a truncated title. */
+  max-width: calc(100% - 2em);
+  padding: 0;
+  vertical-align: bottom;
+  background: transparent;
+}
+.rich-comment-body .document-inline-reference > a {
+  display: flex;
+  min-width: 0;
+}
+.rich-comment-body .document-inline-reference svg {
+  flex: none;
+}
+.rich-comment-body .document-inline-reference a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .rich-comment-body img {
   max-width: 100%;
   max-height: 220px;
@@ -573,34 +593,55 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 6px;
+  margin-top: 5px;
 }
 .comment-reactions button {
   display: inline-flex;
+  gap: 0;
   align-items: center;
-  gap: 5px;
   max-width: 100%;
-  padding: 2px 8px;
-  border-radius: 12px;
-  border: 1px solid transparent;
+  min-width: 0;
+  padding: 2px 7px 2px 5px;
+  border: 0;
+  border-radius: 6px;
   background: light-dark(#f2f3f5, var(--doca-dark-raised, #22252a));
   color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
   font-size: 12px;
+  font-weight: 400;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
-.comment-reactions button > :first-child {
+.comment-reactions .reaction-emoji {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   font-size: 15px;
+  line-height: 18px;
+}
+.comment-reactions .reaction-emoji::after {
+  content: "";
+  width: 1px;
+  height: 11px;
+  margin: 0 6px;
+  background: currentColor;
+  opacity: 0.24;
 }
 .comment-reactions .reaction-names {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.comment-reactions button[aria-pressed="true"],
+.comment-reactions .reaction-more {
+  flex: none;
+  margin-left: 4px;
+}
+.comment-reactions button[aria-pressed="true"] {
+  background: light-dark(#edf3ff, var(--doca-dark-blue-bg, #263653));
+  color: light-dark(#245bdb, var(--doca-dark-blue, #9db3ff));
+}
 .comment-reactions button:enabled:hover {
-  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
-  border-color: light-dark(#baceff, var(--doca-dark-blue-line, #556f9c));
+  background: light-dark(#e4ebf9, var(--doca-dark-hover, #2a2e35));
   color: light-dark(#245bdb, var(--doca-dark-blue, #9db3ff));
 }
 .comment-reactions button:disabled {

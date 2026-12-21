@@ -1,5 +1,5 @@
 import { Editor, Element, Node, Transforms } from "slate";
-import { FileText } from "lucide-react";
+import { DocumentInlineReference } from "./document-inline-reference.js";
 import { ReactEditor } from "slate-react";
 import {
   createAtomicInlineExtension,
@@ -16,17 +16,9 @@ const extension = createAtomicInlineExtension({
   decode: (data, identity) =>
     referenceCodec.decode(data, identity) as CustomElement,
   render: (e) => (
-    <span className="document-inline-reference">
-      <a
-        href={`#/r/${e.documentId}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        onMouseDown={(event) => event.preventDefault()}
-      >
-        <FileText size={15} />
-        {String(e.label)}
-      </a>
-    </span>
+    <DocumentInlineReference href={`#/r/${e.documentId}`}>
+      {String(e.label)}
+    </DocumentInlineReference>
   ),
 });
 export const documentLinkPlugin: EditorPlugin = {
