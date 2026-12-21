@@ -385,6 +385,11 @@
 .editor-columns.with-comments .editor-content {
   overflow-x: auto;
 }
+/* A fixed-width page can extend past the comments column. Let horizontal
+   gestures continue into the page when the table reaches either edge. */
+.editor-columns.with-comments .editor-content .sk-table-scroll {
+  overscroll-behavior-x: auto;
+}
 .editor-columns.with-comments .editor-content > .sk-editor,
 .editor-columns.with-comments .editor-content > .discussion {
   min-width: var(--document-paper-width, 0px);

@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
 import { createEditor } from "slate";
+import { createTableBlock } from "@smartdoca/slate/headless";
 import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
@@ -138,6 +139,53 @@ const open = async (id: string) => {
   await page.locator("aside.content-comments").waitFor();
   await delay(500);
 };
+// #278: a table can fit the paper but still be clipped by the comment column.
+// A wider table must scroll within the paper first, then pass gestures to it.
+async function checkTableScroll() {
+  const tables = await content.create(owner, {
+    kind: "document",
+    format: "rich_text",
+    title: "Table scroll QA",
+    initialContent: {
+      schemaVersion: 2,
+      children: [createTableBlock(2, 3), createTableBlock(2, 6)],
+    },
+  });
+  await page.setViewportSize({ width: 1000, height: 1000 });
+  await open(tables.id);
+  const pane = await page.locator(".editor-content").boundingBox();
+  const comments = page.locator("aside.content-comments");
+  const panel = await comments.boundingBox();
+  assert(pane && panel);
+  for (const index of [0, 1]) {
+    const table = page.locator(".sk-table-scroll").nth(index);
+    const cells = table.locator("tr:first-child > td");
+    const first = await cells.first().boundingBox();
+    const last = await cells.last().boundingBox();
+    assert(first && last && last.x + last.width > pane.x + pane.width);
+    await page.mouse.move(
+      first.x + first.width / 2,
+      first.y + first.height / 2,
+    );
+    for (const direction of [1, -1]) {
+      // Separate gestures let the browser choose a new scroll target at the edge.
+      for (let gesture = 0; gesture < 2; gesture++) {
+        await page.mouse.wheel(direction * 1500, 0);
+        await delay(250);
+      }
+      const edge = await (
+        direction > 0 ? cells.last() : cells.first()
+      ).boundingBox();
+      assert(
+        edge && edge.x >= pane.x && edge.x + edge.width <= pane.x + pane.width,
+        "the entire edge cell is visible beside comments",
+      );
+      assert.equal((await comments.boundingBox())?.x, panel.x);
+    }
+  }
+  results.push({ tableScroll: true });
+}
+
 try {
   const login = await context.request.post(origin + "/api/v1/auth/login", {
     headers: { origin },
@@ -330,6 +378,7 @@ try {
     console.log("Checking idle document for 61 seconds");
     await delay(61000);
     assert.deepEqual(await state(doc.id), baseline);
+    await checkTableScroll();
     assert.equal(writes.length, 0);
     assert.deepEqual(errors, []);
   }
