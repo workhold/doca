@@ -393,6 +393,13 @@ describe("cloud baseline", () => {
       expect((await request("PUT", path, bob, choice)).json().reactions)
         .toMatchObject([{ emoji: "👍", count: 1, mine: true }]);
     }
+    const people = path + "-people?emoji=" + encodeURIComponent("👍");
+    expect((await request("GET", people, alice)).json()).toEqual({
+      items: ["Bob"], nextCursor: null,
+    });
+    expect((await request("GET", people)).statusCode).toBe(404);
+    expect((await request("GET", people + "&cursor=bad", alice)).statusCode).toBe(400);
+    expect((await request("GET", path + "-people?emoji=bad", alice)).statusCode).toBe(400);
     expect((await detail(r.id)).comments[0].reactions)
       .toMatchObject([{ emoji: "👍", count: 1, mine: false }]);
     expect(

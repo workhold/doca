@@ -65,6 +65,8 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 
 `PUT /resources/:id/comments/:commentId/reaction` 接收 `{emoji, enabled}`。登录用户需要有评论权限，只能设置自己的回应。评论及其根评论必须在当前资源内且未删除。重复提交相同状态幂等。允许值见[表情列表](../packages/core/src/modules/interactions/comment-emoji.ts)。响应的 `reactions` 数组按表情分组，每组包含 `{emoji, count, mine, names}`，依次表示表情、总人数、自己是否已回应、按回应顺序排列的最多三个显示名。资源详情、评论分页和指定评论查询均返回该数组，已删除评论返回空数组。
 
+`GET /resources/:id/comments/:commentId/reaction-people?emoji=…&cursor=…` 返回单个表情的 `{items: string[], nextCursor: string | null}`。表情需做 URL 编码，首页不传游标。每页重新检查文档阅读权限，并要求评论和根评论均属于该文档且未删除。每页最多 20 个显示名，按回应时间、用户 ID 升序排列，同名用户分别列出。游标只能用于同一篇文档、同一条评论的同一表情，返回 null 表示没有下一页。
+
 通知使用 `GET /notifications`、`POST /notifications/read`、`POST /notifications/read-all`。WebSocket 失效事件触发重新读取；列表重新鉴权。发现、收录、最近访问和邀请接口见[发现说明](public-resource-discovery.zh-CN.md)；引用和附件下载见[编辑器集成](editor-integration.zh-CN.md)。
 
 ## 搜索

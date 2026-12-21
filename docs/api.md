@@ -65,6 +65,8 @@ Create a comment with `POST /resources/:id/comments` and `{richBody,parentId,anc
 
 `PUT /resources/:id/comments/:commentId/reaction` accepts `{emoji, enabled}`. An authenticated commenter or higher sets their own choice on an undeleted message with a live root in this resource. Repeating the same request is idempotent. The [picker list](../packages/core/src/modules/interactions/comment-emoji.ts) defines allowed values. The response contains `reactions`, an array of `{emoji, count, mine, names}` groups. Names are up to three display names in reaction order. Resource detail and comment pages, including targeted reads, include this array on each message. Deleted messages have an empty array.
 
+`GET /resources/:id/comments/:commentId/reaction-people?emoji=…&cursor=…` returns `{items: string[], nextCursor: string | null}` for one emoji. Pass the URL-encoded emoji and omit the cursor on the first page. Each page checks read access and requires a live message and root in that document. Each page contains up to 20 display names ordered by reaction time and user ID. Different people can have the same name. Use the returned cursor only with the same document, message and emoji. A null cursor marks the end.
+
 Notifications use `GET /notifications`, `POST /notifications/read`, and `POST /notifications/read-all`. WebSocket invalidations trigger a fresh authorized read. Discovery, collections, recent activity, and invitations are in [discovery](public-resource-discovery.md); references and asset downloads are in [editor integration](editor-integration.md).
 
 ## Search

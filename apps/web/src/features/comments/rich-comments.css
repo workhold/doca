@@ -285,6 +285,40 @@
   align-items: center;
   justify-content: center;
 }
+.comment-thread-heading {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 3px;
+}
+.comment-thread-heading > .comment-quote {
+  flex: 1;
+  min-width: 0;
+}
+.comment-thread-heading .icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
+}
+.comment-thread-heading .icon:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+.comment-thread-heading .icon:enabled:hover {
+  background: light-dark(#f2f3f5, var(--doca-dark-hover, #2a2e35));
+  color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
+}
+.comment-thread-heading .comment-resolve:enabled:hover {
+  color: light-dark(#16835a, #75d8af);
+  background: light-dark(#e9f7ef, #203d35);
+}
 .selection-thread .comment-quote {
   display: block;
   box-sizing: border-box;
@@ -591,12 +625,15 @@
 }
 .comment-reactions {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 5px;
 }
 .comment-reactions button {
   display: inline-flex;
+  flex: 0 0 auto;
   gap: 0;
   align-items: center;
   max-width: 100%;
@@ -634,17 +671,18 @@
 }
 .comment-reactions .reaction-more {
   flex: none;
+  white-space: nowrap;
   margin-left: 4px;
 }
 .comment-reactions button[aria-pressed="true"] {
   background: light-dark(#edf3ff, var(--doca-dark-blue-bg, #263653));
   color: light-dark(#245bdb, var(--doca-dark-blue, #9db3ff));
 }
-.comment-reactions button:enabled:hover {
+.comment-reactions button[aria-disabled="false"]:hover {
   background: light-dark(#e4ebf9, var(--doca-dark-hover, #2a2e35));
   color: light-dark(#245bdb, var(--doca-dark-blue, #9db3ff));
 }
-.comment-reactions button:disabled {
+.comment-reactions button[aria-disabled="true"] {
   opacity: 1;
   cursor: default;
 }
@@ -659,4 +697,35 @@
   .ai-document-layout:has(> .ai-document-trigger) .discussion {
     padding-bottom: 108px;
   }
+}
+
+.reaction-people {
+  width: min(208px, 80vw);
+  padding: 6px 0;
+  color: light-dark(#303641, var(--doca-dark-text, #f0f1f3));
+  font-size: 13px;
+}
+.reaction-people strong,
+.reaction-people [role="status"] {
+  display: block;
+  padding: 4px 12px;
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
+  font-size: 12px;
+  font-weight: 500;
+}
+.reaction-people ul {
+  margin: 0;
+  padding: 0;
+  max-height: min(192px, 42vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.reaction-people li {
+  padding: 5px 12px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.reaction-people button {
+  margin: 4px 12px;
 }

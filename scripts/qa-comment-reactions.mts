@@ -226,6 +226,18 @@ try {
   assert.equal(await first.locator(".comment-reactions").count(), 0);
   await choose(first, "👍");
   assert.equal(await first.getByRole("alert").count(), 0);
+  assert.equal(
+    await first.getByRole("button", { name: "解决评论" }).count(),
+    0,
+  );
+  assert.equal(
+    await thread.locator(".comment-thread-heading .comment-resolve").count(),
+    1,
+  );
+  assert.equal(
+    await peer.locator(".comment-thread-heading .comment-resolve").count(),
+    0,
+  );
   const peerPill = peer.locator(
     `[data-comment-id="${root.id}"] .comment-reactions button`,
   );
@@ -365,6 +377,56 @@ try {
   assert.equal(await wholeLinks.count(), 2);
   for (const reader of readers)
     await content.commentReaction(reader, doc.id, root.id, "👍", true);
+  // Seed a tied timestamp and repeated names across page boundaries.
+  const stamp = new Date(Date.now() + 1000).toISOString();
+  const crowd = Array.from({ length: 38 }, (_, i) => ({
+    id: `20000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    login: "crowd-" + i,
+    public_id: "crowd-" + i,
+    display_name:
+      i === 0
+        ? "周宁"
+        : i === 37
+          ? "搜索与推荐业务团队用户体验设计组"
+          : "测试成员 " + i,
+    admin: 0,
+    status: "active",
+    password_hash: "",
+    created_at: stamp,
+  }));
+  await db.insertInto("users").values(crowd).execute();
+  await db
+    .insertInto("comment_reactions")
+    .values(
+      crowd.map((member) => ({
+        comment_id: root.id,
+        user_id: member.id,
+        emoji: "👍",
+        created_at: stamp,
+      })),
+    )
+    .execute();
+  for (const emoji of ["👌", "🎉", "❤️", "👀"])
+    await content.commentReaction(other, doc.id, root.id, emoji, true);
+  await db
+    .insertInto("comment_reactions")
+    .values(
+      crowd
+        .slice(-3)
+        .reverse()
+        .map((member, i) => ({
+          comment_id: root.id,
+          user_id: member.id,
+          emoji: "👀",
+          created_at: new Date(Date.now() + 2000 + i).toISOString(),
+        })),
+    )
+    .execute();
+  const peopleRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes(`/comments/${root.id}/reaction-people?`))
+      peopleRequests.push(request.url());
+  });
   await page.reload();
   await page
     .locator(".whole-comment.reply .comment-reactions button")
@@ -382,13 +444,67 @@ try {
         a.closest(".rich-comment-body")!.getBoundingClientRect().right + 1,
     ),
   );
-  assert.equal(await first.locator(".comment-reactions button").count(), 1);
-  assert.equal(await first.locator(".reaction-more").innerText(), "+1");
-  assert.match(
-    (await first.locator(".comment-reactions button").getAttribute("title"))!,
-    /4/,
+  const buttons = first.locator(".comment-reactions button");
+  assert.equal(await buttons.count(), 5);
+  const likes = buttons.filter({ hasText: "👍" });
+  assert.equal(await likes.locator(".reaction-more").innerText(), "+39");
+  assert.match((await likes.getAttribute("aria-label"))!, /42/);
+  const longGroup = buttons.filter({ hasText: "👀" });
+  assert.equal(await longGroup.locator(".reaction-more").innerText(), "+1");
+  assert(
+    await longGroup.evaluate((button) => {
+      const names = button.querySelector(".reaction-names")!;
+      const more = button.querySelector(".reaction-more")!;
+      return (
+        names.scrollWidth > names.clientWidth &&
+        more.getBoundingClientRect().right <=
+          button.getBoundingClientRect().right
+      );
+    }),
   );
+  const rows = await buttons.evaluateAll((items) =>
+    items.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return {
+        y: rect.y,
+        right: rect.right,
+        limit: button.closest(".comment-reactions")!.getBoundingClientRect()
+          .right,
+      };
+    }),
+  );
+  assert(new Set(rows.map((item) => item.y)).size > 1);
+  assert(rows.every((item) => item.right <= item.limit + 1));
   await thread.screenshot({ path: resolve(output, "narrow-references.png") });
+  assert.equal(peopleRequests.length, 0);
+  await likes.locator(".reaction-names").hover();
+  const list = page.locator(".reaction-people:visible ul");
+  await list
+    .locator("li")
+    .nth(19)
+    .waitFor({ state: "attached", timeout: 4500 });
+  assert.equal(await list.locator("li").count(), 20);
+  await list.hover();
+  await delay(300);
+  await page.screenshot({ path: resolve(output, "reaction-people.png") });
+  for (const size of [40, 42]) {
+    await list.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await list
+      .locator("li")
+      .nth(size - 1)
+      .waitFor({ state: "attached" });
+    assert.equal(await list.locator("li").count(), size);
+  }
+  const people = await list.locator("li").allTextContents();
+  assert.deepEqual(
+    people.slice(4),
+    crowd.map((member) => member.display_name),
+  );
+  assert.equal(peopleRequests.length, 3);
+  await page.mouse.move(2, 2);
+  await list.waitFor({ state: "hidden" });
   await second.hover();
   await second.getByRole("button", { name: "添加表情回应" }).click();
   await page.locator(".comment-emoji-grid:visible").waitFor();
@@ -445,11 +561,32 @@ try {
   await page.screenshot({ path: resolve(output, "narrow-send.png") });
   const stored = (await content.detail(owner, doc.id)).comments;
   assert.equal(stored.length, 4);
-  assert(stored.every((c) => c.reactions.length === 1));
+  assert(
+    stored.every((c) => c.reactions.length === (c.id === root.id ? 5 : 1)),
+  );
   assert.equal(
     stored.find((c) => c.parent_id === root.id)?.body,
     draft.replace("@chen", "@陈雨"),
   );
+  await content.permissions(owner, doc.id, {
+    version: (await content.detail(owner, doc.id)).resource.version,
+    visibility: "invited",
+    accessMode: "custom",
+    grants: [{ userId: other.id, role: "reader" }],
+  });
+  await peer.reload();
+  const readOnly = peerPill.filter({ hasText: "👍" });
+  await readOnly.waitFor();
+  assert.equal(await readOnly.getAttribute("aria-disabled"), "true");
+  await readOnly.focus();
+  const readList = peer.locator(".reaction-people:visible ul");
+  await readList.locator("li").nth(19).waitFor({ state: "attached" });
+  await readOnly.press("ArrowDown");
+  await delay(300);
+  assert(await readList.isVisible());
+  assert((await readList.evaluate((el) => el.scrollTop)) > 0);
+  await peer.keyboard.press("Escape");
+  await readList.waitFor({ state: "hidden" });
   assert.deepEqual(visits, []);
   assert.deepEqual(await state(doc.id), before);
   assert.equal(writes.length, 0);

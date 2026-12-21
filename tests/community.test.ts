@@ -544,6 +544,48 @@ it("groups per-message reactions, keeps edits independent and checks live commen
   ).toEqual([]);
 });
 
+it("pages reaction names in stable order and rechecks live thread access", async () => {
+  const doc = await resource();
+  await grant(doc.id, [bob], "public");
+  const root = await content.comment(owner, doc.id, rich(), null);
+  const reply = await content.comment(bob, doc.id, rich(), root.id);
+  const stamp = new Date().toISOString();
+  const users = Array.from({ length: 41 }, (_, index) => ({
+    id: `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    login: `reaction-user-${index}`,
+    public_id: `reaction-user-${index}`,
+    display_name: index < 2 ? "Same name" : `Name ${index}`,
+    status: "active",
+    admin: 0,
+    password_hash: "",
+    created_at: stamp,
+  }));
+  await db.insertInto("users").values(users).execute();
+  await db.insertInto("comment_reactions").values(users.map((user) => ({
+    comment_id: reply.id, user_id: user.id, emoji: "👍", created_at: stamp,
+  })).reverse()).execute();
+  const read = (cursor?: string) =>
+    content.commentReactionPeople(bob, doc.id, reply.id, "👍", cursor);
+  const first = await read();
+  expect(first.items).toHaveLength(20);
+  expect(first).toEqual(await content.commentReactionPeople(null, doc.id, reply.id, "👍"));
+  const second = await read(first.nextCursor!);
+  const last = await read(second.nextCursor!);
+  expect(last.nextCursor).toBeNull();
+  expect([...first.items, ...second.items, ...last.items]).toEqual(users.map((u) => u.display_name));
+  await expect(content.commentReactionPeople(owner, doc.id, root.id, "👍", first.nextCursor!))
+    .rejects.toMatchObject({ status: 400 });
+  await expect(content.commentReactionPeople(owner, doc.id, reply.id, "❤️", first.nextCursor!))
+    .rejects.toMatchObject({ status: 400 });
+  await expect(content.commentReactionPeople(owner, (await resource()).id, reply.id, "👍"))
+    .rejects.toMatchObject({ status: 404 });
+  await grant(doc.id, []);
+  await expect(read(first.nextCursor!)).rejects.toMatchObject({ status: 404 });
+  await content.updateComment(owner, doc.id, root.id, { version: 1, deleted: true });
+  await expect(content.commentReactionPeople(owner, doc.id, reply.id, "👍"))
+    .rejects.toMatchObject({ status: 404 });
+});
+
 it("preserves existing comment rows on additive startup and detects a lost reaction table", async () => {
   const doc = await resource();
   const root = await content.comment(owner, doc.id, rich(), null);

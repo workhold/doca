@@ -2231,6 +2231,7 @@ function Comments({
           key={c.id}
         >
           <CommentMessage
+            resourceId={r.id}
             comment={c}
             user={user}
             rank={rank}

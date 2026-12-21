@@ -6,6 +6,7 @@ import {
   type CommentReaction,
 } from "@core/modules/interactions/comment-emoji.js";
 import { useI18n } from "@web/shared/i18n.js";
+import { ReactionGroup } from "./reaction-people.js";
 
 const quickEmoji = commentEmoji.slice(0, 6);
 const moreEmoji = commentEmoji.slice(quickEmoji.length);
@@ -15,11 +16,12 @@ export const CommentReactionContext = createContext<
 >(null);
 
 export function useCommentReactions(
+  resourceId: string,
   id: string,
   reactions: CommentReaction[],
   editable: boolean,
 ) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const update = useContext(CommentReactionContext);
   const grid = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -132,30 +134,15 @@ export function useCommentReactions(
     <>
       {reactions.length > 0 && (
         <div className="comment-reactions" aria-busy={pending}>
-          {reactions.map(({ emoji, count, names, mine }) => {
-            const label = t("comment.reactionCount", { emoji, count });
-            const people = names.join(
-              locale.startsWith("zh") || locale === "ja" ? "、" : ", ",
-            );
-            const description = [people, label].filter(Boolean).join(" · ");
-            return (
-              <button
-                key={emoji}
-                type="button"
-                aria-pressed={mine}
-                aria-label={description}
-                title={description}
-                disabled={!canReact || pending}
-                onClick={() => void toggle(emoji)}
-              >
-                <span className="reaction-emoji">{emoji}</span>
-                <span className="reaction-names">{people || count}</span>
-                {people && count > names.length && (
-                  <span className="reaction-more">+{count - names.length}</span>
-                )}
-              </button>
-            );
-          })}
+          {reactions.map((reaction) => (
+            <ReactionGroup
+              key={reaction.emoji}
+              reaction={reaction}
+              messagePath={`/resources/${resourceId}/comments/${id}`}
+              disabled={!canReact || pending}
+              toggle={() => void toggle(reaction.emoji)}
+            />
+          ))}
         </div>
       )}
       {failed && (

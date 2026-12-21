@@ -541,6 +541,7 @@ export function CommentComposer({
   );
 }
 export function CommentMessage({
+  resourceId,
   comment: c,
   user,
   rank,
@@ -548,6 +549,7 @@ export function CommentMessage({
   edit,
   act,
 }: {
+  resourceId: string;
   comment: Comment;
   user: User | null;
   rank: number;
@@ -557,7 +559,7 @@ export function CommentMessage({
 }) {
   const { t } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const reactions = useCommentReactions(c.id, c.reactions, !!user && rank >= 2 && !c.deleted_at);
+  const reactions = useCommentReactions(resourceId, c.id, c.reactions, !!user && rank >= 2 && !c.deleted_at);
   return (
     <div className={`comment-message${confirmDelete ? " is-confirming" : ""}`} data-comment-id={c.id}
       onKeyDown={event => {
@@ -613,7 +615,7 @@ export function CommentMessage({
                         <Trash2 size={14} />
                       </button>
                     </Popconfirm>
-                    {!c.parent_id && (
+                    {!c.anchor && !c.parent_id && (
                       <button
                         title={
                           c.resolved
