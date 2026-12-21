@@ -80,6 +80,7 @@ export interface Me {
   preferences: Preferences;
 }
 export interface Comment {
+  reactions: import("@core/modules/interactions/comment-emoji.js").CommentReaction[];
   body_json?: string | null;
   anchor?: string | null;
   id: string;

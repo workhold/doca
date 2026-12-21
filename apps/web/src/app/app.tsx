@@ -70,6 +70,7 @@ import {
   type CommentPublication,
 } from "@web/features/comments/rich-comments.js";
 import { Select } from "@web/shared/components/select.js";
+import { CommentReactionContext } from "@web/features/comments/comment-reactions.js";
 import { useCommentPages } from "@web/features/comments/use-comment-pages.js";
 import { realtime } from "@web/features/documents/realtime.js";
 import { UserBadge } from "@web/shared/components/user-badge.js";
@@ -348,6 +349,31 @@ function WorkspaceApp() {
       return path[0]?.name || t("nav.sharedFiles");
     } catch { return t("nav.sharedFiles"); }
   })();
+  async function reactToComment(
+    commentId: string,
+    emoji: string,
+    enabled: boolean,
+  ) {
+    const account = detailAccount.current;
+    const { reactions } = await api<
+      Pick<Detail["comments"][number], "reactions">
+    >(`/resources/${resourceId}/comments/${commentId}/reaction`, "PUT", {
+      emoji,
+      enabled,
+    });
+    setDetail((current) =>
+      current &&
+      current.resource.id === resourceId &&
+      detailAccount.current === account
+        ? {
+            ...current,
+            comments: current.comments.map((c) =>
+              c.id === commentId ? { ...c, reactions } : c,
+            ),
+          }
+        : current,
+    );
+  }
   const commentPageRequests = useRef(new Set<string>());
   async function loadMoreComments() {
     if (
@@ -1899,32 +1925,34 @@ function WorkspaceApp() {
                   )
                 ) : (
                   <Suspense fallback={<p className="empty">{t("shell.loadingEditor")}</p>}>
-                    <DocumentEditor
-                      detail={currentDetail}
-                      embedded={mobileShell}
-                      targetComment={targetComment}
-                      loadMoreComments={loadMoreComments}
-                      user={user}
-                      changed={refreshResources}
-                      discussion={!["spreadsheet", "canvas", "presentation"].includes(currentDetail.resource.format) && (
-                        <Comments
-                          key={currentDetail.resource.id}
-                          targetComment={targetComment}
-                          loadMoreComments={loadMoreComments}
-                          detail={{
-                            ...currentDetail,
-                            comments: currentDetail.comments.filter(
-                              (c) => !c.anchor && !currentDetail.comments.some(
-                                (root) => root.anchor && root.id === c.parent_id,
+                    <CommentReactionContext.Provider value={reactToComment}>
+                      <DocumentEditor
+                        detail={currentDetail}
+                        embedded={mobileShell}
+                        targetComment={targetComment}
+                        loadMoreComments={loadMoreComments}
+                        user={user}
+                        changed={refreshResources}
+                        discussion={!["spreadsheet", "canvas", "presentation"].includes(currentDetail.resource.format) && (
+                          <Comments
+                            key={currentDetail.resource.id}
+                            targetComment={targetComment}
+                            loadMoreComments={loadMoreComments}
+                            detail={{
+                              ...currentDetail,
+                              comments: currentDetail.comments.filter(
+                                (c) => !c.anchor && !currentDetail.comments.some(
+                                  (root) => root.anchor && root.id === c.parent_id,
+                                ),
                               ),
-                            ),
-                          }}
-                          user={user}
-                          act={act}
-                          busy={busy}
-                        />
-                      )}
-                    />
+                            }}
+                            user={user}
+                            act={act}
+                            busy={busy}
+                          />
+                        )}
+                      />
+                    </CommentReactionContext.Provider>
                   </Suspense>
                 )}
 

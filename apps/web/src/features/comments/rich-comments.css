@@ -509,3 +509,85 @@
   box-shadow: inset 3px 0 #f4c542;
   padding-left: 12px;
 }
+
+.comment-icon-actions:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+.comment-icon-actions button[aria-expanded="true"] {
+  color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
+}
+.comment-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 32px);
+  gap: 3px;
+}
+.comment-emoji-grid.is-quick {
+  grid-template-columns: repeat(7, 32px);
+}
+.comment-emoji-grid button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 21px;
+  line-height: 1;
+}
+.comment-emoji-grid button:hover,
+.comment-emoji-grid button[aria-pressed="true"] {
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
+}
+.comment-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.comment-reactions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: light-dark(#f2f3f5, var(--doca-dark-raised, #22252a));
+  color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.comment-reactions button > :first-child {
+  font-size: 15px;
+}
+.comment-reactions .reaction-names {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.comment-reactions button[aria-pressed="true"],
+.comment-reactions button:enabled:hover {
+  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
+  border-color: light-dark(#baceff, var(--doca-dark-blue-line, #556f9c));
+  color: light-dark(#245bdb, var(--doca-dark-blue, #9db3ff));
+}
+.comment-reactions button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+@media (hover: none) {
+  .selection-thread .comment-icon-actions {
+    position: static;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 760px) {
+  /* Let the last send button scroll above the floating assistant. */
+  .ai-document-layout:has(> .ai-document-trigger) .discussion {
+    padding-bottom: 108px;
+  }
+}

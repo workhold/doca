@@ -63,6 +63,8 @@ Content editing uses `/api/v1/ws`; see [collaboration](collaboration.md). Fields
 
 Create a comment with `POST /resources/:id/comments` and `{richBody,parentId,anchor?}`. `richBody` is a version 1 structured comment; the former plain-text `body` request is rejected. Update with `PATCH /resources/:id/comments/:commentId`, supplying comment version and richBody/deleted/resolved. Single-level replies, images, mentions, and anchors are described in [comments and notifications](comments-and-community.md).
 
+`PUT /resources/:id/comments/:commentId/reaction` accepts `{emoji, enabled}`. An authenticated commenter or higher sets their own choice on an undeleted message with a live root in this resource. Repeating the same request is idempotent. The [picker list](../packages/core/src/modules/interactions/comment-emoji.ts) defines allowed values. The response contains `reactions`, an array of `{emoji, count, mine, names}` groups. Names are up to three display names in reaction order. Resource detail and comment pages, including targeted reads, include this array on each message. Deleted messages have an empty array.
+
 Notifications use `GET /notifications`, `POST /notifications/read`, and `POST /notifications/read-all`. WebSocket invalidations trigger a fresh authorized read. Discovery, collections, recent activity, and invitations are in [discovery](public-resource-discovery.md); references and asset downloads are in [editor integration](editor-integration.md).
 
 ## Search

@@ -813,6 +813,7 @@ function eventLabel(
     "resource.transferred",
     "comment.created",
     "comment.updated",
+    "comment.reacted",
     "like.added",
     "like.removed",
   ]);

@@ -1,3 +1,4 @@
+import { useCommentReactions } from "./comment-reactions.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { composeComment } from "@web/features/comments/comment-body.js";
 import { useEffect, useRef, useState } from "react";
@@ -343,6 +344,7 @@ export function CommentComposer({
         try {
           await submit(composeComment(text, mentions, images));
           setText("");
+          setQuery(null);
           setImages([]);
           setMentions({});
         } catch (e) {
@@ -372,8 +374,14 @@ export function CommentComposer({
           track(text, e.currentTarget.selectionStart ?? text.length)
         }
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
-            if (e.key === "Enter") e.preventDefault();
+          // Leave candidate confirmation to the IME, including WebKit's 229 event.
+          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+          if (e.key === "Enter") {
+            if (e.shiftKey) return;
+            e.preventDefault();
+            if (e.repeat) return;
+            if (query && users[index]) choose(users[index]);
+            else e.currentTarget.form?.requestSubmit();
             return;
           }
           if (e.key === "Escape") {
@@ -388,15 +396,6 @@ export function CommentComposer({
                   users.length,
               );
             }
-            if (e.key === "Enter") {
-              e.preventDefault();
-              choose(users[index]!);
-              return;
-            }
-          }
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            e.currentTarget.form?.requestSubmit();
           }
         }}
         onBlur={() => setTimeout(() => setQuery(null), 150)}
@@ -557,6 +556,7 @@ export function CommentMessage({
 }) {
   const { t } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const reactions = useCommentReactions(c.id, c.reactions, !!user && rank >= 2 && !c.deleted_at);
   return (
     <div className={`comment-message${confirmDelete ? " is-confirming" : ""}`} data-comment-id={c.id}
       onKeyDown={event => {
@@ -575,6 +575,7 @@ export function CommentMessage({
           <span className="comment-icon-actions">
             {user && !c.deleted_at && rank >= 2 && (
               <>
+                {reactions.picker}
                 {reply && !c.resolved && (
                   <button
                     title={t("comment.reply")}
@@ -639,6 +640,7 @@ export function CommentMessage({
           </span>
         </div>
         <CommentContent comment={c} />
+        {!c.deleted_at && reactions.summary}
       </div>
     </div>
   );

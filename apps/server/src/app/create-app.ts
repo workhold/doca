@@ -1613,6 +1613,23 @@ export async function createApp(db: DB, options: CreateAppOptions) {
         req.body.anchor,
       ),
   );
+  route<{ emoji: string; enabled: boolean }>(
+    "PUT",
+    "/resources/:id/comments/:commentId/reaction",
+    "添加或撤回自己的评论表情回应",
+    object({
+      emoji: Type.String({ minLength: 1, maxLength: 16 }),
+      enabled: Type.Boolean(),
+    }),
+    (req, a) =>
+      library.commentReaction(
+        a,
+        req.params.id!,
+        req.params.commentId!,
+        req.body.emoji,
+        req.body.enabled,
+      ),
+  );
   route<Parameters<typeof library.updateComment>[3]>(
     "PATCH",
     "/resources/:id/comments/:commentId",

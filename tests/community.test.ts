@@ -1,4 +1,5 @@
-import { openTestDatabase as openDatabase } from "./database.js";
+import { createSchema } from "@db/create-schema.js";
+import { openTestDatabase as openDatabase, testTableColumns } from "./database.js";
 import { beforeEach, afterEach, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { type DB } from "@db/index.js";
@@ -464,4 +465,123 @@ it("comment tokenization never converts partial IDs or ordinary email text into 
       ],
     },
   ]);
+});
+
+it("groups per-message reactions, keeps edits independent and checks live comment permission", async () => {
+  const doc = await resource();
+  await grant(doc.id, [bob], "public");
+  const root = await content.comment(owner, doc.id, rich(), null);
+  const reply = await content.comment(bob, doc.id, rich(), root.id);
+  const comments = () =>
+    db.selectFrom("comments").selectAll().orderBy("id").execute();
+  const before = await comments();
+  const react = (user: Actor, enabled: boolean, emoji = "👍") =>
+    content.commentReaction(user, doc.id, reply.id, emoji, enabled);
+
+  await expect(react(outsider, true)).rejects.toMatchObject({ status: 403 });
+  await expect(react(owner, true, "invalid")).rejects.toMatchObject({
+    status: 400,
+  });
+  await expect(
+    content.commentReaction(owner, (await resource()).id, root.id, "👍", true),
+  ).rejects.toMatchObject({ status: 404 });
+  await Promise.all([react(owner, true), react(owner, true), react(bob, true)]);
+  await react(bob, true, "❤️");
+  expect(await comments()).toEqual(before);
+  expect(
+    await db
+      .selectFrom("audit_events")
+      .selectAll()
+      .where("action", "=", "comment.reacted")
+      .execute(),
+  ).toHaveLength(3);
+  const detail = await content.detail(owner, doc.id);
+  expect(detail.likes).toBe(0);
+  expect(detail.comments.find((c) => c.id === root.id)?.reactions).toEqual([]);
+  const reactions = detail.comments.find((c) => c.id === reply.id)!.reactions;
+  expect(reactions).toEqual(
+    expect.arrayContaining([
+      {
+        emoji: "👍",
+        count: 2,
+        mine: true,
+        names: expect.arrayContaining(["Bob", "Owner"]),
+      },
+      { emoji: "❤️", count: 1, mine: false, names: ["Bob"] },
+    ]),
+  );
+  const page = await content.commentPage(null, doc.id, undefined, reply.id);
+  expect(page.items.find((c) => c.id === reply.id)?.reactions).toEqual(
+    reactions.map((r) => ({ ...r, mine: false })),
+  );
+  await react(owner, false);
+  expect((await react(owner, false)).reactions).toContainEqual({
+    emoji: "👍",
+    count: 1,
+    mine: false,
+    names: ["Bob"],
+  });
+  await content.updateComment(bob, doc.id, reply.id, {
+    version: 1,
+    richBody: rich(owner),
+  });
+  expect(
+    (await content.commentPage(bob, doc.id)).items.find(
+      (c) => c.id === reply.id,
+    )?.reactions,
+  ).toHaveLength(2);
+  await grant(doc.id, []);
+  await expect(react(bob, false)).rejects.toMatchObject({ status: 404 });
+  await content.updateComment(owner, doc.id, reply.id, {
+    version: 2,
+    deleted: true,
+  });
+  await expect(react(owner, true)).rejects.toMatchObject({ status: 404 });
+  expect(
+    (await content.detail(owner, doc.id)).comments.find(
+      (c) => c.id === reply.id,
+    )?.reactions,
+  ).toEqual([]);
+});
+
+it("preserves existing comment rows on additive startup and detects a lost reaction table", async () => {
+  const doc = await resource();
+  const root = await content.comment(owner, doc.id, rich(), null);
+  const oldRows = await db.selectFrom("comments").selectAll().execute();
+  const baseline = () =>
+    db.selectFrom("schema_baseline").selectAll().executeTakeFirstOrThrow();
+  const previous = await baseline();
+  const footprint = JSON.parse(previous.structure_json!);
+  delete footprint.comment_reactions;
+  await db.schema.dropTable("comment_reactions").execute();
+  await db
+    .updateTable("schema_baseline")
+    .set({ structure_json: JSON.stringify(footprint) })
+    .execute();
+  const exists = async () =>
+    (await testTableColumns(db)).some((t) => t.name === "comment_reactions");
+  await db.schema
+    .createTable("comment_review_fixture")
+    .addColumn("id", "text")
+    .execute();
+  await expect(createSchema(db)).rejects.toThrow(/comment_review_fixture/);
+  expect(await exists()).toBe(false);
+  expect(JSON.parse((await baseline()).structure_json!)).toEqual(footprint);
+  await db.schema.dropTable("comment_review_fixture").execute();
+  await Promise.all([createSchema(db), createSchema(db)]);
+  expect((await baseline()).id).toBe(previous.id);
+  expect(
+    await db.selectFrom("comment_reactions").selectAll().execute(),
+  ).toEqual([]);
+  await content.commentReaction(owner, doc.id, root.id, "✅", true);
+  await createSchema(db);
+  expect(await db.selectFrom("comments").selectAll().execute()).toEqual(
+    oldRows,
+  );
+  expect(
+    (await content.detail(owner, doc.id)).comments[0]?.reactions[0]?.emoji,
+  ).toBe("✅");
+  await db.schema.dropTable("comment_reactions").execute();
+  await expect(createSchema(db)).rejects.toThrow(/comment_reactions/);
+  expect(await exists()).toBe(false);
 });

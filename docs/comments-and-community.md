@@ -50,6 +50,10 @@ If the original text is deleted, the anchor is invalid, or the root comment is d
 
 Full-document comments and selection comments share the rich composer: @ search, image upload, edit, reply, delete, and resolve. The edit version check remains. A failed submit does not clear the input.
 
+Press Enter to send a new comment or reply, or to save an edit. Shift+Enter inserts a line break. Enter confirms the current input method candidate or highlighted @ suggestion first. The send button remains available.
+
+Use the thumbs-up button beside a message to choose a reaction. The first six emoji are shortcuts. Expand the picker for all 30. Click an existing reaction to join it or withdraw your own. Each message has its own groups with up to three display names, a total for multiple reactions and a highlight for your choices. Readers can see the groups. The resolved content thread dialog is read-only for reactions. A reaction leaves the comment version, mentions, document likes and content unchanged. Other open sessions refresh through the existing document change event.
+
 The delete icon first opens a confirmation bubble; canceling sends no deletion request. Replies use compact spacing while preserving authors, timestamps, and mentions.
 
 The comment sidebar in all five editors has a **Resolved comments** icon. Its dialog shows resolved root comments with their replies. Authors and managers can mark a thread unresolved; current permissions and comment versions are checked again. Failures retain the list and show an error. Further pages can be loaded; deleted roots are excluded. Reopening a thread with a valid anchor restores its card and marker.
