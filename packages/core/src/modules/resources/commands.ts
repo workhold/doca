@@ -120,6 +120,17 @@ async function erasePurgedResources(ctx: Context, actor: Actor, ids: string[]) {
       .deleteFrom("document_references")
       .where("target_id", "in", batch)
       .execute();
+    await ctx.tx
+      .deleteFrom("comment_reactions")
+      .where(
+        "comment_id",
+        "in",
+        ctx.tx
+          .selectFrom("comments")
+          .select("id")
+          .where("resource_id", "in", batch),
+      )
+      .execute();
     for (const table of [
       "notifications",
       "comments",

@@ -8,6 +8,7 @@ import { htmlLang, type MessageKey } from "@doca/i18n";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { Select } from "@web/shared/components/select.js";
 import { DocumentAuthor } from "@web/features/documents/document-author.js";
+import { CopyDocumentLink } from "@web/features/documents/copy-document-link.js";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
@@ -643,17 +644,15 @@ export function Dashboard({
                     <FileIcon r={r} />
                     <span className="resource-title-text" title={r.title}>{splitTitleIcon(r.title).text}</span>
                   </button>
-                  {home && (
+                  {!trash && r.kind === "document" && (
                     <span className="table-row-actions">
-                      <DocumentReactionButtons resource={r} size={14} onError={setError} />
-                      {r.collected && <small className="collection-badge">{t("workspace.saved")}</small>}
-                      {/* Rows with nothing to show get no "…" at all: opening it would only draw an empty 170px box. */}
-                      {(r.is_public || r.collected || r.role === "owner") && (
-                        <RowMenu label={t("workspace.more")}>
-                          {(r.is_public || r.collected) && <CollectionAction id={r.id} kind={r.kind} collected={!!r.collected} changed={()=>setLocalRefresh(n=>n+1)} onError={setError}/>}
-                          {r.role === "owner" && <button onClick={()=>void mutate(r,"trash")}><Trash2 size={14}/>{t("common.delete")}</button>}
-                        </RowMenu>
-                      )}
+                      {home && <DocumentReactionButtons resource={r} size={14} onError={setError} />}
+                      {home && r.collected && <small className="collection-badge">{t("workspace.saved")}</small>}
+                      <RowMenu label={t("workspace.more")}>
+                        <CopyDocumentLink documentId={r.id} iconSize={14} />
+                        {home && (r.is_public || r.collected) && <CollectionAction id={r.id} kind={r.kind} collected={!!r.collected} changed={()=>setLocalRefresh(n=>n+1)} onError={setError}/>}
+                        {home && r.role === "owner" && <button onClick={()=>void mutate(r,"trash")}><Trash2 size={14}/>{t("common.delete")}</button>}
+                      </RowMenu>
                     </span>
                   )}
                 </div>

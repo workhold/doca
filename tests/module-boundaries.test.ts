@@ -436,6 +436,7 @@ it("interaction cursors keep tied rows stable and cannot be reused across resour
       })),
     )
     .execute();
+  await content.commentReaction(owner, document.id, "20000000-0000-4000-8000-000000000201", "🎉", true);
   const firstComments = await content.commentPage(owner, document.id);
   const secondComments = await content.commentPage(
     owner,
@@ -444,6 +445,8 @@ it("interaction cursors keep tied rows stable and cannot be reused across resour
   );
   expect(firstComments.items).toHaveLength(200);
   expect(secondComments.items).toHaveLength(2);
+  expect(firstComments.items.every(c => !c.reactions.length)).toBe(true);
+  expect(secondComments.items[1]?.reactions).toMatchObject([{ emoji: "🎉", count: 1, mine: true }]);
   expect(
     new Set(
       [...firstComments.items, ...secondComments.items].map((item) => item.id),

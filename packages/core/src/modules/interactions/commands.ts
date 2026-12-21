@@ -27,6 +27,8 @@ import { surfaceAnchor } from "../documents/codecs/surfaces.js";
 import type { Actor } from "../identity/passwords.js";
 import { createResourceRunner, event, get } from "../resources/context.js";
 import { normalizeComment, notify } from "./community.js";
+import { commentEmoji } from "./comment-emoji.js";
+import { commentReactions, withCommentReactions } from "./comment-reactions.js";
 export function createInteractions(
   db: DB,
   run: ReturnType<typeof createResourceRunner>,
@@ -87,7 +89,7 @@ export function createInteractions(
       target?: string,
     ) {
       return run(actor, [id], async (ctx) => {
-        const resource = get(ctx, id, "read_content");
+        get(ctx, id, "read_content");
         let q = ctx.tx
           .selectFrom("comments as c")
           .innerJoin("users as u", "u.id", "c.author_id")
@@ -119,16 +121,61 @@ export function createInteractions(
         const items = rows.slice(0, 200);
         const last = items.at(-1);
         return {
-          items: items.map((c) => ({
-            ...c,
-            body: c.deleted_at ? "" : c.body,
-            body_json: c.deleted_at ? null : c.body_json,
-          })),
+          items: await withCommentReactions(
+            ctx.tx,
+            items.map((c) => ({
+              ...c,
+              body: c.deleted_at ? "" : c.body,
+              body_json: c.deleted_at ? null : c.body_json,
+            })),
+            actor?.id,
+          ),
           nextCursor:
             rows.length > 200 && last && !target
               ? encodePageCursor(fingerprint, last.created_at, last.id)
               : null,
         };
+      });
+    },
+    commentReaction(
+      actor: Actor,
+      id: string,
+      commentId: string,
+      emoji: string,
+      enabled: boolean,
+    ) {
+      return run(actor, [id], async (ctx) => {
+        const resource = get(ctx, id, "comment");
+        if (!commentEmoji.includes(emoji)) fail(400, "invalid_comment_emoji");
+        const target = await ctx.tx
+          .selectFrom("comments as c")
+          .leftJoin("comments as parent", "parent.id", "c.parent_id")
+          .select("c.id")
+          .where("c.resource_id", "=", id)
+          .where("c.id", "=", commentId)
+          .where("c.deleted_at", "is", null)
+          .where("parent.deleted_at", "is", null)
+          .executeTakeFirst();
+        if (!target) fail(404, "评论不存在");
+
+        const key = { comment_id: commentId, user_id: actor.id, emoji };
+        const changed = enabled
+          ? (
+              await ctx.tx
+                .insertInto("comment_reactions")
+                .values({ ...key, created_at: new Date().toISOString() })
+                .onConflict((oc) => oc.doNothing())
+                .executeTakeFirst()
+            ).numInsertedOrUpdatedRows
+          : (
+              await ctx.tx
+                .deleteFrom("comment_reactions")
+                .where((eb) => eb.and(key))
+                .executeTakeFirst()
+            ).numDeletedRows;
+        if (changed) await event(ctx, resource, "comment.reacted");
+        const groups = await commentReactions(ctx.tx, [commentId], actor.id);
+        return { reactions: groups.get(commentId) ?? [] };
       });
     },
     reaction(

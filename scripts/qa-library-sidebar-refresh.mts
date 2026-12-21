@@ -1,4 +1,5 @@
 // Run against the production Web build with a synthetic SQLite library.
+import { checkOutline, checkWideLibrary } from "./qa-library-sidebar-completeness.mjs";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -10,7 +11,7 @@ import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
 
 const engine = process.argv[2] === "webkit" ? "webkit" : "chromium";
-const output = "artifacts/verification/issue-237-sidebar-refresh";
+const output = "artifacts/verification/issue-276";
 
 const root = await mkdtemp(join(tmpdir(), "doca-237-sidebar-"));
 process.env.DOCA_CREDENTIAL_MASTER_KEY = randomBytes(32).toString("hex");
@@ -42,6 +43,7 @@ const extra = Array.from({length: 104}, (_, index) => ({
 for (let offset = 0; offset < extra.length; offset += 25)
   await db.insertInto("resources").values(extra.slice(offset, offset + 25)).execute();
 
+const deep = await create("Deep link", extra.at(-1)!.id);
 const port = engine === "webkit" ? 39438 : 39437;
 const origin = "http://127.0.0.1:" + port;
 const app = await createApp(db, {
@@ -59,6 +61,84 @@ try {
     return response.json();
   };
   await request("/auth/login", "POST", { login: "sidebarqa", password });
+  // Hold both levels of sibling pages so a path-only render can be inspected.
+  // The service worker can bypass Playwright interception in WebKit.
+  const fixture = await browser.newContext({ storageState: await context.storageState(), serviceWorkers: "block" });
+  const direct = await fixture.newPage();
+  const pathRows = direct.locator(".document-tree .tree-row");
+  const selectedRow = direct.locator('.tree-row.selected[data-resource-id="' + deep.id + '"]');
+  const reads: string[] = [];
+  let releasePages!: () => void;
+  const pagesHeld = new Promise<void>((resolve) => { releasePages = resolve; });
+  let releaseMore!: () => void;
+  const moreHeld = new Promise<void>((resolve) => { releaseMore = resolve; });
+  await direct.route("**" + treeUrl + "**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/path")) {
+      reads.push("path");
+    } else {
+      const parent = url.searchParams.get("parentId") ?? "root";
+      reads.push(parent + (url.searchParams.has("cursor") ? ":more" : ""));
+      await pagesHeld;
+      if (url.searchParams.has("cursor")) await moreHeld;
+    }
+    await route.continue();
+  });
+  await direct.goto(origin + "/#/r/" + deep.id);
+  await selectedRow.waitFor();
+  assert.equal(reads[0], "path");
+  assert.deepEqual(await pathRows.evaluateAll((rows) => rows.map((row) => row.getAttribute("data-resource-id"))),
+    [branch.id, extra.at(-1)!.id, deep.id]);
+  assert.equal(await direct.locator(".tree-page-control button").count(), 0);
+  const inView = () => selectedRow.evaluate((row) => {
+    const box = row.getBoundingClientRect();
+    const tree = row.closest(".document-tree")!.getBoundingClientRect();
+    return box.top >= tree.top && box.bottom <= tree.bottom;
+  });
+  assert(await inView());
+  releasePages();
+  await direct.locator('[data-resource-id="' + firstChild.id + '"]').waitFor();
+  await direct.locator('[data-resource-id="' + otherBranch.id + '"]').waitFor();
+  assert(await inView());
+  assert.equal(await direct.locator(".tree-page-control button").count(), 0);
+  releaseMore();
+  await direct.locator('[data-resource-id="' + extra.at(-2)!.id + '"]').waitFor();
+  assert(await inView());
+  assert.equal(await pathRows.count(), 110);
+  assert.equal(reads.includes(otherBranch.id), false);
+  assert.equal(reads.filter((read) => read === branch.id + ":more").length, 1);
+  await checkOutline(direct, db, library.id, [branch.id, extra.at(-1)!.id]);
+  await direct.close();
+
+  const collapse = await fixture.newPage();
+  const toggle = collapse.locator('[data-resource-id="' + branch.id + '"] .tree-toggle');
+  let attempts = 0;
+  let releasePending!: () => void;
+  const pending = new Promise<void>((resolve) => { releasePending = resolve; });
+  await collapse.route((url) => url.pathname === treeUrl && url.searchParams.has("cursor"), async (route) => {
+    attempts++;
+    if (attempts === 1) await pending;
+    else if (attempts === 2) return route.fulfill({ status: 500, json: { message: "Retry this page" } });
+    await route.continue();
+  });
+  const continuation = collapse.waitForRequest((req) => new URL(req.url()).searchParams.has("cursor"));
+  await collapse.goto(origin + "/#/r/" + deep.id);
+  await continuation;
+  await toggle.click();
+  releasePending();
+  await collapse.waitForTimeout(200);
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await collapse.locator(".tree-row.selected").count(), 0);
+  await toggle.click();
+  await collapse.locator(".tree-page-error").waitFor();
+  assert.equal(await collapse.locator('[data-resource-id="' + firstChild.id + '"]').count(), 1);
+  await collapse.locator(".tree-page-control button").click();
+  await collapse.locator('[data-resource-id="' + extra.at(-2)!.id + '"]').waitFor();
+  assert.equal(attempts, 3);
+  assert.equal(await collapse.locator(".tree-page-control button").count(), 0);
+  await checkOutline(collapse, db, library.id, [branch.id, extra.at(-1)!.id]);
+  await fixture.close();
+
   const page = await context.newPage();
   let currentSocket: WebSocketRoute | undefined;
   let connections = 0;
@@ -75,9 +155,11 @@ try {
       }
     });
   });
+  let pathReads = 0;
   const queries: { at: number; kind: string; cursor: boolean }[] = [];
   page.on("request", (req) => {
     const url = new URL(req.url());
+    if (url.pathname === treeUrl + "/path") pathReads++;
     if (url.pathname !== treeUrl || req.method() !== "GET") return;
     const parent = url.searchParams.get("parentId");
     queries.push({
@@ -90,17 +172,18 @@ try {
   await page.goto(origin + "/#/r/" + first.id);
   await row(first.id).locator('[aria-current="page"]').waitFor();
   await page.waitForTimeout(2000);
-  const wideMore = row(branch.id).locator("..").locator(":scope > .tree-page-control button");
+  assert.deepEqual(queries.map((q) => q.kind), ["root"]);
   await row(otherBranch.id).locator(".tree-toggle").click();
   await row(otherChild.id).waitFor({state: "attached"});
   await row(branch.id).locator(".tree-toggle").click();
-  await wideMore.waitFor();
-  assert.equal(await row(extra.at(-1)!.id).count(), 0);
-  await wideMore.click();
   await row(extra.at(-1)!.id).waitFor({state: "attached"});
   const readyRows = await page.locator(".document-tree .tree-row").count();
   const continuations = queries.filter((q) => q.cursor).length;
   assert.equal(continuations, 1);
+  assert.equal(await page.locator(".tree-page-control button").count(), 0);
+
+  const checkBoth = () => checkOutline(page, db, library.id, [branch.id, otherBranch.id]);
+  await checkBoth();
 
   type Sample = { time: number; rows: number };
   type SidebarTest = { updates: Sample[]; scroller: HTMLElement };
@@ -118,7 +201,10 @@ try {
       state.updates.push({ time: Date.now(), rows: count });
     }).observe(sidebar, { childList: true, subtree: true });
   });
-  const scenarios: Record<string, unknown> = {};
+  const scenarios: Record<string, unknown> = {
+    deepLink: { initialRows: 3, selectedInView: true, collapsedBranchReads: 0 },
+    collapseAndRetry: { attempts },
+  };
   const observe = async (name: string, trigger: () => Promise<void>, duration = 2050) => {
     const started = Date.now();
     const queryIndex = queries.length;
@@ -141,10 +227,20 @@ try {
       continuationStillVisible: !!await row(extra.at(-1)!.id).count(),
       frames: frames.slice(frameIndex).filter((frame) => frame === "policy.changed" || frame === "ready"),
     };
+    if (name === "refreshWithSelectedBranchCollapsed") await checkOutline(page, db, library.id, [otherBranch.id]);
+    else await checkBoth();
     scenarios[name] = observed;
     return observed;
   };
 
+  const last = extra.at(-2)!;
+  const selectLate = await observe("openContinuation", async () => {
+    await row(last.id).locator(".tree-link").click();
+    await row(last.id).locator('[aria-current="page"]').waitFor();
+  });
+  assert.equal(selectLate.rowsAfter, readyRows);
+  assert(selectLate.minRows === null || selectLate.minRows === readyRows);
+  assert.deepEqual(selectLate.requests, []);
   const nav = await observe("openDocument", async () => {
     await row(target.id).locator(".tree-link").click();
     await row(target.id).locator('[aria-current="page"]').waitFor();
@@ -201,6 +297,18 @@ try {
   assert(online.minRows === null || online.minRows === readyRows);
   assert.equal(online.scrollTopAfter, sidebarScroll);
 
+  await row(last.id).locator(".tree-link").click();
+  await row(last.id).locator('[aria-current="page"]').waitFor();
+  await row(branch.id).locator(".tree-toggle").click();
+  const beforeRefresh = pathReads;
+  const hidden = await observe("refreshWithSelectedBranchCollapsed", setPolicy);
+  assert.deepEqual(hidden.requests.map((q) => q.kind).sort(), ["root", "second branch"]);
+  assert.equal(pathReads, beforeRefresh);
+  assert.equal(await row(branch.id).locator(".tree-toggle").getAttribute("aria-expanded"), "false");
+  await row(branch.id).locator(".tree-toggle").click();
+  await row(last.id).locator('[aria-current="page"]').waitFor();
+  await row(extra.at(-1)!.id).waitFor();
+
   await row(otherBranch.id).hover();
   await row(otherBranch.id).locator(".hover-add").click();
   await page.locator(".create-popover").getByRole("button", { name: "Markdown", exact: true }).click();
@@ -214,6 +322,7 @@ try {
   assert.equal(await row(extra.at(-1)!.id).count(), 1);
   const newRow = await db.selectFrom("resources").select("parent_id").where("id", "=", newId).executeTakeFirstOrThrow();
   assert.equal(newRow.parent_id, otherBranch.id);
+  await checkBoth();
   scenarios.createDocument = { listedUnderParent: true, continuationStillVisible: true };
 
   // A directly shared document remains readable when its library permission is revoked.
@@ -240,18 +349,31 @@ try {
   await readerPage.goto(origin + "/#/r/" + leaf.id);
   const leafRow = readerPage.locator('.document-tree .tree-row[data-resource-id="' + leaf.id + '"]');
   await leafRow.waitFor();
+  // The selected row now precedes the first directory page. Finish the initial
+  // reads before revoking the library grant to exercise a later invalidation.
+  await readerPage.locator('.tree-row[data-resource-id="' + first.id + '"]').waitFor();
+  await readerPage.locator('.tree-row[data-resource-id="' + extra.at(-2)!.id + '"]').waitFor();
+  assert.equal(await leafRow.locator(".tree-toggle").getAttribute("aria-expanded"), "false");
+  assert.equal(await readerPage.locator('.tree-row[data-resource-id="' + deep.id + '"]').count(), 0);
   assert(readerReady);
-  await grant(library.id, null);
   const denied = readerPage.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.pathname === treeUrl && !url.search && response.status() === 404;
   });
+  await grant(library.id, null);
   await setPolicy();
   await denied;
   await leafRow.waitFor({ state: "detached" });
   assert.equal(await readerPage.locator(".document-tree .tree-row").count(), 0);
   assert.equal((await readerContext.request.get(origin + "/api/v1/resources/" + leaf.id)).status(), 200);
   scenarios.directoryDenied = { rowsAfter: 0, directlySharedDocumentStatus: 200 };
+
+  await readerContext.close();
+  await page.close();
+  const wide = await content.create(owner, { kind: "library", format: "rich_text", title: "Full outline QA" });
+  const wideContext = await browser.newContext({ storageState: await context.storageState(), serviceWorkers: "block" });
+  scenarios.completeness = await checkWideLibrary(await wideContext.newPage(), db, origin, wide.id, firstChild.id, setPolicy);
+  await wideContext.close();
 
   const result = { engine, readyRows, sidebarScrollBeforePolicy: sidebarScroll, scenarios };
   await mkdir(output, { recursive: true });

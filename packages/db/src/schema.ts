@@ -790,6 +790,12 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     created_at: string;
     updated_at: string;
   };
+  comment_reactions: {
+    comment_id: string;
+    user_id: string;
+    emoji: string;
+    created_at: string;
+  };
   reactions: {
     resource_id: string;
     user_id: string;

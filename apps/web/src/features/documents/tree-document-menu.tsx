@@ -2,10 +2,11 @@ import type { LibraryTreeNode } from "@core/shared/library-directory.js";
 import { PluginSlot } from "@web/plugins/extensions.js";
 import { useAI } from "@web/features/ai/ai-context.js";
 import { createPortal } from "react-dom";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Sparkles, Copy, Pin, Share2, Star, Trash2 } from "lucide-react";
 import { api, type Detail, type Resource } from "@web/shared/api.js";
 import { publishReaction } from "@web/features/documents/document-reactions.js";
+import { CopyDocumentLink } from "@web/features/documents/copy-document-link.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { useI18n } from "@web/shared/i18n.js";
 import "@web/features/documents/tree-document-menu.css";
@@ -31,7 +32,15 @@ export function TreeDocumentMenu({
   const [pinned, setPinned] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const rect = trigger.getBoundingClientRect();
+  useLayoutEffect(() => {
+    const menu = panel.current;
+    if (!menu) return;
+    const rect = trigger.getBoundingClientRect();
+    const maxLeft = window.innerWidth - menu.offsetWidth - 8;
+    const maxTop = window.innerHeight - menu.offsetHeight - 8;
+    menu.style.left = `${Math.max(8, Math.min(rect.left, maxLeft))}px`;
+    menu.style.top = `${Math.max(8, Math.min(rect.bottom + 4, maxTop))}px`;
+  });
   useEffect(() => {
     const controller = new AbortController();
     void api<Detail>(
@@ -126,10 +135,6 @@ export function TreeDocumentMenu({
       className="tree-document-menu"
       role="menu"
       aria-label={t("doc.menu", { title: node.title })}
-      style={{
-        left: Math.max(8, Math.min(rect.left, window.innerWidth - 208)),
-        top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 250)),
-      }}
       onKeyDown={(e) => {
         const buttons = Array.from(
           panel.current?.querySelectorAll<HTMLButtonElement>(
@@ -175,6 +180,7 @@ export function TreeDocumentMenu({
           {t("doc.collect")}
         </button>
       )}
+      <CopyDocumentLink role="menuitem" documentId={node.id} closeMenu={close} />
       <button
         role="menuitem"
         disabled={busy }

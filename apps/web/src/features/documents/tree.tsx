@@ -2,7 +2,7 @@ import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { Feedback, notifyFeedback } from "@web/shared/components/feedback.js";
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, LoaderCircle, MoreHorizontal, Plus } from "lucide-react";
 import { TreeDocumentMenu } from "@web/features/documents/tree-document-menu.js";
 import { ResourceActionDialog } from "@web/features/documents/uploads.js";
@@ -122,52 +122,51 @@ export function DocumentTree({
     setDrop(null);
   }, [libraryId, userId]);
   const revision = refresh + localRefresh;
-  const { branches, load, refreshBranches, rootAccessDenied } = useDirectoryPages(libraryId, paged && !suspended, revision);
+  const { branches, load, seedPath, syncVisible, refreshBranches, rootAccessDenied } =
+    useDirectoryPages(libraryId, paged && !suspended, revision);
   const [pathRevision, setPathRevision] = useState(0);
-  const [selectionPath, setSelectionPath] = useState<{
-    id: string; items: LibraryTreeNode[];
-  } | null>(null);
   const [pathError, setPathError] = useState("");
-  const pages = useMemo(() => new Map([...branches.values()].flatMap(
-    (branch) => branch.items.map((item) => [item.id, item] as const),
-  )), [branches]);
-  const selectedInPages = useMemo(() => {
-    let item = selected ? pages.get(selected) : undefined;
-    const seen = new Set<string>();
-    while (item && !seen.has(item.id)) {
-      if (!item.parent_id) return true;
-      seen.add(item.id);
-      item = pages.get(item.parent_id);
+  const available = useMemo(() => {
+    if (!paged) return new Map(legacyItems.map((item) => [item.id, item]));
+    const rows = new Map<string, LibraryTreeNode>();
+    // During a move the same ID can occur in a pending and a refreshed branch.
+    // Always prefer the refreshed location, regardless of request order.
+    const ordered = [...branches.values()].sort((a, b) => Number(!!b.stale) - Number(!!a.stale));
+    for (const branch of ordered) {
+      for (const item of branch.items) rows.set(item.id, item);
+      for (const item of branch.pathItems ?? []) rows.set(item.id, item);
     }
-    return false;
-  }, [pages, selected]);
+    return rows;
+  }, [paged, branches, legacyItems]);
+  const selectedPath = useMemo(() => {
+    const ids = new Set<string>();
+    let item = selected ? available.get(selected) : undefined;
+    while (item && !ids.has(item.id)) {
+      ids.add(item.id);
+      if (!item.parent_id) return [...ids];
+      item = available.get(item.parent_id);
+    }
+    return paged ? [] : [...ids];
+  }, [available, paged, selected]);
+  const [openedPath, setOpenedPath] = useState<string[]>([]);
+  const collapsedPath = openedPath[0] === selected && openedPath.slice(1).some((id) => !expanded.has(id));
+  const needsPath = paged && !rootAccessDenied && !!selected && selected !== libraryId
+    && !selectedPath.length && !collapsedPath;
   useEffect(() => {
-    if (!paged || suspended) return;
+    if (suspended) return;
     setPathError("");
-    if (rootAccessDenied || !libraryId || !selected || selected === libraryId || selectedInPages) {
-      setSelectionPath(null);
-      return;
-    }
+    if (!needsPath || !libraryId || !selected) return;
     const controller = new AbortController();
     void api<{ items: LibraryTreeNode[] }>(
       `/resources/${libraryId}/tree/path?documentId=${encodeURIComponent(selected)}`,
       "GET", undefined, controller.signal,
     ).then(({ items }) => {
-      if (!controller.signal.aborted) setSelectionPath({ id: selected, items });
+      if (!controller.signal.aborted) seedPath(items);
     }).catch((error) => {
-      if (controller.signal.aborted) return;
-      setSelectionPath(null);
-      setPathError(error.message);
+      if (!controller.signal.aborted) setPathError(error.message);
     });
     return () => controller.abort();
-  }, [paged, suspended, rootAccessDenied, libraryId, selected, selectedInPages, revision, pathRevision]);
-  const pathItems = !rootAccessDenied && !selectedInPages && selectionPath?.id === selected
-    ? selectionPath?.items : undefined;
-  const pathParents = useMemo(() => new Set(pathItems?.slice(0, -1).map((item) => item.id)), [pathItems]);
-  const available = useMemo(() => paged
-    ? new Map([...(pathItems ?? []).map((item) => [item.id, item] as const), ...pages])
-    : new Map(legacyItems.map((item) => [item.id, item])),
-  [paged, pages, pathItems, legacyItems]);
+  }, [suspended, needsPath, libraryId, selected, revision, pathRevision, seedPath]);
   const children = useMemo(() => {
     const byParent = new Map<string | null, LibraryTreeNode[]>();
     for (const item of available.values()) {
@@ -180,44 +179,72 @@ export function DocumentTree({
     for (const siblings of byParent.values()) siblings.sort(compareLibraryNodes);
     return byParent;
   }, [available, paged]);
+  useLayoutEffect(() => {
+    // Page arrivals and invalidation must not reopen a manually collapsed path.
+    if (!selectedPath.length) {
+      if (openedPath.length && openedPath[0] !== selected) setOpenedPath([]);
+      return;
+    }
+    if (paged) {
+      if (openedPath.length === selectedPath.length && selectedPath.every((id, i) => id === openedPath[i])) return;
+      setOpenedPath(selectedPath);
+    }
+    const parents = paged ? selectedPath.slice(1) : selectedPath;
+    setExpanded((old) => parents.every((id) => old.has(id)) ? old : new Set([...old, ...parents]));
+  }, [paged, selected, selectedPath, openedPath]);
+
   useEffect(() => {
-    if (!selected || !available.has(selected)) return;
-    setExpanded((old) => {
-      const next = new Set(old);
-      const seen = new Set<string>();
-      let item = available.get(selected);
-      while (item && !seen.has(item.id)) {
-        seen.add(item.id);
-        next.add(item.id);
-        item = available.get(item.parent_id ?? "");
-      }
-      return next.size === old.size ? old : next;
-    });
-  }, [selected, available]);
-  useEffect(() => {
-    if (!paged) return;
+    if (!paged || suspended) return;
+    const parents = new Set<string | null>([null]);
     const visible = [...(children.get(null) ?? [])];
     while (visible.length) {
       const item = visible.pop()!;
-      if (!expanded.has(item.id)) continue;
-      if (item.hasChildren && !branches.has(item.id) && !pathParents.has(item.id)) void load(item.id);
+      if (!expanded.has(item.id) || !item.hasChildren || parents.has(item.id)) continue;
+      parents.add(item.id);
       visible.push(...(children.get(item.id) ?? []));
     }
-  }, [paged, branches, children, expanded, load, pathParents]);
+    syncVisible(parents, needsPath && !pathError);
+  }, [paged, suspended, children, expanded, syncVisible, needsPath, pathError]);
+
+  const tree = useRef<HTMLDivElement>(null);
+  const anchor = useRef<{ id: string; offset: number } | null>(null);
+  useLayoutEffect(() => {
+    const container = tree.current;
+    if (!paged || !container) return;
+    const row = container.querySelector<HTMLElement>(".tree-row.selected");
+    const previous = anchor.current;
+    if (!row || !selected) {
+      anchor.current = null;
+      return;
+    }
+    const top = row.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    const offset = top + container.scrollTop;
+    if (previous?.id !== selected) {
+      if (top < 0 || top + row.offsetHeight > container.clientHeight) {
+        container.scrollTop = offset - (container.clientHeight - row.offsetHeight) / 2;
+      }
+    } else {
+      // Compensate for inserted siblings without pulling a scrolled-away selection back.
+      const before = previous.offset - container.scrollTop;
+      if (before >= 0 && before < container.clientHeight) container.scrollTop += offset - previous.offset;
+    }
+    anchor.current = { id: selected, offset };
+  }, [paged, selected, children, expanded]);
 
   const busy = arrangingId !== null;
   function branchControl(parent: string | null, depth: number) {
     if (!paged) return null;
     const branch = branches.get(parent);
-    const loading = branch?.loading || (!branch && (parent === null || !pathParents.has(parent)));
-    if (branch?.ready && !branch.nextCursor && !branch.error) return null;
+    const failure = branch?.error;
+    if (!failure && (children.has(parent) || branch?.pages)) return null;
     return (
       <div className="tree-page-control" style={{ paddingLeft: 12 + Math.min(depth, 6) * 12 }}>
-        {branch?.error && <p className="tree-page-error" role="alert">{branch.error.message}</p>}
-        {loading ? <span className="subtle" role="status">{t("common.loading")}</span> :
-          <button type="button" className="link subtle" onClick={() => void load(parent, branch?.error ? branch.retryMore : !!branch?.nextCursor)}>
-            {t(branch?.error ? "shell.retry" : "common.more")}
-          </button>}
+        {failure ? <>
+          <p className="tree-page-error" role="alert">{failure.message}</p>
+          <button type="button" className="link subtle" onClick={() => void load(parent, branch.retryMore)}>
+            {t("shell.retry")}
+          </button>
+        </> : <span className="subtle" role="status">{t("common.loading")}</span>}
       </div>
     );
   }
@@ -341,7 +368,6 @@ export function DocumentTree({
               aria-label={open ? "折叠" + r.title : "展开" + r.title}
               aria-expanded={open}
               onClick={() => {
-                if (!open && paged && !branches.has(r.id)) void load(r.id);
                 setExpanded((old) => {
                   const next = new Set(old);
                   if (open) next.delete(r.id);
@@ -369,7 +395,6 @@ export function DocumentTree({
             aria-current={r.id === selected ? "page" : undefined}
             onClick={() => {
               if (roleRank(r.role) === 0) return;
-              if (hasChildren && paged && !branches.has(r.id)) void load(r.id);
               setExpanded((old) => new Set([...old, r.id]));
               location.hash = "/r/" + r.id;
             }}
@@ -411,10 +436,11 @@ export function DocumentTree({
   }
   const roots = children.get(null) ?? [];
   return (
-    <div className="document-tree" inert={suspended}>
+    <div ref={tree} className="document-tree" inert={suspended} style={paged ? { overflowAnchor: "none" } : undefined}>
       {menu && <TreeDocumentMenu key={menu.resource.id} {...menu} close={() => setMenu(null)} changed={() => { setLocalRefresh(n => n + 1); changed?.(); }} remove={() => setTrash(menu.resource)} />}
       {trash && <ResourceActionDialog resource={trash} action="trash" close={() => setTrash(null)} saved={() => { setLocalRefresh(n => n + 1); changed?.(); }} />}
       {(error || pathError) && <Feedback message={error || pathError} tone="error" />}
+      {pathError && <button type="button" className="link subtle" onClick={() => setPathRevision((n) => n + 1)}>{t("shell.retry")}</button>}
       {truncated && (
         <Feedback message={t("tree.tooLarge")} tone="warning" />
       )}
@@ -422,7 +448,7 @@ export function DocumentTree({
         {roots.map((r) => node(r))}
         {branchControl(null, 0)}
       </div>
-      {!roots.length && !error && !knowledgeEnabled && (!paged || branches.get(null)?.ready) && (
+      {!roots.length && !error && !knowledgeEnabled && (!paged || !!branches.get(null)?.pages) && (
         <p className="subtle">{t("library.emptyTitle")}</p>
       )}
     </div>

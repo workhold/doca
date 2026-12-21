@@ -384,6 +384,17 @@ describe("cloud baseline", () => {
       ).toBe(200);
     expect((await detail(r.id)).likes).toBe(1);
     const comments = (await detail(r.id)).comments;
+    const path = `/resources/${r.id}/comments/${comments[0].id}/reaction`;
+    const choice = { emoji: "👍", enabled: true };
+    expect((await request("PUT", path, "", choice)).statusCode).toBe(401);
+    expect((await request("PUT", path, bob, { ...choice, userId: bobId })).statusCode).toBe(400);
+    expect((await request("PUT", path, bob, { ...choice, emoji: "abc" })).statusCode).toBe(400);
+    for (let i = 0; i < 2; i++) {
+      expect((await request("PUT", path, bob, choice)).json().reactions)
+        .toMatchObject([{ emoji: "👍", count: 1, mine: true }]);
+    }
+    expect((await detail(r.id)).comments[0].reactions)
+      .toMatchObject([{ emoji: "👍", count: 1, mine: false }]);
     expect(
       (
         await request(

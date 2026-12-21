@@ -63,6 +63,7 @@ const schemaStatements = (targetDriver: "sqlite" | "postgres") => [
   `CREATE TABLE IF NOT EXISTS "comments" ("id" varchar(36) primary key, "resource_id" varchar(36) not null references "resources" ("id"), "author_id" varchar(36) not null references "users" ("id"), "body" text not null, "parent_id" varchar(36) references "comments" ("id"), "resolved" integer not null, "deleted_at" varchar(32), "version" integer not null, "created_at" varchar(32) not null, "updated_at" varchar(32) not null, "anchor" text, "body_json" text);`,
   `CREATE INDEX "comments_resource" on "comments" ("resource_id", "created_at");`,
   `CREATE INDEX "comments_page" on "comments" ("resource_id", "created_at", "id");`,
+  `CREATE TABLE "comment_reactions" ("comment_id" varchar(36) not null references "comments" ("id"), "user_id" varchar(36) not null references "users" ("id"), "emoji" varchar(16) not null, "created_at" varchar(32) not null, primary key ("comment_id", "user_id", "emoji"));`,
   `CREATE TABLE IF NOT EXISTS "reactions" ("resource_id" varchar(36) not null references "resources" ("id"), "user_id" varchar(36) not null references "users" ("id"), "kind" varchar(16) not null, "created_at" varchar(32) not null default '', constraint "reactions_pk" primary key ("resource_id", "user_id", "kind"), constraint "reaction_kind" check (kind in ('like','favorite','pin')));`,
   `CREATE INDEX "reactions_resource_kind" on "reactions" ("resource_id", "kind", "user_id");`,
   `CREATE TABLE IF NOT EXISTS "notifications" ("id" varchar(36) primary key, "user_id" varchar(36) not null references "users" ("id"), "resource_id" varchar(36) references "resources" ("id"), "type" varchar(64) not null, "read_at" varchar(32), "created_at" varchar(32) not null, "actor_id" varchar(36), "comment_id" varchar(36), "dedupe_key" varchar(240), "ticket_id" text);`,
@@ -468,6 +469,7 @@ export async function createCurrentStructure(
 export const schemaEvolution = {
   alignColumns: true,
   newTables: [
+    "comment_reactions",
     "desktop_auth_flows",
     "desktop_sessions",
     ...groupTables,

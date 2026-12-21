@@ -34,6 +34,7 @@ import { api, fileUrl, roleRank, type Detail, type Resource } from "@web/shared/
 import { pageWidthLabel } from "@web/features/documents/document-page-width.js";
 import { Dialog } from "@web/features/documents/dialogs.js";
 import { FileIcon } from "@web/features/documents/document-controls.js";
+import { CopyDocumentLink } from "@web/features/documents/copy-document-link.js";
 import { UserBadge } from "@web/shared/components/user-badge.js";
 import { FolderFilePicker } from "@web/features/files/files.js";
 export function relativeTime(
@@ -468,6 +469,7 @@ export function DocumentMore({
             {t("doc.present")}
           </button>
           {r.kind === "document" && <div id="document-export-slot" />}
+          {r.kind === "document" && <CopyDocumentLink documentId={r.id} />}
           <button onClick={() => setPanel("stats")}>
             <Info size={16} />
             {t("doc.info")}
@@ -813,6 +815,7 @@ function eventLabel(
     "resource.transferred",
     "comment.created",
     "comment.updated",
+    "comment.reacted",
     "like.added",
     "like.removed",
   ]);

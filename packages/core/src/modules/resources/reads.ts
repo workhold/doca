@@ -1,3 +1,4 @@
+import { withCommentReactions } from "../interactions/comment-reactions.js";
 import type { DB } from "../../../../db/src/index.js";
 import { fail } from "../../shared/errors.js";
 import { cursorFingerprint, encodePageCursor } from "../../shared/cursor.js";
@@ -133,14 +134,16 @@ export function createResourceReads(
                   comments[199].id,
                 )
               : null,
-          comments: comments
-            .slice(0, 200)
-            .map(({ public_id, login, ...c }) => ({
+          comments: await withCommentReactions(
+            ctx.tx,
+            comments.slice(0, 200).map(({ public_id, login, ...c }) => ({
               ...c,
               display_name: c.display_name || public_id || login,
               body: c.deleted_at ? "" : c.body,
               body_json: c.deleted_at ? null : c.body_json,
             })),
+            actor?.id,
+          ),
           likes: reactions.filter((x) => x.kind === "like").length,
           liked: reactions.some(
             (x) => x.kind === "like" && x.user_id === actor?.id,

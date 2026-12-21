@@ -63,6 +63,8 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 
 评论创建使用 `POST /resources/:id/comments`，请求为 `{richBody,parentId,anchor?}`。`richBody` 是 version 1 的结构化评论，不接受旧纯文本 `body` 请求。修改使用 `PATCH /resources/:id/comments/:commentId`，带评论 version 及 richBody/deleted/resolved 操作。单层回复、图片、提及和锚点限制见[评论与通知](comments-and-community.zh-CN.md)。
 
+`PUT /resources/:id/comments/:commentId/reaction` 接收 `{emoji, enabled}`。登录用户需要有评论权限，只能设置自己的回应。评论及其根评论必须在当前资源内且未删除。重复提交相同状态幂等。允许值见[表情列表](../packages/core/src/modules/interactions/comment-emoji.ts)。响应的 `reactions` 数组按表情分组，每组包含 `{emoji, count, mine, names}`，依次表示表情、总人数、自己是否已回应、按回应顺序排列的最多三个显示名。资源详情、评论分页和指定评论查询均返回该数组，已删除评论返回空数组。
+
 通知使用 `GET /notifications`、`POST /notifications/read`、`POST /notifications/read-all`。WebSocket 失效事件触发重新读取；列表重新鉴权。发现、收录、最近访问和邀请接口见[发现说明](public-resource-discovery.zh-CN.md)；引用和附件下载见[编辑器集成](editor-integration.zh-CN.md)。
 
 ## 搜索

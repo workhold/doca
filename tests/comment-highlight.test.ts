@@ -16,6 +16,7 @@ it("highlights only a clicked comment and clears on outside clicks, close and re
   const comments: Detail["comments"] = ["a", "b"].map((id) => ({
     id,
     anchor: "{}",
+    reactions: [],
     parent_id: null,
     resolved: 0,
     deleted_at: null,
