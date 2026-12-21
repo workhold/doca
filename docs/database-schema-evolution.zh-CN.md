@@ -6,7 +6,7 @@
 
 已批准通过当前 DDL 和 `schemaEvolution` 在 0.3.31 所在兼容代新增空表 `comment_reactions`。旧评论初始无回应。保留原文、锚点、版本、权限和资源点赞等原有记录，无回填或转换。主键为评论、登录用户和表情。软删除保留记录，永久清理资源时先清理关联表情，再清理评论。
 
-升级前先备份，同步更新所有服务实例和 Web。启动失败事务回滚，升级后如需降级，保留后续写入并单独评审恢复方案。见[验证记录](../specs/082-comment-reactions/validation.md)和[待发布说明](releases/pending-comment-reactions.zh-CN.md)。
+升级前先备份，同步更新所有服务实例和 Web。启动失败事务回滚，升级后如需降级，保留后续写入并单独评审恢复方案。见[验证记录](../specs/082-comment-reactions/validation.md)和[0.3.32 发行说明](releases/0.3.32.zh-CN.md)。
 
 ## 扫码登录状态字段（0.3.6）
 

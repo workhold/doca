@@ -22,4 +22,8 @@ Local work based on Doca 0.3.31 (`79f70204`), 2026-12-21. Node 24.15.0, pnpm 11.
 
 The browser run used the rich-text editor and the shared host components. Native mobile keyboards, physical IMEs, the other four editor surfaces and multi-instance delivery were not exercised in the browser. No deployment was performed. Local logs, screenshots and release fixtures are under `artifacts/verification/comment-reactions/`.
 
-The [approved upgrade](spec.md#compatibility-decision) is reflected in the database inventory, upgrade guide, pending release notes, comments guide and HTTP API reference. Reviewing the resource removal path identified the need to purge dependent reactions. Narrow browser verification exposed the floating assistant overlap. Process cost was not measured.
+The [approved upgrade](spec.md#compatibility-decision) is reflected in the database inventory, upgrade guide, [0.3.32 release notes](../../docs/releases/0.3.32.md), comments guide and HTTP API reference. Reviewing the resource removal path identified the need to purge dependent reactions. Narrow browser verification exposed the floating assistant overlap. Process cost was not measured.
+
+## Integrated 0.3.32 candidate
+
+AC-001 and AC-002 passed again in Chrome with the compact picker, the library sidebar and copy-link changes. The quick strip measured 199 × 37 CSS pixels, the expanded grid 226 × 129 and the composer picker 201 × 228. The combined run of 19 Vitest files passed 200 tests and skipped the same two environment-specific cases described above. TypeScript, the Web build, editor package source checks, SDD and documentation checks passed.

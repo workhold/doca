@@ -6,7 +6,7 @@
 
 The approved change adds one empty `comment_reactions` table through current DDL and `schemaEvolution` within the 0.3.31 compatibility generation. Existing comments start without reactions. Stored bodies, anchors, versions, permissions and resource reactions remain unchanged. No backfill or conversion runs. The key is comment, authenticated user and emoji. Soft deletion retains rows. Permanent resource purge removes the associated reactions before deleting comments.
 
-Back up first and upgrade all servers and Web together. Failed startup rolls back. Preserve later writes for separate recovery review before downgrading. See [validation](../specs/082-comment-reactions/validation.md) and [pending release notes](releases/pending-comment-reactions.md).
+Back up first and upgrade all servers and Web together. Failed startup rolls back. Preserve later writes for separate recovery review before downgrading. See [validation](../specs/082-comment-reactions/validation.md) and [0.3.32 release notes](releases/0.3.32.md).
 
 The desktop feature adds empty `desktop_auth_flows` and `desktop_sessions` tables through current DDL and `schemaEvolution`, without changing the compatibility generation or converting browser/mobile sessions. The remote-only desktop client preserves earlier trial `local-v1` data without opening or migrating it. See [desktop client](desktop-client.md) and [feature validation](../specs/006-desktop-client/validation.md). Application downgrade after desktop credentials have been issued requires a separately agreed preservation and authorization plan.
 
