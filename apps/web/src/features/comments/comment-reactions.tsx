@@ -7,6 +7,9 @@ import {
 } from "@core/modules/interactions/comment-emoji.js";
 import { useI18n } from "@web/shared/i18n.js";
 
+const quickEmoji = commentEmoji.slice(0, 6);
+const moreEmoji = commentEmoji.slice(quickEmoji.length);
+
 export const CommentReactionContext = createContext<
   ((commentId: string, emoji: string, enabled: boolean) => Promise<void>) | null
 >(null);
@@ -44,6 +47,18 @@ export function useCommentReactions(
     }
   }
 
+  const emojiButton = (emoji: string) => (
+    <button
+      type="button"
+      key={emoji}
+      aria-label={emoji}
+      aria-pressed={reactions.some((r) => r.emoji === emoji && r.mine)}
+      onClick={() => void toggle(emoji)}
+    >
+      {emoji}
+    </button>
+  );
+
   const picker = canReact && (
     <Popover
       trigger="click"
@@ -54,6 +69,7 @@ export function useCommentReactions(
         if (next) setExpanded(false);
       }}
       classNames={{ root: "comment-popover" }}
+      styles={{ container: { padding: 0 } }}
       afterOpenChange={(visible) => {
         if (visible)
           grid.current?.querySelector("button")?.focus({ preventScroll: true });
@@ -61,9 +77,7 @@ export function useCommentReactions(
       content={
         <div
           ref={grid}
-          className={
-            expanded ? "comment-emoji-grid" : "comment-emoji-grid is-quick"
-          }
+          className="comment-emoji-grid"
           role="group"
           aria-label={t("comment.react")}
           onClick={(e) => e.stopPropagation()}
@@ -75,35 +89,30 @@ export function useCommentReactions(
             }
           }}
         >
-          {commentEmoji
-            .slice(0, expanded ? commentEmoji.length : 6)
-            .map((emoji) => (
+          {expanded && (
+            <div className="comment-emoji-more">
+              {moreEmoji.map(emojiButton)}
+            </div>
+          )}
+          <div className="comment-emoji-quick">
+            {quickEmoji.map(emojiButton)}
+            {!expanded && (
               <button
                 type="button"
-                key={emoji}
-                aria-label={emoji}
-                aria-pressed={reactions.some(
-                  (r) => r.emoji === emoji && r.mine,
-                )}
-                onClick={() => void toggle(emoji)}
+                aria-label={t("comment.moreEmoji")}
+                onClick={() => {
+                  setExpanded(true);
+                  requestAnimationFrame(() =>
+                    grid.current
+                      ?.querySelector("button")
+                      ?.focus({ preventScroll: true }),
+                  );
+                }}
               >
-                {emoji}
+                <ChevronDown size={14} />
               </button>
-            ))}
-          {!expanded && (
-            <button
-              type="button"
-              aria-label={t("comment.moreEmoji")}
-              onClick={() => {
-                setExpanded(true);
-                requestAnimationFrame(() =>
-                  grid.current?.querySelectorAll("button")[6]?.focus(),
-                );
-              }}
-            >
-              <ChevronDown size={16} />
-            </button>
-          )}
+            )}
+          </div>
         </div>
       }
     >

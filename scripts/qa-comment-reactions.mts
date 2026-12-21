@@ -217,12 +217,26 @@ try {
   await second.getByRole("button", { name: "添加表情回应" }).click();
   await page.locator(".comment-emoji-grid:visible").waitFor();
   await delay(350);
+  const quick = page.locator(".comment-emoji-grid:visible");
+  const quickBounds = await quick.boundingBox();
+  assert(quickBounds && quickBounds.width <= 210 && quickBounds.height <= 42);
   await page.screenshot({ path: resolve(output, "picker.png") });
   await page.keyboard.press("Escape");
   await page
     .locator(".comment-emoji-grid:visible")
     .waitFor({ state: "hidden" });
   const whole = page.locator(".discussion > .rich-comment-composer textarea");
+  const insertEmoji = page.locator(
+    ".discussion > .rich-comment-composer .emoji-picker",
+  );
+  await insertEmoji.locator("button").click();
+  const insertPalette = insertEmoji.locator(".emoji-palette");
+  const insertBounds = await insertPalette.boundingBox();
+  assert(
+    insertBounds && insertBounds.width <= 210 && insertBounds.height <= 235,
+  );
+  await insertPalette.getByRole("button", { name: "👍", exact: true }).click();
+  assert.equal(await whole.inputValue(), "👍");
   await whole.fill("@chen");
   await page.getByRole("option", { name: /陈雨/ }).first().waitFor();
   await whole.press("Enter");
@@ -280,6 +294,9 @@ try {
   await palette.getByRole("button", { name: "更多表情" }).click();
   await delay(350);
   const bounds = await palette.boundingBox();
+  assert.equal(await palette.getByRole("button").count(), 30);
+  assert(bounds && bounds.width <= 230 && bounds.height <= 135);
+  console.log({ quickBounds, expandedBounds: bounds, insertBounds });
   assert(
     bounds &&
       bounds.x >= 0 &&
