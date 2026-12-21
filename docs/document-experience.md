@@ -22,6 +22,8 @@ The Documents page scrolls through recent visits below its sticky filters. The L
 
 In the Web workspace, choose **More → Copy link** on a document row, in the library tree or in the document header. A row or tree item copies that document's address without opening it. The header copies the open document's address. Recipients still need access to the document. Copying the address creates no sharing invitation.
 
+In the library tree, managers can choose **More → Move** beside a document to open the same destination dialog as in the document header. The tree action targets the selected row even when another document is open. Move the subtree or copy only the selected document.
+
 When the library directory and document appear side by side, drag the divider to adjust the directory width. You can also focus the divider and use the left and right arrow keys. The browser or desktop client remembers the width locally.
 
 ## Web reading

@@ -22,7 +22,6 @@ import {
   Maximize,
   Info,
   History,
-  FolderInput,
   Trash2,
   Upload,
   FolderOpen,
@@ -34,6 +33,7 @@ import { api, fileUrl, roleRank, type Detail, type Resource } from "@web/shared/
 import { pageWidthLabel } from "@web/features/documents/document-page-width.js";
 import { Dialog } from "@web/features/documents/dialogs.js";
 import { FileIcon } from "@web/features/documents/document-controls.js";
+import { MoveDocumentAction } from "./move-document-action.js";
 import { CopyDocumentLink } from "@web/features/documents/copy-document-link.js";
 import { UserBadge } from "@web/shared/components/user-badge.js";
 import { FolderFilePicker } from "@web/features/files/files.js";
@@ -428,7 +428,7 @@ export function DocumentMore({
   entryChanged,
 }: {
   detail: Detail;
-  move: () => void;
+  move: (resource: Resource) => void;
   transfer: () => void;
   remove: () => void;
   entryChanged?: () => Promise<void>;
@@ -481,14 +481,9 @@ export function DocumentMore({
                 {t("doc.history")}
               </button>
             )}
+          <MoveDocumentAction resource={r} move={move} />
           {roleRank(r.role) >= 4 && (
             <>
-              {(r.library_id ? roleRank(r.role) >= 4 : r.role === "owner") && (
-                <button onClick={move}>
-                <FolderInput size={16} />
-                {t("doc.move")}
-                </button>
-              )}
               {r.role === "owner" && (
                 <button onClick={transfer}>
                   <ArrowRightLeft size={16} />

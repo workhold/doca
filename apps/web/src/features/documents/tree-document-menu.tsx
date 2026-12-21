@@ -3,9 +3,10 @@ import { PluginSlot } from "@web/plugins/extensions.js";
 import { useAI } from "@web/features/ai/ai-context.js";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Sparkles, Copy, Pin, Share2, Star, Trash2 } from "lucide-react";
+import { Sparkles, Copy, Pin, Star, Trash2 } from "lucide-react";
 import { api, type Detail, type Resource } from "@web/shared/api.js";
 import { publishReaction } from "@web/features/documents/document-reactions.js";
+import { MoveDocumentAction } from "./move-document-action.js";
 import { CopyDocumentLink } from "@web/features/documents/copy-document-link.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { useI18n } from "@web/shared/i18n.js";
@@ -17,12 +18,14 @@ export function TreeDocumentMenu({
   close,
   changed,
   remove,
+  move,
 }: {
   resource: LibraryTreeNode;
   trigger: HTMLElement;
   close(): void;
   changed(): void;
   remove(): void;
+  move(resource: Resource): void;
 }) {
   const { t } = useI18n();
   const ai = useAI();
@@ -174,11 +177,15 @@ export function TreeDocumentMenu({
           {t("doc.cite")}
         </button>
       )}
-      {node.kind === "document" && (
-        <button role="menuitem" onClick={() => { window.dispatchEvent(new CustomEvent("doca-subscribe-library", { detail: { kind: "document", id: node.id, title: node.title } })); close(); }}>
-          <Share2 size={16} />
-          {t("doc.collect")}
-        </button>
+      {resource?.kind === "document" && (
+        <MoveDocumentAction
+          role="menuitem"
+          resource={resource}
+          move={(source) => {
+            close();
+            move(source);
+          }}
+        />
       )}
       <CopyDocumentLink role="menuitem" documentId={node.id} closeMenu={close} />
       <button

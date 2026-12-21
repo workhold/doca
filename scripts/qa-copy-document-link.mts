@@ -46,6 +46,14 @@ try {
   const document = (title: string) => content.create(owner, {
     kind: "document", format: "rich_text", title, libraryId: library.id,
   });
+  const destination = await content.create(owner, {
+    kind: "library", format: "rich_text", title: "目标知识库",
+  });
+  const source = await document("待迁移的文档");
+  const child = await content.create(owner, {
+    kind: "document", format: "rich_text", title: "一起迁移的子文档",
+    libraryId: library.id, parentId: source.id,
+  });
   const current = await document("正在阅读");
   for (let n = 0; n < 9; n++) await document("目录文档 " + n);
   const other = await document("另一篇文档");
@@ -129,6 +137,59 @@ try {
   assert.equal(await list.locator(".feedback-success").count(), 0);
   assert.equal(writes.length, 4);
   checks.push("clipboard-denied");
+  await content.permissions(owner, library.id, {
+    version: (await content.detail(owner, library.id)).resource.version,
+    accessMode: "custom", visibility: "invited",
+    grants: [{ userId: reader.id, role: "reader" }],
+  });
+  const openSourceMenu = async (p: Page) => {
+    const sourceRow = p.locator(`.tree-row[data-resource-id="${source.id}"]`);
+    await sourceRow.hover();
+    await sourceRow.locator(".tree-more").click();
+    const menu = p.locator(".tree-document-menu");
+    await menu.getByText("复制文档", { exact: true }).waitFor();
+    await menu.locator("button:enabled").filter({ hasText: "收藏" }).waitFor();
+    assert.equal(await menu.getByText("收入知识库", { exact: true }).count(), 0);
+    return menu;
+  };
+  const readOnly = await open("link-reader", "#/r/" + current.id);
+  assert.equal(await (await openSourceMenu(readOnly)).getByText("移动位置").count(), 0);
+  await readOnly.close();
+  checks.push("reader-no-move");
+
+  await editor.goto(origin + "/#/r/" + current.id);
+  const original = editor.url();
+  const moves: string[] = [];
+  editor.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/move"))
+      moves.push(request.url());
+  });
+  await header.locator(":scope > summary").click();
+  await header.getByText("移动位置", { exact: true }).click();
+  const dialog = editor.locator(".document-move-dialog");
+  await dialog.waitFor();
+  const modes = await dialog.locator(".document-move-choice").allInnerTexts();
+  await dialog.getByText("取消", { exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(moves, []);
+  const ownerMenu = await openSourceMenu(editor);
+  await ownerMenu.getByText("移动位置", { exact: true }).waitFor();
+  await ownerMenu.screenshot({ path: resolve(output, "tree-move.png") });
+  await ownerMenu.getByText("移动位置", { exact: true }).click();
+  await dialog.waitFor();
+  assert.deepEqual(await dialog.locator(".document-move-choice").allInnerTexts(), modes);
+  await dialog.getByText(destination.title, { exact: true }).click();
+  await dialog.getByText("确认迁移", { exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await editor.locator(`.tree-row[data-resource-id="${source.id}"]`).waitFor({ state: "detached" });
+  assert.equal(editor.url(), original);
+  assert.deepEqual(moves, [origin + "/api/v1/resources/" + source.id + "/move"]);
+  assert.equal((await content.detail(owner, current.id)).resource.library_id, library.id);
+  assert.equal((await content.detail(owner, source.id)).resource.library_id, destination.id);
+  const moved = (await content.detail(owner, child.id)).resource;
+  assert.equal(moved.parent_id, source.id);
+  assert.equal(moved.library_id, destination.id);
+  checks.push("shared-move-dialog", "move-selected-subtree");
   assert.deepEqual(errors, []);
   await writeFile(resolve(output, "result.json"), JSON.stringify({ checks, writes, errors }, null, 2));
   console.log("PASS", checks);
