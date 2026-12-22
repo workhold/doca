@@ -8,6 +8,8 @@
 
 <a id="本轮已确认的数据处理"></a>
 
+[伺服器匯入命令](../apps/server/src/bootstrap/office-templates/README.md)可離線檢查 DOCX、XLSX 和 PPTX 檔案。管理員確認後，透過已安裝的官方資源外掛 0.1.6 將新範本發佈到系統庫。提供者介面和預設範本設定維持不變。
+
 ## 本輪已確認的資料處理
 
 移除管理員模板管理入口、舊 `/api/v1/templates` / `/api/v1/admin/templates` API、舊 `templateId` 建立欄位和舊錶 CRUD。`document_templates` 表、索引、定義和已有記錄保持原狀；沒有遷移、刪除、轉換、雙讀雙寫，也沒有將舊錶註冊為預設來源。未知舊欄位明確拒絕。已建立文件保持自己的持久內容與素材。回退可使用上一版構建讀取原表；新資源生成的文件仍是當前原生模型。

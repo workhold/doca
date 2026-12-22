@@ -8,6 +8,8 @@ Base contractuelle : SDK `0.1.9`, contrats `0.1.7`. La création de documents, l
 
 <a id="existing-data-handling"></a>
 
+La [commande d’import sur le serveur](../apps/server/src/bootstrap/office-templates/README.md) vérifie hors ligne les fichiers DOCX, XLSX et PPTX. Après confirmation, elle publie les nouveaux modèles via le module officiel de ressources 0.1.6 installé, sans modifier les API ni les modèles par défaut.
+
 ## Gestion des données existantes
 
 Le modèle de ressource mis en œuvre supprime l’entrée de gestion du modèle pour l’administrateur. `/api/v1/templates` et `/api/v1/admin/templates`Le champ de création de templateId ancien, ainsi que les fonctionnalités CRUD de la table ancienne, restent inchangés. La table document_templates, ses index, ses définition et ses enregistrements restent identiques. Il n’y a pas de migration, de suppression, de conversion, de lecture/écriture double, ni d’enregistrement automatique de cette table en tant que fournisseur. Les champs anciens inconnus sont rejetés. Les documents existants conservent leur contenu et leurs ressources persistants. Une version précédente peut lire la table ancienne après un rollback ; les documents générés par le nouveau service utilisent toujours les modèles natifs actuels.
