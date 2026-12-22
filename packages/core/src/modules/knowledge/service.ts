@@ -1,8 +1,9 @@
+import { setImmediate as yieldToIO } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { accessContext, authorize } from "../access/queries.js";
 import { groupPermission } from "../access/policy.js";
 import { authorizeFileFolder, authorizeFileItem } from "../access/file-access.js";
-import { enqueueProjection } from "../automation/jobs.js";
+import { enqueueProjection, processProjections } from "../automation/jobs.js";
 import { authorizeKnowledgeFile, isRetiredKnowledgeSessionFile, readKnowledgeSessionFolder } from "./file-folders.js";
 import { AppError } from "../../shared/errors.js";
 
@@ -69,6 +70,7 @@ export function knowledgeTerms(value: string) {
     const term = part.segment.trim();
     if (part.isWordLike && term.length >= 2 && term.length <= 18 && !stopWords.has(term))
       terms.add(term);
+    if (terms.size === 24) return [...terms];
   }
   // Repeated or unsplittable words such as 猫猫 stay one character each, so keep the short phrase itself.
   for (const token of normalized.split(/\s+/))
@@ -102,9 +104,9 @@ export function annotateWebSources<T extends { title: string; snippet?: string }
   }).sort((left, right) => Number(right.lead) - Number(left.lead) || right.terms.length - left.terms.length);
 }
 
-function termsInBoth(left: string, right: string) {
+function termsInBoth(terms: string[], right: string) {
   const other = right.toLocaleLowerCase();
-  return contentTerms(left).filter((term) => other.includes(term)).slice(0, 4);
+  return terms.filter((term) => other.includes(term)).slice(0, 4);
 }
 
 function chunkKey(kind: string, sourceId: string, ordinal: number) {
@@ -247,22 +249,39 @@ async function clearSource(db: DB, kind: string, id: string) {
   return existing.map((row) => row.id);
 }
 
-async function rememberSimilar(db: DB, kind: string, id: string, title: string, text: string, readers: string[]) {
+const similarityCandidates = 300;
+
+async function rememberSimilar(
+  db: DB, kind: string, id: string, title: string, text: string, readers: string[],
+  candidateTerms?: Map<string, string[]>,
+) {
   const terms = contentTerms(`${title}\n${text}`);
   if (terms.length < 2) return;
-  const rows = await db.selectFrom("knowledge_chunks").select(["source_kind", "source_id", "title", "text", "reader_ids"]).orderBy("updated_at", "desc").limit(300).execute();
+  const rows = await db.selectFrom("knowledge_chunks").select(["source_kind", "source_id", "title", "text", "reader_ids"]).orderBy("updated_at", "desc").limit(similarityCandidates).execute();
   const seen = new Set<string>();
   const matches: Array<{ kind: string; id: string; score: number; title: string; shared: string[] }> = [];
+  // SQLite can finish a whole batch in microtasks, starving unrelated HTTP requests.
+  let sliceStart = performance.now();
   for (const row of rows) {
+    if (performance.now() - sliceStart >= 8) {
+      await yieldToIO();
+      sliceStart = performance.now();
+    }
     if (row.source_kind === kind && row.source_id === id) continue;
     const key = `${row.source_kind}:${row.source_id}`;
     if (seen.has(key)) continue;
     const theirReaders = JSON.parse(row.reader_ids) as string[];
     if (!readers.some((reader) => theirReaders.includes(reader) || reader.startsWith("visibility:"))) continue;
     seen.add(key);
-    const shared = termsInBoth(`${title}\n${text}`, `${row.title}\n${row.text}`);
+    const candidate = `${row.title}\n${row.text}`;
+    const shared = termsInBoth(terms, candidate);
     if (shared.length < 2) continue;
-    const theirs = contentTerms(`${row.title}\n${row.text}`);
+    let theirs = candidateTerms?.get(candidate);
+    if (!theirs) {
+      theirs = contentTerms(candidate);
+      if (candidateTerms && candidateTerms.size < similarityCandidates)
+        candidateTerms.set(candidate, theirs);
+    }
     const score = shared.length / Math.max(new Set([...terms, ...theirs]).size, 1);
     matches.push({ kind: row.source_kind, id: row.source_id, score, title: row.title, shared });
   }
@@ -290,11 +309,24 @@ async function rememberSimilar(db: DB, kind: string, id: string, title: string, 
   }
 }
 
+export function processKnowledgeProjections(db: DB, indexer?: KnowledgeIndexer) {
+  // Reuse only text segmentation within this batch. Reader sets are always read afresh.
+  const candidateTerms = new Map<string, string[]>();
+  return processProjections(db, "knowledge", async (payload) => {
+    const kind = String(payload.kind ?? "");
+    const id = String(payload.id ?? "");
+    if (!kind || !id) return;
+    await yieldToIO();
+    await rebuildKnowledge(db, kind, id, indexer, candidateTerms);
+  });
+}
+
 export async function rebuildKnowledge(
   db: DB,
   kind: string,
   id: string,
   indexer?: KnowledgeIndexer,
+  candidateTerms?: Map<string, string[]>,
 ) {
   if (kind === "file") {
     const file = await db.selectFrom("file_items").select("metadata").where("id", "=", id).executeTakeFirst();
@@ -348,7 +380,7 @@ export async function rebuildKnowledge(
   }))).execute();
   if (removed.length) await db.deleteFrom("knowledge_chunks").where("id", "in", removed).execute();
   await db.deleteFrom("knowledge_links").where("from_kind", "=", kind).where("from_id", "=", id).where("relation", "=", "similar").execute();
-  await rememberSimilar(db, kind, id, record.title, docs.map((doc) => doc.text).join("\n"), record.readers);
+  await rememberSimilar(db, kind, id, record.title, docs.map((doc) => doc.text).join("\n"), record.readers, candidateTerms);
   await indexer?.replace(removed, docs.map((doc) => ({
     id: doc.id,
     title: doc.title,

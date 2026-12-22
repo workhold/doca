@@ -9,6 +9,7 @@ import {
 } from "@core/modules/groups/service.js";
 import { createGroupGrants } from "@core/modules/groups/grants.js";
 import { createUserDirectory } from "@core/modules/discovery/users.js";
+import { processKnowledgeProjections } from "@core/modules/knowledge/service.js";
 import { createContent } from "@core/workflows/resources.js";
 import { authorize, roleQuery } from "@core/modules/access/queries.js";
 import { authorizeFileFolder } from "@core/modules/access/file-access.js";
@@ -166,6 +167,170 @@ it("requires consent even in direct mode, obeys the user directory and adds only
   expect(
     await createUserDirectory(db).resolve(owner, { ids: [member.id] }),
   ).toEqual([]);
+});
+
+it("invalidates shared resources on joining, never for invitation bookkeeping", async () => {
+  const id = await makeGroup();
+  const library = await content.create(owner, {
+    kind: "library",
+    format: "markdown",
+    title: "Team",
+  });
+  const doc = await content.create(owner, {
+    kind: "document",
+    format: "markdown",
+    title: "Team planning",
+    libraryId: library.id,
+  });
+  await grant(id, library, "reader");
+  const folderId = randomUUID(),
+    now = new Date().toISOString();
+  await db
+    .insertInto("file_folders")
+    .values({
+      id: folderId,
+      owner_id: owner.id,
+      parent_id: "shared",
+      name: "Team",
+      version: 1,
+      created_at: now,
+      updated_at: now,
+      deleted_at: null,
+      delete_batch: null,
+    })
+    .execute();
+  await grants.set(owner, folderId, id, true, {
+    revision: 1,
+    role: "reader",
+    includeDescendants: true,
+  });
+  const snapshot = async () => ({
+    resources: await db
+      .selectFrom("resources")
+      .select(["id", "version", "authz_revision"])
+      .orderBy("id")
+      .execute(),
+    folder: (
+      await db
+        .selectFrom("file_folders")
+        .select("version")
+        .where("id", "=", folderId)
+        .executeTakeFirstOrThrow()
+    ).version,
+    jobs: await db
+      .selectFrom("projection_jobs")
+      .select(["id", "revision"])
+      .orderBy("id")
+      .execute(),
+    events: await db
+      .selectFrom("pending_integration_events")
+      .select("id")
+      .where("type", "=", "resource.permissions_changed")
+      .orderBy("id")
+      .execute(),
+  });
+  const before = await snapshot();
+  const start = await revision(id);
+  const declined = await invite(id);
+  await check(doc, member, 0);
+  await groups.respond(member, declined.id, false);
+  const cancelled = await invite(id);
+  await groups.cancelInvite(owner, id, cancelled.id, await revision(id));
+  await groups.link(owner, id, await revision(id));
+  await groups.link(owner, id, await revision(id), true);
+  const pending = await invite(id);
+  const actions = [
+    "invited",
+    "declined",
+    "invited",
+    "invitation_cancelled",
+    "link_created",
+    "link_revoked",
+    "invited",
+  ];
+  expect(await revision(id)).toBe(start + actions.length);
+  expect(await snapshot()).toEqual(before);
+  const events = await db
+    .selectFrom("pending_integration_events")
+    .select("payload")
+    .where("type", "=", "group.changed")
+    .execute();
+  expect(
+    events
+      .map((row) => JSON.parse(row.payload).action)
+      .filter((action) => actions.includes(action))
+      .sort(),
+  ).toEqual([...actions].sort());
+  const audit = await db
+    .selectFrom("security_audit")
+    .select("action")
+    .where(
+      "action",
+      "in",
+      actions.map((action) => "group." + action),
+    )
+    .execute();
+  expect(audit.map((row) => row.action).sort()).toEqual(
+    actions.map((action) => "group." + action).sort(),
+  );
+
+  await groups.respond(member, pending.id, true);
+  await check(doc, member, 1);
+  expect((await authorizeFileFolder(db, member, folderId)).role).toBe("reader");
+  const after = await snapshot();
+  expect(after.folder).toBe(before.folder + 1);
+  expect(after.events).toHaveLength(before.events.length + 2);
+  expect(after.resources).toEqual(
+    before.resources.map((r) => ({
+      ...r,
+      version: r.version + 1,
+      authz_revision: r.authz_revision! + 1,
+    })),
+  );
+  for (const key of [`search:${doc.id}`, `knowledge:document:${doc.id}`]) {
+    expect(after.jobs.find((j) => j.id === key)?.revision).toBe(
+      before.jobs.find((j) => j.id === key)!.revision + 1,
+    );
+  }
+});
+
+it("yields between knowledge jobs and checks readers even for identical candidate text", async () => {
+  const create = (actor: typeof owner, title: string) =>
+    content.create(actor, { kind: "document", format: "markdown", title });
+  const visible = await create(owner, "alpha beta gamma");
+  const privateDoc = await create(other, "alpha beta gamma");
+  await processKnowledgeProjections(db);
+  const first = await create(owner, "alpha beta");
+  const second = await create(owner, "alpha beta delta");
+  const order: string[] = [];
+  const completed = await processKnowledgeProjections(db, {
+    async replace(_removed, docs) {
+      order.push("index");
+      expect(docs[0]?.readerIds).toContain(owner.id);
+      if (order.length === 1) setImmediate(() => order.push("io"));
+    },
+    async search() {
+      return null;
+    },
+  });
+  expect(completed).toBe(2);
+  expect(order).toEqual(["index", "io", "index"]);
+  const links = await db
+    .selectFrom("knowledge_links")
+    .select(["from_id", "to_id", "score"])
+    .where("from_id", "in", [first.id, second.id])
+    .where("relation", "=", "similar")
+    .execute();
+  expect(links.some((l) => l.to_id === privateDoc.id)).toBe(false);
+  for (const [source, score] of [
+    [first, 0.667],
+    [second, 0.5],
+  ] as const) {
+    const match = links.find(
+      (l) => l.from_id === source.id && l.to_id === visible.id,
+    );
+    expect(Number(match?.score)).toBeCloseTo(score, 4);
+  }
 });
 
 it("enforces owner/admin/member boundaries, stale revisions and a single owner during transfer", async () => {

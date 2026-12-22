@@ -6,6 +6,8 @@ The sidebar below Shared folders lists joined groups with their avatar, name and
 
 Owners and administrators invite people through the existing user directory or seven-day invitation links. Joining requires signed-in consent and creates an ordinary member. Sharing a valid group adds a relationship to the existing related-user directory mode. Invitation acceptance checks the issuer's current role and account status. Link tokens are stored as hashes and can be revoked/replaced.
 
+Sending, declining or cancelling a membership invitation and creating or revoking an invitation link update the group revision and audit trail. Resource and folder versions stay unchanged. When the invitee joins, the server refreshes permissions and queues search and knowledge indexing for the group's resources.
+
 Only the owner appoints/removes administrators, transfers ownership or dissolves the group. Administrators invite and remove ordinary members, but cannot manage other administrators or the owner. Owners transfer to an existing active member before leaving; others can leave directly.
 
 Documents, libraries and knowledge books share host resource permissions. Shared folders and their files also receive group permissions. On Web and desktop, open **Invite collaborators** and select one or more recipients under **Users**, or find a group under **User groups**. The members page manages existing personal and group grants. Plugin-owned permission adapters do not automatically gain group APIs.
