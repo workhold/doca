@@ -2,6 +2,7 @@ import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useCanvasRichExtensions } from "./canvas-rich-extensions.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
+import { DocumentSaveShortcut } from "@web/features/documents/document-save-shortcut.js";
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
 import { useCommentHighlight } from "@web/features/comments/use-comment-highlight.js";
 import { useAI } from "@web/features/ai/ai-context.js";
@@ -384,6 +385,12 @@ export default function CanvasDocument({
       }}
     >
       <OfflineEditingNotice editable={!!user && editable} connected={sync.connected} />
+      <DocumentSaveShortcut
+        editable={editable}
+        blocked={sync.blocked}
+        status={sync.statusKey}
+        commit={() => handle?.flush()}
+      />
       {slots.live &&
         createPortal(<span role="status">{sync.status}</span>, slots.live)}
       <DocumentDownload

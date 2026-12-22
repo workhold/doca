@@ -1,16 +1,19 @@
+import { officeKey } from "./office-shortcuts.js";
 import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
+import { DocumentSaveShortcut } from "@web/features/documents/document-save-shortcut.js";
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
 import { useAI } from "@web/features/ai/ai-context.js";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { DocumentDownload, downloadResult } from "@web/features/documents/file-transfer.js";
 import { spreadsheetXlsxOptions } from "@web/features/documents/spreadsheet-xlsx.js";
 import { useDocumentEditorMode } from "@web/features/documents/document-mode.js";
 import { useSheetZoomPreference } from "@web/features/documents/sheet-zoom-preference.js";
 import { revealSheetComment } from "@web/features/documents/sheet-comment-reveal.js";
 import {
+  createTranslator,
   SpreadsheetEditor,
   type SpreadsheetEditorHandle,
   type ResourceAdapter,
@@ -52,6 +55,19 @@ import { useSheetClipboardWriteFallback } from "@web/features/documents/sheet-cl
 import "@smartdoca/sheet/style.css";
 import "@web/features/documents/surface.css";
 import { Sparkles, MessageSquare } from "lucide-react";
+
+async function commitCellEdit(handle: SpreadsheetEditorHandle | null) {
+  if (!handle) return false;
+  const draft = handle.getNativeText();
+  if (!draft?.getState()) return true;
+  // Sheet exposes a narrower workbook type than the installed Univer UI facade.
+  // endEditingAsync(true) submits the native draft through normal cell validation.
+  const book = handle.getRuntime()?.univerAPI.getActiveWorkbook();
+  if (!book || !("endEditingAsync" in book) || typeof book.endEditingAsync !== "function")
+    return false;
+  return (await book.endEditingAsync(true)) && !draft.getState();
+}
+
 const factory: SurfaceFactory<ExlsxCollaborationSession> = async (
   b,
   sessionId,
@@ -131,6 +147,35 @@ export default function SheetDocument({
   const [highlightedComment, highlightComment] = useCommentHighlight(id, detail.comments);
   const attachmentPreview = useAttachmentPreview({ sheetImages: () => ref.current?.getImageGallery() ?? [] });
   const surface = useRef<HTMLElement>(null);
+  const linkShortcut = useEffectEvent((e: KeyboardEvent) => {
+    if (!editable || officeKey(e) !== "k") return;
+    const grid = (e.target as Element).closest(".uos-editor");
+    if (!grid || !surface.current?.contains(grid)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    // Use the native dialog, which retains the current cell draft and selection.
+    const label = createTranslator(locale);
+    const dropdown = (root: ParentNode, key: string) =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"))
+        .find(b => b.ariaLabel === label(key));
+    let insert = dropdown(grid, "toolbar.insertGroup");
+    if (!insert) {
+      const more = dropdown(grid, "toolbar.more");
+      if (more && more.ariaExpanded !== "true") flushSync(() => more.click());
+      const overflow = document.querySelector(".uos-office-popover");
+      if (overflow) insert = dropdown(overflow, "toolbar.insertGroup");
+    }
+    if (!insert || insert.disabled) return;
+    if (insert.ariaExpanded !== "true") flushSync(() => insert.click());
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.uos-office-popover [role="menuitem"]'))
+      .find(item => item.textContent === label("insert.link"))?.click();
+  });
+  // Register before the grid installs its own window capture listener.
+  useLayoutEffect(() => {
+    window.addEventListener("keydown", linkShortcut, true);
+    return () => window.removeEventListener("keydown", linkShortcut, true);
+  }, []);
   // Reading on a touch screen: the soft keyboard stays down, a drag pans, and a reader who may edit
   // double-taps one cell to edit it, after which the sheet is read again.
   const mayEdit = rank >= 3 && !!sync.binding && !sync.blocked;
@@ -275,6 +320,12 @@ export default function SheetDocument({
   return (
     <section ref={surface} className={`surface-editor sheet-document ${reading ? "is-reading" : ""}`}>
       <OfflineEditingNotice editable={!!user && editable} connected={sync.connected} />
+      <DocumentSaveShortcut
+        editable={editable}
+        blocked={sync.blocked}
+        status={sync.statusKey}
+        commit={() => commitCellEdit(ref.current)}
+      />
       {documentPicker.picker}
       {attachmentPreview.dialog}
       {slots.live &&

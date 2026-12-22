@@ -134,6 +134,7 @@ import {
 import "@web/features/documents/document-experience.css";
 import "@web/features/workspace/workspace-density.css";
 import "@web/features/documents/document-tree.css";
+import { createRichSnapshotState, RichSnapshotContext } from "@web/features/documents/rich-snapshot.js";
 import { DocumentModeContext, DocumentModeSwitch, openingDocumentMode, useDocumentModeState } from "@web/features/documents/document-mode.js";
 import { isTouchScreen } from "@web/features/documents/touch-screen.js";
 import "@web/features/workspace/navigation-collapse.css";
@@ -523,6 +524,7 @@ function WorkspaceApp() {
   const documentHeader = !!resourceId && currentDetail?.resource.kind !== "library";
   // The device does not change under an open page; a document reads it once as it opens.
   const [touchScreen] = useState(isTouchScreen);
+  const richSnapshot = useMemo(createRichSnapshotState, [resourceId, bootstrap?.user?.id]);
   const documentMode = useDocumentModeState(
     `${resourceId ?? ""}:${bootstrap?.user?.id ?? "anonymous"}`,
     !!bootstrap?.user && !!currentDetail && roleRank(currentDetail.resource.role) >= 3,
@@ -789,7 +791,8 @@ function WorkspaceApp() {
     const shortcut = (e: KeyboardEvent) => {
       if (!signedIn) return;
       if (document.documentElement.dataset.editorShell === "mobile") return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (!e.defaultPrevented && !e.isComposing && e.keyCode !== 229 &&
+          !e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setModal("search");
       }
@@ -1543,6 +1546,7 @@ function WorkspaceApp() {
     <a href="#/home">{t("shell.signIn")}</a>
   );
   return (
+    <RichSnapshotContext.Provider value={richSnapshot}>
     <DocumentModeContext.Provider value={documentMode}>
     <FitPaneContext.Provider value={compactWorkspace}>
     <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={refreshResources}>
@@ -1801,6 +1805,7 @@ function WorkspaceApp() {
                   detail.resource.kind === "document" && (
                     <LastEdited key={resourceId} detail={detail} currentUserId={user?.id} />
                   )}
+                <span id="document-save-status" />
                 {compactReading && (
                   <button type="button" className="icon compact-reading-toggle"
                     title={t("home.compact.navigation")} aria-label={t("home.compact.navigation")}
@@ -2179,6 +2184,7 @@ function WorkspaceApp() {
     </AIProvider>
     </FitPaneContext.Provider>
     </DocumentModeContext.Provider>
+    </RichSnapshotContext.Provider>
   );
 }
 function Login({
