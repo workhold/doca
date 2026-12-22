@@ -18,6 +18,8 @@ El menú de documentos permite acciones de compartir, copiar, mover, guardar en 
 
 <a id="sharing-and-discovery"></a>
 
+En la vista compacta, **Filtrar y ordenar** aparece encima de la lista de documentos. El número indica cuántos ajustes difieren de los valores predeterminados. El menú **…** de cada fila permite fijar el documento, añadirlo a favoritos o abrirlo en una pestaña nueva. Al leer en una pantalla estrecha, la flecha junto al título muestra la navegación. Los comentarios se consultan al final de la barra de herramientas al editar Markdown y en la cabecera al leer Markdown o usar una hoja de cálculo.
+
 ## Compartir y descubrir
 
 Establece el alcance de lectura de un recurso, invita colaboradores con nombres específicos o crea un enlace de compartir. La lectura, la comentación, la edición y la gestión son roles distintos. Una biblioteca pública establece un estándar de lectura para sus páginas. Un administrador no obtiene automáticamente acceso al contenido privado.

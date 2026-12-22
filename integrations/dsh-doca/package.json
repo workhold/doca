@@ -1,7 +1,7 @@
 {
   "name": "@smartdoca/dsh-doca",
-  "version": "0.1.0",
-  "description": "Official Doca plugin for DeepSeek Harness: operate Doca from DSH with write confirmation, reading, search, and file transfer.",
+  "version": "0.2.0",
+  "description": "Official Doca plugin for the latest DeepSeek Harness release. Read, search, edit and transfer files with write confirmation.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -23,8 +23,8 @@
     "locale/zh.json"
   ],
   "engines": {
-    "node": ">=24.9",
-    "dsh": ">=0.2.2-rc.2 <0.3.0"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {
@@ -43,13 +43,16 @@
     "check": "pnpm run typecheck && pnpm run test && pnpm run build"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.2",
-    "@deepseek-ai/schemastery": "3.19.0",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.4",
+    "@deepseek-ai/schemastery": "3.20.1",
     "@modelcontextprotocol/client": "2.2.0",
     "zod": "4.6.6"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-api-gateway": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-typert-registry": "0.3.0-rc.4",
     "@types/node": "^24.9.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

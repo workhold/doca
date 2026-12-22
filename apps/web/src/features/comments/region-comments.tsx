@@ -1,6 +1,7 @@
 import { useAIBridge } from "@web/features/ai/ai-context.js";
 import {
   createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -23,7 +24,8 @@ import { scrollCommentIntoView } from "@web/features/comments/comment-scroll.js"
 import { isRegionCommentInteraction } from "@web/features/comments/region-comment-interaction.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { useCommentPages } from "./use-comment-pages.js";
-import { CommentSidebar } from "./comment-sidebar.js";
+import { createPortal } from "react-dom";
+import { CommentSidebar, CommentToggleSlot } from "./comment-sidebar.js";
 import { ResolvedComments } from "./resolved-comments.js";
 export type RegionController = {
   flush?(): void | Promise<void>;
@@ -78,6 +80,7 @@ export function RegionComments({
   onHighlightChange(id: string | null): void;
 }) {
   const { t } = useI18n();
+  const toggleSlot = useContext(CommentToggleSlot);
   useAIBridge(detail.resource.id, { capture: () => controller?.capture(), describe: a => controller?.label(a) ?? t("comment.quote"), reveal: a => { if (!controller?.valid(a)) throw Error(t("comment.quoteStale")); controller.reveal(a, "ai"); }, ready: () => !!controller && connected && !dirty, flush: () => controller?.flush?.() });
   const [open, setOpen] = useState(false),
     [sidebarReady, setSidebarReady] = useState(false),
@@ -352,23 +355,26 @@ export function RegionComments({
       }}
     />
   );
+  const toggle = (
+    <div className="region-comment-controls">
+      <button
+        className="icon comment-control region-comment-toggle"
+        title={t("comment.region")}
+        aria-label={t(open ? "comment.closeRegion" : "comment.openRegion")}
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+          if (open) setActive(null);
+        }}
+      >
+        <MessageSquare size={18} />
+        {roots.length > 0 && <small className="comment-control-count">{roots.length}</small>}
+      </button>
+    </div>
+  );
   return (
     <>
-      <div className="region-comment-controls">
-        <button
-          className="icon comment-control region-comment-toggle"
-          title={t("comment.region")}
-          aria-label={t("comment.openRegion")}
-          aria-expanded={open}
-          onClick={() => {
-            setOpen(!open);
-            if (open) setActive(null);
-          }}
-        >
-          <MessageSquare size={18} />
-          {roots.length > 0 && <small className="comment-control-count">{roots.length}</small>}
-        </button>
-      </div>
+      {toggleSlot ? createPortal(toggle, toggleSlot) : toggle}
       <CommentSidebar open={open} readyChanged={setSidebarReady}>
       {open && (
         <aside

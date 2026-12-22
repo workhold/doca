@@ -292,8 +292,8 @@ describe('Doca sidebar tabs', () => {
     expect(trail).toMatch(/flex-wrap: wrap/)
     // Only the wide surface carries the brand wash, and in the dark theme it is
     // drawn with the host's tokens, like the credentials column beside it.
-    const wide = css.indexOf('@container (min-width: 700px) {')
-    const dark = /@container \(min-width: 700px\) \{\s*body\[data-ds-dark-theme\] \.doca-site-form \{([^}]*)\}/u.exec(css)?.[1] ?? ''
+    const wide = css.indexOf('@container (min-width: 920px) {')
+    const dark = /@container \(min-width: 920px\) \{\s*body\[data-ds-dark-theme\] \.doca-site-form \{([^}]*)\}/u.exec(css)?.[1] ?? ''
     expect(dark).toMatch(/background: linear-gradient\(160deg, var\(--dsw-alias-bg-base\) 0%,/)
     expect(dark).toMatch(/var\(--dsw-static-violet-400\)/)
     expect(css.indexOf(dark)).toBeGreaterThan(wide)

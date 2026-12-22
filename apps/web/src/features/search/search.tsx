@@ -690,7 +690,10 @@ export function SearchPanel({
                         {r.owner_id && (
                           <UserBadge id={r.owner_id} name={r.ownerName} />
                         )}{" "}
-                        · {t("search.updated", { date: new Date(r.updated_at).toLocaleDateString(htmlLang(locale)) })}
+                        <span className="search-result-date">
+                          <span aria-hidden="true">· </span>
+                          {t("search.updated", { date: new Date(r.updated_at).toLocaleDateString(htmlLang(locale)) })}
+                        </span>
                         {evidence.length ? ` · ${t("search.matchedFiles", { count: evidence.length })}` : ""}
                       </small>
                     </span>

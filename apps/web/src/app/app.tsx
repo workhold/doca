@@ -12,6 +12,7 @@ import { MobilePluginPage } from "@web/plugins/mobile-page.js";
 import { NavigationArea, MoreNavigation, LeftNavigation, useNavigationLayout } from "@web/plugins/navigation.js";
 import { isAdminNavigationPath } from "@smartdoca/web-plugin-registry";
 import { WorkspaceHome } from "@web/features/workspace/home.js";
+import { CommentToggleSlot } from "@web/features/comments/comment-sidebar.js";
 import { FitPaneContext } from "@web/features/workspace/fit-pane.js";
 import { LibrarySidebarResize } from "@web/features/workspace/library-sidebar-resize.js";
 import { OfflineWorkspace } from "@web/features/workspace/offline-workspace.js";
@@ -87,7 +88,7 @@ import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { loadWebPlugins } from "@web/plugins/load.js";
 import { clearDocumentStartupCache, invalidateStartupIdentity, readStartupSession, startupSessionKey } from "@web/shared/document-startup-cache.js";
 import { cacheOfflineDocument, catalogTime, forgetOfflineDocument, readOfflineDocument } from "@web/features/documents/offline-document-catalog.js";
-import { Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff, Upload, BookOpen, LayoutGrid, ListTree } from "lucide-react";
+import { ChevronDown, Plus, Search, Users, Settings, Bell, ShieldCheck, ThumbsUp, LogOut, FolderOpen, FolderSymlink, ArrowLeft, PanelLeft, LockKeyhole, UserRound, BookOpenCheck, WifiOff, Upload, BookOpen, LayoutGrid, ListTree } from "lucide-react";
 import {
   api,
   roleRank,
@@ -517,6 +518,8 @@ function WorkspaceApp() {
     currentDetail?.resource.kind === "document" &&
     !currentDetail.resource.library_id
   );
+  const [commentToggle, setCommentToggle] = useState<HTMLSpanElement | null>(null);
+  const [readingTools, setReadingTools] = useState(false);
   const documentHeader = !!resourceId && currentDetail?.resource.kind !== "library";
   // The device does not change under an open page; a document reads it once as it opens.
   const [touchScreen] = useState(isTouchScreen);
@@ -525,6 +528,7 @@ function WorkspaceApp() {
     !!bootstrap?.user && !!currentDetail && roleRank(currentDetail.resource.role) >= 3,
     openingDocumentMode(currentDetail?.resource.format, touchScreen),
   );
+  useEffect(() => { setReadingTools(false); }, [resourceId, documentMode.readOnly]);
   const libraryTitle =
     libraryInfo && libraryInfo.id === currentLibraryId
       ? libraryInfo.title
@@ -1430,6 +1434,11 @@ function WorkspaceApp() {
   // page states, so a compact tab keeps its shell on those routes too instead of
   // flashing the ordinary layout while plugin discovery settles.
   const compactWorkspace = compactMode;
+  const compactReading = compactWorkspace && currentDetail?.resource.kind === "document" && documentMode.readOnly;
+  const format = currentDetail?.resource.format;
+  const commentInToolbar = compactWorkspace && documentHeader && format === "markdown" && !documentMode.readOnly;
+  const commentInHeader = compactWorkspace && documentHeader &&
+    (format === "spreadsheet" || (format === "markdown" && documentMode.readOnly));
   const openCreateMenu = createMenu?.route === hash && createMenu.userId === user?.id ? createMenu : null;
   const showSidebar = (user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell
     && (!compactWorkspace || (!!currentLibraryId && compactTreeOpen));
@@ -1678,7 +1687,8 @@ function WorkspaceApp() {
       )}
       <main className="workspace">
         {user && !compactWorkspace && <NavigationArea slot="web.right"/>}
-        <header className={`topbar ${documentHeader ? "" : "workspace-topbar"}`}>
+        <header className={`topbar ${documentHeader ? "" : "workspace-topbar"}`}
+          data-reading-tools={compactReading ? (readingTools ? "open" : "closed") : undefined}>
           <div className="document-topbar-title">
             {pluginRoute && <div id="plugin-page-header-title" className="plugin-page-header-title" />}
             {compactWorkspace ? (
@@ -1745,7 +1755,7 @@ function WorkspaceApp() {
             )}
             {documentHeader && <div className="document-title-lines">
               <div className="document-name-line">
-                {compactWorkspace && personalDocumentPage && documentBack}
+                {compactWorkspace && (personalDocumentPage || compactReading) && documentBack}
                 <div
                   className="document-name-value"
                   key="document-title"
@@ -1792,6 +1802,13 @@ function WorkspaceApp() {
                   detail.resource.kind === "document" && (
                     <LastEdited key={resourceId} detail={detail} currentUserId={user?.id} />
                   )}
+                {compactReading && (
+                  <button type="button" className="icon compact-reading-toggle"
+                    title={t("home.compact.navigation")} aria-label={t("home.compact.navigation")}
+                    aria-expanded={readingTools} onClick={() => setReadingTools(open => !open)}>
+                    <ChevronDown size={17} />
+                  </button>
+                )}
               </div>
               {librarySettingsPage &&
                 currentDetail?.resource.kind === "library" && (
@@ -1822,6 +1839,7 @@ function WorkspaceApp() {
                 <DocumentPeople key={`people:${resourceId}`} id={resourceId} />
               )}
             {resourceId && <span id="document-search-slot" />}
+            {commentInHeader && <span className="compact-comment-slot" ref={setCommentToggle} />}
             {resourceId &&
               detail &&
               detail.resource.kind === "document" &&
@@ -1861,6 +1879,7 @@ function WorkspaceApp() {
             {compactWorkspace && !documentHeader && headerTools}
           </div>
         </header>
+        <CommentToggleSlot.Provider value={commentToggle}>
         <AIDocumentLayout
           disabled={false}
           format={detail?.resource.kind === "document" ? detail.resource.format : undefined}
@@ -1871,7 +1890,9 @@ function WorkspaceApp() {
           }
         >
         {resourceId && <div id="editor-offline-slot" role="status" />}
-        {resourceId && <div id="editor-toolbar-slot" hidden={documentMode.readOnly} />}
+        {resourceId && <div id="editor-toolbar-slot" hidden={documentMode.readOnly}>
+          {commentInToolbar && <span className="compact-comment-slot" ref={setCommentToggle} />}
+        </div>}
         {user && detail?.resource.kind === "document" && <PluginSlot slot="document.toolbar" scope="document" resource={detail.resource} />}
         {user && libraryInfo && <PluginSlot slot="library.toolbar" scope="library" resource={libraryInfo} />}
         {error && <Feedback message={error} tone="error" />}
@@ -1990,6 +2011,7 @@ function WorkspaceApp() {
         {user && !loading && detail?.resource.kind === "document" && <PluginSlot slot="document.sidebar" scope="document" resource={detail.resource} />}
         </div>
         </AIDocumentLayout>
+        </CommentToggleSlot.Provider>
       </main>
       {user && (
         <input
