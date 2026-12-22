@@ -1,3 +1,4 @@
+import { outlineWarning } from "@core/workflows/office-publication.js";
 import { createRequire } from "node:module";
 import { posix } from "node:path";
 import { strFromU8, strToU8, type Unzipped } from "fflate";
@@ -200,10 +201,7 @@ export function prepareSlides(parts: Unzipped, warnings: string[]) {
       }
       parts[path] = strToU8(writer.serializeToString(slide.root));
     }
-    if (outlines)
-      warnings.push(
-        "Solid text box borders are separate editable rectangles. Move them with the text.",
-      );
+    if (outlines) warnings.push(outlineWarning);
     return { positions, images, outlines, labels };
   } finally {
     dom.window.close();

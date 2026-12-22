@@ -1,6 +1,16 @@
 # Publish Office templates to the system library
 
-Run from the root of a Doca checkout or image containing this command, with its locked runtime dependencies and the fonts used by your organization. Target Doca 0.3.33 with the official `doca.resources.manage` 0.1.6 plugin already installed and enabled. The command uses that plugin's existing system library, separate from any default selection. It does not change browser upload or regular document import.
+Run from the root of a Doca checkout or image containing this command, with its locked runtime dependencies and the fonts used by your organization. Target Doca 0.3.33 with the official `doca.resources.manage` 0.1.6 plugin already installed and enabled. The command uses that plugin's existing system library, separate from any default selection. Regular document import remains unchanged.
+
+## Web administration
+
+Open **Site and services → Enterprise templates**. Select or drop one PPTX, DOCX or XLSX file up to 30 MiB. Review the native read-only preview and compatibility warnings. Cancel to discard the review. Check every sheet and slide, including confidential notes, before sharing. Use the filename you want as the template title. Rename your file if that title already exists.
+
+The administrator-only `POST /api/v1/admin/office-templates/review` accepts an Office archive as `application/zip` with a percent-encoded basename in `X-Doca-Filename`. It runs the same converter as the CLI in a short-lived process (two active conversions per instance, 60 seconds per file) and returns the model, cover, warnings and image data under `Cache-Control: private, no-store`. Preview creates no documents, templates or material records. The browser uses local URLs for embedded images and releases them when closing the preview.
+
+Publishing uses the signed-in administrator’s existing plugin permissions. The optional **Also set as default** checkbox appears only when the site supports the administrator document defaults API. It starts unchecked. After publication, the browser submits the new reference with the revision observed during review. If updating the default fails, check the current setting before changing it. Do not republish. If publication itself is interrupted, inspect system materials and templates before retrying. Restore any earlier default before withdrawing a published template.
+
+The Web path requires no mounted input or session file. The following instructions are for the batch command.
 
 ## Review locally
 

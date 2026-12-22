@@ -1,3 +1,4 @@
+import { chartWarning } from "@core/workflows/office-publication.js";
 import { createHash, randomUUID } from "node:crypto";
 import { extname, basename } from "node:path";
 import { zipSync } from "fflate";
@@ -25,9 +26,7 @@ export async function convert(name: string, bytes: Buffer) {
     kind === ".pptx" &&
     Object.keys(parts).some((n) => n.startsWith("ppt/charts/"))
   )
-    warnings.push(
-      "Charts use cached data. Embedded workbooks are not preserved.",
-    );
+    warnings.push(chartWarning);
   const media = new Map<string, Buffer>();
   const assets = new Map<
     string,

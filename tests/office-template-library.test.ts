@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { strToU8, strFromU8, unzipSync, zipSync } from "fflate";
 import sharp from "sharp";
 import { expect, it } from "vitest";
+import fastify from "fastify";
+import { registerOfficeReview } from "@server/routes/office-review.js";
 import { createPresentation } from "@smartdoca/slides/core";
 import { exportPptx } from "@smartdoca/slides/pptx";
 import { convert } from "@server/bootstrap/office-templates/convert.js";
@@ -234,3 +236,48 @@ it("keeps a material receipt on interrupted publication without issuing cleanup 
   expect(events).toHaveLength(3);
   expect(events[1]).toMatchObject({ event: "material", ref });
 });
+
+it("restricts binary review to administrators and returns a private, unpublished model", async () => {
+  const app = fastify();
+  app.setErrorHandler((e: Error & { status?: number }, req, reply) =>
+    reply.code(e.status ?? 500).send({ error: e.message }),
+  );
+  registerOfficeReview(app, (req) => {
+    if (req.headers.authorization !== "admin")
+      throw Object.assign(new Error("denied"), { status: 403 });
+  });
+  const request = (name: string, payload: Buffer, authorization = "admin") =>
+    app.inject({
+      method: "POST",
+      url: "/api/v1/admin/office-templates/review",
+      payload,
+      headers: {
+        "content-type": "application/zip",
+        "x-doca-filename": encodeURIComponent(name),
+        authorization,
+      },
+    });
+  try {
+    const bytes = word("For review");
+    expect((await request("Letter.docx", bytes, "member")).statusCode).toBe(
+      403,
+    );
+    expect((await request("../Letter.docx", bytes)).statusCode).toBe(400);
+    expect((await request("Letter.doc", bytes)).statusCode).toBe(400);
+    const response = await request("报告.docx", bytes);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toContain("no-store");
+    expect(response.json()).toMatchObject({
+      title: "报告",
+      format: "rich_text",
+      assets: [],
+    });
+    expect(response.json()).not.toHaveProperty("ref");
+    expect(response.body).toContain("For review");
+    const encrypted = await request("Report.docx", Buffer.from("encrypted"));
+    expect(encrypted.statusCode).toBe(422);
+    expect(encrypted.json()).toEqual({ reason: "invalid" });
+  } finally {
+    await app.close();
+  }
+}, 90000);

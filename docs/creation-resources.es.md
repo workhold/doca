@@ -8,8 +8,6 @@ Línea base del contrato: SDK `0.1.9`, contratos `0.1.7`. La creación de docume
 
 <a id="existing-data-handling"></a>
 
-El [comando de importación del servidor](../apps/server/src/bootstrap/office-templates/README.md) revisa sin conexión los archivos DOCX, XLSX y PPTX. Tras la confirmación, publica las plantillas nuevas mediante el complemento oficial de recursos 0.1.6 instalado, sin modificar las API ni las plantillas predeterminadas.
-
 ## Manejo de datos existentes
 
 El modelo de recursos implementado elimina la entrada de gestión de plantillas del administrador. `/api/v1/templates` y `/api/v1/admin/templates`El campo de creación del old templateId y el CRUD de la tabla antigua. La tabla document_templates, los índices, las definiciones y los registros permanecen sin cambios. No hay migración, eliminación, conversión, lectura/escritura dual ni registro automático de esa tabla como proveedor. Los campos antiguos desconocidos son rechazados. Los documentos existentes conservan su contenido y activos persistidos. Una versión anterior puede leer la tabla antigua después del rollback; los documentos generados por el nuevo servicio siguen utilizando los modelos nativos actuales.
@@ -17,6 +15,8 @@ El modelo de recursos implementado elimina la entrada de gestión de plantillas 
 El anfitrión no instala ningún proveedor de plantillas o material por defecto. `doca.documents.create` Es un consumidor de documentos; los consumidores de correo o publicación pertenecen a plugins empresariales. Los almacenes, bibliotecas empresariales, servicios remotos y envolturas de carpetas requieren plugins de recursos instalados. Este servicio no implementa por sí mismo un protocolo de almacenamiento de recursos remoto, la administración de almacenamiento de recursos o contenido oficial.
 
 <a id="services-and-public-boundary"></a>
+
+En los ajustes del sitio, los administradores pueden revisar un archivo de Office, comprobar la compatibilidad y publicarlo con el complemento de recursos oficial 0.1.6. Si está disponible, pueden elegirlo como predeterminado. Un conflicto conserva la plantilla publicada. Para importar por lotes, usa el [comando del servidor](../apps/server/src/bootstrap/office-templates/README.md).
 
 ## Servicios y límites públicos
 
