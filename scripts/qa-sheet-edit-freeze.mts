@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { createServer } from "vite";
 import { chromium, webkit, type Page } from "playwright-core";
 import type { SpreadsheetEditorHandle } from "@smartdoca/sheet";
@@ -26,7 +26,7 @@ assert.equal(installedVersion, expectedVersion);
 const output = resolve(
   process.env.DOCA_QA_OUTPUT ?? "artifacts/verification/sheet-edit-freeze",
 );
-assert(output.startsWith(resolve("artifacts") + "/"));
+assert(output.startsWith(resolve("artifacts") + sep));
 await mkdir(output, { recursive: true });
 await rm(join(output, "result.json"), { force: true });
 const temporary = await mkdtemp(join(tmpdir(), "doca-edit-freeze-"));
@@ -115,6 +115,19 @@ const context = await browser.newContext({
 });
 await context.addInitScript("window.__name = value => value");
 const page = await context.newPage();
+const verifySave = process.env.DOCA_QA_SAVE_SHORTCUT === "1";
+let holdAck = false;
+const held: (() => void)[] = [];
+if (verifySave) {
+  await page.routeWebSocket("**/api/v1/ws", (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (holdAck && JSON.parse(message.toString()).type === "ack")
+        held.push(() => socket.send(message));
+      else socket.send(message);
+    });
+  });
+}
 const errors: string[] = [],
   checks: unknown[] = [];
 let passed = false;
@@ -148,6 +161,40 @@ async function waitForSheet(page: Page) {
 type SheetWindow = Window & { __qaSheet: SpreadsheetEditorHandle };
 
 const gridSelector = 'canvas[id^="univer-sheet-main-canvas_"]';
+
+async function verifySaveShortcut(sheetId: string, row: number, target: DOMRect) {
+  const x = target.x + target.width / 2, y = target.y + target.height / 2;
+  const toast = page.locator(".feedback-toast");
+  const cloud = toast.filter({ hasText: "已保存到云端" });
+  const draft = (text: string) => page.waitForFunction((value) =>
+    (window as SheetWindow).__qaSheet.getNativeText()?.getState()?.text === value, text);
+  await page.mouse.click(x, y);
+  await page.keyboard.type("shortcut");
+  await draft("shortcut");
+  holdAck = true;
+  await page.keyboard.press("Control+s");
+  await toast.filter({ hasText: "正在保存" }).waitFor();
+  assert.equal(await cloud.count(), 0);
+  holdAck = false;
+  for (const release of held.splice(0)) release();
+  await cloud.waitFor();
+
+  await page.mouse.click(x + 2 * target.width, y);
+  await page.keyboard.type("=1+2");
+  await draft("=1+2");
+  await page.keyboard.press("Control+s");
+  const matches = () => page.waitForFunction(({ sheetId, row }) => {
+    const sheet = (window as SheetWindow).__qaSheet.getRuntime()?.univerAPI
+      .getActiveWorkbook()?.getWorkbook?.()?.getSheetBySheetId(sheetId);
+    return sheet?.getCellRaw(row, 0)?.v === "shortcut" &&
+      sheet.getCellRaw(row, 2)?.f === "=1+2";
+  }, { sheetId, row });
+  await matches();
+  await cloud.waitFor();
+  await page.reload();
+  await waitForSheet(page);
+  await matches();
+}
 
 async function verifyContextMenu(page: Page, sheetId: string, first: DOMRect, target: DOMRect) {
   const grid = await page.locator(gridSelector).boundingBox();
@@ -425,6 +472,20 @@ try {
       checks.push({ name: "context-menu", passed: true });
       await verifyLineBreak(page, sheetId, row, target);
       checks.push({ name: "line-break", passed: true });
+    }
+    if (name === "second-row" && verifySave) {
+      await verifySaveShortcut(sheetId, row, before.target);
+      const afterSave = await saved();
+      await page.keyboard.press("Control+s");
+      await page.keyboard.press("Control+s");
+      await page.locator(".feedback-toast").filter({ hasText: "已保存到云端" }).waitFor();
+      await page.getByRole("combobox", { name: "文档模式" }).click();
+      await page.getByRole("option", { name: "阅读", exact: true }).click();
+      await page.locator(".sheet-document.is-reading").waitFor();
+      await page.keyboard.press("Control+s");
+      await page.locator(".feedback-toast").filter({ hasText: "阅读" }).waitFor();
+      assert.deepEqual(await saved(), afterSave, "clean and read-only saves must not write");
+      checks.push({ name: "save-shortcut", passed: true });
     }
   }
   assert.deepEqual(errors, []);

@@ -6,6 +6,8 @@ Describes host 0.2.23 source. Early development and temporary package records ar
 
 ## Create and edit
 
+The Web editor saves changes automatically. Press **Ctrl+S** (**Command+S** on macOS) to finish the current edit and check the document's save status. In a spreadsheet this also submits the cell or formula you are typing. Use the download menu for a local file.
+
 The creation menu provides rich text, Markdown, spreadsheets, slides, and canvas. All five have editors and independent collaboration codecs. Templates require installed providers; blank-document creation is available by default. Personal documents are independent pages; library documents use their library tree.
 
 **Import local file** opens the system file picker. A file that maps to one document type starts importing immediately. After selecting Markdown or PDF, choose rich text or Markdown. **Import from Doca files** opens the existing file browser. Imports create a document in the location where you opened the creation menu. [Supported formats and limits](editor-file-exchange-contract.md)

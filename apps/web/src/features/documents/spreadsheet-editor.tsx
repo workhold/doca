@@ -1,6 +1,7 @@
 import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
+import { DocumentSaveShortcut } from "@web/features/documents/document-save-shortcut.js";
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
 import { useAI } from "@web/features/ai/ai-context.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -52,6 +53,19 @@ import { useSheetClipboardWriteFallback } from "@web/features/documents/sheet-cl
 import "@smartdoca/sheet/style.css";
 import "@web/features/documents/surface.css";
 import { Sparkles, MessageSquare } from "lucide-react";
+
+async function commitCellEdit(handle: SpreadsheetEditorHandle | null) {
+  if (!handle) return false;
+  const draft = handle.getNativeText();
+  if (!draft?.getState()) return true;
+  // Sheet exposes a narrower workbook type than the installed Univer UI facade.
+  // endEditingAsync(true) submits the native draft through normal cell validation.
+  const book = handle.getRuntime()?.univerAPI.getActiveWorkbook();
+  if (!book || !("endEditingAsync" in book) || typeof book.endEditingAsync !== "function")
+    return false;
+  return (await book.endEditingAsync(true)) && !draft.getState();
+}
+
 const factory: SurfaceFactory<ExlsxCollaborationSession> = async (
   b,
   sessionId,
@@ -275,6 +289,12 @@ export default function SheetDocument({
   return (
     <section ref={surface} className={`surface-editor sheet-document ${reading ? "is-reading" : ""}`}>
       <OfflineEditingNotice editable={!!user && editable} connected={sync.connected} />
+      <DocumentSaveShortcut
+        editable={editable}
+        blocked={sync.blocked}
+        status={sync.status}
+        commit={() => commitCellEdit(ref.current)}
+      />
       {documentPicker.picker}
       {attachmentPreview.dialog}
       {slots.live &&

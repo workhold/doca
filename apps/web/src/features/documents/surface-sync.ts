@@ -62,9 +62,11 @@ export function useSurfaceSync<T>(
           ? pending || writes
             ? "editor.sync.saving"
             : "editor.sync.cloud"
-          : pending
-            ? "editor.sync.savedLocal"
-            : "editor.sync.waiting",
+          : writes
+            ? "editor.sync.savingLocal"
+            : pending
+              ? "editor.sync.savedLocal"
+              : "editor.sync.waiting",
       );
     };
     const outbox = new UpdateOutbox(

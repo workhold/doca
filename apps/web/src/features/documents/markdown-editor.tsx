@@ -2,6 +2,7 @@ import { useEditorColorMode } from "@web/shared/appearance.js";
 import type { MessageKey } from "@doca/i18n";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
+import { DocumentSaveShortcut } from "@web/features/documents/document-save-shortcut.js";
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
 import { useCommentHighlight } from "@web/features/comments/use-comment-highlight.js";
 import { platformAssetId } from "@web/shared/utils/asset-path.js";
@@ -647,6 +648,11 @@ export default function MarkdownDocument({
     >
       <section ref={container} className="markdown-document surface-editor">
         <OfflineEditingNotice editable={canEdit} connected={online} />
+        <DocumentSaveShortcut
+          editable={canEdit}
+          blocked={blocked}
+          status={t(status)}
+        />
         {attachmentPreview.dialog}
         <OutlineDrawer
           container={container}

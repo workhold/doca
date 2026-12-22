@@ -2,6 +2,7 @@ import { useEditorColorMode } from "@web/shared/appearance.js";
 import type { MessageKey } from "@doca/i18n";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
+import { DocumentSaveShortcut } from "@web/features/documents/document-save-shortcut.js";
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
 import { useAIBridge } from "@web/features/ai/ai-context.js";
 import { captureRichSelection } from "@web/features/comments/rich-selection-anchor.js";
@@ -815,6 +816,11 @@ function RichDocument({
       }}
     >
       <OfflineEditingNotice editable={editable && localReady} connected={connected} />
+      <DocumentSaveShortcut
+        editable={editable}
+        blocked={blocked}
+        status={t(status)}
+      />
       <DocumentPageWidthMenu
         mode={pageWidth}
         change={setPageWidth}

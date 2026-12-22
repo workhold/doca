@@ -1,6 +1,7 @@
 import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
+import { DocumentSaveShortcut } from "@web/features/documents/document-save-shortcut.js";
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
 import { useCommentHighlight } from "@web/features/comments/use-comment-highlight.js";
 import { AIReferenceButton } from "@web/features/ai/ai-context.js";
@@ -311,6 +312,12 @@ export default function PresentationDocument({
       className={`surface-editor presentation-document ${reading ? "is-reading" : ""} ${presenting ? "is-presenting" : ""}`}
     >
       <OfflineEditingNotice editable={!!user && editable} connected={sync.connected} />
+      <DocumentSaveShortcut
+        editable={editable}
+        blocked={sync.blocked}
+        status={sync.status}
+        commit={() => handle?.commitTextEdit()}
+      />
       {attachmentPreview.dialog}
       <Feedback message={sync.error || error} tone="error" />
       {model && (!sync.connected || sync.blocked) && (
