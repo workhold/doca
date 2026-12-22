@@ -44,16 +44,17 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   page.on("pageerror", error => errors.push(error.message));
+  const mac = process.platform === "darwin";
   const key = (name: string) => page.keyboard.press(name);
   const synced = () => page.getByText(/已保存到云端/).last().waitFor({ state: "attached" });
-  const open = async (format: "rich_text" | "presentation") => {
+  const open = async (format: "rich_text" | "presentation" | "canvas" | "markdown" | "spreadsheet") => {
     const item = await content.create(owner, { kind: "document", format, title: "测试" });
     await page.goto(origin + "/#/r/" + item.id);
     await page.reload();
     await synced();
   };
   const help = async (label: string) => {
-    await key("Control+/");
+    await key("ControlOrMeta+/");
     const panel = page.locator(".office-shortcuts");
     await panel.getByText(label, { exact: true }).waitFor();
     await key("Escape");
@@ -76,43 +77,50 @@ try {
       block.textContent?.replaceAll("\uFEFF", "") === value,
       { block: await body.elementHandle(), value });
   };
+  await page.evaluate(() => document.fonts.ready);
   await body.click({ position: { x: 40, y: 12 } });
+  await page.waitForFunction(block => block.contains(getSelection()?.anchorNode ?? null), await body.elementHandle());
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await compose("shuru", "输入");
   await expectText("输入");
-  await key("Control+z");
+  await key("ControlOrMeta+z");
   await expectText("");
-  await key("Control+y");
+  await key(mac ? "Meta+Shift+z" : "Control+y");
   await expectText("输入");
-  await key("End");
+  await key(mac ? "Meta+ArrowRight" : "End");
   await compose("wenzi", "文字");
   await expectText("输入文字");
-  await key("Control+s");
+  await key("ControlOrMeta+s");
+  await page.locator("#document-save-status").getByText("已保存快照").waitFor();
   await synced();
-  await key("Control+z");
+  await key("ControlOrMeta+z");
   await expectText("输入");
-  await key("Control+Shift+z");
+  await key("ControlOrMeta+Shift+z");
   await expectText("输入文字");
-  await key("Control+z");
+  await key("ControlOrMeta+z");
   await expectText("输入");
   await synced();
   await page.reload();
   await synced();
   await expectText("输入");
+  await page.evaluate(() => document.fonts.ready);
   await body.click({ position: { x: 40, y: 12 } });
-  await key("Control+z");
+  await page.waitForFunction(block => block.contains(getSelection()?.anchorNode ?? null), await body.elementHandle());
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await key("ControlOrMeta+z");
   await expectText("输入");
-  await key("Control+f");
+  await key("ControlOrMeta+f");
   await page.locator(".document-find-panel input:focus").waitFor();
   assert.equal(await page.locator(".document-replace-row").count(), 0);
-  await key("Control+h");
+  await key("ControlOrMeta+h");
   await page.locator(".document-replace-row input").waitFor();
   await key("Escape");
-  await key("Control+k");
+  await key("ControlOrMeta+k");
   await page.locator(".toolbar-link-form input:focus").waitFor();
   await key("Escape");
   await page.locator(".sk-editable[data-slate-editor]:focus").waitFor();
   for (const [shortcut, align] of [["r", "right"], ["e", "center"], ["l", "left"]]) {
-    await key("Control+" + shortcut);
+    await key("ControlOrMeta+" + shortcut);
     await page.waitForFunction(align => {
       const block = document.querySelectorAll(".sk-editable[data-slate-editor] > .sk-block-paragraph")[1];
       return block && getComputedStyle(block).textAlign === align;
@@ -125,26 +133,47 @@ try {
   const stage = page.locator(".eppt-slide").first();
   const focus = () => stage.click({ position: { x: 40, y: 50 } });
   await focus();
-  await key("Control+a");
-  await key("Control+k");
+  await key("ControlOrMeta+k");
+  await page.locator(".search-dialog").waitFor();
+  await key("Escape");
+  await focus();
+  await key("ControlOrMeta+a");
+  await key("ControlOrMeta+k");
   await page.locator(".eppt-link-popover input:focus").waitFor();
   await key("Escape");
   await focus();
   const slides = (count: number) =>
     page.waitForFunction(n => document.querySelectorAll(".eppt-thumb").length === n, count);
-  await key("Control+m");
+  await key("ControlOrMeta+m");
   await slides(2);
   await page.locator(".eppt-thumb").first().click();
-  await key("Control+d");
+  await key("ControlOrMeta+d");
   await slides(3);
-  await key("Control+z");
+  await key("ControlOrMeta+z");
   await slides(2);
-  await key("Control+y");
+  await key(mac ? "Meta+Shift+z" : "Control+y");
   await slides(3);
-  await key("Control+m");
+  await key("ControlOrMeta+m");
   await slides(4);
   await help("新建幻灯片");
   console.log("Slides link, insert, duplicate, thumbnail history and help passed");
+  for (const [format, label] of [
+    ["rich_text", "保存并创建快照"], ["spreadsheet", "向右填充"],
+    ["presentation", "新建幻灯片"], ["markdown", "保存"], ["canvas", "保存"],
+  ] as const) {
+    await open(format);
+    await page.getByLabel("文档信息与更多操作").click();
+    const entry = page.locator(".document-more-menu button:has(+ button.danger)");
+    assert((await entry.innerText()).includes("快捷键"));
+    assert.equal(await entry.locator("svg").count(), 1);
+    await entry.click();
+    const panel = page.locator(".office-shortcuts");
+    await panel.getByText(label, { exact: true }).waitFor();
+    assert.equal(await panel.locator("kbd").first().innerText(), mac ? "⌘S" : "Ctrl+S");
+    await key("Escape");
+    await panel.waitFor({ state: "hidden" });
+  }
+  console.log("Contextual More menu for all five formats passed");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

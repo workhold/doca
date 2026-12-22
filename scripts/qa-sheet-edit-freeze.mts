@@ -164,7 +164,7 @@ const gridSelector = 'canvas[id^="univer-sheet-main-canvas_"]';
 
 async function verifySaveShortcut(sheetId: string, row: number, target: DOMRect) {
   const x = target.x + target.width / 2, y = target.y + target.height / 2;
-  const toast = page.locator(".feedback-toast");
+  const toast = page.locator("#document-save-status .document-save-notice");
   const cloud = toast.filter({ hasText: "已保存到云端" });
   const draft = (text: string) => page.waitForFunction((value) =>
     (window as SheetWindow).__qaSheet.getNativeText()?.getState()?.text === value, text);
@@ -172,7 +172,7 @@ async function verifySaveShortcut(sheetId: string, row: number, target: DOMRect)
   await page.keyboard.type("shortcut");
   await draft("shortcut");
   holdAck = true;
-  await page.keyboard.press("Control+s");
+  await page.keyboard.press("ControlOrMeta+s");
   await toast.filter({ hasText: "正在保存" }).waitFor();
   assert.equal(await cloud.count(), 0);
   holdAck = false;
@@ -182,7 +182,7 @@ async function verifySaveShortcut(sheetId: string, row: number, target: DOMRect)
   await page.mouse.click(x + 2 * target.width, y);
   await page.keyboard.type("=1+2");
   await draft("=1+2");
-  await page.keyboard.press("Control+s");
+  await page.keyboard.press("ControlOrMeta+s");
   const matches = () => page.waitForFunction(({ sheetId, row }) => {
     const sheet = (window as SheetWindow).__qaSheet.getRuntime()?.univerAPI
       .getActiveWorkbook()?.getWorkbook?.()?.getSheetBySheetId(sheetId);
@@ -204,20 +204,20 @@ async function verifyOfficeShortcuts(sheetId: string, row: number, target: DOMRe
         .getActiveWorkbook()?.getWorkbook?.()?.getSheetBySheetId(sheetId)
         ?.getCellRaw(row, column)?.v === value, { sheetId, row, column, value });
   await page.mouse.click(x + target.width, y);
-  await page.keyboard.press("Control+r");
+  await page.keyboard.press("ControlOrMeta+r");
   await expectValue(row, 1, "shortcut");
   await page.mouse.click(x, y + target.height);
-  await page.keyboard.press("Control+d");
+  await page.keyboard.press("ControlOrMeta+d");
   await expectValue(row + 1, 0, "shortcut");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expectValue(row + 1, 0, "Row " + (row + 2));
-  await page.keyboard.press("Control+y");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+y");
   await expectValue(row + 1, 0, "shortcut");
   await page.mouse.click(x, y);
-  await page.keyboard.press("Control+/");
+  await page.keyboard.press("ControlOrMeta+/");
   await page.locator(".office-shortcuts").getByText("向右填充").waitFor();
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.locator(".uos-inline-insert-form input:focus").waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".uos-inline-insert-form").waitFor({ state: "hidden" });
@@ -226,7 +226,7 @@ async function verifyOfficeShortcuts(sheetId: string, row: number, target: DOMRe
   await page.locator('.uos-editor [data-u-comp="editor"]:focus').waitFor({ state: "attached" });
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !(window as SheetWindow).__qaSheet.getNativeText()?.getState());
-  await page.keyboard.press("Control+h");
+  await page.keyboard.press("ControlOrMeta+h");
   await page.locator('[role="dialog"]').filter({ hasText: "替换" }).locator("input:focus").waitFor();
   await page.keyboard.press("Escape");
 }
@@ -514,14 +514,14 @@ try {
       checks.push({ name: "office-shortcuts", passed: true });
       await page.getByText(/已保存到云端$/).last().waitFor({ state: "attached" });
       const afterSave = await saved();
-      await page.keyboard.press("Control+s");
-      await page.keyboard.press("Control+s");
-      await page.locator(".feedback-toast").filter({ hasText: "已保存到云端" }).waitFor();
+      await page.keyboard.press("ControlOrMeta+s");
+      await page.keyboard.press("ControlOrMeta+s");
+      await page.locator("#document-save-status .document-save-notice").filter({ hasText: "已保存到云端" }).waitFor();
       await page.getByRole("combobox", { name: "文档模式" }).click();
       await page.getByRole("option", { name: "阅读", exact: true }).click();
       await page.locator(".sheet-document.is-reading").waitFor();
-      await page.keyboard.press("Control+s");
-      await page.locator(".feedback-toast").filter({ hasText: "阅读" }).waitFor();
+      await page.keyboard.press("ControlOrMeta+s");
+      await page.locator("#document-save-status .document-save-notice").filter({ hasText: "阅读" }).waitFor();
       assert.deepEqual(await saved(), afterSave, "clean and read-only saves must not write");
       checks.push({ name: "save-shortcut", passed: true });
     }

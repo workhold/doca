@@ -308,6 +308,7 @@ export function useSurfaceSync<T>(
     connected,
     error,
     rank,
+    statusKey: status,
     status: t(status),
     revision,
     dirty,

@@ -651,7 +651,7 @@ export default function MarkdownDocument({
         <DocumentSaveShortcut
           editable={canEdit}
           blocked={blocked}
-          status={t(status)}
+          status={status}
         />
         {attachmentPreview.dialog}
         <OutlineDrawer

@@ -2,6 +2,7 @@ import { useEditorColorMode } from "@web/shared/appearance.js";
 import type { MessageKey } from "@doca/i18n";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
+import { RichSnapshotContext } from "./rich-snapshot.js";
 import { DocumentSaveShortcut } from "@web/features/documents/document-save-shortcut.js";
 import { replicaCodecs } from "@web/features/documents/replica-database.js";
 import { useAIBridge } from "@web/features/ai/ai-context.js";
@@ -32,6 +33,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -632,7 +634,25 @@ function RichDocument({
       cancelAnimationFrame(frame);
     };
   }, [session]);
-  const adapter = useMemo(() => createYjsAdapter(session.runtime), [session]);
+  const snapshot = useContext(RichSnapshotContext);
+  const [composing, setComposing] = useState(false);
+  const adapter = useMemo(() => {
+    const collaboration = createYjsAdapter(session.runtime);
+    return {
+      ...collaboration,
+      setComposing(active: boolean) {
+        collaboration.setComposing?.(active);
+        setComposing(active);
+      },
+    };
+  }, [session]);
+  useLayoutEffect(() => {
+    const synced = ready && connected && !blocked && !composing &&
+      !unsaved.current && status === "editor.sync.cloud";
+    const waiting = status === "editor.sync.cloud" ? "editor.sync.synchronizing" : status;
+    snapshot.set(synced ? null : waiting);
+  }, [snapshot, ready, connected, blocked, composing, status]);
+  useLayoutEffect(() => () => snapshot.set("editor.sync.connecting"), [snapshot]);
   const bodyHasContent = useMemo(
     () =>
       session.runtime.getValue().slice(1).some((node: any) => {
@@ -834,7 +854,8 @@ function RichDocument({
       <DocumentSaveShortcut
         editable={editable}
         blocked={blocked}
-        status={t(status)}
+        status={status}
+        rich={{ id, host: contentHost, composing, connected: connected && realtime.connected, unsaved }}
       />
       <DocumentPageWidthMenu
         mode={pageWidth}

@@ -2,6 +2,17 @@
 
 **Result**: passed
 
+## Host integration after #291
+
+2026-12-22, macOS, Node 24.15, 0.3.33 with main at f6d785d5 and the PR changes. Browser checks used headless Chrome, a production Web build and isolated SQLite documents.
+
+- AC-001, AC-003, AC-008, AC-009. `node --import tsx scripts/qa-rich-snapshot.mts` passed. Two sessions exercised Ctrl and Command saves, delayed acknowledgement, composition, duplicate requests, table cell contents in history, focus, disconnection, rejected snapshot requests, explicit retry and reading mode.
+- AC-001, AC-002, AC-003, AC-005, AC-006, AC-007, AC-009. The sheet fixture passed with the flags in Original save checks. It verified cell and formula saves, reload, pending and confirmed states, read-only guards, fill, history, links, replace and help.
+- AC-004, AC-005, AC-006, AC-007. `node --import tsx scripts/qa-office-shortcuts.mts` passed including Chinese composition and undo order, reload, links and alignment, slide operations and contextual help in all five formats. AC-009. Inspected title feedback and the narrow layout at 390 CSS pixels.
+- AC-001 through AC-009. Vitest passed 264 tests in 20 files. One Redis integration case was skipped without a test Redis URL. TypeScript, production build, SDD tooling tests, SDD and documentation checks passed.
+
+Composition and keyboard events used Chrome DevTools Protocol. This run excludes physical keyboards and OS input methods, Windows, other browsers and deployed sites. The Windows results below cover the earlier PR revision.
+
 ## Combined Office shortcut checks
 
 2026-12-22, Windows, Node 26.13.0, host 0.3.33 plus this change. Browser checks ran in headless Chrome against a production build and temporary documents in isolated SQLite.

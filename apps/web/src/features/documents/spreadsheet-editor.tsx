@@ -323,7 +323,7 @@ export default function SheetDocument({
       <DocumentSaveShortcut
         editable={editable}
         blocked={sync.blocked}
-        status={sync.status}
+        status={sync.statusKey}
         commit={() => commitCellEdit(ref.current)}
       />
       {documentPicker.picker}

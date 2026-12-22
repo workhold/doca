@@ -20,7 +20,7 @@ import {
   Flag,
   Sparkles,
   MoreHorizontal,
-  Keyboard,
+  CircleHelp,
   Maximize,
   Info,
   History,
@@ -35,6 +35,7 @@ import { api, fileUrl, roleRank, type Detail, type Resource } from "@web/shared/
 import { pageWidthLabel } from "@web/features/documents/document-page-width.js";
 import { Dialog } from "@web/features/documents/dialogs.js";
 import { FileIcon } from "@web/features/documents/document-controls.js";
+import { useRichSnapshotStatus } from "./rich-snapshot.js";
 import { MoveDocumentAction } from "./move-document-action.js";
 import { CopyDocumentLink } from "@web/features/documents/copy-document-link.js";
 import { UserBadge } from "@web/shared/components/user-badge.js";
@@ -442,10 +443,9 @@ export function DocumentMore({
   const shortcuts = officeShortcuts[r.format];
   const [help, setHelp] = useState(false);
   useEffect(() => {
-    if (!shortcuts) return;
     const key = (event: KeyboardEvent) => {
       if (officeKey(event) !== "/" || !(event.target as Element).closest(
-        "[data-slate-editor], .uos-editor, .eppt-workspace",
+        ".sk-editable[data-slate-editor], .uos-editor, .eppt-workspace, .markdown-sdk-container, .doca-canvas",
       )) return;
       event.preventDefault();
       event.stopPropagation();
@@ -456,7 +456,7 @@ export function DocumentMore({
   }, [shortcuts]);
   return (
     <>
-      {help && shortcuts && (
+      {help && (
         <Dialog title={t("doc.shortcuts.title")} className="modal-compact" close={() => setHelp(false)}>
           <dl className="office-shortcuts">
             {shortcuts.map(([name, key]) => (
@@ -471,12 +471,6 @@ export function DocumentMore({
         </summary>
         <div className="document-more-menu">
           <PluginSlot slot="document.menu" scope="document" resource={r} />
-          {shortcuts && (
-            <button onClick={() => setHelp(true)}>
-              <Keyboard size={16} />{t("doc.shortcuts.title")}
-              <kbd>{shortcutLabel("/")}</kbd>
-            </button>
-          )}
           {r.format === "rich_text" && <div id="document-page-width-slot" />}
           <button
             onClick={() => {
@@ -514,23 +508,29 @@ export function DocumentMore({
               </button>
             )}
           <MoveDocumentAction resource={r} move={move} />
+          {r.role === "owner" && (
+            <button onClick={transfer}>
+              <ArrowRightLeft size={16} />
+              {t("doc.transfer")}
+            </button>
+          )}
+          <button onClick={(event) => {
+            const menu = event.currentTarget.closest("details");
+            if (menu) menu.open = false;
+            setHelp(true);
+          }}>
+            <CircleHelp size={16} />{t("doc.shortcuts.title")}
+            <kbd>{shortcutLabel("/")}</kbd>
+          </button>
           {roleRank(r.role) >= 4 && (
-            <>
-              {r.role === "owner" && (
-                <button onClick={transfer}>
-                  <ArrowRightLeft size={16} />
-                  {t("doc.transfer")}
-                </button>
-              )}
-              <button
-                className="danger"
-                disabled={!(r.can_remove ?? r.role === "owner")}
-                onClick={remove}
-              >
-                <Trash2 size={16} />
-                {t("common.delete")}
-              </button>
-            </>
+            <button
+              className="danger"
+              disabled={!(r.can_remove ?? r.role === "owner")}
+              onClick={remove}
+            >
+              <Trash2 size={16} />
+              {t("common.delete")}
+            </button>
           )}
         </div>
       </details>
@@ -572,6 +572,10 @@ function DocumentRecords({
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0);
   const id = detail.resource.id;
+  const richStatus = useRichSnapshotStatus();
+  const richHistory = detail.resource.format === "rich_text" && tab === "history";
+  const snapshotWaiting = richHistory ? richStatus.waiting : null;
+  const historyRevision = richHistory ? richStatus.revision : 0;
   // A snapshot lookup belongs to this panel and its most recent View action.
   const previewRequest = useRef<AbortController | null>(null);
   function cancelPreviewRequest() {
@@ -627,7 +631,7 @@ function DocumentRecords({
       c.abort();
       cancelPreviewRequest();
     };
-  }, [path, reload]);
+  }, [path, reload, historyRevision]);
   const tabs: [string, MessageKey][] =
     initial === "history"
       ? [["history", "record.snapshot"]]
@@ -691,21 +695,28 @@ function DocumentRecords({
           {tab === "history" && (
             <>
               <p className="subtle">{t("record.snapshotHint")}</p>
-              {roleRank(detail.resource.role) >= 3 &&
-                (
+              {roleRank(detail.resource.role) >= 3 && (
+                <>
                   <button
-                    disabled={busy}
+                    disabled={busy || !!snapshotWaiting}
                     onClick={() => {
+                      const request = richHistory
+                        ? richStatus.save(id)
+                        : api(`/resources/${id}/versions`, "POST").then(() => setReload((n) => n + 1));
+                      if (!request) return;
+                      setError("");
                       setBusy(true);
-                      void api(`/resources/${id}/versions`, "POST")
-                        .then(() => setReload((n) => n + 1))
-                        .catch((e) => setError(e.message))
+                      void request.catch((e) => setError(e.message))
                         .finally(() => setBusy(false));
                     }}
                   >
                     {t("record.saveSnapshot")}
                   </button>
-                )}
+                  {snapshotWaiting && (
+                    <p role="status" className="subtle">{t(snapshotWaiting)}</p>
+                  )}
+                </>
+              )}
             </>
           )}
           {data?.items?.map((row: any) => (

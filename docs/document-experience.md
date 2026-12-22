@@ -8,7 +8,9 @@ Describes host 0.2.23 source. Early development and temporary package records ar
 
 The Web editor saves changes automatically. Press **Ctrl+S** (**Command+S** on macOS) to finish the current edit and check the document's save status. In a spreadsheet this also submits the cell or formula you are typing. Use the download menu for a local file.
 
-In rich text, spreadsheets and presentations, open **More → Keyboard shortcuts** or press **Ctrl+/** in the editor. Use **Ctrl+F** to find, **Ctrl+H** to replace and **Ctrl+K** to add a link in text, a cell or a selected text object. Use the menu if your browser or operating system reserves a key.
+A temporary status beside the title distinguishes local writes, local saves, cloud confirmation and failures. In the rich text body, including its table cells, **Ctrl+S** or **⌘S** also creates a history snapshot after composition finishes and the server acknowledges the latest edits. Snapshot confirmation appears separately. If offline, press the shortcut again after reconnecting.
+
+Open **More → Keyboard shortcuts** to see commands for the current document or press **Ctrl+/** in the editor. On Mac use **⌘** in place of **Ctrl** and **⌘⇧Z** for redo. Use **Ctrl+F** to find, **Ctrl+H** to replace and **Ctrl+K** to add a link in text, a cell or a selected text object. Use the menu if your browser or operating system reserves a key.
 
 - **Ctrl+Z** undoes your last edit, including Chinese text committed with an input method. **Ctrl+Y** or **Ctrl+Shift+Z** redoes it. Reopening a document starts a new undo history.
 - In rich text, **Ctrl+L/E/R** aligns paragraphs left, center or right.

@@ -322,6 +322,11 @@ export default function PresentationDocument({
         const key = officeKey(e.nativeEvent);
         if (key !== "k" && target.closest('[contenteditable="true"]')) return;
         if (key !== "m" && key !== "k" && !(key === "y" && target.closest(".eppt-slides"))) return;
+        const group = key === "k" ? ".eppt-context-toolbar" : ".eppt-history-actions";
+        const label = shortcutLabels[key === "k" ? "format.link" : "toolbar.redo"];
+        const button = Array.from(workspace.querySelectorAll<HTMLButtonElement>(group + " button"))
+          .find(b => b.ariaLabel === label && !b.disabled);
+        if (key !== "m" && !button) return;
         e.preventDefault();
         e.stopPropagation();
         if (e.repeat) return;
@@ -332,10 +337,6 @@ export default function PresentationDocument({
             flushSync(() => ref.current?.setPanels({ slides: true }));
           workspace.querySelector<HTMLButtonElement>(".eppt-add-slide")?.click();
         } else {
-          const group = key === "k" ? ".eppt-context-toolbar" : ".eppt-history-actions";
-          const label = shortcutLabels[key === "k" ? "format.link" : "toolbar.redo"];
-          const button = Array.from(workspace.querySelectorAll<HTMLButtonElement>(group + " button"))
-            .find(b => b.ariaLabel === label);
           if (button && button.ariaExpanded !== "true") flushSync(() => button.click());
           if (key === "k") workspace.querySelector<HTMLInputElement>(".eppt-link-popover input")?.focus();
         }
@@ -346,7 +347,7 @@ export default function PresentationDocument({
       <DocumentSaveShortcut
         editable={editable}
         blocked={sync.blocked}
-        status={sync.status}
+        status={sync.statusKey}
         commit={() => handle?.commitTextEdit()}
       />
       {attachmentPreview.dialog}

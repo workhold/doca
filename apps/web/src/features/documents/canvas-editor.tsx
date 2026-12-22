@@ -388,7 +388,7 @@ export default function CanvasDocument({
       <DocumentSaveShortcut
         editable={editable}
         blocked={sync.blocked}
-        status={sync.status}
+        status={sync.statusKey}
         commit={() => handle?.flush()}
       />
       {slots.live &&
