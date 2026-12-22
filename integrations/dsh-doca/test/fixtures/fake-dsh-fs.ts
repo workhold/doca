@@ -3,7 +3,7 @@ import type { FsTarget, SandboxPolicy } from '../../src/dsh-types.js'
 import type { DshFileSystem } from '../../src/transfer/fs-adapter.js'
 
 /**
- * In-memory stand-in for DSH's local filesystem backend (0.2.2-rc.2), built
+ * In-memory stand-in for DSH's local filesystem backend (0.3.0-rc.4), built
  * the way `LocalFileSystem` behaves rather than the way tests wish it did:
  * `resolve` normalizes and realpaths whatever it is given (it expands `~`
  * and accepts absolute paths; its cwd is a resolution default, never a

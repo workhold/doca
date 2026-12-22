@@ -20,8 +20,17 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as
   exports: Record<string, string>
   files: string[]
   repository: unknown
+  engines: { dsh: string }
 }
 const resolveLikeHost = createRequire(join(root, 'package.json'))
+
+it('admits only the exact DSH release exercised by the gateway and the plugin protocol', () => {
+  // DSH includes prereleases in ranges. Even "<0.3.0" admitted the incompatible 0.3.0-rc.4.
+  const target = resolveLikeHost('@deepseek-ai/dsh-api-gateway/package.json').version
+  expect(manifest.engines.dsh).toBe(target)
+  expect(resolveLikeHost('@deepseek-ai/dsh-typert-protocol/package.json').version).toBe(target)
+  expect(resolveLikeHost('@deepseek-ai/dsh-typert-registry/package.json').version).toBe(target)
+})
 
 const languageFiles = readdirSync(join(root, 'locale')).filter(file => file.endsWith('.json'))
 

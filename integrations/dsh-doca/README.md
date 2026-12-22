@@ -4,7 +4,7 @@ English · [简体中文](./README.zh-CN.md)
 
 The official Doca plugin for DeepSeek Harness (DSH). Inside a DSH conversation the model can read, search and edit Doca documents and exchange files with a Doca site, and you can open the Doca site itself without leaving DSH.
 
-**Status**: stable release `0.1.0`, with the same code as the last development build `0.1.0-dev.66`. It is published on npm as `@smartdoca/dsh-doca`, and the same tarball is attached to each GitHub release; see [Installing](#installing). This directory is a package of the repository's root workspace: `pnpm check` at the repository root runs the plugin's typecheck, tests and build, and CI runs them for pull requests that change it. The change specifications are `specs/020-dsh-doca-sidebar` through `specs/024-dsh-doca-identities`.
+**DSH support.** DeepSeek Harness changes quickly. We aim to track the latest upstream release and do not support older DSH versions. Each plugin build targets one exact DSH version. Check the match before upgrading either component.
 
 ## What it does
 
@@ -17,12 +17,12 @@ The official Doca plugin for DeepSeek Harness (DSH). Inside a DSH conversation t
 
 ## Installing
 
-The plugin is on npm as [`@smartdoca/dsh-doca`](https://www.npmjs.com/package/@smartdoca/dsh-doca). The current stable version is `0.1.0`; the same tarball (`smartdoca-dsh-doca-<version>.tgz`) is attached to its [GitHub release](https://github.com/workhold/doca/releases/tag/dsh-doca-v0.1.0).
+**Plugin `0.2.0` in this source tree requires DSH `0.3.0-rc.4`.** The older plugin `0.1.0` can appear in this host but cannot sign in ([#283](https://github.com/workhold/doca/issues/283)). Check the version on [npm](https://www.npmjs.com/package/@smartdoca/dsh-doca) or in the [GitHub release notes](https://github.com/workhold/doca/releases) before installing. A source update may precede publication.
 
-- **Requirements.** DeepSeek Harness `0.2.2-rc.2` or later and below `0.3.0`, the `engines.dsh` range; the embedded site needs Harness Desktop. A Doca account with **Enable personal MCP** switched on in the site's personal settings: the plugin creates its own personal MCP service when it connects, and Doca refuses its calls while that switch is off. The narrow layout needs a site running Doca 0.3.2 or later, and copy and cut in a spreadsheet inside DSH need 0.3.6 or later.
+- **Requirements.** The embedded site needs Harness Desktop. Switch on **Enable personal MCP** in your Doca account settings so the plugin can create its own personal MCP service. The narrow layout needs Doca 0.3.2 or later. Spreadsheet copy and cut inside DSH need Doca 0.3.6 or later.
 - **Install.** In DeepSeek Harness open **Plugins → Add plugin**, enter the package name `@smartdoca/dsh-doca` and confirm. The tarball address of a GitHub release (it ends in `.tgz`) is accepted there too.
 - **Connect a site.** Open any of the Doca entries and enter the site's address, your username and your password; see [Connecting a site](#connecting-a-site).
-- **Upgrade.** Add the newer version the same way, by package name. When DSH reports the plugin as already installed, remove it and add it again: removing the plugin leaves its configuration and the credential store untouched, so saved sites stay (measured on DSH `0.2.3-alpha.3`).
+- **Upgrade.** Install the matching plugin build when upgrading DSH. If no build targets the new release yet, wait for one. Keep your profile and saved credentials. Do not override DSH’s version check.
 
 ## Entry points
 
@@ -82,7 +82,7 @@ pnpm check:dsh-doca          # typecheck, tests and build; the repository's `pnp
 
 The tests are type-checked as well: `tsconfig.test.json` compiles `test/` and `vitest.config.ts` with the client settings, next to the host and client programs, so a test whose types no longer match the code it exercises fails `check` before vitest runs.
 
-The tests keep this directory's own `vitest.config.ts` and vitest version. The root vitest configuration, with its setup file and aliases for the application, does not apply to them. `react`, `react-dom` and `jsdom` are development dependencies of the plugin for the component harness, which therefore runs on React 19 while DSH provides React 18 at run time (the client uses only hooks both share). CI runs the three checks for pull requests that change this directory, the root manifests or the lockfile, on Node 24, which DSH requires ([`integrations.yml`](../../.github/workflows/integrations.yml)). [SMOKE.md](./SMOKE.md) lists what to walk through on a real DSH desktop after installing the package.
+The plugin uses its own Vitest configuration. Its component tests and DSH both use React 19. The gateway test loads real Cordis, Typert registry and gateway packages and checks that an owner’s sign-in reaches the login endpoint. [CI](../../.github/workflows/integrations.yml) runs the plugin checks on Node 24. Follow the [desktop smoke checklist](./SMOKE.md) with a packed plugin and an isolated profile.
 
 ### Releasing
 
@@ -106,6 +106,6 @@ The account needs publish rights on `@smartdoca` and two-factor authentication; 
 
 ## Version constraints
 
-- `engines.dsh` is pinned to `>=0.2.2-rc.2 <0.3.0`. The pre-release tag has to be part of the range, otherwise `0.2.2-rc.x` does not match `>=0.2.2`. Verify before widening it after a DSH upgrade.
-- Runtime dependencies are pinned exactly. `@deepseek-ai/cordis` is a development dependency only: at run time DSH provides Cordis, so the plugin's DSH types are written by hand and checked against the DSH source on every upgrade: `src/dsh-types.ts` for the host half, and `client/index.ts`, `client/tabs.tsx` and `dsh-primitives.d.ts` for the client half. The Typert protocol's own types are not re-declared; they come from the pinned `@deepseek-ai/dsh-typert-protocol`.
-- `engines.node` is `>=24.9` because DSH requires it. On an older Node, pnpm reports an unsupported engine for this package during `pnpm install` and whenever one of its scripts runs. That is a warning: neither the install nor the checks are stopped by it.
+- Use `npm view @deepseek-ai/dsh@latest version` to identify the upstream target. Pin `engines.dsh` to that exact version, including any prerelease suffix. DSH includes prereleases in range checks, so a bound such as `<0.3.0` also admits `0.3.0-rc.4`.
+- Pin Typert, `dsh-error`, the test gateway and the test registry to the same release number as DSH. Individual npm tags can differ. Check Cordis and Schemastery against the host. DSH supplies Cordis at runtime. Recheck the host types in `src/dsh-types.ts`, the client interfaces and the shared modules in `build.mjs` on each update.
+- The current host requires Node `^24.22.3 || >=26.13.1`. Update the lockfile and installation notes alongside the manifest. Run `pnpm check:dsh-doca` and test the tarball before declaring support for a new DSH release.

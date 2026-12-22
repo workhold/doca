@@ -3,7 +3,7 @@
  *
  * Hand-declared on purpose: every typed import from a moving
  * `@deepseek-ai/*` package is a drift surface against `engines.dsh`. These
- * declarations mirror the shapes verified in DSH 0.2.2-rc.2
+ * declarations mirror the shapes verified in DSH 0.3.0-rc.4
  * (`packages/core/tools/src/contracts.ts`); widen deliberately, never by
  * accident.
  */
@@ -42,7 +42,7 @@ export type ToolExecutionResult =
       readonly value?: never
     }
 
-/** The execution context DSH hands a tool body (`ToolRunContext` in 0.2.2-rc.2). */
+/** The execution context DSH hands a tool body (`ToolRunContext` in 0.3.0-rc.4). */
 export interface ToolRunContext {
   /** Caller-owned cancellation; tool work must observe it. */
   readonly signal: AbortSignal
@@ -61,7 +61,7 @@ export interface ConfigEditor {
   configuration?(): Array<{ entry: ConfigEntry; inherited: Record<string, unknown>; override: Record<string, unknown> }>
 }
 
-/** Per-call filesystem sandbox policy (`SandboxExecutionPolicy` in 0.2.2-rc.2). */
+/** Per-call filesystem sandbox policy (`SandboxExecutionPolicy` in 0.3.0-rc.4). */
 export interface SandboxPolicy {
   readonly mode: 'read-only' | 'workspace-write' | 'danger-full-access'
   readonly workspaceRoot: string

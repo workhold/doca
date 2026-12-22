@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
 
-// DSH accepts any client bundle whose entire body is wrapped in this exact
-// shape (verified against packages/client/tsdown.client.ts:941-947 in DSH
-// 0.2.2-rc.2): a single CJS file registered via the module loader.
+// DSH loads the client as a single CJS file registered via the module loader.
 // Everything NOT listed in `external` is inlined — a require() the browser
 // module table cannot answer is a loud runtime throw. The seed table is the
 // DSH web shell's PLATFORM_MODULES; assert against it when targeting a new

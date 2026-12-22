@@ -10,7 +10,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DocumentTab, ensureWebsiteSession, HomeTab, type DocRemote, type PanelDesktopBridge, type WebsiteSession } from '../client/tabs.js'
+import { DocaSitePanel, DocumentTab, ensureWebsiteSession, HomeTab, type DocRemote, type PanelDesktopBridge, type WebsiteSession } from '../client/tabs.js'
 import { websiteUrl } from '../client/site-address.js'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -211,7 +211,7 @@ interface Mounted { unmount: () => Promise<void> }
 /** Every root of the running test, unmounted after it however it ended: a guest left registered would answer later session probes. */
 const mounted: Array<() => Promise<void>> = []
 
-async function mountHome(doca: DocRemote, extra: Record<string, unknown> = {}): Promise<Mounted> {
+async function mountHome(doca: DocRemote, extra: Record<string, unknown> = {}, surface: 'sidebar' | 'panel' = 'sidebar'): Promise<Mounted> {
   const host = document.createElement('div')
   document.body.append(host)
   const root: Root = createRoot(host)
@@ -246,7 +246,11 @@ async function mountHome(doca: DocRemote, extra: Record<string, unknown> = {}): 
     },
     ...extra,
   }
-  await act(async () => { root.render(createElement(HomeTab, props)) })
+  await act(async () => {
+    root.render(surface === 'panel'
+      ? createElement(DocaSitePanel, { ...props, backToConversation: () => {}, hostInSidebar: () => false, resolveWorkspace: props.resolveWorkspaceFor })
+      : createElement(HomeTab, props))
+  })
   await flush()
   return { unmount }
 }
@@ -310,6 +314,22 @@ afterEach(async () => {
     vi.unstubAllGlobals()
     document.body.replaceChildren()
   }
+})
+
+describe('the Web host without a desktop browser bridge', () => {
+  it.each(['panel', 'sidebar'] as const)('shows a connected identity in the %s without a failed guest', async surface => {
+    const doca = docaMock({ identitiesList: listed([identity('id-a', A, 'ua')], 'id-a') })
+    await mountHome(doca, { desktop: undefined, canOpenSidebarBrowser: false }, surface)
+    expect(text()).not.toContain('[doca.site.failed]')
+    expect(row(hostA()).classList.contains('active')).toBe(true)
+    expect(button('[doca.site.refresh]')).toBeUndefined()
+    if (surface === 'sidebar') {
+      await click(button('[doca.site.showActivity]'), 'show activity')
+      expect(text()).toContain('[doca.activity.empty]')
+      await click(button('[doca.site.showActivity]'), 'return to identities')
+      expect(identities()).toBe(true)
+    }
+  })
 })
 
 describe('the loading cover', () => {

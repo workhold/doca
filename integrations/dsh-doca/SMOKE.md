@@ -2,7 +2,7 @@
 
 # Smoke checklist on a real DSH desktop
 
-Install the package into a DSH desktop (`>=0.2.2-rc.2 <0.3.0`) with `dsh plugin --profile <name> add <tarball>`, then walk through this list. Record pass, fail or skipped for each item, and where the evidence is.
+Use the exact DSH version declared in the tarball’s `engines.dsh` (`0.3.0-rc.4` for plugin `0.2.0`). Confirm that an earlier release is rejected without an exemption. On the target desktop, install with `dsh plugin --profile <name> add <tarball>`. Record pass, fail or skipped for each check and where the evidence is.
 
 Use an isolated DSH home and a local Doca development instance. Never run this against a real account or real documents.
 

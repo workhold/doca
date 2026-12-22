@@ -1,4 +1,5 @@
 import { Client, SdkError, SdkHttpError, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import pkg from '../../package.json' with { type: 'json' }
 import type { DocaWire, DocaWireError, WireCall, WireInitializeResult, WireResult } from './types.js'
 import { mapHttpStatus } from './types.js'
 import { ok } from './result.js'
@@ -129,7 +130,7 @@ export class HttpDocaWire implements DocaWire {
   private async connect(): Promise<Client> {
     const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(CONNECT_TIMEOUT_MS)])
     const client = new Client(
-      { name: this.options.clientName ?? '@smartdoca/dsh-doca', version: this.options.clientVersion ?? '0.1.0' },
+      { name: this.options.clientName ?? pkg.name, version: this.options.clientVersion ?? pkg.version },
       { capabilities: {}, versionNegotiation: { mode: 'auto' } },
     )
     const transport = new StreamableHTTPClientTransport(new URL(this.endpoint), {

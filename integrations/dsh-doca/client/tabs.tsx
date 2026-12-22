@@ -484,7 +484,7 @@ const SESSION_PROBE = `fetch('/api/v1/bootstrap', { credentials: 'include' }).th
 function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl, noteUrl, attempt, urlRef, urlGetterRef, identityRef, navigateRef, refreshRef, onPhase, onAuth, visible, openInBrowser, children }: {
   t: DocaTranslate
   doca: DocRemote
-  desktop?: PanelDesktopBridge
+  desktop: PanelDesktopBridge
   resolveWorkspace: (signal: AbortSignal) => Promise<string | undefined>
   resolveUrl: (signal: AbortSignal) => Promise<SiteUrlResult>
   /** Page another surface handed over; honoured when it belongs to the configured site. */
@@ -547,7 +547,7 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
       current?.remove()
       const pending = lease
       lease = undefined
-      if (pending !== undefined && desktop !== undefined && !released) {
+      if (pending !== undefined && !released) {
         released = true
         void desktop.release(pending).catch(() => {})
       }
@@ -576,7 +576,7 @@ function SiteGuest({ t, doca, desktop, resolveWorkspace, resolveUrl, initialUrl,
         }
         if (run.signal.aborted) return
         const site = typeof settled === 'string' ? settled : undefined
-        if (desktop === undefined || workspace === undefined || site === undefined) {
+        if (workspace === undefined || site === undefined) {
           urlRef.current = site
           applyPhase('failed')
           return
@@ -1359,8 +1359,8 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, openInBrowser
     (signal: AbortSignal) => resolveWorkspaceFor?.(sessionId, signal) ?? Promise.resolve(undefined),
     [sessionId, resolveWorkspaceFor],
   )
-  const surface = needSetup || editing
-  const showActivity = !surface && section === 'activity'
+  const showActivity = !needSetup && !editing && section === 'activity'
+  const surface = !showActivity && (desktop === undefined || needSetup || editing)
   const toggleEditing = (): void => {
     setEditing(value => !value)
     // Re-read the connection so the form prefills from the site actually connected.
@@ -1374,8 +1374,8 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, openInBrowser
           onClick={() => setSection(value => value === 'site' ? 'activity' : 'site')}>
           <IconDeliverDocRegular size={15} />
         </IconButton>
-        <IconButton label={t('doca.site.refresh')} onClick={() => refreshRef.current?.()}><IconRefreshOutlineRegular size={15} /></IconButton>
-        <IconButton label={t('doca.connection.edit')} onClick={toggleEditing}><IconSettingsOutlineRegular size={15} /></IconButton>
+        {desktop && <IconButton label={t('doca.site.refresh')} onClick={() => refreshRef.current?.()}><IconRefreshOutlineRegular size={15} /></IconButton>}
+        {desktop && <IconButton label={t('doca.connection.edit')} onClick={toggleEditing}><IconSettingsOutlineRegular size={15} /></IconButton>}
         {openInPanel && <IconButton label={t('doca.nav.openInPanel')} onClick={openInPanel}><IconPanelLeftOutlineRegular size={15} /></IconButton>}
       </div>
     </header>
@@ -1383,7 +1383,7 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, openInBrowser
       openDocument={id => tab.actions.openResource(`${DOCUMENT_ADDRESS}${encodeURIComponent(id)}`)} /></div>}
     {/* The guest stays mounted under the activity view and the identity surface, so
         the open page survives both and the silent sign-in can run underneath. */}
-    <div className={surface || showActivity ? 'doca-home-guest-collapsed' : 'doca-home-guest'}>
+    {desktop && <div className={surface || showActivity ? 'doca-home-guest-collapsed' : 'doca-home-guest'}>
       <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
         identityRef={pendingIdentityRef} navigateRef={navigateRef} refreshRef={refreshRef} onPhase={setPhase} visible={!surface && !showActivity} onAuth={setAuthed}
         openInBrowser={openInBrowser}
@@ -1393,7 +1393,7 @@ export function HomeTab({ useTabInfo, doca, sessionId, t, desktop, openInBrowser
           <Notice t={t} title={t('doca.site.failed')} retry={bump} action={{ label: t('doca.identity.chooseOther'), run: () => setEditing(true) }} />
         </div>}
       </SiteGuest>
-    </div>
+    </div>}
     {surface && <div className="doca-site-form doca-home-surface">
       <IdentityHero t={t} />
       <div className="doca-hero-content">
@@ -1430,7 +1430,7 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, openInBrow
   const { attempt, phase, setPhase, setAuthed, authLoss, bump, urlRef, urlGetterRef, navigateRef, refreshRef, pendingIdentityRef, resolveUrlForGuest, needSetup, listVersion } = site
   const closeForm = useCallback((): void => setAdding(false), [])
   useNoFormForCompany(authLoss, closeForm)
-  const surface = needSetup || editing
+  const surface = desktop === undefined || needSetup || editing
   const toggleEditing = (): void => {
     setEditing(value => !value)
     // Re-read the connection so the form prefills from the site actually connected.
@@ -1439,23 +1439,23 @@ export function DocaSitePanel({ t, doca, backToConversation, desktop, openInBrow
   return <section className="doca-site" aria-label={t('doca.tab.home.title')}>
     <header className="doca-site-header" data-window-drag="">
       <Button size="sm" onClick={backToConversation} icon={<IconChevronLeftOutlineRegular size={16} />}>{t('doca.nav.backToConversation')}</Button>
-      <IconButton label={t('doca.site.refresh')} onClick={() => refreshRef.current?.()}><IconRefreshOutlineRegular size={15} /></IconButton>
+      {desktop && <IconButton label={t('doca.site.refresh')} onClick={() => refreshRef.current?.()}><IconRefreshOutlineRegular size={15} /></IconButton>}
       <span className="doca-site-title"><DocaMark />{t('doca.tab.home.title')}</span>
-      <Tooltip label={t('doca.connection.edit')} side="bottom" delayMs={500} portal>
+      {desktop && <Tooltip label={t('doca.connection.edit')} side="bottom" delayMs={500} portal>
         <Button size="sm" className="doca-icon-button" aria-label={t('doca.connection.edit')} aria-expanded={editing}
           onClick={toggleEditing} icon={<IconSettingsOutlineRegular size={15} />} />
-      </Tooltip>
+      </Tooltip>}
       <Button size="sm" onClick={() => hostInSidebar(urlGetterRef.current())}>{t('doca.site.openInSidebar')}</Button>
     </header>
     <div className="doca-site-main">
-      <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
+      {desktop && <SiteGuest t={t} doca={doca} desktop={desktop} attempt={attempt} urlRef={urlRef} urlGetterRef={urlGetterRef}
         identityRef={pendingIdentityRef} navigateRef={navigateRef} refreshRef={refreshRef} onPhase={setPhase} visible={!surface} onAuth={setAuthed}
         openInBrowser={openInBrowser}
         resolveWorkspace={resolveWorkspace} resolveUrl={resolveUrlForGuest} initialUrl={() => site.entryUrl() ?? initialUrl()} noteUrl={noteUrl}>
         {phase === 'failed' && urlRef.current !== undefined && <div className="doca-site-status">
           <Notice t={t} title={t('doca.site.failed')} retry={bump} action={{ label: t('doca.identity.chooseOther'), run: () => setEditing(true) }} />
         </div>}
-      </SiteGuest>
+      </SiteGuest>}
       {surface && <div className="doca-site-status doca-site-form">
         <IdentityHero t={t} />
         <div className="doca-hero-content">

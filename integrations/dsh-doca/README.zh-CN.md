@@ -4,7 +4,7 @@
 
 Doca 的官方 DeepSeek Harness（DSH）插件。在 DSH 的对话里，模型可以阅读、搜索和编辑 Doca 文档、与 Doca 站点交换文件；你也可以不离开 DSH 就打开 Doca 站点本身。
 
-**状态**：正式版 `0.1.0`，与最后一个开发版本 `0.1.0-dev.66` 的代码相同。已发布到 npm（包名 `@smartdoca/dsh-doca`），同一个安装包也附在 GitHub Release 上，见[安装](#安装)。这个目录是仓库根 workspace 里的一个包：在仓库根目录执行 `pnpm check` 会运行插件的类型检查、测试和构建，改动这个目录的 PR 也会在 CI 里运行它们。变更规格见 `specs/020-dsh-doca-sidebar` 至 `specs/024-dsh-doca-identities`。
+**DSH 版本支持。** DeepSeek Harness 上游更新频繁，Doca 插件会尽量跟进最新版本，不兼容旧版 DSH。每个插件版本只适配一个明确的 DSH 版本。升级前请先核对两者是否匹配。
 
 ## 功能
 
@@ -17,12 +17,12 @@ Doca 的官方 DeepSeek Harness（DSH）插件。在 DSH 的对话里，模型�
 
 ## 安装
 
-插件发布在 npm 上，包名 [`@smartdoca/dsh-doca`](https://www.npmjs.com/package/@smartdoca/dsh-doca)。当前的正式版是 `0.1.0`，同一个安装包（`smartdoca-dsh-doca-<版本>.tgz`）也附在它的 [GitHub Release](https://github.com/workhold/doca/releases/tag/dsh-doca-v0.1.0) 上。
+**当前源码中的插件 `0.2.0` 仅适配 DSH `0.3.0-rc.4`。** 旧插件 `0.1.0` 在这个版本的 DSH 中能显示入口，但无法登录（[#283](https://github.com/workhold/doca/issues/283)）。源码更新可能早于发布，安装前请核对 [npm](https://www.npmjs.com/package/@smartdoca/dsh-doca) 上的版本或 [GitHub 发布说明](https://github.com/workhold/doca/releases)。
 
-- **要求。** DeepSeek Harness `0.2.2-rc.2` 及以上、低于 `0.3.0`，即 `engines.dsh` 的范围；嵌入的站点视图需要 Harness 桌面端。Doca 站点上有你的账号，并且在站点的个人设置里开启了「开启个人 MCP」：插件连接时会自己创建个人 MCP 服务，这个开关关着时 Doca 会拒绝插件的调用。窄版式需要站点运行 Doca 0.3.2 及以上，在 DSH 里使用表格的复制和剪切需要 0.3.6 及以上。
+- **要求。** 嵌入的站点视图需要 Harness 桌面端。请在 Doca 的个人设置中打开「开启个人 MCP」，让插件在连接时创建个人 MCP 服务。窄版式需要站点运行 Doca 0.3.2 及以上，在 DSH 里使用表格的复制和剪切需要 Doca 0.3.6 及以上。
 - **安装。** 在 DeepSeek Harness 里打开「插件 → 添加插件」，输入包名 `@smartdoca/dsh-doca`，确认安装。也可以粘贴 GitHub Release 附件的安装地址（以 `.tgz` 结尾）。
 - **连接站点。** 从任一处 Doca 入口进入，填写站点地址、用户名和密码；见[连接站点](#连接站点)。
-- **升级。** 用同样的方式按包名添加新版本。DSH 提示插件已安装时，先卸载再添加：卸载只移除插件包，不改写插件配置和凭据库，已保存的站点会保留（在 DSH `0.2.3-alpha.3` 上实测）。
+- **升级。** 升级 DSH 时请安装与之匹配的插件。若新版本还没有对应插件，请等待适配。保留现有配置和凭据，不要跳过 DSH 的版本检查。
 
 ## 入口
 
@@ -82,7 +82,7 @@ pnpm check:dsh-doca          # 类型检查、测试和构建；仓库的 `pnpm 
 
 测试也在类型检查的范围内：`tsconfig.test.json` 用界面半部的编译选项检查 `test/` 和 `vitest.config.ts`，与宿主、界面两个程序并列，所以测试的类型和它所检验的代码不再匹配时，`check` 在 vitest 运行之前就会失败。
 
-测试沿用本目录自己的 `vitest.config.ts` 和 vitest 版本。根目录的 vitest 配置（应用使用的 setup 文件和别名）不作用于它们。`react`、`react-dom` 和 `jsdom` 是插件自己的开发依赖，供组件测试使用；因此组件测试跑在 React 19 上，而 DSH 运行时提供的是 React 18（界面代码只用了两者共有的 hook）。改动这个目录、根目录的清单或锁文件的 PR，CI 会在 Node 24（DSH 的要求）上运行这三项检查（[`integrations.yml`](../../.github/workflows/integrations.yml)）。装好包之后在真实的 DSH 桌面端要走一遍的清单见 [SMOKE.md](./SMOKE.md)。
+插件使用独立的 Vitest 配置，组件测试和 DSH 均使用 React 19。网关测试加载真实的 Cordis、Typert 注册表和网关，验证所有者发起的登录能到达登录接口。[CI](../../.github/workflows/integrations.yml) 在 Node 24 上执行插件检查。打包后用隔离配置按[桌面端冒烟清单](./SMOKE.zh-CN.md)验证。
 
 ### 发布
 
@@ -106,6 +106,6 @@ npm publish ./smartdoca-dsh-doca-<版本>.tgz --access public --registry=https:/
 
 ## 版本约束
 
-- `engines.dsh` 锁定 `>=0.2.2-rc.2 <0.3.0`。预发布号必须写进范围，否则 `0.2.2-rc.x` 匹配不上 `>=0.2.2`。升级 DSH 后先验证再放宽。
-- 运行时依赖精确固定版本。`@deepseek-ai/cordis` 只是开发依赖：运行时由 DSH 提供 Cordis，所以插件用到的 DSH 类型都是手写的，每次升级都对照 DSH 源码核实——宿主半部在 `src/dsh-types.ts`，界面半部在 `client/index.ts`、`client/tabs.tsx` 和 `dsh-primitives.d.ts`。Typert 协议自身的类型没有重写，来自精确固定的运行时依赖 `@deepseek-ai/dsh-typert-protocol`。
-- `engines.node` 是 `>=24.9`，同样来自 DSH 的要求。在更旧的 Node 上，`pnpm install` 和每次运行这个包的脚本时，pnpm 都会提示它的引擎不受支持。这只是警告：安装和检查都不会因此中止。
+- 用 `npm view @deepseek-ai/dsh@latest version` 确认上游目标版本。将 `engines.dsh` 精确固定到该版本，保留预发布后缀。DSH 检查版本范围时会计入预发布版，因此 `<0.3.0` 也会放行 `0.3.0-rc.4`。
+- Typert、`dsh-error`、测试用的网关和注册表都固定到与 DSH 相同的版本号，各包的 npm 标签可能不同。按宿主依赖核对 Cordis 和 Schemastery。运行时由 DSH 提供 Cordis。每次升级都要核对 `src/dsh-types.ts` 中的宿主类型、客户端接口和 `build.mjs` 中的共享模块。
+- 当前宿主要求 Node `^24.22.3 || >=26.13.1`。更新插件清单时同步更新锁文件和安装说明，运行 `pnpm check:dsh-doca` 并验证安装包，再声明支持新版 DSH。

@@ -2,7 +2,7 @@
 
 # 真实 DSH 桌面端冒烟清单
 
-用 `dsh plugin --profile <name> add <tarball>` 把包装进 DSH 桌面端（`>=0.2.2-rc.2 <0.3.0`），然后按本清单逐项走一遍。每一项记录通过、失败或跳过，以及证据在哪里。
+按安装包的 `engines.dsh` 核对版本（插件 `0.2.0` 对应 DSH `0.3.0-rc.4`）。先确认旧版 DSH 在没有豁免的情况下拒绝该插件，再用 `dsh plugin --profile <name> add <tarball>` 把包装进目标桌面端。每一项记录通过、失败或跳过，以及证据在哪里。
 
 使用隔离的 DSH home 和本地的 Doca 开发实例。不要拿真实账号或真实文档来做。
 

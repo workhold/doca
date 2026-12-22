@@ -4,6 +4,7 @@ import { SdkError, SdkErrorCode, SdkHttpError } from '@modelcontextprotocol/clie
 import { classifyTransportError, HttpDocaWire } from '../src/wire/http-adapter.js'
 import { ContextPool } from '../src/contexts/contexts.js'
 import { putFiles } from '../src/transfer/transfer.js'
+import pkg from '../package.json' with { type: 'json' }
 
 /** Doca's HTTP error body: `{message, requestId}` (apps/server/src/app/create-app.ts). */
 const DOCA_401_BODY = JSON.stringify({ message: 'Invalid MCP token', requestId: 'req-12' })
@@ -131,10 +132,16 @@ describe('HttpDocaWire against a local HTTP server (real SDK transport)', () => 
   let base = ''
   let status = 401
   let body = DOCA_401_BODY
+  let clientInfo: unknown
   beforeAll(async () => {
     server = createServer((request, response) => {
-      request.on('data', () => {})
+      let data = ''
+      request.on('data', chunk => { data += chunk })
       request.on('end', () => {
+        if (data) {
+          const rpc = JSON.parse(data)
+          if (rpc.method === 'initialize') clientInfo = rpc.params.clientInfo
+        }
         response.setHeader('content-type', 'application/json')
         response.statusCode = status
         response.end(body)
@@ -146,6 +153,19 @@ describe('HttpDocaWire against a local HTTP server (real SDK transport)', () => 
     base = `http://127.0.0.1:${address.port}`
   })
   afterAll(async () => { await new Promise(resolve => server.close(resolve)) })
+
+  it('identifies the installed plugin release in the MCP handshake', async () => {
+    // A server that rejects discovery makes the SDK send initialize.
+    status = 400
+    body = '{}'
+    const wire = new HttpDocaWire({ serverUrl: base, token: 'fixture' })
+    try {
+      await wire.initialize()
+      expect(clientInfo).toMatchObject({ name: pkg.name, version: pkg.version })
+    } finally {
+      wire.close()
+    }
+  })
 
   it('a 401 with a Doca body is unauthorized carrying the body message', async () => {
     status = 401

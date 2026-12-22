@@ -80,8 +80,14 @@ export async function apply(ctx: UiContext): Promise<void> {
 
 function registerUi(ctx: UiContext): void {
   const { doca: remote } = ctx.remote as TypertClientRemote & { doca: DocaNamespace }
+  let panelSite = ''
   const doca: DocRemote = {
-    status: async (signal) => unwrap(await remote.status(signal)),
+    status: async (signal) => {
+      // The Web host reads status through the identity list and never mounts a guest.
+      const result = unwrap(await remote.status(signal))
+      if (result.ok && !signal?.aborted) panelSite = result.value.serverUrl
+      return result
+    },
     refresh: async (signal) => unwrap(await remote.refresh(signal)),
     search: async (args, signal) => unwrap(await remote.search(args, signal)),
     document: async (args, signal) => unwrap(await remote.document(args, signal)),
@@ -142,7 +148,6 @@ function registerUi(ctx: UiContext): void {
     if (first !== undefined) return `cwd:${first.path}`
     return lastSessionId !== undefined ? `session:${lastSessionId}` : undefined
   }
-  let panelSite = ''
   /** The site's compact start page, `null` when the connection has settled without
    * one (unconfigured, or configured but unreachable), `undefined` while the answer
    * is still unknown (the status query itself failed, e.g. during a host reload). */
@@ -151,7 +156,6 @@ function registerUi(ctx: UiContext): void {
     // owned by the surface hand-off and is not touched here.
     const status = await doca.status(signal)
     if (!status.ok) return undefined
-    panelSite = status.value.serverUrl
     if (status.value.state !== 'ready') return null
     return websiteUrl(status.value.serverUrl) ?? null
   }

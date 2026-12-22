@@ -24,7 +24,7 @@ export interface Outcome {
 }
 
 /**
- * Classify a final DSH tool result. Verified against DSH 0.2.2-rc.2's
+ * Classify a final DSH tool result. Verified against DSH 0.3.0-rc.4's
  * pipeline: `tools/result` fires for every terminal outcome, denials carry
  * `ApprovalError` identity codes, cancellations carry `AbortError` codes
  * (packages/core/tools/src/pipeline.ts).
