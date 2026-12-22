@@ -2,13 +2,13 @@ import { Type } from "@sinclair/typebox";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { aiConfig } from "@core/modules/ai/config.js";
-import { processProjections } from "@core/modules/automation/jobs.js";
 import {
   annotateWebSources,
   enqueueKnowledge,
   enqueueMissingKnowledge,
   hideKnowledgeLink,
   knowledgeGraph,
+  processKnowledgeProjections,
   rebuildKnowledge,
   recordKnowledgeFeedback,
   searchKnowledgeChunks,
@@ -36,15 +36,9 @@ export function registerKnowledge(
   const content = createContent(db);
   let stopped = false;
   let processing: Promise<void> | null = null;
-  const rebuild = async (payload: Record<string, unknown>) => {
-    const kind = String(payload.kind ?? "");
-    const id = String(payload.id ?? "");
-    if (!kind || !id) return;
-    await rebuildKnowledge(db, kind, id, options.indexer);
-  };
   const drain = async () => {
     if (processing || stopped) return;
-    processing = Promise.resolve(processProjections(db, "knowledge", rebuild)).then(() => {})
+    processing = processKnowledgeProjections(db, options.indexer).then(() => {})
       .catch(() => {})
       .finally(() => {
         processing = null;
@@ -116,7 +110,7 @@ export function registerKnowledge(
   api.post<{Params:{id:string;subscriptionId:string}}>(`${sourceRoot}/subscriptions/:subscriptionId/detach`,{schema:{params:Type.Object({id:Type.String({format:"uuid"}),subscriptionId:Type.String({format:"uuid"})})}},req=>detachKnowledgeSource(db,auth(req),req.params.id,req.params.subscriptionId));
 
   api.get("/api/v1/knowledge/graph", async (req) => {
-    if (await enqueueMissingKnowledge(db)) await processProjections(db, "knowledge", rebuild);
+    if (await enqueueMissingKnowledge(db)) await processKnowledgeProjections(db, options.indexer);
     return knowledgeGraph(db, auth(req).id);
   });
 
