@@ -1,10 +1,11 @@
+import { richShortcuts, shortcutLabel } from "./office-shortcuts.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { Tooltip } from "antd";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RichTextEditorHandle, BlockType } from "@smartdoca/slate";
 import { FONT_FAMILIES } from "@smartdoca/slate";
-import { Editor, Range, Transforms, type Range as SlateRange } from "slate";
+import { Editor, Element, Range, Transforms, type Range as SlateRange } from "slate";
 import {
   Undo2,
   Redo2,
@@ -42,6 +43,13 @@ import { DocumentLinkControl } from "@web/features/documents/document-link-contr
 import { FileSourceDialog, FolderFilePicker } from "@web/features/files/files.js";
 import { fileUrl, type FileItem } from "@web/shared/api.js";
 import { documentUploadProblem } from "./document-upload.js";
+
+export function alignParagraph(editor: RichTextEditorHandle["editor"], align: "left" | "center" | "right") {
+  Transforms.setNodes(editor, { align }, {
+    match: (n) => Element.isElement(n) && Editor.isBlock(editor, n),
+    mode: "lowest",
+  });
+}
 
 export function EditorToolbar({
   handle,
@@ -159,11 +167,7 @@ export function EditorToolbar({
           }),
         ].length > 0,
       action: (h: RichTextEditorHandle) =>
-        Transforms.setNodes(
-          h.editor,
-          { align },
-          { match: (n) => Editor.isBlock(h.editor, n as any), mode: "lowest" },
-        ),
+        alignParagraph(h.editor, align),
     })),
   ];
   const button = (t: (typeof tools)[number], label = false) => (
@@ -621,6 +625,8 @@ export function EditorToolbar({
   const mobileEditor =
     typeof document !== "undefined" &&
     document.documentElement.dataset.editorShell === "mobile";
+  const hints = new Map(richShortcuts.map(([name, key]) => [tr(name), shortcutLabel(key)]));
+  const hint = (name: string) => hints.has(name) ? name + " (" + hints.get(name) + ")" : name;
   const mobileTools = new Set([
     tr("toolbar.block"),
     tr("toolbar.bold"),
@@ -660,7 +666,7 @@ export function EditorToolbar({
         {toolbarItems.slice(0, count).map((item) => (
           <Tooltip
             key={item.key}
-            title={item.key.endsWith("分隔") ? undefined : item.key}
+            title={item.key.endsWith("分隔") ? undefined : hint(item.key)}
             placement="top"
             mouseEnterDelay={0.3}
             mouseLeaveDelay={0}
@@ -686,7 +692,7 @@ export function EditorToolbar({
               {overflow.map((item) => (
                 <Tooltip
                   key={item.key}
-                  title={item.key}
+                  title={hint(item.key)}
                   placement="left"
                   mouseEnterDelay={0.3}
                   mouseLeaveDelay={0}

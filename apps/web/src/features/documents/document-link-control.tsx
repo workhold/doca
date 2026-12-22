@@ -24,7 +24,15 @@ export function DocumentLinkControl({
   return (
     <details
       ref={menu}
-      className="menu"
+      className="menu toolbar-link-menu"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        e.stopPropagation();
+        e.currentTarget.open = false;
+        const overflow = e.currentTarget.closest<HTMLDetailsElement>(".toolbar-overflow");
+        if (overflow) overflow.open = false;
+        handle?.commands.focus();
+      }}
       onToggle={(e) => {
         if (!e.currentTarget.open) {
           range.current?.unref();

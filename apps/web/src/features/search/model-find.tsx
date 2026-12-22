@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Search, ChevronUp, ChevronDown, Replace, X } from "lucide-react";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { useI18n } from "@web/shared/i18n.js";
-import { composingKey } from "./composition.js";
+import { composingKey, findShortcut } from "./composition.js";
 import { useDocumentSearchRequest } from "./use-document-search-request.js";
 import { useFindQuery } from "./use-find-query.js";
 export interface FindHandle<M> { find(query: string): M[] | Promise<M[]>; reveal(match: M): unknown; replace(match: M, text: string): unknown; replaceAll(query: string, text: string): unknown; }
@@ -47,7 +47,16 @@ export function ModelFind<M>({
   const input = useRef<HTMLInputElement>(null);
   const editable = useRef(canEdit);
   editable.current = canEdit;
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const close = () => {
+    setOpen(false);
+    returnFocus.current?.focus({ preventScroll: true });
+    returnFocus.current = null;
+  };
   const show = (replace = false) => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !active.closest(".document-find-panel"))
+      returnFocus.current = active;
     const opener = replace ? native.current.openReplace : native.current.openNative;
     if (opener) {
       setOpen(false);
@@ -55,26 +64,18 @@ export function ModelFind<M>({
       void opener().catch((e) => setError((e as Error).message));
       return;
     }
-    if (replace && editable.current) setExpanded(true);
+    setExpanded(replace && editable.current);
     setOpen(true);
     requestAnimationFrame(() => input.current?.focus());
   };
   useEffect(() => {
     setSlot(document.getElementById("document-search-slot"));
     const key = (e: KeyboardEvent) => {
-      if (composingKey(e)) return;
-      if (
-        !(e.metaKey || e.ctrlKey) ||
-        e.altKey ||
-        e.shiftKey ||
-        (e.target as HTMLElement).closest('[role="dialog"]')
-      )
-        return;
-      const command = e.key.toLowerCase();
-      if (command !== "f" && command !== "r") return;
+      const command = findShortcut(e);
+      if (!command) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      show(command === "r");
+      show(command === "replace");
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
@@ -146,7 +147,7 @@ export function ModelFind<M>({
             aria-label={t("doc.find")}
             onKeyDown={(e) => {
               if (gate.composing || composingKey(e.nativeEvent)) return;
-              if (e.key === "Escape") setOpen(false);
+              if (e.key === "Escape") close();
               if (e.key === "Enter") {
                 e.preventDefault();
                 move(e.shiftKey ? -1 : 1);
@@ -191,7 +192,7 @@ export function ModelFind<M>({
             <button
               className="icon"
               aria-label={t("doc.findClose")}
-              onClick={() => setOpen(false)}
+              onClick={close}
             >
               <X size={16} />
             </button>
