@@ -17,6 +17,7 @@ import {
 } from "@core/modules/discovery/search-intent.js";
 import { textMentionsTopic } from "@core/modules/discovery/search-excerpts.js";
 import { FileGlyph, type FileLocation } from "@web/features/files/files.js";
+import { readErrorMessage, readWorkspacePage } from "@web/shared/workspace-read.js";
 import { useI18n } from "@web/shared/i18n.js";
 import type { MessageKey } from "@doca/i18n";
 import "@web/features/search/search.css";
@@ -139,6 +140,10 @@ function CompactResultText({ text, query }: { text: string; query: string }) {
   matches.sort((a, b) => a.start - b.start);
   return <MatchedText text={excerpt} matches={matches} />;
 }
+function readSearchPage<T>(path: string, signal: AbortSignal, aiSearch: boolean) {
+  return aiSearch ? api<T>(path, "GET", undefined, signal) : readWorkspacePage<T>(path, signal);
+}
+
 const empty: SearchPage = { items: [], total: 0, nextOffset: null };
 type SearchPanelProps = {
   initialLibraryIds?: string[];
@@ -211,16 +216,18 @@ export function SearchPanel({
     [libraryRetry, setLibraryRetry] = useState(0),
     [data, setData] = useState<SearchPage>(empty),
     [fileResults, setFileResults] = useState<FileSearchResult[]>([]),
-    [error, setError] = useState(""),
+    [documentError, setDocumentError] = useState(""),
+    [fileError, setFileError] = useState(""),
+    [filesLoading, setFilesLoading] = useState(false),
     [aiUnavailable, setAiUnavailable] = useState(""),
-    [loading, setLoading] = useState(false);
+    [documentsLoading, setDocumentsLoading] = useState(false);
   const [contentResults, setContentResults] = useState<ContentItem[]>([]);
   const [contentSearchError, setContentSearchError] = useState("");
   const [contentSources, setContentSources] = useState<ContentSourceDescriptor[]>([]);
   const [contentCatalogError, setContentCatalogError] = useState("");
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
   const [contentLoading, setContentLoading] = useState(false);
-  const searchLoading = loading || contentLoading;
+  const searchLoading = documentsLoading || filesLoading || contentLoading;
   useEffect(() => {
     if (compact) return;
     const controller = new AbortController();
@@ -322,9 +329,11 @@ export function SearchPanel({
   });
   owners.forEach((u) => fileParams.append("ownerIds", u.id));
   libraryIds.forEach((id) => fileParams.append("libraryIds", id));
-  const query = params.toString(),
-    currentQuery = useRef(query);
-  currentQuery.current = query;
+  const query = params.toString();
+  const fileQuery = fileParams.toString();
+  const searchRequest = useRef<AbortController | null>(null);
+  const fetchDocuments = !waitingForAiQuery && layout.showDocuments;
+  const fetchFiles = !waitingForAiQuery && (layout.showFileHits || layout.nestFiles) && !!searchText.trim();
   useEffect(() => {
     const c = new AbortController();
     setLibrariesLoading(true);
@@ -333,10 +342,8 @@ export function SearchPanel({
       const all: Resource[] = [];
       let cursor: string | undefined;
       do {
-        const p: Page = await api(
+        const p = await readWorkspacePage<Page>(
           "/resources?scope=libraries" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
-          "GET",
-          undefined,
           c.signal,
         );
         all.push(...p.items);
@@ -345,7 +352,7 @@ export function SearchPanel({
       if (!c.signal.aborted) setLibraries(all);
     })()
       .catch((e) => {
-        if (e.name !== "AbortError") setLibraryError(e.message);
+        if (!c.signal.aborted) setLibraryError(readErrorMessage(e, t));
       })
       .finally(() => {
         if (!c.signal.aborted) setLibrariesLoading(false);
@@ -354,51 +361,39 @@ export function SearchPanel({
   }, [libraryRetry]);
   useEffect(() => {
     const c = new AbortController();
-    setLoading(!waitingForAiQuery);
-    setError("");
+    searchRequest.current = c;
+    const { signal } = c;
+    setDocumentsLoading(fetchDocuments);
+    setFilesLoading(fetchFiles);
+    setDocumentError("");
+    setFileError("");
     setAiUnavailable("");
     setData(empty);
     setFileResults([]);
     if (resultList.current) resultList.current.scrollTop = 0;
-    if (waitingForAiQuery) return () => c.abort();
-    const timer = setTimeout(
-      () =>
-        void Promise.all([
-          layout.showDocuments
-            ? api<SearchPage>("/search/documents?" + query, "GET", undefined, c.signal).catch((e) => {
-                if (e.name === "AbortError") throw e;
-                if (aiSearch) {
-                  setAiUnavailable(e.message);
-                  return empty;
-                }
-                throw e;
-              })
-            : Promise.resolve(empty),
-          (layout.showFileHits || layout.nestFiles) &&
-          searchText.trim()
-            ? api<{ items: FileSearchResult[] }>("/files/search?" + fileParams, "GET", undefined, c.signal)
-            : Promise.resolve({ items: [] as FileSearchResult[] }),
-
-        ])
-          .then(([page, files]) => {
-            if (!c.signal.aborted) {
-              setData(page);
-              setFileResults(files.items);
-            }
+    const timer = setTimeout(() => {
+      if (fetchDocuments) {
+        void readSearchPage<SearchPage>("/search/documents?" + query, signal, aiSearch)
+          .then(page => { if (!signal.aborted) setData(page); })
+          .catch(e => {
+            if (signal.aborted) return;
+            if (aiSearch) setAiUnavailable(readErrorMessage(e, t));
+            else setDocumentError(readErrorMessage(e, t));
           })
-          .catch((e) => {
-            if (e.name !== "AbortError") setError(e.message);
-          })
-          .finally(() => {
-            if (!c.signal.aborted) setLoading(false);
-          }),
-      180,
-    );
+          .finally(() => { if (!signal.aborted) setDocumentsLoading(false); });
+      }
+      if (fetchFiles) {
+        void readSearchPage<{ items: FileSearchResult[] }>("/files/search?" + fileQuery, signal, aiSearch)
+          .then(files => { if (!signal.aborted) setFileResults(files.items); })
+          .catch(e => { if (!signal.aborted) setFileError(readErrorMessage(e, t)); })
+          .finally(() => { if (!signal.aborted) setFilesLoading(false); });
+      }
+    }, 180);
     return () => {
       clearTimeout(timer);
       c.abort();
     };
-  }, [aiSearch, waitingForAiQuery, contentMode, selectedSourceId, query, searchAttempt, fileParams.toString()]);
+  }, [aiSearch, fetchDocuments, fetchFiles, contentMode, selectedSourceId, query, searchAttempt, fileQuery]);
   useEffect(() => {
     const controller = new AbortController();
     setContentResults([]);
@@ -431,21 +426,22 @@ export function SearchPanel({
     } catch (reason) { setContentSearchError((reason as Error).message); }
   }
   async function more() {
-    if (data.nextCursor == null && data.nextOffset == null) return;
-    setLoading(true);
+    const signal = searchRequest.current?.signal;
+    if (!signal || signal.aborted || documentsLoading || !fetchDocuments ||
+        (data.nextCursor == null && data.nextOffset == null)) return;
+    setDocumentsLoading(true);
+    setDocumentError("");
     try {
       const page = data.nextCursor
         ? "&cursor=" + encodeURIComponent(data.nextCursor)
         : "&offset=" + data.nextOffset;
-      const p = await api<SearchPage>(
-        "/search/documents?" + query + page,
-      );
-      if (currentQuery.current === query)
+      const p = await readSearchPage<SearchPage>("/search/documents?" + query + page, signal, aiSearch);
+      if (!signal.aborted)
         setData((old) => ({ ...p, total: p.total ?? old.total, items: [...old.items, ...p.items] }));
     } catch (e) {
-      if (currentQuery.current === query) setError((e as Error).message);
+      if (!signal.aborted) setDocumentError(readErrorMessage(e, t));
     } finally {
-      if (currentQuery.current === query) setLoading(false);
+      if (!signal.aborted) setDocumentsLoading(false);
     }
   }
   const { nestFiles, showFileHits } = layout;
@@ -484,6 +480,9 @@ export function SearchPanel({
         onSubmit={(e) => {
           e.preventDefault();
           if (q.trim() && !searchLoading) {
+            // Disabling the focused submit button would send Escape to the page behind the dialog.
+            if (document.activeElement instanceof HTMLButtonElement)
+              e.currentTarget.querySelector("input")?.focus();
             setSubmitted(q.trim());
             setSearchAttempt((n) => n + 1);
           }
@@ -591,8 +590,10 @@ export function SearchPanel({
             <span>
               {waitingForAiQuery
                 ? t("search.lookingAi")
-                : searchLoading && !resultCount
+                : searchLoading
                   ? t("search.looking")
+                  : !resultCount && (documentError || fileError || aiUnavailable)
+                    ? t("search.title")
                   : recent
                     ? t("search.recentHeading")
                   : !contentResults.length && leftoverFiles.length && data.items.length
@@ -619,9 +620,19 @@ export function SearchPanel({
             aria-busy={searchLoading}
             aria-label={t("search.results")}
           >
-            {error && (
+            {documentError && (
+              <div className="search-inline-error" role="alert">
+                <strong>{t("workspace.kind.document")}</strong> · {documentError}
+                {!searchText.trim() && (
+                  <button type="button" onClick={() => setSearchAttempt(n => n + 1)}>
+                    {t("shell.retry")}
+                  </button>
+                )}
+              </div>
+            )}
+            {fileError && (
               <p className="search-inline-error" role="alert">
-                {error}
+                <strong>{t("search.type.files")}</strong> · {fileError}
               </p>
             )}
             {contentCatalogError && <p role="status">{contentCatalogError}</p>}
@@ -734,7 +745,8 @@ export function SearchPanel({
             </div>)}</div>}
 
             {!searchLoading &&
-              !error &&
+              !documentError &&
+              !fileError &&
               !waitingForAiQuery &&
               !aiUnavailable &&
               !contentCatalogError &&
@@ -749,10 +761,10 @@ export function SearchPanel({
             {(data.nextCursor != null || data.nextOffset != null) && (
               <button
                 className="load-more"
-                disabled={loading}
+                disabled={documentsLoading}
                 onClick={() => void more()}
               >
-                {loading ? t("common.loading") : t("search.moreDocs")}
+                {documentsLoading ? t("common.loading") : t("search.moreDocs")}
               </button>
             )}
           </div>

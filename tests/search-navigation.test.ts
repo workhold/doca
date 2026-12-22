@@ -140,3 +140,48 @@ it("keeps search open when a content result cannot be resolved", async () => {
   expect(close).not.toHaveBeenCalled();
   expect(host.textContent).toContain("content.unavailable");
 });
+
+it("keeps file hits usable while document search is pending and after it fails", async () => {
+  const fallback = api.getMockImplementation()!;
+  let reject!: (error: Error) => void;
+  const pending = new Promise((_resolve, fail) => { reject = fail; });
+  api.mockImplementation((path: string) => path.startsWith("/search/documents?") ? pending : fallback(path));
+  await search();
+  const results = host.querySelector(".search-results")!;
+  expect(results.getAttribute("aria-busy")).toBe("true");
+  expect(results.querySelector(".search-file-result")).toBeTruthy();
+  await act(async () => reject(new TypeError("Failed to fetch")));
+  expect(results.getAttribute("aria-busy")).toBe("false");
+  expect(results.querySelector(".search-file-result")).toBeTruthy();
+  expect(results.querySelector('[role="alert"]')?.textContent).toContain("shell.offline");
+  expect(results.textContent).not.toContain("search.empty");
+});
+
+it.each(["resolve", "reject"])("ignores a late page after a tab switch with the same query (%s)", async outcome => {
+  const fallback = api.getMockImplementation()!;
+  let finish!: () => void;
+  let pageSignal: AbortSignal | undefined;
+  api.mockImplementation((path: string, _method: string, _body: unknown, signal: AbortSignal) => {
+    if (!path.startsWith("/search/documents?")) return fallback(path);
+    if (!path.includes("&cursor=")) return Promise.resolve({ items: [], total: null, nextCursor: "second" });
+    pageSignal = signal;
+    // Simulate a transport that finishes even after cancellation.
+    return new Promise((resolve, reject) => {
+      finish = () => outcome === "resolve"
+        ? resolve({ items: [], total: null, notice: "old page" })
+        : reject(new Error("old page"));
+    });
+  });
+  await search();
+  await act(() => host.querySelector<HTMLButtonElement>(".search-results .load-more")!.click());
+  expect(pageSignal?.aborted).toBe(false);
+  const tabs = host.querySelectorAll<HTMLButtonElement>(".search-type-tabs button");
+  await act(() => tabs[1]!.click());
+  expect(pageSignal?.aborted).toBe(true);
+  await act(async () => finish());
+  expect(host.textContent).not.toContain("old page");
+  expect(host.querySelector(".search-results")?.getAttribute("aria-busy")).toBe("true");
+  await act(() => vi.advanceTimersByTimeAsync(180));
+  expect(host.querySelector(".search-results")?.getAttribute("aria-busy")).toBe("false");
+  expect(host.textContent).not.toContain("old page");
+});

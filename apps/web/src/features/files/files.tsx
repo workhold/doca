@@ -39,6 +39,7 @@ import {
 import { lazy, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, } from "react";
 import { htmlLang } from "@doca/i18n";
 import { useI18n } from "@web/shared/i18n.js";
+import { readErrorMessage, readWorkspacePage } from "@web/shared/workspace-read.js";
 import { createPortal } from "react-dom";
 import { LazyContent } from "@web/shared/components/lazy-content.js";
 const OpenFileViewerPreview = lazy(() => import("./open-file-viewer-preview.js").then((module) => ({ default: module.OpenFileViewerPreview })));
@@ -137,9 +138,9 @@ function compareFiles(a: FileItem, b: FileItem, mode: SortMode, locale: string) 
 
 const root: Location = { type: "system", id: "root", name: "我的文件夹" };
 
-function readFolderPage({ type, id }: Location) {
+function folderPagePath({ type, id }: Location) {
   const params = new URLSearchParams({ parentType: type, parentId: id });
-  return api<FilePage>(`/files?${params}`);
+  return `/files?${params}`;
 }
 
 function isFolderNotFound(error: unknown) {
@@ -643,7 +644,7 @@ export function FilesExplorer({
   const currentLocationKey = locationKey(location);
   const currentLocationRef = useRef(currentLocationKey);
   currentLocationRef.current = currentLocationKey;
-  const loadSequence = useRef(0);
+  const folderRequest = useRef<AbortController | null>(null);
   const data = folderPages.get(currentLocationKey);
   const loading = !data && failedLocationKey !== currentLocationKey;
   const columnPages = useMemo(
@@ -774,12 +775,14 @@ export function FilesExplorer({
   async function load(next = location, options?: { refreshColumns?: boolean }) {
     const requestedKey = locationKey(next);
     if (currentLocationRef.current !== requestedKey) return;
-    const sequence = ++loadSequence.current;
-    const current = () => sequence === loadSequence.current && currentLocationRef.current === requestedKey;
+    folderRequest.current?.abort();
+    const controller = new AbortController();
+    folderRequest.current = controller;
+    const current = () => !controller.signal.aborted && currentLocationRef.current === requestedKey;
     setFailedLocationKey(null);
     setError("");
     try {
-      const page = await readFolderPage(next);
+      const page = await readWorkspacePage<FilePage>(folderPagePath(next), controller.signal);
       if (!current()) return;
       setFolderPages((old) => new Map(old).set(requestedKey, page));
       if (options?.refreshColumns) {
@@ -788,8 +791,7 @@ export function FilesExplorer({
       }
     } catch (e) {
       if (!current()) return;
-      const message =
-        e instanceof Error ? e.message : t("fileManager.loadFailed");
+      const message = readErrorMessage(e, t);
       if (isFolderNotFound(e)) {
         const nextTrail = trailAfterRemovedFolders(trail, [next.id]);
         if (nextTrail.kind === "parent") {
@@ -809,11 +811,13 @@ export function FilesExplorer({
       }
       setFailedLocationKey(requestedKey);
       setError(fileLocationError(message, t));
+    } finally {
+      if (folderRequest.current === controller) folderRequest.current = null;
     }
   }
   useEffect(() => {
     void load();
-    return () => { loadSequence.current++; };
+    return () => { folderRequest.current?.abort(); };
   }, [currentLocationKey]);
   useEffect(() => {
     const pathKeys = new Set(trail.map(locationKey));
@@ -859,9 +863,19 @@ export function FilesExplorer({
         file.ai_status === "processing",
     );
     if (!parsing) return;
-    const timer = window.setInterval(() => void load(), 2000);
-    return () => window.clearInterval(timer);
-  }, [data]);
+    // A slower read must finish before another poll can replace its result.
+    let stopped = false;
+    let timer: number;
+    const poll = async () => {
+      if (!folderRequest.current) await load();
+      if (!stopped) timer = window.setTimeout(poll, 2000);
+    };
+    timer = window.setTimeout(poll, 2000);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [currentLocationKey, data]);
   useEffect(() => {
     if (!focusId) {
       appliedFocus.current = null;
@@ -891,7 +905,7 @@ export function FilesExplorer({
         const key = locationKey(item);
         if (!force && folderPages.has(key)) continue;
         try {
-          const page = await readFolderPage(item);
+          const page = await api<FilePage>(folderPagePath(item));
           if (cancelled || currentLocationRef.current === key) return;
           setFolderPages((old) => new Map(old).set(key, page));
         } catch (error) {
