@@ -161,6 +161,7 @@ export function CreatePopover({
   rect,
   close,
   choose,
+  createDefault,
   chooseLocal,
   selectFile,
   selection,
@@ -170,6 +171,7 @@ export function CreatePopover({
   rect: DOMRect;
   close: () => void;
   choose: (format: Resource["format"]) => void;
+  createDefault: (format: Resource["format"], revision: number) => void;
   chooseLocal: () => void;
   selectFile: (file: File) => void;
   selection?: { file: File; formats: readonly Resource["format"][] };
@@ -241,6 +243,22 @@ export function CreatePopover({
     };
   }, [busy, close, folderPicker]);
 
+  const [defaults, setDefaults] = useState<{
+    formats: Resource["format"][];
+    revision: number;
+  } | null>();
+  useEffect(() => {
+    if (selection) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    let active = true;
+    api<NonNullable<typeof defaults>>("/document-defaults", "GET", undefined, controller.signal)
+      .then(result => { if (active) setDefaults(result); })
+      .catch(() => { if (active) setDefaults(null); })
+      .finally(() => clearTimeout(timer));
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [selection]);
+
   const needsChoice = selection && selection.formats.length > 1;
   return createPortal(
     <div
@@ -293,11 +311,27 @@ export function CreatePopover({
         </>
       ) : (
         <>
-          {(Object.keys(createTypeKey) as (keyof typeof createTypeKey)[]).map((format) => (
-            <button key={format} type="button" disabled={busy} onClick={() => choose(format)}>
-              <FileIcon r={{ kind: "document", format }} /><span>{t(createTypeKey[format])}</span>
-            </button>
-          ))}
+          {defaults === null && <small role="status">{t("defaults.loadFailed")}</small>}
+          {(Object.keys(createTypeKey) as (keyof typeof createTypeKey)[]).map((format) => {
+            const name = t(createTypeKey[format]);
+            const configured = defaults?.formats.includes(format);
+            const pending = defaults === undefined && format !== "markdown" && format !== "canvas";
+            return (
+              <div className="create-format" key={format}>
+                <button type="button" disabled={busy || pending}
+                  onClick={() => configured && defaults ? createDefault(format, defaults.revision) : choose(format)}>
+                  <FileIcon r={{ kind: "document", format }} />
+                  <span>{name}{configured && <small>{t("defaults.quick")}</small>}</span>
+                </button>
+                {configured && (
+                  <button type="button" disabled={busy} onClick={() => choose(format)}
+                    title={t("defaults.other", { name })} aria-label={t("defaults.other", { name })}>
+                    <MoreHorizontal size={18} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
           <div className="create-import-actions">
             <button type="button" disabled={busy} onClick={chooseLocal}>
               <span className="file-glyph" aria-hidden="true"><Upload size={19} /></span>

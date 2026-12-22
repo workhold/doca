@@ -487,6 +487,18 @@
   font-size: 12px;
   line-height: 1.7;
 }
+.document-default-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.document-default-row .admin-inline-actions { margin: 0; }
+.document-default-row .subtle { margin-top: 4px; }
 .admin-release-version {
   display: flex;
   align-items: center;

@@ -46,7 +46,7 @@ const request: ResourceRequest = (operation, input, signal) =>
     signal,
   );
 export function CreationTemplatePicker(
-  props: PluginTemplatePickerProps & { request?: ResourceRequest },
+  props: PluginTemplatePickerProps & { request?: ResourceRequest; forDefault?: boolean },
 ) {
   return (
     <ResourceBrowser
@@ -104,6 +104,7 @@ function ResourceBrowser({
   contentType,
   close,
   choose,
+  forDefault,
   blank,
   request: send = request,
   providerIds: initialProviderIds,
@@ -117,6 +118,7 @@ function ResourceBrowser({
     selection: TemplateSelection,
     resource: CreationResourceResult,
   ) => void | Promise<void>;
+  forDefault?: boolean;
   blank?: () => void | Promise<void>;
   request?: ResourceRequest;
   providerIds?: readonly string[];
@@ -427,6 +429,10 @@ function ResourceBrowser({
     );
     return (complex ? JSON.parse(rawParameters) : parameters) as JsonObject;
   }
+  const needsParameters = !!forDefault && !!selected && (
+    !!selected.parameters.required?.length ||
+    Object.keys(selected.parameters.properties ?? {}).length > 0
+  );
   async function useSelected() {
     if (!selected) return;
     setBusy(true);
@@ -907,7 +913,8 @@ function ResourceBrowser({
               })}
             </p>
           )}
-          {kind === "templates" &&
+          {needsParameters && <p role="alert">{t("defaults.parameters")}</p>}
+          {kind === "templates" && !forDefault &&
             (Object.values(selected.parameters.properties ?? {}).some(
               (p) =>
                 p.type === "array" || p.type === "object" || p.type === "null",
@@ -1045,10 +1052,10 @@ function ResourceBrowser({
             )}
             <button
               className="primary"
-              disabled={busy}
+              disabled={busy || needsParameters}
               onClick={() => void useSelected()}
             >
-              {t("resources.use")}
+              {t(forDefault ? "defaults.apply" : "resources.use")}
             </button>
           </footer>
         </section>

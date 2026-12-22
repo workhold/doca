@@ -113,6 +113,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.create-format { display: flex; align-items: center; }
+.create-format > button:first-child { flex: 1; min-width: 0; }
+.create-format > button + button { width: auto; flex: none; }
 .create-import-actions {
   display: flex;
   align-items: center;
