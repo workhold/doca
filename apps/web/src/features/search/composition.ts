@@ -25,3 +25,17 @@ export function createCompositionGate(commit: (value: string) => void) {
     },
   };
 }
+
+/** Keep the find panel usable from its own fields without stealing keys from other inputs. */
+export function findShortcut(event: KeyboardEvent) {
+  if (composingKey(event) || event.ctrlKey === event.metaKey || event.altKey || event.shiftKey)
+    return;
+  const key = event.key.toLowerCase();
+  if (key !== "f" && key !== "h") return;
+  const target = event.target;
+  if (target instanceof Element && (
+    target.closest('[role="dialog"], .rich-comment-composer') ||
+    (target.closest("input,textarea,select") && !target.closest(".document-find-panel"))
+  )) return;
+  return key === "h" ? "replace" : "find";
+}

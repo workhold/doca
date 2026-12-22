@@ -196,6 +196,41 @@ async function verifySaveShortcut(sheetId: string, row: number, target: DOMRect)
   await matches();
 }
 
+async function verifyOfficeShortcuts(sheetId: string, row: number, target: DOMRect) {
+  const x = target.x + target.width / 2, y = target.y + target.height / 2;
+  const expectValue = (row: number, column: number, value: string) =>
+    page.waitForFunction(({ sheetId, row, column, value }) =>
+      (window as SheetWindow).__qaSheet.getRuntime()?.univerAPI
+        .getActiveWorkbook()?.getWorkbook?.()?.getSheetBySheetId(sheetId)
+        ?.getCellRaw(row, column)?.v === value, { sheetId, row, column, value });
+  await page.mouse.click(x + target.width, y);
+  await page.keyboard.press("Control+r");
+  await expectValue(row, 1, "shortcut");
+  await page.mouse.click(x, y + target.height);
+  await page.keyboard.press("Control+d");
+  await expectValue(row + 1, 0, "shortcut");
+  await page.keyboard.press("Control+z");
+  await expectValue(row + 1, 0, "Row " + (row + 2));
+  await page.keyboard.press("Control+y");
+  await expectValue(row + 1, 0, "shortcut");
+  await page.mouse.click(x, y);
+  await page.keyboard.press("Control+/");
+  await page.locator(".office-shortcuts").getByText("向右填充").waitFor();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await page.locator(".uos-inline-insert-form input:focus").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".uos-inline-insert-form").waitFor({ state: "hidden" });
+  // The link dialog starts a native draft. Cancel it and wait for grid mode
+  // before invoking the grid's replace command.
+  await page.locator('.uos-editor [data-u-comp="editor"]:focus').waitFor({ state: "attached" });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !(window as SheetWindow).__qaSheet.getNativeText()?.getState());
+  await page.keyboard.press("Control+h");
+  await page.locator('[role="dialog"]').filter({ hasText: "替换" }).locator("input:focus").waitFor();
+  await page.keyboard.press("Escape");
+}
+
 async function verifyContextMenu(page: Page, sheetId: string, first: DOMRect, target: DOMRect) {
   const grid = await page.locator(gridSelector).boundingBox();
   assert(grid);
@@ -475,6 +510,9 @@ try {
     }
     if (name === "second-row" && verifySave) {
       await verifySaveShortcut(sheetId, row, before.target);
+      await verifyOfficeShortcuts(sheetId, row, before.target);
+      checks.push({ name: "office-shortcuts", passed: true });
+      await page.getByText(/已保存到云端$/).last().waitFor({ state: "attached" });
       const afterSave = await saved();
       await page.keyboard.press("Control+s");
       await page.keyboard.press("Control+s");

@@ -1,3 +1,4 @@
+import { officeKey, officeShortcuts, shortcutLabel } from "./office-shortcuts.js";
 import { PluginSlot } from "@web/plugins/extensions.js";
 import { htmlLang, type Locale } from "@doca/i18n";
 import { useI18n } from "@web/shared/i18n.js";
@@ -19,6 +20,7 @@ import {
   Flag,
   Sparkles,
   MoreHorizontal,
+  Keyboard,
   Maximize,
   Info,
   History,
@@ -437,14 +439,44 @@ export function DocumentMore({
   const [panel, setPanel] = useState(""),
     [error, setError] = useState("");
   const r = detail.resource;
+  const shortcuts = officeShortcuts[r.format];
+  const [help, setHelp] = useState(false);
+  useEffect(() => {
+    if (!shortcuts) return;
+    const key = (event: KeyboardEvent) => {
+      if (officeKey(event) !== "/" || !(event.target as Element).closest(
+        "[data-slate-editor], .uos-editor, .eppt-workspace",
+      )) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) setHelp(true);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [shortcuts]);
   return (
     <>
+      {help && shortcuts && (
+        <Dialog title={t("doc.shortcuts.title")} className="modal-compact" close={() => setHelp(false)}>
+          <dl className="office-shortcuts">
+            {shortcuts.map(([name, key]) => (
+              <div key={name}><dt>{t(name)}</dt><dd><kbd>{shortcutLabel(key)}</kbd></dd></div>
+            ))}
+          </dl>
+        </Dialog>
+      )}
       <details className="menu">
         <summary aria-label={t("doc.more")}>
           <MoreHorizontal size={20} />
         </summary>
         <div className="document-more-menu">
           <PluginSlot slot="document.menu" scope="document" resource={r} />
+          {shortcuts && (
+            <button onClick={() => setHelp(true)}>
+              <Keyboard size={16} />{t("doc.shortcuts.title")}
+              <kbd>{shortcutLabel("/")}</kbd>
+            </button>
+          )}
           {r.format === "rich_text" && <div id="document-page-width-slot" />}
           <button
             onClick={() => {

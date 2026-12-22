@@ -4,7 +4,7 @@ import { Search, ChevronUp, ChevronDown, X, Replace } from "lucide-react";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { findTextOffsets } from "@web/shared/utils/find-text.js";
-import { composingKey } from "@web/features/search/composition.js";
+import { composingKey, findShortcut } from "@web/features/search/composition.js";
 import { useFindQuery } from "@web/features/search/use-find-query.js";
 type Match = {
   range?: Range;
@@ -75,19 +75,11 @@ export function DocumentFind({
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (composingKey(e)) return;
-      if (
-        !(e.ctrlKey || e.metaKey) ||
-        e.altKey ||
-        e.shiftKey ||
-        (e.target as HTMLElement)?.closest('[role="dialog"]')
-      )
-        return;
-      const command = e.key.toLowerCase();
-      if (command !== "f" && command !== "r") return;
+      const command = findShortcut(e);
+      if (!command) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      show(command === "r" ? "replace" : "find");
+      show(command);
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);

@@ -8,6 +8,13 @@ Describes host 0.2.23 source. Early development and temporary package records ar
 
 The Web editor saves changes automatically. Press **Ctrl+S** (**Command+S** on macOS) to finish the current edit and check the document's save status. In a spreadsheet this also submits the cell or formula you are typing. Use the download menu for a local file.
 
+In rich text, spreadsheets and presentations, open **More → Keyboard shortcuts** or press **Ctrl+/** in the editor. Use **Ctrl+F** to find, **Ctrl+H** to replace and **Ctrl+K** to add a link in text, a cell or a selected text object. Use the menu if your browser or operating system reserves a key.
+
+- **Ctrl+Z** undoes your last edit, including Chinese text committed with an input method. **Ctrl+Y** or **Ctrl+Shift+Z** redoes it. Reopening a document starts a new undo history.
+- In rich text, **Ctrl+L/E/R** aligns paragraphs left, center or right.
+- In spreadsheets, **F2** edits a cell and **Ctrl+D/R** fills down or right.
+- In presentations, **Ctrl+M** inserts a slide and **Ctrl+D** duplicates the selected slide or object.
+
 The creation menu provides rich text, Markdown, spreadsheets, slides, and canvas. All five have editors and independent collaboration codecs. Templates require installed providers; blank-document creation is available by default. Personal documents are independent pages; library documents use their library tree.
 
 **Import local file** opens the system file picker. A file that maps to one document type starts importing immediately. After selecting Markdown or PDF, choose rich text or Markdown. **Import from Doca files** opens the existing file browser. Imports create a document in the location where you opened the creation menu. [Supported formats and limits](editor-file-exchange-contract.md)

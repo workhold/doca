@@ -54,7 +54,6 @@ import {
   type CodeSelection,
 } from "@smartdoca/slate";
 import {
-  Doc,
   applyUpdate,
   encodeStateVector,
   encodeStateAsUpdate,
@@ -89,7 +88,8 @@ import type { CommentBody } from "@core/modules/interactions/community.js";
 import "@smartdoca/slate/style.css";
 import "@web/features/documents/editor.css";
 import "@web/features/documents/document-page-width.css";
-import { EditorToolbar } from "@web/features/documents/editor-toolbar.js";
+import { officeKey } from "./office-shortcuts.js";
+import { alignParagraph, EditorToolbar } from "@web/features/documents/editor-toolbar.js";
 import { documentUploadProblem, uploadDocumentResource } from "./document-upload.js";
 import { OutlineDrawer } from "@web/features/documents/outline-drawer.js";
 import { DocumentOutline } from "@web/features/documents/document-outline.js";
@@ -102,7 +102,7 @@ import { documentLinkPlugin } from "@web/features/documents/document-link.js";
 import { workspaceDocumentId } from "@web/features/documents/internal-document-id.js";
 import { publicWorkspaceUrl } from "@web/shared/desktop-context.js";
 import { mentionPlugin, DocumentMentions } from "@web/features/documents/document-mentions.js";
-import { DocaYjsDocument as YjsDocument } from "@core/modules/documents/codecs/rich-runtime.js";
+import { createRichEditorSession } from "./rich-editor-session.js";
 import { pluginElementPlugin, RichPluginElements } from "./rich-plugin-elements.js";
 import { useMarkdownPaste } from "./markdown-paste-prompt.js";
 const documentPlugins = [mentionPlugin, documentLinkPlugin, pluginElementPlugin];
@@ -226,10 +226,7 @@ function RichDocument({
     changed,
   );
   const attachmentPreview = useAttachmentPreview();
-  const session = useMemo(() => {
-    const doc = new Doc();
-    return { doc, runtime: new YjsDocument(doc) };
-  }, [id]);
+  const session = useMemo(createRichEditorSession, [id]);
   const handle = useRef<RichTextEditorHandle | null>(null);
   const [uploadStates, setUploadStates] = useState<readonly ResourceUploadState[]>([]);
   const [dismissedUploadErrors, setDismissedUploadErrors] = useState<ReadonlySet<string>>(new Set());
@@ -800,6 +797,24 @@ function RichDocument({
       onKeyDownCapture={(e) => {
         if ((e.target as HTMLElement).closest(".rich-comment-composer")) return;
         if (e.key === "Escape") markdownPaste.dismiss();
+        if (editable && handle.current && (e.target as HTMLElement).closest(".sk-editable[data-slate-editor]")) {
+          const key = officeKey(e.nativeEvent);
+          const align = key === "l" ? "left" : key === "e" ? "center" : key === "r" ? "right" : null;
+          if (align || key === "k") {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.repeat) return;
+            if (align) alignParagraph(handle.current.editor, align);
+            else {
+              const link = toolbarSlot?.querySelector<HTMLDetailsElement>(".toolbar-link-menu");
+              const overflow = link?.closest<HTMLDetailsElement>(".toolbar-overflow");
+              if (overflow) overflow.open = true;
+              if (!link?.open) link?.querySelector("summary")?.click();
+              link?.querySelector("input")?.focus();
+            }
+            return;
+          }
+        }
         if (
           (e.metaKey || e.ctrlKey) &&
           e.altKey &&

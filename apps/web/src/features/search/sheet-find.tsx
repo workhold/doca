@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type {
   SpreadsheetCellRange,
   SpreadsheetEditorHandle,
@@ -46,9 +46,42 @@ export function SheetFind({
     }),
     [handle, t],
   );
+  const cancelPending = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelPending.current?.(), [handle, canEdit]);
   const open = async (command: string) => {
-    const api = handle.getRuntime()?.univerAPI;
-    if (!api || (await api.executeCommand(command)) === false)
+    cancelPending.current?.();
+    const runtime = handle.getRuntime();
+    if (!runtime) throw Error(t("doc.findUnavailable"));
+    // Sheet exposes a subset of the installed Univer facade. The grid renders
+    // before the find provider registers in onSteady. Earlier commands report
+    // success but show no dialog.
+    const api = runtime.univerAPI as typeof runtime.univerAPI & {
+      getCurrentLifecycleStage(): number;
+      Enum: { LifecycleStages: { Steady: number } };
+    };
+    const ready = () => api.getCurrentLifecycleStage() >= api.Enum.LifecycleStages.Steady;
+    if (!ready()) {
+      const requested = await new Promise<boolean>(resolve => {
+        const finish = (open: boolean) => {
+          subscription.dispose();
+          window.removeEventListener("pointerdown", cancel, true);
+          window.removeEventListener("keydown", cancel, true);
+          window.removeEventListener("blur", cancel);
+          cancelPending.current = null;
+          resolve(open);
+        };
+        const cancel = () => finish(false);
+        const subscription = api.addEvent("LifeCycleChanged", () => {
+          if (ready()) finish(true);
+        });
+        cancelPending.current = cancel;
+        window.addEventListener("pointerdown", cancel, true);
+        window.addEventListener("keydown", cancel, true);
+        window.addEventListener("blur", cancel);
+      });
+      if (!requested || handle.getRuntime()?.univerAPI !== api) return;
+    }
+    if ((await api.executeCommand(command)) === false)
       throw Error(t("doc.findUnavailable"));
   };
   return (

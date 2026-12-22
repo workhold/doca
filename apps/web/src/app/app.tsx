@@ -785,7 +785,8 @@ function WorkspaceApp() {
     const shortcut = (e: KeyboardEvent) => {
       if (!signedIn) return;
       if (document.documentElement.dataset.editorShell === "mobile") return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (!e.defaultPrevented && !e.isComposing && e.keyCode !== 229 &&
+          !e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setModal("search");
       }

@@ -1,3 +1,5 @@
+import { officeKey } from "./office-shortcuts.js";
+import { flushSync } from "react-dom";
 import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
@@ -87,6 +89,10 @@ export default function PresentationDocument({
   loadMoreComments?: () => Promise<void>;
 }) {
   const { locale, t } = useI18n();
+  const shortcutLabels = useMemo(() => ({
+    "toolbar.redo": t("toolbar.redo"),
+    "format.link": t("toolbar.link"),
+  }), [t]);
   const colorMode = useEditorColorMode();
   const attachmentPreview = useAttachmentPreview();
   const id = detail.resource.id;
@@ -309,6 +315,31 @@ export default function PresentationDocument({
   return (
     <section
       ref={root}
+      onKeyDownCapture={(e) => {
+        const target = e.target as Element;
+        const workspace = target.closest<HTMLElement>(".eppt-workspace");
+        if (!editable || !workspace) return;
+        const key = officeKey(e.nativeEvent);
+        if (key !== "k" && target.closest('[contenteditable="true"]')) return;
+        if (key !== "m" && key !== "k" && !(key === "y" && target.closest(".eppt-slides"))) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+        // The embedded SDK owns selection and history. Its handle exposes panel
+        // visibility but no insert, format or redo commands.
+        if (key === "m") {
+          if (!workspace.querySelector(".eppt-add-slide"))
+            flushSync(() => ref.current?.setPanels({ slides: true }));
+          workspace.querySelector<HTMLButtonElement>(".eppt-add-slide")?.click();
+        } else {
+          const group = key === "k" ? ".eppt-context-toolbar" : ".eppt-history-actions";
+          const label = shortcutLabels[key === "k" ? "format.link" : "toolbar.redo"];
+          const button = Array.from(workspace.querySelectorAll<HTMLButtonElement>(group + " button"))
+            .find(b => b.ariaLabel === label);
+          if (button && button.ariaExpanded !== "true") flushSync(() => button.click());
+          if (key === "k") workspace.querySelector<HTMLInputElement>(".eppt-link-popover input")?.focus();
+        }
+      }}
       className={`surface-editor presentation-document ${reading ? "is-reading" : ""} ${presenting ? "is-presenting" : ""}`}
     >
       <OfflineEditingNotice editable={!!user && editable} connected={sync.connected} />
@@ -377,6 +408,7 @@ export default function PresentationDocument({
           render={() => (
             <PresentationWorkspace colorMode={colorMode}
               locale={locale}
+              messages={shortcutLabels}
               ref={onReady}
               document={model.doc}
               chrome="embedded"
