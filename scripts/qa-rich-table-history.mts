@@ -9,10 +9,9 @@ import { createTableBlock, tableCellAt } from "@smartdoca/slate";
 import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
-import { restoreDocument } from "../packages/core/src/modules/collaboration/documents.js";
 
 const output = resolve("artifacts/verification/issue-285");
-const port = Number(process.env.DOCA_RICH_TEXT_QA_PORT || "39885");
+const port = Number(process.env.DOCA_RICH_TEXT_QA_PORT || "39886");
 const origin = `http://127.0.0.1:${port}`;
 const password = "isolated-rich-text-qa-password";
 await mkdir(output, { recursive: true });
@@ -83,10 +82,6 @@ try {
       ],
     },
   });
-  let hold = false;
-  let holdAck = false;
-  const receipts: Array<() => void> = [];
-  const held: Array<() => void> = [];
   async function open() {
     const context = await browser.newContext({
       locale: "zh-CN",
@@ -106,20 +101,9 @@ try {
     });
     await page.routeWebSocket("**/api/v1/ws", (socket) => {
       const server = socket.connectToServer();
-      server.onMessage((message) => {
-        if (holdAck && JSON.parse(String(message)).type === "ack") {
-          receipts.push(() => socket.send(message));
-          return;
-        }
-        socket.send(message);
-      });
       socket.onMessage((message) => {
         if (JSON.parse(String(message)).type === "update") {
           writes.set(page, writes.get(page)! + 1);
-          if (hold) {
-            held.push(() => server.send(message));
-            return;
-          }
         }
         server.send(message);
       });

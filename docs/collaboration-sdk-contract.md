@@ -87,6 +87,8 @@ The spreadsheet editor publishes, receives, and draws presence through its selec
 
 In the Web rich text editor, a committed text edit enters the local update queue while the caret is still in the cell. IME preedit stays local until composition commits. Both [manual snapshot controls](../specs/088-office-shortcuts/spec.md) wait for composition to finish, a synchronized connection and all pending local writes to be acknowledged. The snapshot endpoint captures the committed server state. It cannot include unsent edits from another page.
 
+Slate 0.4.42 registers a blank paragraph’s live Y.Text with the local undo manager before applying the first composition update. This includes paragraphs restored inside table cells. The adapter keeps its existing author filter. Web sessions no longer expand the scope to the entire document. Resizing and media moves produce a local edit only on a valid drop.
+
 Cmd/Ctrl+S in the editable rich text body schedules one manual snapshot for the mounted document. It waits for the same composition and durable ACK conditions as the panel. Key repeats and overlapping requests share one save. Disconnection or loss of editability cancels a waiting request. A failed POST has no automatic retry. Confirmation requires a successful server response.
 
 A Yjs checkpoint stores the original CRDT encoding. Do not rebuild from a JSON projection and drop identity. A spreadsheet stores an immutable baseline plus commands in the same epoch. Do not take the latest workbook save as a baseline and replay old commands on it again.

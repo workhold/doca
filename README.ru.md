@@ -28,7 +28,7 @@
 Подготовьте Docker Engine, Docker Compose и адрес сайта по HTTP(S). Скачайте файл Compose, задайте `DOCA_ORIGIN` и сгенерируйте отдельный мастер-ключ учётных данных. Затем запустите сервис.
 
 ```sh
-curl -fL https://github.com/workhold/doca/releases/download/v0.3.33/doca-compose-v0.3.33.yaml -o compose.yaml
+curl -fL https://github.com/workhold/doca/releases/download/v0.3.34/doca-compose-v0.3.34.yaml -o compose.yaml
 ```
 
 ```sh

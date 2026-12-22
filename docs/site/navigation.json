@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.34",
+        "0.3.34 · Table editing and Office shortcuts",
+        "0.3.34 · 表格编辑与 Office 快捷键",
+        true
+      ],
+      [
         "releases/0.3.33",
         "0.3.33 · Comment threads and document moves",
         "0.3.33 · 评论互动与文档移动",
