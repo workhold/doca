@@ -72,18 +72,39 @@ async function issuerAllowed(db: DB, id: string, userId: string) {
     .executeTakeFirst());
 }
 
+type GroupChangeDetails = {
+  resourceId?: string;
+  folderId?: string;
+  userId?: string;
+  role?: string | null;
+};
+
+// Invitations change the group revision, but only joining changes resource access.
+async function recordGroupChange(
+  db: DB,
+  groupId: string,
+  actor: Actor,
+  action: string,
+  details: GroupChangeDetails = {},
+) {
+  await emitIntegrationEvent(db, "group.changed", {
+    groupId,
+    action,
+    actorId: actor.id,
+  });
+  await securityAudit(db, actor.id, null, `group.${action}`, {
+    groupId,
+    ...details,
+  });
+}
+
 /** Membership updates invalidate every affected projection without copying ACL rows. */
 export async function groupChanged(
   db: DB,
   groupId: string,
   actor: Actor,
   action: string,
-  details: {
-    resourceId?: string;
-    folderId?: string;
-    userId?: string;
-    role?: string | null;
-  } = {},
+  details: GroupChangeDetails = {},
 ) {
   const resources = await sql<{ id: string }>`with recursive affected as (
     select r.id from resources r where r.id=${details.resourceId ?? ""} or exists(select 1 from resource_group_grants gg where gg.resource_id=r.id and gg.group_id=${groupId})
@@ -107,11 +128,6 @@ export async function groupChanged(
     await enqueueProjection(db, "search-file", id, { fileId: id });
     await enqueueKnowledge(db, "file", id);
   }
-  await emitIntegrationEvent(db, "group.changed", {
-    groupId,
-    action,
-    actorId: actor.id,
-  });
   const folders = await db
     .selectFrom("file_folder_group_grants")
     .select("folder_id")
@@ -129,10 +145,7 @@ export async function groupChanged(
       .set((eb) => ({ version: eb("version", "+", 1), updated_at: now() }))
       .where("id", "in", folderIds)
       .execute();
-  await securityAudit(db, actor.id, null, `group.${action}`, {
-    groupId,
-    ...details,
-  });
+  await recordGroupChange(db, groupId, actor, action, details);
 }
 async function admit(db: DB, groupId: string, userId: string) {
   const grants = await db
@@ -410,7 +423,7 @@ export function createGroups(db: DB) {
             updated_at: now(),
           })
           .execute();
-        await groupChanged(tx, id, actor, "invited", { userId });
+        await recordGroupChange(tx, id, actor, "invited", { userId });
         return { id: invitationId };
       });
     },
@@ -457,7 +470,8 @@ export function createGroups(db: DB) {
           .where("id", "=", invitationId)
           .where("state", "=", "pending")
           .execute();
-        await groupChanged(tx, group.id, actor, accept ? "joined" : "declined");
+        if (accept) await groupChanged(tx, group.id, actor, "joined");
+        else await recordGroupChange(tx, group.id, actor, "declined");
         return { id: group.id };
       });
     },
@@ -477,7 +491,7 @@ export function createGroups(db: DB) {
           .where("group_id", "=", id)
           .where("state", "=", "pending")
           .execute();
-        await groupChanged(tx, id, actor, "invitation_cancelled");
+        await recordGroupChange(tx, id, actor, "invitation_cancelled");
         return { ok: true };
       });
     },
@@ -501,7 +515,7 @@ export function createGroups(db: DB) {
               expires_at: expiresAt,
             })
             .execute();
-        await groupChanged(
+        await recordGroupChange(
           tx,
           id,
           actor,
