@@ -81,6 +81,8 @@
   "doca.identity.connectAgain": "重新连接",
   "doca.identity.copied": "已复制",
   "doca.identity.copy": "复制",
+  "doca.identity.credentials": "管理凭据",
+  "doca.identity.connected": "MCP 已连接",
   "doca.identity.current": "当前",
   "doca.identity.delete": "删除此身份",
   "doca.identity.empty": "暂无已保存的身份",
@@ -107,7 +109,7 @@
   "doca.tab.home.title": "Doca",
   "meta": {
     "title": "Doca",
-    "description": "在对话中阅读、搜索和编辑 Doca 文档（创建、移动和删除前先确认），与 Doca 站点传输文件，并在侧栏浏览站点。"
+    "description": "仅适配最新 DSH，不兼容旧版。在对话中阅读、搜索和编辑 Doca 文档，传输文件并在侧栏浏览站点。默认在创建、移动和删除前请求确认。"
   },
   "doca.site.refresh": "刷新页面"
 }

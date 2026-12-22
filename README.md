@@ -148,7 +148,7 @@ Enable MCP in personal settings, create a service, and copy its generated client
 
 The official DeepSeek Harness (DSH) plugin brings Doca into a DSH conversation. The model reads, searches and edits documents you can access and exchanges files with the site; operations that create, move or delete ask for your confirmation first. Switch between saved Doca sites, and open the site itself in the main column or the right sidebar of DSH.
 
-The plugin is on npm as `@smartdoca/dsh-doca`: in DSH, open Plugins → Add plugin and enter the package name. It needs DeepSeek Harness 0.2.2-rc.2 or later (below 0.3.0) and a Doca account with personal MCP enabled. See [DeepSeek Harness plugin](integrations/dsh-doca/README.md).
+The plugin aims to keep pace with the latest DSH release. Earlier DSH versions are unsupported. Check the [required DSH version](integrations/dsh-doca/README.md#installing) before installing `@smartdoca/dsh-doca` from **Plugins → Add plugin**. Enable personal MCP on your Doca account.
 
 </details>
 

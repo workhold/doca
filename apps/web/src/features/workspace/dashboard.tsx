@@ -2,6 +2,7 @@ import { ResourceAccessTag } from "@web/features/documents/resource-access-tag.j
 import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { CollectionAction } from "@web/features/discovery/collection-action.js";
 import { useDiscoveryPolicy } from "@web/features/discovery/use-discovery-policy.js";
+import { useFitPane } from "./fit-pane.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { useMenuFlipsUp } from "@web/shared/menu-flip.js";
 import { htmlLang, type MessageKey } from "@doca/i18n";
@@ -18,6 +19,7 @@ import {
   FolderOpen,
   Trash2,
   MoreHorizontal,
+  ChevronDown,
   ArrowUpDown,
   ArrowUpRight,
   Settings,
@@ -266,15 +268,28 @@ export function Dashboard({
         ? t("home.mine")
         : t("home.title");
   const home = !libraries && !trash && !mine;
+  const compact = useFitPane();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const resultsMatchQuery = loadedQuery === query;
   const hasMore = resultsMatchQuery && data.nextCursor != null;
+  const collapseFilters = compact && home && !discover;
+  const filterCount = Number(!!source) + Number(!!format)
+    + Number(sort !== (tab === "recent" ? "visited_at" : preferences?.default_sort ?? "updated_at"))
+    + Number(order !== (preferences?.sort_order ?? "desc"));
+  const itemCount = resultsMatchQuery && (
+    <span className="subtle">
+      {data.total === null
+        ? t(hasMore ? "home.loadedMore" : "home.loadedCount", { count: data.items.length })
+        : t("home.itemCount", { count: data.total })}
+    </span>
+  );
   const tabs: (readonly [string, MessageKey])[] = [
-    [defaultTab, libraries ? "workspace.all" : "home.tab.recent"],
+    [defaultTab, libraries ? "workspace.all" : compact ? "search.recent" : "home.tab.recent"],
     ["owned", libraries ? "workspace.myLibraries" : "home.tab.owned"],
     ["shared", libraries ? "workspace.sharedLibraries" : "workspace.collaborating"],
     ...(discoverable ? [["discover", "workspace.publicResourcesTab"] as const] : []),
-    ["favorites", "workspace.favorites"],
-    ["collected", libraries ? "workspace.collectedLibraries" : "workspace.myCollections"],
+    ["favorites", compact ? "home.compact.favorites" : "workspace.favorites"],
+    ["collected", libraries ? "workspace.collectedLibraries" : compact ? "home.compact.collections" : "workspace.myCollections"],
   ];
   const tableHeader = (
     <div className="document-table-head">
@@ -444,22 +459,21 @@ export function Dashboard({
             ))}
           </div>
         )}
-        <div className="dashboard-toolbar">
-          {resultsMatchQuery && (
-            libraries && !discover ? (
-              <h2>
-                {t("home.allLibraries")} <small>{data.total}</small>
-              </h2>
-            ) : (
-              <span className="subtle">
-                {data.total === null
-                  ? t(hasMore ? "home.loadedMore" : "home.loadedCount", {
-                      count: data.items.length,
-                    })
-                  : t("home.itemCount", { count: data.total })}
-              </span>
-            )
-          )}
+        {collapseFilters && (
+          <div className="compact-filter-summary">
+            {itemCount}
+            <button className="compact-filter-toggle" type="button" aria-expanded={filtersOpen}
+              aria-controls="document-list-filters" onClick={() => setFiltersOpen(open => !open)}>
+              {t("home.compact.filters")}
+              {filterCount > 0 && <strong>{filterCount}</strong>}
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        <div className="dashboard-toolbar" id="document-list-filters" hidden={collapseFilters && !filtersOpen}>
+          {!collapseFilters && (libraries && !discover
+            ? resultsMatchQuery && <h2>{t("home.allLibraries")} <small>{data.total}</small></h2>
+            : itemCount)}
           <div className="grow" />
           {trash && (
             <EmptyTrash
@@ -646,9 +660,15 @@ export function Dashboard({
                   </button>
                   {!trash && r.kind === "document" && (
                     <span className="table-row-actions">
-                      {home && <DocumentReactionButtons resource={r} size={14} onError={setError} />}
+                      {home && !compact && <DocumentReactionButtons resource={r} size={14} onError={setError} />}
                       {home && r.collected && <small className="collection-badge">{t("workspace.saved")}</small>}
                       <RowMenu label={t("workspace.more")}>
+                        {compact && home && <>
+                          <DocumentReactionButtons resource={r} menu onError={setError} />
+                          <a href={`#/r/${r.id}`} target="_blank" rel="noopener noreferrer">
+                            <ArrowUpRight size={14} />{t("home.compact.openTab")}
+                          </a>
+                        </>}
                         <CopyDocumentLink documentId={r.id} iconSize={14} />
                         {home && (r.is_public || r.collected) && <CollectionAction id={r.id} kind={r.kind} collected={!!r.collected} changed={()=>setLocalRefresh(n=>n+1)} onError={setError}/>}
                         {home && r.role === "owner" && <button onClick={()=>void mutate(r,"trash")}><Trash2 size={14}/>{t("common.delete")}</button>}
@@ -720,7 +740,7 @@ export function Dashboard({
                       </button>
                     )}
                   </div>
-                ) : (
+                ) : compact && home ? null : (
                   <button
                     className="icon"
                     aria-label={t("home.openNamed", { title: r.title })}

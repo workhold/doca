@@ -52,6 +52,7 @@ jobs:
         run: |
           version=$(node -p 'require("./integrations/dsh-doca/package.json").version')
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dsh=$(node -p 'require("./integrations/dsh-doca/package.json").engines.dsh')" >> "$GITHUB_OUTPUT"
           echo "tarball=smartdoca-dsh-doca-$version.tgz" >> "$GITHUB_OUTPUT"
       - name: Match the tag to the package version
         if: startsWith(github.ref, 'refs/tags/')
@@ -73,13 +74,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
+          DSH_VERSION: ${{ steps.version.outputs.dsh }}
           TARBALL: ${{ steps.version.outputs.tarball }}
         run: |
           tag="dsh-doca-v$VERSION"
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$TARBALL"
+          requirement="Requires DeepSeek Harness $DSH_VERSION exactly. The plugin tracks the latest upstream release and does not support older DSH versions."
           if [[ "$VERSION" == *-* ]]; then
             title="DSH plugin $VERSION (dev)"
-            body="Development build of the DeepSeek Harness plugin. Not a stable release; the plugin updates by removing and reinstalling.
+            body="Development build of the DeepSeek Harness plugin.
+
+          $requirement
 
           Install from the DSH plugin manager (or \`dsh plugin add\`):
 
@@ -94,7 +99,9 @@ jobs:
             title="DSH plugin $VERSION"
             body="Stable release of the DeepSeek Harness plugin for Doca (@smartdoca/dsh-doca $VERSION).
 
-          Requires DeepSeek Harness 0.2.2-rc.2 or later and below 0.3.0, and a Doca account with personal MCP enabled.
+          $requirement
+
+          Enable personal MCP on your Doca account before connecting.
 
           In DeepSeek Harness open Plugins → Add plugin and paste this address:
 
@@ -104,7 +111,7 @@ jobs:
 
           The plugin is also on npm as @smartdoca/dsh-doca. A new version is published there by hand and can follow this release by a short while; once it has, the package name can be entered instead.
 
-          To upgrade from a development build, add this address the same way; if DSH reports the plugin as already installed, remove it and add it again. Saved sites are kept.
+          When upgrading, check that the DSH version matches before installing the new plugin.
 
           SHA-256: see $TARBALL.sha256. Requirements and known limits: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/integrations/dsh-doca/README.md"
             # --latest=false keeps the repository's latest release on the Doca application.

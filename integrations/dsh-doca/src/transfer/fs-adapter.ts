@@ -3,7 +3,7 @@ import type { FsTarget, SandboxPolicy } from '../dsh-types.js'
 import { abortedTransferError, DocaToolError, TRANSFER_ERROR_CODES, type LocalFileTarget, type LocalFsPort } from './transfer.js'
 
 /**
- * Duck-typed slice of DSH's FileSystem (packages/fs/fs, 0.2.2-rc.2): the
+ * Duck-typed slice of DSH's FileSystem (packages/fs/fs, 0.3.0-rc.4): the
  * sandboxed local backend is what the base bundle mounts. Its `resolve` is a
  * resolution default, not a containment boundary (it expands `~`, accepts
  * absolute paths and realpaths the result), and its sandbox fences mutations

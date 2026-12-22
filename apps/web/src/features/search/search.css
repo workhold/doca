@@ -622,3 +622,19 @@
 
 .search-content-result { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; padding: 16px; margin-bottom: 8px; border: 1px solid var(--border, #e5e7eb); border-radius: 10px; background: var(--surface, white); text-align: left; cursor: pointer; }
 .search-content-result span { color: var(--muted, #6b7280); }
+
+@media (max-width: 520px) {
+  .search-dialog .search-result {
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .search-dialog .search-result small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.65;
+  }
+  .search-dialog .search-result .user-badge { max-width: 100%; vertical-align: middle; }
+  .search-dialog .search-result .user-badge .user-avatar,
+  .search-dialog .search-result-date > span { display: none; }
+  .search-dialog .search-result-date { display: block; }
+}

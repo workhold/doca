@@ -12,6 +12,8 @@ Insert images and attachments through the editor. Cloud-save status reflects ser
 
 The document menu provides sharing, copying, moving, history, and trash actions according to your permission. Copies receive independent IDs. Moves can change inheritance and public exposure; review the destination. [Documents and sharing](document-experience.md) and [permissions](permission-inheritance.md) explain the rules.
 
+In the compact layout, use **Filter and sort** above the document list. The number beside it counts settings that differ from the defaults. Open a row’s **…** menu to pin, favorite or open the document in a new tab. In a narrow reading view, the arrow beside the title expands workspace navigation. Browse comments at the end of the Markdown toolbar or in the header when reading Markdown or viewing a spreadsheet.
+
 ## Sharing and discovery
 
 Set a resource's reading scope, invite named collaborators, or create a share link. Reading, commenting, editing, and management are distinct roles. A public library establishes a reading baseline for its pages. An administrator does not automatically gain access to private content.

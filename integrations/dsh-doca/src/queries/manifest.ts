@@ -16,8 +16,8 @@ interface TypertContribution {
 
 /**
  * Hand-written strict manifest for the `doca` remote namespace. The shapes
- * mirror what DSH's typert generator emits and its loader validates
- * (0.2.2-rc.2); the generator itself is not used because its workspace layout
+ * are checked against DSH's Typert registry and gateway in dsh-gateway.test.ts.
+ * The generator itself is not used because its workspace layout
  * does not fit a package inside the Doca repository. client/remote-info.ts is
  * the client-side twin and must stay in step with every codec here.
  *

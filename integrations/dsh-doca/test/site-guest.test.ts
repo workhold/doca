@@ -10,7 +10,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DocumentTab, ensureWebsiteSession, HomeTab, type DocRemote, type PanelDesktopBridge, type WebsiteSession } from '../client/tabs.js'
+import { DocaSitePanel, DocumentTab, ensureWebsiteSession, HomeTab, type DocRemote, type PanelDesktopBridge, type WebsiteSession } from '../client/tabs.js'
 import { websiteUrl } from '../client/site-address.js'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -211,7 +211,7 @@ interface Mounted { unmount: () => Promise<void> }
 /** Every root of the running test, unmounted after it however it ended: a guest left registered would answer later session probes. */
 const mounted: Array<() => Promise<void>> = []
 
-async function mountHome(doca: DocRemote, extra: Record<string, unknown> = {}): Promise<Mounted> {
+async function mountHome(doca: DocRemote, extra: Record<string, unknown> = {}, surface: 'sidebar' | 'panel' = 'sidebar'): Promise<Mounted> {
   const host = document.createElement('div')
   document.body.append(host)
   const root: Root = createRoot(host)
@@ -246,7 +246,11 @@ async function mountHome(doca: DocRemote, extra: Record<string, unknown> = {}): 
     },
     ...extra,
   }
-  await act(async () => { root.render(createElement(HomeTab, props)) })
+  await act(async () => {
+    root.render(surface === 'panel'
+      ? createElement(DocaSitePanel, { ...props, backToConversation: () => {}, hostInSidebar: () => false, resolveWorkspace: props.resolveWorkspaceFor })
+      : createElement(HomeTab, props))
+  })
   await flush()
   return { unmount }
 }
@@ -310,6 +314,22 @@ afterEach(async () => {
     vi.unstubAllGlobals()
     document.body.replaceChildren()
   }
+})
+
+describe('the Web host without a desktop browser bridge', () => {
+  it.each(['panel', 'sidebar'] as const)('shows a connected identity in the %s without a failed guest', async surface => {
+    const doca = docaMock({ identitiesList: listed([identity('id-a', A, 'ua')], 'id-a') })
+    await mountHome(doca, { desktop: undefined, canOpenSidebarBrowser: false }, surface)
+    expect(text()).not.toContain('[doca.site.failed]')
+    expect(row(hostA()).classList.contains('active')).toBe(true)
+    expect(button('[doca.site.refresh]')).toBeUndefined()
+    if (surface === 'sidebar') {
+      await click(button('[doca.site.showActivity]'), 'show activity')
+      expect(text()).toContain('[doca.activity.empty]')
+      await click(button('[doca.site.showActivity]'), 'return to identities')
+      expect(identities()).toBe(true)
+    }
+  })
 })
 
 describe('the loading cover', () => {
@@ -682,7 +702,7 @@ describe('document links of a reading tab', () => {
     const view = await mountHome(docaMock({ websiteLoginInfo: creds(A, 'ua', 'secret-a') }))
     await advance(PROBE_WINDOW * 3 + 1)
     expect(world.logins.length).toBeGreaterThan(0)
-    expect(identities()).toBe(true)
+    expect(document.querySelector('form.doca-signin')).not.toBeNull()
     const openTab = vi.fn()
     const show = vi.fn()
     const reading = await mountDocument(docaMock({ document: documentView() }), openTab, show)
@@ -794,7 +814,7 @@ describe('credential rules of the guest', () => {
     await advance(PROBE_WINDOW * 3 + 1)
     expect(loginInfo).toHaveBeenCalled()
     expect(world.logins).toEqual([])
-    expect(identities()).toBe(true)
+    expect(document.querySelector('form.doca-signin')).not.toBeNull()
     await view.unmount()
   })
 
@@ -929,7 +949,7 @@ describe('credential rules of the guest', () => {
 })
 
 describe('a connection that never saved its site', () => {
-  it('gets the connection form over the empty list with the address filled in, and the first sign-in saves the site', async () => {
+  it('shows the connection form alone on first use, prefills the address and saves the site', async () => {
     let saved = false
     const loginInfo = vi.fn(async () => saved
       ? { ok: true, value: { username: 'ua', password: 'secret-a', mcpToken: 'tok', serverUrl: A } }
@@ -938,8 +958,8 @@ describe('a connection that never saved its site', () => {
     const view = await mountHome(docaMock({ websiteLoginInfo: loginInfo, identitiesList: listed([]), identitiesSave: save }))
     // At once: nothing is stored that could sign the site in, so nothing is waited for.
     await advance(COMMIT_PROBE_DELAY + 10)
-    expect(identities()).toBe(true)
-    expect(text()).toContain('[doca.identity.empty]')
+    expect(identities()).toBe(false)
+    expect(text()).not.toContain('[doca.identity.empty]')
     expect(text()).toContain('[doca.connection.connectTitle]')
     expect(text()).toContain('[doca.connection.connectHint]')
     expect(text()).not.toContain('[doca.identity.noPassword]')
@@ -979,7 +999,7 @@ describe('guest lifecycle', () => {
     await act(async () => { answer.resolve() })
     await advance(10)
     expect(covered()).toBe(false)
-    expect(identities()).toBe(true)
+    expect(document.querySelector('form.doca-signin')).not.toBeNull()
     expect(world.logins).toHaveLength(1)
     await view.unmount()
   })
@@ -1120,20 +1140,28 @@ describe('guest lifecycle', () => {
     await view.unmount()
   })
 
-  it('keeps the pills and the actions of every row in one group after the name', async () => {
-    const doca = docaMock({ status: connection('failed', A), identitiesList: listed([identity('id-a', A, 'ua'), identity('id-b', B, 'ub')], 'id-a') })
-    const view = await mountHome(doca, { resolveUrl: async () => null })
-    await advance(100)
-    // The stylesheet places these three parts on the row's two lines: a control
-    // outside the group would land in a line of its own.
-    const parts = (host: string): string[][] => [...row(host).children].map(node => [node.className, ...[...node.children].map(child => child.className)])
-    const shape = [
-      ['doca-identity-avatar'],
-      ['doca-identity-main', 'doca-identity-name', 'doca-identity-host'],
-      ['doca-identity-trail', 'doca-secret-pill', 'doca-secret-pill doca-secret-mcp', 'doca-identity-actions'],
-    ]
-    expect(parts(hostA())).toEqual(shape)
-    expect(parts(hostB())).toEqual(shape)
-    await view.unmount()
+  it('discloses credentials on demand without selecting that identity, and hides them again on close', async () => {
+    const info = creds(B, 'ub', 'fixture-value')
+    const select = vi.fn()
+    const doca = docaMock({ websiteLoginInfo: info, identitiesSelect: select, identitiesList: listed([identity('id-a', A, 'ua'), identity('id-b', B, 'ub')], 'id-a') })
+    await mountHome(doca, { desktop: undefined })
+    expect(row(hostA()).textContent).toContain('[doca.identity.connected]')
+    expect(row(hostB()).querySelector('.doca-secret-pill')).toBeNull()
+    const toggle = () => row(hostB()).querySelector('.doca-credentials-toggle')
+    await click(toggle(), 'manage credentials')
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
+    expect(info).not.toHaveBeenCalled()
+    expect(row(hostB()).querySelectorAll('.doca-secret-pill')).toHaveLength(2)
+    await click(row(hostB()).querySelector('.doca-secret-pill'), 'reveal')
+    expect(row(hostB()).textContent).toContain('fixture-value')
+    await click(toggle(), 'close credentials')
+    await click(toggle(), 'reopen credentials')
+    expect(row(hostB()).textContent).not.toContain('fixture-value')
+    expect(select).not.toHaveBeenCalled()
+    await click(button('[doca.identity.add]'), 'add identity')
+    expect(document.querySelector('.doca-signin')).not.toBeNull()
+    expect(document.querySelector('.doca-identity-row')).toBeNull()
+    await click(button('[doca.connection.cancel]'), 'cancel')
+    expect(row(hostB()).querySelector('.doca-secret-pill')).toBeNull()
   })
 })

@@ -81,6 +81,8 @@
   "doca.identity.connectAgain": "Connect again",
   "doca.identity.copied": "Copied",
   "doca.identity.copy": "Copy",
+  "doca.identity.credentials": "Credentials",
+  "doca.identity.connected": "MCP connected",
   "doca.identity.current": "Current",
   "doca.identity.delete": "Delete this identity",
   "doca.identity.empty": "No saved identities yet",
@@ -107,7 +109,7 @@
   "doca.tab.home.title": "Doca",
   "meta": {
     "title": "Doca",
-    "description": "Read, search and edit Doca documents from the conversation, with confirmation before files are created, moved or deleted; transfer files with a Doca site, and browse the site in the sidebar."
+    "description": "For the latest DSH release only. Read, search and edit Doca documents, transfer files and open the site in the sidebar. Creating, moving and deleting files require confirmation by default."
   },
   "doca.site.refresh": "Reload the page"
 }
