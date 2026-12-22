@@ -158,7 +158,7 @@
   height: 17px;
 }
 /* Let wheel input over the results reach the workspace scroll pane. */
-:is(.dashboard-home, .dashboard-libraries) > .dashboard-results {
+:is(.dashboard-home, .dashboard-libraries, .dashboard-trash) > .dashboard-results {
   overflow: visible;
 }
 .dashboard-home > .dashboard-results {

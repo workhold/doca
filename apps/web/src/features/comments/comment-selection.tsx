@@ -70,12 +70,15 @@ export function SelectionCommentAction({
   };
   useEffect(() => {
     let frame = 0;
+    let sourcePointer: number | null = null;
+    const selectionKeys = new Set<string>();
     const update = () => {
       const h = host.current;
       const slate = handle.current;
       if (!h || !slate) return;
       const e = slate.editor;
       setToolbar(h.querySelector<HTMLElement>(".sk-floating"));
+      if (sourcePointer !== null || selectionKeys.size) return;
       const code = slate.getCodeSelection();
       if (code) {
         const r = code.end > code.start && slate.getCodeRangeRects(code.blockId, code.start, code.end).find(
@@ -132,6 +135,49 @@ export function SelectionCommentAction({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(update);
     };
+    // The code pane stops propagation. Capture the gesture before it reaches
+    // the textarea and measure its final range on the frame after release.
+    const isSource = (target: EventTarget | null) =>
+      target instanceof HTMLTextAreaElement && target.matches(".sk-code-editor") && host.current?.contains(target);
+    const gestures = new AbortController();
+    const capture = { capture: true, signal: gestures.signal };
+    document.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !isSource(event.target)) return;
+      selectionKeys.clear();
+      sourcePointer = event.pointerId;
+      picked.current = null;
+      setRect(null);
+    }, capture);
+    const release = (event: PointerEvent) => {
+      if (event.pointerId !== sourcePointer) return;
+      sourcePointer = null;
+      schedule();
+    };
+    document.addEventListener("pointerup", release, capture);
+    document.addEventListener("pointercancel", release, capture);
+    document.addEventListener("keydown", (event) => {
+      if (!isSource(event.target) || event.isComposing) return;
+      const key = event.key.toLowerCase();
+      const extend = event.shiftKey && /^(arrow(left|right|up|down)|home|end|pageup|pagedown)$/.test(key);
+      if (!extend && !((event.ctrlKey || event.metaKey) && key === "a")) return;
+      selectionKeys.add(key);
+      setRect(null);
+    }, capture);
+    document.addEventListener("keyup", (event) => {
+      if (!selectionKeys.size) return;
+      if (["Shift", "Control", "Meta"].includes(event.key)) selectionKeys.clear();
+      else selectionKeys.delete(event.key.toLowerCase());
+      if (!selectionKeys.size) schedule();
+    }, capture);
+    const reset = () => {
+      sourcePointer = null;
+      selectionKeys.clear();
+      setRect(current => current?.code ? null : current);
+    };
+    window.addEventListener("blur", reset, { signal: gestures.signal });
+    document.addEventListener("focusout", (event) => {
+      if (isSource(event.target) && !isSource(event.relatedTarget)) reset();
+    }, capture);
     const o = new MutationObserver(schedule);
     if (host.current)
       o.observe(host.current, {
@@ -176,6 +222,7 @@ export function SelectionCommentAction({
     window.addEventListener("resize", schedule);
     schedule();
     return () => {
+      gestures.abort();
       o.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener("selectionchange", schedule);

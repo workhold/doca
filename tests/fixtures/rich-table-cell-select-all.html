@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8" />
+<input value="Outside" />
+<div id="root"></div>
+<script type="module">
+  import { createElement } from "react";
+  import { createRoot } from "react-dom/client";
+  import { createTableBlock, RichTextEditor } from "@smartdoca/slate";
+  import { Doc, YjsDocument, createYjsAdapter, encodeStateAsUpdate } from "@smartdoca/slate/yjs";
+  import "@smartdoca/slate/style.css";
+
+  const paragraph = (id, text) => ({ type: "paragraph", id, children: [{ text }] });
+  const table = createTableBlock(2, 3);
+  const [left, middle, right] = table.children[1].children;
+  left.children = [paragraph("left", "Left")];
+  middle.children = [paragraph("first", "第一段"), paragraph("last", "第二段")];
+  middle.children[0].children.push({ text: "加粗", bold: true });
+  right.children = [paragraph("right", "")];
+  const local = new YjsDocument(new Doc());
+  const peer = new YjsDocument(new Doc());
+  local.initialize([paragraph("before", "Before"), table, paragraph("after", "After")]);
+  peer.restore(encodeStateAsUpdate(local.doc));
+  let updates = 0,
+    echoes = 0;
+  local.onLocalUpdate((bytes) => {
+    updates++;
+    peer.applyRemoteUpdate(bytes);
+  });
+  peer.onLocalUpdate(() => echoes++);
+
+  createRoot(document.querySelector("#root")).render(
+    createElement(RichTextEditor, {
+      initialValue: [],
+      collaboration: createYjsAdapter(local),
+      onReady: ({ editor }) => {
+        window.cellTest = {
+          selection: () => editor.selection,
+          state: () => ({ updates, echoes, local: local.getValue(), peer: peer.getValue() }),
+          undo: () => local.undo(),
+        };
+      },
+    }),
+  );
+</script>

@@ -2,6 +2,7 @@ import { ResourceAccessTag } from "@web/features/documents/resource-access-tag.j
 import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
 import { CollectionAction } from "@web/features/discovery/collection-action.js";
 import { useDiscoveryPolicy } from "@web/features/discovery/use-discovery-policy.js";
+import { readErrorMessage, readWorkspacePage } from "@web/shared/workspace-read.js";
 import { useFitPane } from "./fit-pane.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { useMenuFlipsUp } from "@web/shared/menu-flip.js";
@@ -116,6 +117,7 @@ export function Dashboard({
     [sort, setSort] = useState(section === "libraries" ? "updated_at" : "visited_at"),
     [order, setOrder] = useState("desc"),
     [data, setData] = useState<Page>(empty),
+    [listFailure, setListFailure] = useState<{ message: string; more: boolean } | null>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false),
     [operation, setOperation] = useState<{
@@ -174,9 +176,9 @@ export function Dashboard({
     const c = new AbortController();
     listRequest.current = c;
     setLoading(true);
-    setError("");
+    setListFailure(null);
     const timer = setTimeout(() => {
-      void api<Page>("/resources?" + query, "GET", undefined, c.signal)
+      void readWorkspacePage<Page>("/resources?" + query, c.signal)
         .then((d) => {
           if (!c.signal.aborted) {
             setData(d);
@@ -184,7 +186,7 @@ export function Dashboard({
           }
         })
         .catch((e) => {
-          if (!c.signal.aborted && e.name !== "AbortError") setError(e.message);
+          if (!c.signal.aborted) setListFailure({ message: readErrorMessage(e, t), more: false });
         })
         .finally(() => {
           if (!c.signal.aborted) setLoading(false);
@@ -243,11 +245,12 @@ export function Dashboard({
   }
   async function more() {
     const signal = listRequest.current?.signal;
-    if (loadedQuery !== query || data.nextCursor == null || !signal || signal.aborted) return;
+    if (loading || loadedQuery !== query || data.nextCursor == null || !signal || signal.aborted) return;
+    setListFailure(null);
     setLoading(true);
     try {
       const page = "&cursor=" + encodeURIComponent(data.nextCursor);
-      const p = await api<Page>("/resources?" + query + page, "GET", undefined, signal);
+      const p = await readWorkspacePage<Page>("/resources?" + query + page, signal);
       if (signal.aborted || activeQuery.current !== query) return;
       setData((old) => ({
         ...p,
@@ -255,7 +258,8 @@ export function Dashboard({
         items: [...old.items, ...p.items],
       }));
     } catch (e) {
-      if (!signal.aborted && activeQuery.current === query) setError((e as Error).message);
+      if (!signal.aborted && activeQuery.current === query)
+        setListFailure({ message: readErrorMessage(e, t), more: true });
     } finally {
       if (!signal.aborted && activeQuery.current === query) setLoading(false);
     }
@@ -272,6 +276,18 @@ export function Dashboard({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const resultsMatchQuery = loadedQuery === query;
   const hasMore = resultsMatchQuery && data.nextCursor != null;
+  const retry = listFailure && (
+    <div className="dashboard-read-error" role="alert">
+      <span>{listFailure.message}</span>
+      <button
+        type="button"
+        className="load-more"
+        onClick={() => listFailure.more ? void more() : setLocalRefresh(n => n + 1)}
+      >
+        {t("shell.retry")}
+      </button>
+    </div>
+  );
   const collapseFilters = compact && home && !discover;
   const filterCount = Number(!!source) + Number(!!format)
     + Number(sort !== (tab === "recent" ? "visited_at" : preferences?.default_sort ?? "updated_at"))
@@ -543,9 +559,10 @@ export function Dashboard({
       </div>
         {error && <Feedback message={error} tone="error" />}
       {trash && <FileTrash />}
-      <div className="dashboard-results" key={scope + format}>
-        {!resultsMatchQuery || (loading && !data.items.length) ? (
-          <div className="empty">{t("common.loading")}</div>
+      <div className="dashboard-results" key={scope + format} aria-busy={loading}>
+        {!listFailure?.more && retry}
+        {!resultsMatchQuery || (!data.items.length && (loading || listFailure)) ? (
+          !listFailure && <div className="empty" role="status">{t("common.loading")}</div>
         ) : !data.items.length ? (
           <div className="empty">
             <FolderOpen size={38} />
@@ -757,7 +774,8 @@ export function Dashboard({
             })}
           </div>
         )}
-        {hasMore && (
+        {listFailure?.more && retry}
+        {hasMore && !listFailure && (
           <button
             className="load-more"
             disabled={loading}

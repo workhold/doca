@@ -103,9 +103,9 @@ async function scrollToLastItem(page: Page, container: string, items: string) {
       last[last.length - 1]!.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom + 1;
   }, { container, items }, { timeout: 5000 });
 }
-async function scrollOverLibraryCard(page: Page) {
+async function scrollOverResult(page: Page, selector: string) {
   const pane = page.locator(".main-scroll");
-  await page.locator(".library-cover").first().hover();
+  await page.locator(selector).first().hover();
   const start = await pane.evaluate((el) => el.scrollTop);
   await page.mouse.wheel(2, 24);
   await page.waitForFunction(
@@ -458,29 +458,37 @@ try {
       format: "rich_text",
       title: `Scroll QA Library ${index}`,
     });
+    const { id, version } = await request("/resources", {
+      kind: "document",
+      format: "rich_text",
+      title: `Scroll QA Trash ${index}`,
+    });
+    await request(`/resources/${id}/trash`, { version });
   }
   for (const [route, pane, items] of [
     ["documents", ".main-scroll", ".document-table-row"],
     ["libraries", ".main-scroll", ".library-card"],
+    ["trash", ".main-scroll", ".dashboard-trash .document-table-row"],
     ["offline", ".offline-workspace", ".offline-workspace-list > li"],
   ] as const) {
     const tab = await context.newPage();
     await tab.setViewportSize({ width: 1000, height: 520 });
     await tab.goto(`${origin}/#/${route}`);
-    if (route === "libraries") await scrollOverLibraryCard(tab);
+    if (route === "libraries") await scrollOverResult(tab, ".library-cover");
+    if (route === "trash") await scrollOverResult(tab, items);
     await scrollToLastItem(tab, pane, items);
     if (route === "documents") {
       const viewport = await tab.locator(pane).boundingBox();
       const filters = await tab.locator(".dashboard-controls").boundingBox();
       assert(viewport && filters && Math.abs(filters.y - viewport.y) <= 1);
       await tab.locator('.sidebar a[href="#/libraries"]').first().click();
-      await scrollOverLibraryCard(tab);
+      await scrollOverResult(tab, ".library-cover");
       await scrollToLastItem(tab, pane, ".library-card");
     }
     await tab.close();
   }
-  pass("Small diagonal wheel deltas over library cards scrolled the workspace down and back up");
-  pass("Recent documents, library cards, and the offline directory scrolled to their last item");
+  pass("Small diagonal wheel deltas over library cards and trash rows scrolled the workspace down and back up");
+  pass("Recent documents, library cards, trash, and the offline directory scrolled to their last item");
 
   const sender = page;
   const viewer = await context.newPage();

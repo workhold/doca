@@ -8,7 +8,7 @@ This is the integration source document for all five editors; subpackages consum
 
 | Format | Installed package | Host entry |
 | --- | --- | --- |
-| Rich text | @smartdoca/slate 0.4.41 | document-editor.tsx |
+| Rich text | @smartdoca/slate 0.4.42 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
 | Spreadsheet | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
 | Canvas | @smartdoca/canvas 0.5.24 | canvas-editor.tsx |
@@ -21,6 +21,8 @@ The host and all five editors support the same eight [interface languages](i18n.
 Doca enables Slate's `headingFolding` in the live rich-text view. The chevron appears in the gutter on hover or keyboard focus and stays visible on touch screens. An editor's toggle saves and shares the heading's fold state. Reader toggles and navigation reveals apply to the current view. Presentation and export include the complete document.
 
 New rich-text tables added from the toolbar, slash menu, or block menu start with empty cells and no preset fill. The cell background palette shows ten presets, a clear option, and a custom color control in three rows. [Table behavior and verification](../specs/079-rich-text-table-defaults/spec.md)
+
+Slate 0.4.42 previews table resizing locally and commits once on release. Select All within a cell targets its contents. A selected image, attachment, flowchart or mind map can be copied on its own or moved by mouse between cells and body blocks. Rectangular selections suppress native text highlighting. The cell toolbar and the Web comment action for code and Mermaid source appear after the selection gesture ends.
 
 ## Mermaid charts and import
 

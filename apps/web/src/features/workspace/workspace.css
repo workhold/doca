@@ -1,4 +1,17 @@
 /* Workspace navigation, modeled around personal documents and independent libraries. */
+.dashboard-read-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.dashboard-read-error .load-more {
+  margin: 0;
+  flex-shrink: 0;
+}
 .app-shell {
   grid-template-columns: 254px minmax(0, 1fr);
   color: light-dark(#303743, var(--doca-dark-text, #f0f1f3));

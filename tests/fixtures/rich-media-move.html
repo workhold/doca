@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8" />
+<div id="root"></div>
+<script type="module">
+  import { createElement } from "react";
+  import { createRoot } from "react-dom/client";
+  import { createTableBlock, RichTextEditor } from "@smartdoca/slate";
+  import { Doc, YjsDocument, createYjsAdapter, encodeStateAsUpdate } from "@smartdoca/slate/yjs";
+  import "@smartdoca/slate/style.css";
+
+  const paragraph = (id, text) => ({ type: "paragraph", id, children: [{ text }] });
+  const table = createTableBlock(2, 3);
+  table.children[0].children[2].children = [paragraph("empty", "")];
+  const [left, middle, right] = table.children[1].children;
+  left.children = [
+    paragraph("first", "First"),
+    { type: "attachment", id: "file", path: "asset-pdf", name: "notes.pdf", size: 2048, mimeType: "application/pdf", children: [{ text: "" }] },
+    paragraph("last", "Last"),
+  ];
+  middle.children = [{ type: "image", id: "photo", path: "asset-image", alt: "Landscape", width: 160, children: [{ text: "" }] }];
+  right.children = [paragraph("target", "Target")];
+  const local = new YjsDocument(new Doc());
+  const peer = new YjsDocument(new Doc());
+  local.initialize([
+    { ...paragraph("title", "Title"), title: "h1" },
+    { type: "flowchart", id: "chart", width: 200, nodes: [{ id: "start", x: 0, y: 0, label: "Start" }], edges: [], children: [{ text: "" }] },
+    table, paragraph("after", "After"),
+    { type: "mindmap", id: "mind", width: 200, mindData: { nodeData: { id: "topic", topic: "Topic" } }, children: [{ text: "" }] },
+  ]);
+  peer.restore(encodeStateAsUpdate(local.doc));
+  let updates = 0, echoes = 0, previews = 0;
+  local.onLocalUpdate(bytes => { updates++; peer.applyRemoteUpdate(bytes); });
+  peer.onLocalUpdate(() => echoes++);
+  const root = createRoot(document.querySelector("#root"));
+  const props = {
+    initialValue: [], collaboration: createYjsAdapter(local), firstLineTitle: true,
+    resources: {
+      resolveUrl: () => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80"><rect fill="teal" width="160" height="80"/></svg>'),
+    },
+    onMediaPreview: () => previews++,
+    onAttachmentPreview: () => previews++,
+    onReady: ({ editor }) => {
+      window.mediaTest = {
+        state: () => ({ updates, echoes, previews, local: local.getValue(), peer: peer.getValue(), editor: editor.children, selection: editor.selection }),
+        undo: () => local.undo(),
+        readonly: () => root.render(createElement(RichTextEditor, { ...props, mode: "readonly" })),
+      };
+    },
+  };
+  root.render(createElement(RichTextEditor, props));
+</script>

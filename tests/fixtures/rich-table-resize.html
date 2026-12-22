@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8" />
+<div id="root" style="width: 900px; margin: 40px auto"></div>
+<script type="module">
+  import { createElement } from "react";
+  import { createRoot } from "react-dom/client";
+  import { createTableBlock, RichTextEditor } from "@smartdoca/slate";
+  import { Doc, YjsDocument, createYjsAdapter, encodeStateAsUpdate } from "@smartdoca/slate/yjs";
+  import "@smartdoca/slate/style.css";
+
+  const local = new YjsDocument(new Doc());
+  const peer = new YjsDocument(new Doc());
+  const table = createTableBlock(4, 3);
+  local.initialize([
+    table,
+    ...Array.from({ length: 2000 }, (_, i) => ({
+      type: "paragraph",
+      id: "text-" + i,
+      children: [{ text: "Paragraph " + i }],
+    })),
+  ]);
+  peer.restore(encodeStateAsUpdate(local.doc));
+  let updates = 0,
+    echoes = 0;
+  local.onLocalUpdate((bytes) => {
+    updates++;
+    peer.applyRemoteUpdate(bytes);
+  });
+  peer.onLocalUpdate(() => echoes++);
+  const root = createRoot(document.querySelector("#root"));
+  const collaboration = createYjsAdapter(local);
+  const render = (mode) =>
+    root.render(createElement(RichTextEditor, { collaboration, mode, initialValue: [] }));
+  window.resizeTest = {
+    state: () => ({
+      updates,
+      echoes,
+      table: local.getValue()[0],
+      peer: peer.getValue()[0],
+    }),
+    undo: () => local.undo(),
+    readOnly: () => render("readonly"),
+  };
+  render("edit");
+</script>

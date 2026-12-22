@@ -31,6 +31,8 @@ The offline workspace source adds **Account menu → Offline documents** to the 
 
 The Documents page scrolls through recent visits below its sticky filters. The Libraries page and the offline document directory can also scroll to the final item when their lists exceed the viewport.
 
+In the Web workspace, **Retry** keeps the current filters when a document or library list fails to load. If the next page fails, the existing rows stay visible. Global search shows document and file hits as they arrive and identifies any search that fails. The file browser waits for a refresh to finish before polling processing status again. Each list, current folder and document or file keyword request has a 15-second deadline.
+
 In the Web workspace, choose **More → Copy link** on a document row, in the library tree or in the document header. A row or tree item copies that document's address without opening it. The header copies the open document's address. Recipients still need access to the document. Copying the address creates no sharing invitation.
 
 In the library tree, managers can choose **More → Move** beside a document to open the same destination dialog as in the document header. The tree action targets the selected row even when another document is open. Move the subtree or copy only the selected document.
