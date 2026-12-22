@@ -802,3 +802,114 @@
 .app-shell[data-workspace-layout="compact"] .compact-sidebar-overlay .sidebar-search {
   justify-content: flex-start;
 }
+
+/* The drawer is a full navigation surface, even where the regular sidebar
+   would reduce its title to a zero-size label in an icon rail. */
+.app-shell[data-workspace-layout="compact"] > .sidebar.compact-sidebar-overlay .library-brand-row {
+  flex-direction: row;
+  gap: 6px;
+  padding: 0 2px 9px;
+  .brand {
+    min-width: 0;
+    flex: 1;
+    justify-content: flex-start;
+    padding: 0 6px;
+  }
+  .brand > span:last-child { font-size: 15px; }
+}
+
+.app-shell[data-workspace-layout="compact"] {
+  .dashboard-scroll-host > .dashboard-home { padding: 6px 10px 12px; }
+  .dashboard-controls .home-tabs {
+    flex-wrap: wrap;
+    padding: 4px 2px 2px;
+    gap: 2px;
+    overflow: visible;
+  }
+  .dashboard-controls .home-tabs button { padding-inline: 8px; }
+  .compact-filter-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-inline: 10px 4px;
+    min-height: 36px;
+    font-size: 12px;
+  }
+  .compact-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: auto;
+    border: 0;
+    background: none;
+    padding: 4px 6px;
+    min-height: 32px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .compact-filter-toggle:hover { background: var(--hover); }
+  .compact-filter-toggle strong {
+    background: var(--selected);
+    color: var(--selected-text);
+    min-width: 18px;
+    border-radius: 6px;
+  }
+  .compact-filter-toggle[aria-expanded="true"] svg,
+  .compact-reading-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .dashboard-toolbar[hidden] { display: none; }
+  .dashboard-home .document-time-group {
+    margin: 0;
+    min-height: 30px;
+    padding: 5px 10px;
+    border: 0;
+  }
+  .dashboard-home .document-table-row {
+    grid-template:
+      "title title title" auto
+      "access type time" auto
+      / auto minmax(0, 1fr) auto;
+    gap: 2px 6px;
+    padding: 5px 10px;
+  }
+  .dashboard-home .table-row-actions .menu > summary {
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-content: center;
+    padding: 0;
+  }
+  .dashboard-home .table-row-actions .menu-items {
+    width: min(210px, calc(100vw - 56px));
+    max-height: min(260px, 48dvh);
+    overflow-y: auto;
+  }
+  .dashboard-home .table-row-actions .menu-items :is(a, button) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    min-height: 34px;
+    color: inherit;
+    font-size: 13px;
+    border-radius: 6px;
+    white-space: normal;
+    text-align: start;
+  }
+  .dashboard-home .table-row-actions .menu-items a:hover { background: var(--hover); }
+  .compact-reading-toggle { display: none; }
+
+  @media (max-width: 480px) {
+    .dashboard-controls .home-tabs { justify-content: space-around; }
+    .dashboard-controls .home-tabs button { padding-inline: 5px; }
+    .dashboard-scroll-host > .dashboard-home { padding-inline: 8px; }
+  }
+  @media (max-width: 839px) {
+    .compact-reading-toggle { display: inline-flex; flex: none; }
+    .topbar[data-reading-tools="closed"] {
+      .compact-workspace-nav, .global-header-tools, .document-reaction-buttons { display: none; }
+    }
+  }
+}

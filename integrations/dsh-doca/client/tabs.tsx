@@ -938,14 +938,71 @@ type SecretKind = 'password' | 'mcp'
 interface IdentitySecrets { password?: string; mcpToken?: string }
 type UiIdentity = UiIdentityState['identities'][number]
 
-/**
- * The saved identities as one credential row each: avatar, username over the host,
- * and labelled password / MCP key pills. A pill cycles on click: reveal, copy the
- * full value (shown until the next click), hide again. Secrets are read from the
- * host only when a pill is first revealed and dropped when it is hidden, so the
- * list never holds every identity's password up front. Which row is current comes
- * from the live connection, the only authority on the connected site.
- */
+// Mount only on explicit disclosure. Closing or changing identity discards
+// the fetched values and prevents an in-flight response from revealing them.
+function CredentialPills({ id, doca, t, signal }: {
+  id: string; doca: DocRemote; t: DocaTranslate; signal?: AbortSignal
+}) {
+  const [secret, setSecret] = useState<IdentitySecrets>()
+  const [revealed, setRevealed] = useState<SecretKind>()
+  const [copied, setCopied] = useState<SecretKind>()
+  useEffect(() => {
+    if (!revealed) return
+    const run = new AbortController()
+    const request = signal ? AbortSignal.any([signal, run.signal]) : run.signal
+    void doca.websiteLoginInfo({ id }, request).then(result => {
+      if (!request.aborted) setSecret(result.ok ? { password: result.value.password, mcpToken: result.value.mcpToken } : {})
+    }).catch(() => { if (!request.aborted) setSecret({}) })
+    return () => run.abort()
+  }, [id, doca, signal, revealed])
+  const copyText = async (value: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(value)
+      return true
+    } catch {
+      try {
+        const area = document.createElement('textarea')
+        const focused = document.activeElement
+        area.value = value
+        area.style.position = 'fixed'
+        area.style.opacity = '0'
+        document.body.appendChild(area)
+        area.select()
+        const ok = document.execCommand('copy')
+        area.remove()
+        if (focused instanceof HTMLElement) focused.focus()
+        return ok
+      } catch { return false }
+    }
+  }
+  const pill = (kind: SecretKind) => {
+    const shown = revealed === kind
+    const value = kind === 'password' ? secret?.password : secret?.mcpToken
+    const done = copied === kind
+    const label = kind === 'password' ? t('doca.connection.password') : t('doca.identity.mcpKey')
+    const display = !shown ? '••••••••' : !secret ? '…' : !value ? '—' : kind === 'mcp' ? `…${value.slice(-8)}` : value
+    return <button type="button" className={shown && done ? 'doca-secret-pill copied' : 'doca-secret-pill'}
+      title={shown && value ? t('doca.identity.copy') : label}
+      onClick={event => {
+        event.stopPropagation()
+        if (!shown || done || !value) {
+          setRevealed(shown ? undefined : kind)
+          setCopied(undefined)
+          setSecret(undefined)
+        } else {
+          void copyText(value).then(ok => { if (ok) setCopied(kind) })
+        }
+      }}>
+      <span className="doca-secret-label" aria-live="polite">{shown && done ? t('doca.identity.copied') : label}</span>
+      <span className="doca-secret-value">{display}</span>
+    </button>
+  }
+  return <div className="doca-credentials" onClick={event => event.stopPropagation()}>
+    {pill('password')}
+    {pill('mcp')}
+  </div>
+}
+
 function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, signal, reloadKey, formOpen, onEmptinessChange }: {
   t: DocaTranslate
   doca: DocRemote
@@ -961,7 +1018,7 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
   signal?: AbortSignal
   /** Bumped by the surface after a sign-in, so the list and the connection are read again. */
   reloadKey?: number
-  /** Whether the connection form is open: the add control toggles it and turns into a cross. */
+  /** The connection form takes the place of the list while open. */
   formOpen?: boolean
   /** Reports each change of whether the list is empty (the form copy depends on it). */
   onEmptinessChange?: (empty: boolean) => void
@@ -987,6 +1044,8 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
     alive.current = true
     return () => { alive.current = false }
   }, [])
+  const [disclosed, setDisclosed] = useState<string>()
+  useEffect(() => { setDisclosed(undefined) }, [formOpen, reloadKey])
   // onEmpty is a new function on every parent render and must not be a dependency
   // here: while the list is empty that would reopen a form the user just closed.
   const emptyNoted = useRef(false)
@@ -1010,15 +1069,15 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
   const onEmptinessRef = useRef(onEmptinessChange)
   onEmptinessRef.current = onEmptinessChange
   useEffect(() => { onEmptinessRef.current?.(empty) }, [empty])
-  const [secrets, setSecrets] = useState<Record<string, IdentitySecrets | 'loading'>>({})
-  const [revealed, setRevealed] = useState<Record<string, SecretKind>>({})
-  const [copied, setCopied] = useState<Record<string, boolean>>({})
   const [pendingId, setPendingId] = useState<string>()
   const [confirmDelete, setConfirmDelete] = useState<string>()
   const [error, setError] = useState<string>()
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(confirmTimer.current), [])
 
+  // Keep the list subscribed, but give the form the entire pane until its
+  // own Cancel or successful submission returns the user to the identities.
+  if (formOpen) return null
   if (request.loading) return <Loading text={t('doca.site.loading')} list />
   if (!request.value?.ok) {
     return <div className="doca-identities">
@@ -1040,64 +1099,6 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
   const isActive = (identity: UiIdentity): boolean => connected !== '' && siteKeyOf(identity.serverUrl) === siteKeyOf(connected)
   const hostOf = (serverUrl: string): string => {
     try { return new URL(serverUrl).host } catch { return serverUrl }
-  }
-  const copyText = async (value: string): Promise<boolean> => {
-    try {
-      await navigator.clipboard.writeText(value)
-      return true
-    } catch {
-      try {
-        const area = document.createElement('textarea')
-        const focused = document.activeElement
-        area.value = value
-        area.style.position = 'fixed'
-        area.style.opacity = '0'
-        document.body.appendChild(area)
-        area.select()
-        const ok = document.execCommand('copy')
-        area.remove()
-        if (focused instanceof HTMLElement) focused.focus()
-        return ok
-      } catch { return false }
-    }
-  }
-  const loadSecrets = async (id: string): Promise<void> => {
-    const result = await doca.websiteLoginInfo({ id }, signal).catch(() => undefined)
-    if (!alive.current) return
-    setSecrets(prev => ({ ...prev, [id]: result?.ok === true ? { password: result.value.password, mcpToken: result.value.mcpToken } : {} }))
-  }
-  const secretText = (id: string, kind: SecretKind): string => {
-    if (revealed[id] !== kind) return '••••••••'
-    const secret = secrets[id]
-    if (secret === undefined || secret === 'loading') return '…'
-    const value = kind === 'password' ? secret.password : secret.mcpToken
-    if (!value) return '—'
-    return kind === 'mcp' ? `…${value.slice(-8)}` : value
-  }
-  // Pill cycle: hidden, revealed, copied (the full value went to the clipboard),
-  // hidden again. The MCP key is only ever shown by its last characters.
-  const activatePill = (id: string, kind: SecretKind): void => {
-    if (revealed[id] !== kind) {
-      setRevealed(prev => ({ ...prev, [id]: kind }))
-      setCopied(prev => ({ ...prev, [id]: false }))
-      if (secrets[id] === undefined) {
-        setSecrets(prev => ({ ...prev, [id]: 'loading' }))
-        void loadSecrets(id)
-      }
-      return
-    }
-    if (copied[id] === true) {
-      setRevealed(prev => { const next = { ...prev }; delete next[id]; return next })
-      setCopied(prev => { const next = { ...prev }; delete next[id]; return next })
-      setSecrets(prev => { const next = { ...prev }; delete next[id]; return next })
-      return
-    }
-    const secret = secrets[id]
-    const value = secret === undefined || secret === 'loading' ? undefined : kind === 'password' ? secret.password : secret.mcpToken
-    if (!value) return
-    void copyText(value).then(ok => {
-      if (ok && alive.current) setCopied(prev => ({ ...prev, [id]: true }))
-    })
   }
   const switchTo = async (identity: UiIdentity): Promise<void> => {
     if (pendingId !== undefined) return
@@ -1145,27 +1146,15 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
     }
     if (alive.current) reloadRef.current()
   }
-  const pill = (identity: UiIdentity, kind: SecretKind, extraClass?: string) => {
-    const id = identity.id
-    const shown = revealed[id] === kind
-    const done = shown && copied[id] === true
-    const label = kind === 'password' ? t('doca.connection.password') : t('doca.identity.mcpKey')
-    return <button type="button" className={done ? `doca-secret-pill copied${extraClass ?? ''}` : `doca-secret-pill${extraClass ?? ''}`}
-      title={shown ? t('doca.identity.copy') : label}
-      onClick={event => { event.stopPropagation(); activatePill(id, kind) }}>
-      <span className="doca-secret-label" aria-live="polite">{done ? t('doca.identity.copied') : label}</span>
-      <span className="doca-secret-value">{secretText(id, kind)}</span>
-    </button>
-  }
   return <div className="doca-identities">
     <div className="doca-identity-head">
       <h3>{t('doca.identity.title')}</h3>
-      <button type="button" className={formOpen === true ? 'doca-identity-add open' : 'doca-identity-add'}
-        aria-label={t('doca.identity.add')} aria-expanded={formOpen === true} title={t('doca.identity.add')} onClick={onAdd}>
+      <button type="button" className="doca-identity-add"
+        aria-label={t('doca.identity.add')} title={t('doca.identity.add')} onClick={onAdd}>
         <IconPlusOutlineRegular size={14} aria-hidden="true" />
       </button>
     </div>
-    {inactive && !formOpen && <Notice t={t} title={t('doca.connection.inactive')} code={inactiveCode} retry={connection.reload}
+    {inactive && <Notice t={t} title={t('doca.connection.inactive')} code={inactiveCode} retry={connection.reload}
       action={{ label: t('doca.identity.connectAgain'), run: onAdd }} />}
     <div className="doca-identity-rows">
       {empty && <div className="doca-identity-empty">{t('doca.identity.empty')}</div>}
@@ -1183,13 +1172,16 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
             <span className="doca-identity-host">{hostOf(identity.serverUrl)}</span>
           </span>
           <span className="doca-identity-trail">
-            {pill(identity, 'password')}
-            {pill(identity, 'mcp', ' doca-secret-mcp')}
+            <button type="button" className="doca-credentials-toggle" aria-expanded={disclosed === id}
+              onClick={event => { event.stopPropagation(); setDisclosed(disclosed === id ? undefined : id) }}>
+              {t('doca.identity.credentials')}
+            </button>
             {active
               ? <span className="doca-identity-actions">
                 {onReconnect !== undefined && <button type="button" className="doca-identity-reconnect"
                   onClick={event => { event.stopPropagation(); onReconnect() }}>{t('doca.identity.reconnect')}</button>}
                 <span className="doca-identity-current">{t('doca.identity.current')}</span>
+                {status?.state === 'ready' && <span className="doca-identity-connected">{t('doca.identity.connected')}</span>}
               </span>
               : <span className="doca-identity-actions">
                 <button type="button" className="doca-identity-select" disabled={busy}
@@ -1201,10 +1193,11 @@ function IdentityList({ t, doca, onSwitch, onAdd, onEmpty, onReconnect, loss, si
                     onClick={event => { event.stopPropagation(); void remove(identity) }}><IconCloseOutlineRegular size={14} /></IconButton>}
               </span>}
           </span>
+          {disclosed === id && <CredentialPills id={id} doca={doca} t={t} signal={signal} />}
         </div>
       })}
     </div>
-    {loss !== undefined && loss !== 'signed-out' && formOpen !== true &&
+    {loss !== undefined && loss !== 'signed-out' &&
       <p className="doca-identity-note" role="status">{t(loss === 'refused' ? 'doca.identity.loginRefused' : loss === 'company' ? 'doca.error.company-connection' : 'doca.identity.noPassword')}</p>}
     {error && <p className="doca-form-error" role="alert">{errorText(t, error)}</p>}
   </div>

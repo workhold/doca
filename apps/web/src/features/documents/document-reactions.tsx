@@ -30,11 +30,13 @@ export function publishReaction(change: ReactionChange) {
 export function DocumentReactionButtons({
   resource,
   size = 14,
+  menu = false,
   onChange,
   onError,
 }: {
   resource: ReactionChange["resource"] & { id: string };
   size?: number;
+  menu?: boolean;
   onChange?: (patch: { favorite?: boolean; pinned?: boolean }) => void;
   onError?: (message: string) => void;
 }) {
@@ -77,6 +79,18 @@ export function DocumentReactionButtons({
   }
   const pinLabel = pinned ? t("nav.unpin") : t("nav.pin");
   const favoriteLabel = favorite ? t("doc.unfavorite") : t("doc.favorite");
+  if (menu) {
+    return <>
+      {resource.kind !== "library" && (
+        <button type="button" aria-pressed={pinned} onClick={() => void toggle("pin")}>
+          <Pin size={size} fill={pinned ? "currentColor" : "none"} />{pinLabel}
+        </button>
+      )}
+      <button type="button" aria-pressed={favorite} onClick={() => void toggle("favorite")}>
+        <Star size={size} fill={favorite ? "currentColor" : "none"} />{favoriteLabel}
+      </button>
+    </>;
+  }
   return (
     <span className="document-reaction-buttons">
       {resource.kind !== "library" && <HoverTip label={pinLabel}>

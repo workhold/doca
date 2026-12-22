@@ -1,5 +1,8 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+
+/** Only the launcher moves. The drawer and editor retain their owners and state. */
+export const CommentToggleSlot = createContext<HTMLElement | null>(null);
 
 /** Keep comments beside the host's whole scrollable document, including its
  * discussion footer. Editor models and SDK components stay in their own tree. */

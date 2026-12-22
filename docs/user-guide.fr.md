@@ -18,6 +18,8 @@ Le menu du document permet des actions de partage, de copie, de déplacement, d'
 
 <a id="sharing-and-discovery"></a>
 
+En mode compact, **Filtrer et trier** se trouve au-dessus de la liste des documents. Le nombre indique combien de réglages diffèrent des valeurs par défaut. Le menu **…** de chaque ligne permet d’épingler le document, de l’ajouter aux favoris ou de l’ouvrir dans un nouvel onglet. En lecture sur un écran étroit, la flèche près du titre affiche la navigation. Les commentaires se trouvent en fin de barre d’outils dans l’éditeur Markdown et dans l’en-tête pour la lecture Markdown et les feuilles de calcul.
+
 ## Partage et découverte
 
 Définir le champ d’accès à la lecture d’un ressource, inviter des collaborateurs nommés, ou créer un lien de partage. La lecture, les commentaires, l’édition et la gestion sont des rôles distincts. Une bibliothèque publique établit une base de lecture pour ses pages. Un administrateur n’a pas automatiquement accès aux contenus privés.

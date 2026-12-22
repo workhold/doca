@@ -81,6 +81,8 @@
   "doca.identity.connectAgain": "Connect again",
   "doca.identity.copied": "Copied",
   "doca.identity.copy": "Copy",
+  "doca.identity.credentials": "Credentials",
+  "doca.identity.connected": "MCP connected",
   "doca.identity.current": "Current",
   "doca.identity.delete": "Delete this identity",
   "doca.identity.empty": "No saved identities yet",

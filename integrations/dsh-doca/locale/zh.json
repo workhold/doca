@@ -81,6 +81,8 @@
   "doca.identity.connectAgain": "重新连接",
   "doca.identity.copied": "已复制",
   "doca.identity.copy": "复制",
+  "doca.identity.credentials": "管理凭据",
+  "doca.identity.connected": "MCP 已连接",
   "doca.identity.current": "当前",
   "doca.identity.delete": "删除此身份",
   "doca.identity.empty": "暂无已保存的身份",

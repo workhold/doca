@@ -9,8 +9,8 @@ Use an isolated DSH home and a local Doca development instance. Never run this a
 ## Start-up and connection
 
 1. DSH starts with the plugin enabled and no `did not activate` in the host log. The Plugin Manager shows the title **Doca** and the plugin's description, in the interface language — not the bare package name `@smartdoca/dsh-doca` with an empty description, which is what the host falls back to when the installed package does not export its locale files.
-2. Before anything is configured, every Doca entry shows the identity surface at once, with the connection form open over "No saved identities yet". No loading state lasts more than a moment.
-3. On an empty list, the ＋ control (shown as a cross while the form is open) closes the form and opens it again; Cancel leaves the list only.
+2. A new profile shows the connection form without an empty list. At panel widths of 714, 744 and 920 pixels the decoration never overlaps the address field.
+3. Cancel returns to the empty list. Press ＋ to reopen the form. The submit button stays reachable in the narrow sidebar.
 4. Signing in to the local site with its address, username and password connects the plugin, saves the identity, and shows the site in the narrow layout without a login page. A wrong password is reported in the form.
 5. A site that is slow to answer (put a proxy in front of it that delays the HTML by a few seconds): a cover with a spinner hides the page until the site is signed in. The site's own login page is never visible, however long the load takes. When the site has loaded but its API does not answer, the cover lifts after a few seconds onto the site's own page, not its login form.
 
@@ -27,9 +27,9 @@ Use an isolated DSH home and a local Doca development instance. Never run this a
 ## Identities
 
 12. With two saved sites, **Select** on the other row switches the connection and the site; the current marker moves to that row. The server log of the new site shows the silent sign-in succeed on its first attempt.
-13. Each pill: one click reveals the value, the second copies the full value and shows **Copied**, the third hides it. The MCP key is shown by its last eight characters only.
+13. Expand **Credentials** in a narrow sidebar. Click either value to reveal it, again to copy the full value and once more to hide it. Only the last eight characters of the key appear. Both values are hidden after closing and reopening the controls.
 14. **✕** asks for a second click (**Confirm delete**) and then removes the row; its stored credentials are gone from the credential store. The row of the current connection has no delete control.
-15. Keyboard only: Tab reaches the pills, Select, delete and ＋ of every row, and Enter activates them.
+15. Tab reaches Credentials, the expanded controls, Select, delete and ＋. Enter activates each one.
 16. A password the site refuses: in `.credentials.yaml`, put a wrong value under the reference named as the current identity's `passwordRef` (inside `DOCA_IDENTITIES`), and start DSH. The surface appears within a second with "The site did not accept the saved login" under the rows and **Connect** on the current row. The server log shows exactly one login attempt — still one after a hand-off to the other surface and back — and **Connect** adds exactly one. **＋** opens the form with the stored username and password; correcting the password signs the site in and saves it.
 17. No stored password (an identity whose `passwordRef` in `DOCA_IDENTITIES` is empty): the surface says so under the rows and offers no **Connect**. **＋** opens the form with the address filled in; signing in saves the password and shows the site.
 18. A connection that is not active (the plugin's row in the profile's `cordis.patch.yml` names a `tokenRef` that has no value in the credential store): the surface says "The current site is not connected" with the reason, and **Connect again** opens the form with the address filled in. Signing in connects the site again.

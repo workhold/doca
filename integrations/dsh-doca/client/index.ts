@@ -399,12 +399,12 @@ function installStyles(): () => void {
     .doca-site-form {
       background: var(--dsw-alias-bg-base);
       display: flex; flex-direction: column; align-items: center;
-      gap: 12px; padding: 20px; overflow: auto;
+      gap: 12px; padding: clamp(8px, 3cqi, 20px); overflow: auto;
     }
-    .doca-hero { display: none; }
+    .doca-hero { display: none; pointer-events: none; }
     .doca-hero-content {
       display: flex; flex-direction: column; align-items: center; gap: 12px;
-      width: 100%; max-width: 540px; margin: auto; min-width: 0;
+      width: 100%; max-width: 500px; margin: auto; min-width: 0; flex: none;
     }
     /* margin: auto centres the column while it fits and falls back to zero when it
      * overflows, so the top of an overflowing column stays reachable. */
@@ -413,7 +413,7 @@ function installStyles(): () => void {
       background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2);
       border-radius: var(--dsw-radius-lg);
     }
-    @container (min-width: 700px) {
+    @container (min-width: 920px) {
       .doca-site-form {
         background: linear-gradient(160deg, #faf6ef 0%, #ece7f6 58%, #e4defa 100%);
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(470px, 1.05fr); align-items: center;
@@ -440,7 +440,7 @@ function installStyles(): () => void {
     @media (prefers-reduced-motion: reduce) { .doca-hero-card { animation: none; } }
     /* Dark theme: the same wash and floating cards, on the host's dark base, so the
      * brand column belongs to the credentials column beside it. */
-    @container (min-width: 700px) {
+    @container (min-width: 920px) {
       body[data-ds-dark-theme] .doca-site-form {
         background: linear-gradient(160deg, var(--dsw-alias-bg-base) 0%,
           color-mix(in srgb, var(--dsw-static-violet-400) 8%, var(--dsw-alias-bg-base)) 58%,
@@ -462,8 +462,7 @@ function installStyles(): () => void {
     .doca-password-row > :first-child { flex: 1 1 auto; min-width: 0; }
     .doca-identity-head { display: flex; align-items: center; justify-content: space-between; }
     .doca-identity-head h3 { margin: 0; font-size: 13px; }
-    /* The identity card carries its own padding and a named size container: the
-     * optional pills switch on the card's own width, whatever contains it. */
+    /* Use the whole row for actions when the identity card is narrow. */
     .doca-identities {
       display: grid; gap: 10px; padding: 16px;
       container-type: inline-size; container-name: doca-card;
@@ -476,7 +475,6 @@ function installStyles(): () => void {
       transition: transform 200ms ease, background 160ms ease;
     }
     @media (hover: hover) { .doca-identity-add:hover { background: var(--dsw-alias-interactive-bg-hover); } }
-    .doca-identity-add.open { transform: rotate(45deg); }
     /* About five two-line rows before the list scrolls inside the card. */
     .doca-identity-rows { display: grid; gap: 4px; max-height: 420px; overflow-y: auto; }
     /* Two lines: the name and the site address, then the pills and the actions under
@@ -522,12 +520,22 @@ function installStyles(): () => void {
     .doca-secret-pill.copied, .doca-secret-pill.copied .doca-secret-value {
       border-color: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-state-business-primary);
     }
-    .doca-secret-mcp { display: none; }
+    .doca-credentials {
+      grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap;
+      padding-top: 6px; border-top: 1px solid var(--dsw-alias-border-l2); cursor: default;
+    }
+    .doca-credentials .doca-secret-pill { max-width: 100%; min-height: 30px; }
+    .doca-credentials-toggle {
+      padding: 4px 0; color: var(--dsw-alias-label-secondary); cursor: pointer;
+      background: none; border: none; font: inherit; min-height: 28px;
+    }
+    .doca-credentials-toggle:is(:hover, [aria-expanded=true]) { color: var(--dsw-alias-state-business-primary); }
+    .doca-identity-connected { color: var(--dsw-alias-state-success-primary); }
     .doca-identity-trail {
       grid-column: 2; grid-row: 2; min-width: 0;
       display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
     }
-    .doca-identity-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+    .doca-identity-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .doca-identity-select, .doca-identity-reconnect {
       padding: 3px 10px; font-family: inherit; font-size: 11px; cursor: pointer;
       border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm);
@@ -541,9 +549,8 @@ function installStyles(): () => void {
     .doca-identity-del-confirm { color: var(--dsw-alias-state-error-primary); }
     .doca-identity-current { color: var(--dsw-alias-state-business-primary); font-weight: 500; flex: none; }
     .doca-identity-empty { padding: 16px 8px; text-align: center; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-    /* A narrow card hides only the MCP key pill; selecting stays reachable by keyboard. */
-    @container doca-card (min-width: 400px) {
-      .doca-secret-mcp { display: inline-flex; }
+    @container doca-card (max-width: 300px) {
+      .doca-identity-trail { grid-column: 1 / -1; justify-content: space-between; }
     }
 
     .doca-home, .doca-doc {
@@ -587,7 +594,15 @@ function installStyles(): () => void {
       display: grid; gap: 16px; min-width: 0; padding: 16px;
       border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg);
     }
-    .doca-site .doca-setup { max-width: 452px; }
+    .doca-site :is(.doca-setup h2, .doca-setup p) { margin: 0; }
+    .doca-site-form .doca-meta { overflow-wrap: anywhere; }
+    .doca-site-form .doca-setup { gap: 12px; font-size: 13px; }
+    .doca-site-form .doca-signin input { box-sizing: border-box; width: 100%; }
+    .doca-site-form .doca-form-actions button { min-height: 32px; }
+    .doca-site-form .doca-setup-heading p, .doca-signin p { font-size: 12px; }
+    @container (max-width: 400px) {
+      .doca-site-form .doca-setup, .doca-site-form .doca-identities { padding: 12px; }
+    }
     .doca-setup-heading { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; }
     .doca-setup-heading h2, .doca-doc-header h2 { font-size: 16px; overflow-wrap: anywhere; }
     .doca-setup-heading p { grid-column: 1 / -1; color: var(--dsw-alias-label-secondary); }
