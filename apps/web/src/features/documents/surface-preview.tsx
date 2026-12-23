@@ -5,9 +5,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrentUserId } from "@web/shared/components/user-mention.js";
 import { useI18n } from "@web/shared/i18n.js";
 import * as Y from "yjs";
-import { PresentationWorkspace } from "@smartdoca/slides";
+import {
+  PresentationWorkspace,
+  type PresentationWorkspaceHandle,
+} from "@smartdoca/slides";
+import { readDocument } from "@smartdoca/slides/core";
+import {
+  canvasIndex,
+  sheetIndex,
+  slideIndex,
+  type SurfaceIndex,
+  type SurfaceTarget,
+} from "./history-surface-diff.js";
+import { revealSheetComment } from "./sheet-comment-reveal.js";
 import "@smartdoca/slides/styles.css";
-import { CanvasEditor } from "@smartdoca/canvas";
+import { CanvasEditor, type CanvasEditorRef } from "@smartdoca/canvas";
 import { CanvasModel } from "@smartdoca/canvas/model";
 import {
   SpreadsheetEditor,
@@ -38,7 +50,11 @@ export default function SurfacePreview({
   trash = false,
   audit = false,
   resolveAssetUrl,
+  onIndex,
+  target,
 }: {
+  onIndex?: (index: SurfaceIndex | null) => void;
+  target?: SurfaceTarget;
   id: string;
   surface: SurfacePreviewData;
   trash?: boolean;
@@ -52,9 +68,16 @@ export default function SurfacePreview({
   // The sheet is shown read only here, yet a reader may still copy from it.
   useSheetClipboardWriteFallback(surface.format === "spreadsheet");
   const sheetHandle = useRef<SpreadsheetEditorHandle | null>(null);
-  const sheetReady = useCallback((handle: SpreadsheetEditorHandle) => {
-    sheetHandle.current = handle;
-  }, []);
+  const slides = useRef<PresentationWorkspaceHandle>(null);
+  const [canvas, setCanvas] = useState<CanvasEditorRef | null>(null);
+  const [sheet, setSheet] = useState<SpreadsheetEditorHandle | null>(null);
+  const sheetReady = useCallback(
+    (handle: SpreadsheetEditorHandle) => {
+      sheetHandle.current = handle;
+      if (onIndex) setSheet(handle);
+    },
+    [onIndex],
+  );
   const [model, setModel] = useState<
       CanvasModel | ExlsxCollaborationSession | Y.Doc | null
     >(null),
@@ -116,16 +139,91 @@ export default function SurfacePreview({
       cleanup();
     };
   }, [surface]);
+  // Index only the two comparison views, once the native projection is ready.
+  // A selection or locale change must not restore the model a second time.
+  useEffect(() => {
+    if (!onIndex) return;
+    if (error) return onIndex(null);
+    if (!model) return;
+    try {
+      if (model instanceof Y.Doc) onIndex(slideIndex(readDocument(model)));
+      else if (model instanceof CanvasModel) {
+        if (canvas) onIndex(canvasIndex(model.getValue().scene));
+      } else if (sheet) {
+        if (!model.captureCellAnchor) return onIndex(null);
+        onIndex(
+          sheetIndex(sheet.getSnapshot(), model.captureCellAnchor.bind(model)),
+        );
+      }
+    } catch {
+      onIndex(null);
+    }
+  }, [model, sheet, canvas, onIndex, error]);
+
+  useEffect(() => {
+    if (!target) return;
+    if (target.kind === "canvas") {
+      canvas?.revealElements([target.id], { padding: 48, maxZoom: 1 });
+    } else if (target.kind === "slide") {
+      slides.current?.revealAnchor(
+        target.elementId
+          ? {
+              type: "element",
+              slideId: target.slideId,
+              elementId: target.elementId,
+            }
+          : { type: "slide", slideId: target.slideId },
+      );
+    } else if (sheet && target.kind === "cell") {
+      void revealSheetComment(sheet, target.anchor).catch((e) =>
+        setError(e.message),
+      );
+    } else if (sheet && target.kind === "sheet") {
+      sheet.revealRange(
+        {
+          sheetId: target.sheetId,
+          startRow: 0,
+          endRow: 0,
+          startColumn: 0,
+          endColumn: 0,
+        },
+        { select: false },
+      );
+    }
+  }, [target, canvas, sheet]);
+
   const resolve = (id: string) =>
     /^[a-f0-9-]{36}$/.test(id)
-      ? resolveAssetUrl?.(id) ?? (assetUrl(id) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : ""))
+      ? (resolveAssetUrl?.(id) ??
+        assetUrl(id) + (audit ? "?audit=1" : trash ? "?trashPreview=1" : ""))
       : "";
   return (
     <div className="surface-editor" style={{ height: "65vh" }}>
       {attachmentPreview.dialog}
       <Feedback message={error} tone="error" />
       {model instanceof Y.Doc ? (
-        <PresentationWorkspace colorMode={colorMode}
+        <PresentationWorkspace
+          colorMode={colorMode}
+          ref={slides}
+          commentMarkers={
+            target?.kind === "slide" && target.elementId
+              ? [
+                  {
+                    id: "history-change",
+                    anchor: {
+                      type: "element",
+                      slideId: target.slideId,
+                      elementId: target.elementId,
+                    },
+                  },
+                ]
+              : undefined
+          }
+          activeCommentId={
+            target?.kind === "slide" && target.elementId
+              ? "history-change"
+              : null
+          }
           locale={locale}
           document={model}
           onImagePreview={attachmentPreview.onSlidesImagePreview}
@@ -139,7 +237,24 @@ export default function SurfacePreview({
           }}
         />
       ) : model instanceof CanvasModel ? (
-        <CanvasEditor colorMode={colorMode}
+        <CanvasEditor
+          colorMode={colorMode}
+          onReady={onIndex ? setCanvas : undefined}
+          anchors={
+            target?.kind === "canvas"
+              ? [
+                  {
+                    anchorId: "history-change",
+                    anchor: {
+                      type: "elements",
+                      epochId: surface.epochId,
+                      elementIds: [target.id],
+                    },
+                  },
+                ]
+              : undefined
+          }
+          activeAnchorId={target?.kind === "canvas" ? "history-change" : null}
           locale={locale}
           model={model}
           hostManaged
@@ -151,19 +266,25 @@ export default function SurfacePreview({
             resolveUrl: resolve,
             resolveDownloadUrl: (path) => {
               const url = resolve(path);
-              return url ? `${url}${url.includes("?") ? "&" : "?"}download=1` : "";
+              return url
+                ? `${url}${url.includes("?") ? "&" : "?"}download=1`
+                : "";
             },
           }}
           onResourcePreview={attachmentPreview.onCanvasResourcePreview}
           onAttachmentPreview={attachmentPreview.onCanvasAttachmentPreview}
         />
       ) : model ? (
-        <SpreadsheetEditor colorMode={colorMode}
+        <SpreadsheetEditor
+          colorMode={colorMode}
           locale={locale}
           currentUserId={currentUserId}
           onAttachmentPreview={attachmentPreview.onSheetAttachmentPreview}
           onImagePreview={attachmentPreview.onSheetImagePreview}
           onReady={sheetReady}
+          commentHighlightAnchor={
+            target?.kind === "cell" ? target.anchor : null
+          }
           onError={(error) => setError(error.message)}
           workbookId={id}
           collaboration={model}

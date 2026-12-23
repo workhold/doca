@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.35",
+        "0.3.35 · Version comparison and reaction profiles",
+        "0.3.35 · 历史版本对比与表情回应用户卡片",
+        true
+      ],
+      [
         "releases/0.3.34",
         "0.3.34 · Table editing and Office shortcuts",
         "0.3.34 · 表格编辑与 Office 快捷键",

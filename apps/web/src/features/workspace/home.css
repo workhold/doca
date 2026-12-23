@@ -49,6 +49,14 @@
 .workspace-panel .home-tabs {
   overflow-x: auto;
   white-space: nowrap;
+  /* Keep the 8px background overhang and 4px focus ring inside the scrollport. */
+  padding-inline: 12px;
+  scroll-padding-inline: 12px;
+}
+.app-shell[data-workspace-layout="compact"] .workspace-panel .home-tabs {
+  /* Compact tab backgrounds sit 1px inside the button. */
+  padding-inline: 3px;
+  scroll-padding-inline: 3px;
 }
 .workspace-recent > div {
   display: flex;

@@ -5,17 +5,14 @@ import { useI18n } from "@web/shared/i18n.js";
 import type { MessageKey, MessageValues } from "@doca/i18n";
 import { Feedback } from "@web/shared/components/feedback.js";
 import {
-  lazy,
-  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-const VersionPreview = lazy(() => import("@web/features/documents/version-preview.js"));
-const MarkdownPreview = lazy(() => import("@web/features/documents/markdown-preview.js"));
-const SurfacePreview = lazy(() => import("@web/features/documents/surface-preview.js"));
+import { HistorySnapshotPreview, type HistorySnapshot } from "./history-snapshot.js";
+import { HistoryComparison, type HistoryEntry } from "./history-comparison.js";
 import {
   Flag,
   Sparkles,
@@ -111,6 +108,7 @@ export function LastEdited({
       </button>
       {open && canReadHistory && (
         <DocumentRecords
+          key={detail.resource.id}
           detail={detail}
           initial="history"
           close={() => setOpen(false)}
@@ -567,7 +565,9 @@ function DocumentRecords({
   const { t, locale } = useI18n();
   const [tab, setTab] = useState(initial),
     [data, setData] = useState<any>(null),
-    [preview, setPreview] = useState<any>(null),
+    [preview, setPreview] = useState<HistorySnapshot | null>(null),
+    [selected, setSelected] = useState<string[]>([]),
+    [comparing, setComparing] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0);
@@ -595,7 +595,7 @@ function DocumentRecords({
     const request = new AbortController();
     previewRequest.current = request;
     setError("");
-    void api(
+    void api<HistorySnapshot>(
       `/resources/${id}/versions/${versionId}`,
       "GET",
       undefined,
@@ -619,6 +619,8 @@ function DocumentRecords({
       : `/resources/${id}/info?tab=${tab}`;
   useEffect(() => {
     setData(null);
+    setSelected([]);
+    setComparing(false);
     closePreview();
     setError("");
     const c = new AbortController();
@@ -644,7 +646,11 @@ function DocumentRecords({
               ] as [string, MessageKey][])
             : []),
         ];
-  return (
+  // The history service lists newest first, including across cursor pages.
+  const chosen: HistoryEntry[] = data?.items?.filter((entry: HistoryEntry) =>
+    selected.includes(entry.id)) ?? [];
+  const canCompare = tab === "history" && data?.items.length >= 2;
+  const records = (
     <Dialog
       title={initial === "history" ? t("doc.history") : t("doc.info")}
       close={closeRecords}
@@ -695,32 +701,65 @@ function DocumentRecords({
           {tab === "history" && (
             <>
               <p className="subtle">{t("record.snapshotHint")}</p>
-              {roleRank(detail.resource.role) >= 3 && (
-                <>
-                  <button
-                    disabled={busy || !!snapshotWaiting}
-                    onClick={() => {
-                      const request = richHistory
-                        ? richStatus.save(id)
-                        : api(`/resources/${id}/versions`, "POST").then(() => setReload((n) => n + 1));
-                      if (!request) return;
-                      setError("");
-                      setBusy(true);
-                      void request.catch((e) => setError(e.message))
-                        .finally(() => setBusy(false));
-                    }}
-                  >
-                    {t("record.saveSnapshot")}
-                  </button>
-                  {snapshotWaiting && (
-                    <p role="status" className="subtle">{t(snapshotWaiting)}</p>
-                  )}
-                </>
-              )}
+              <div className="history-actions">
+                {canCompare && (
+                  <>
+                    <button
+                      className="primary"
+                      disabled={chosen.length !== 2}
+                      onClick={() => {
+                        cancelPreviewRequest();
+                        setError("");
+                        setComparing(true);
+                      }}
+                    >
+                      {t("record.compare")} ({selected.length}/2)
+                    </button>
+                    {selected.length > 0 && (
+                      <button onClick={() => setSelected([])}>{t("common.clearSelection")}</button>
+                    )}
+                  </>
+                )}
+                {roleRank(detail.resource.role) >= 3 && (
+                  <>
+                    <button
+                      disabled={busy || !!snapshotWaiting}
+                      onClick={() => {
+                        const request = richHistory
+                          ? richStatus.save(id)
+                          : api(`/resources/${id}/versions`, "POST").then(() => setReload((n) => n + 1));
+                        if (!request) return;
+                        setError("");
+                        setBusy(true);
+                        void request.catch((e) => setError(e.message))
+                          .finally(() => setBusy(false));
+                      }}
+                    >
+                      {t("record.saveSnapshot")}
+                    </button>
+                    {snapshotWaiting && (
+                      <p role="status" className="subtle">{t(snapshotWaiting)}</p>
+                    )}
+                  </>
+                )}
+              </div>
             </>
           )}
           {data?.items?.map((row: any) => (
             <article className="record-row" key={row.id}>
+              {canCompare && (
+                <input
+                  type="checkbox"
+                  aria-label={t("record.selectSnapshot", {
+                    time: new Date(row.created_at).toLocaleString(htmlLang(locale)),
+                    name: row.display_name,
+                  })}
+                  checked={selected.includes(row.id)}
+                  disabled={selected.length === 2 && !selected.includes(row.id)}
+                  onChange={() => setSelected((ids) => ids.includes(row.id)
+                    ? ids.filter((entry) => entry !== row.id) : [...ids, row.id])}
+                />
+              )}
               <UserBadge
                 id={row.userId ?? row.author_id}
                 name={row.name ?? row.display_name}
@@ -737,7 +776,11 @@ function DocumentRecords({
                     ? t("record.visitedDoc")
                     : eventLabel(row.action, t)}
               </span>
-              <time>{relativeTime(row.created_at, Date.now(), t)}</time>
+              <time dateTime={row.created_at}>
+                {tab === "history"
+                  ? new Date(row.created_at).toLocaleString(htmlLang(locale))
+                  : relativeTime(row.created_at, Date.now(), t, locale)}
+              </time>
               {tab === "history" && (
                 <button
                   onClick={() => openPreview(row.id)}
@@ -757,10 +800,10 @@ function DocumentRecords({
                     "cursor=" + encodeURIComponent(data.nextCursor),
                 )
                   .then((p) =>
-                    setData((old: any) => ({
+                    setData((old: any) => old === data ? {
                       ...p,
                       items: [...old.items, ...p.items],
-                    })),
+                    } : old),
                   )
                   .catch((e) => setError(e.message))
               }
@@ -784,15 +827,7 @@ function DocumentRecords({
               </p>
               {error && <Feedback message={error} tone="error" />}
               <div className="version-preview">
-                <Suspense key={preview.id} fallback={<pre>{preview.text}</pre>}>
-                  {preview.surface ? (
-                    <SurfacePreview id={id} surface={preview.surface} />
-                  ) : typeof preview.markdown === "string" ? (
-                    <MarkdownPreview value={preview.markdown} />
-                  ) : (
-                    <VersionPreview key={preview.id} value={preview.value} />
-                  )}
-                </Suspense>
+                <HistorySnapshotPreview id={id} snapshot={preview} />
               </div>
               <footer>
                 <button type="button" onClick={closePreview}>
@@ -827,6 +862,20 @@ function DocumentRecords({
         </section>
       </div>
     </Dialog>
+  );
+  return (
+    <>
+      {records}
+      {comparing && chosen.length === 2 && (
+        <HistoryComparison
+          key={chosen.map((entry) => entry.id).join("/")}
+          id={id}
+          older={chosen[1]!}
+          newer={chosen[0]!}
+          close={() => setComparing(false)}
+        />
+      )}
+    </>
   );
 }
 function eventLabel(

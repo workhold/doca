@@ -44,7 +44,7 @@ const app = await createApp(db, {
   origin,
   storage,
   pluginDirectory: join(storageRoot, "plugins"),
-  staticDirectory: resolve("apps/web/dist"),
+  staticDirectory: resolve(process.argv[2] ?? "apps/web/dist"),
   ai: { memory: { driver: "sqlite", url: ":memory:" } },
 });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -454,6 +454,54 @@ try {
       path: join(output, `${target.kind}-single-grant-zh.png`),
     });
   }
+
+  // #289: the same long roster scrolls the settings page or the document popover.
+  const rosterSize = 8;
+  for (let i = 0; i < rosterSize; i++) {
+    const person = await add(`scroll-user-${i}`, `Scroll user ${i}`);
+    const { authz_revision } = await db
+      .selectFrom("resources")
+      .select("authz_revision")
+      .where("id", "=", library.id)
+      .executeTakeFirstOrThrow();
+    await content.member(owner, library.id, person.id, {
+      revision: authz_revision!,
+      role: "reader",
+      includeDescendants: true,
+    });
+  }
+  await page.setViewportSize({ width: 1000, height: 600 });
+  for (const target of targets) {
+    if (target.kind !== "library" && target.kind !== "document") continue;
+    await page.goto(origin + target.path);
+    if (target.kind === "document")
+      await page.locator("[data-permissions-trigger]").click();
+    await page.locator(".permissions-collaborators").click();
+    const pane = page.locator(
+      target.kind === "library"
+        ? ".main-scroll:has(.permissions-embedded)"
+        : ".permissions-floating > .permissions-body",
+    );
+    const rows = pane.locator(".permission-grant-row");
+    await rows.nth(rosterSize - 1).waitFor();
+    await rows.first().hover();
+    const scrollPane = await pane.elementHandle();
+    const start = await pane.evaluate((el) => el.scrollTop);
+    await page.mouse.wheel(2, 48);
+    await page.waitForFunction(({ el, start }) => el.scrollTop > start, {
+      el: scrollPane,
+      start,
+    });
+    await page.mouse.wheel(-2, -48);
+    await page.waitForFunction(({ el, start }) => el.scrollTop <= start, {
+      el: scrollPane,
+      start,
+    });
+    console.log(
+      `Wheel over the ${target.kind} collaborator list scrolled both ways`,
+    );
+  }
+  await page.setViewportSize({ width: 1210, height: 920 });
 
   await db
     .updateTable("distribution_settings")

@@ -140,7 +140,18 @@ export function WorkspaceHome({ name }: { name: string }) {
               {t("home.tab.recent")}
             </h2>
           </header>
-          <div className="home-tabs" role="tablist">
+          <div
+            className="home-tabs"
+            role="tablist"
+            onFocus={({ currentTarget, target }) => {
+              if (
+                target.matches(":focus-visible") &&
+                currentTarget.scrollWidth > currentTarget.clientWidth
+              ) {
+                target.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }
+            }}
+          >
             {["", "document", "library", "folder", "file"].map(
               (k) => (
                 <button
