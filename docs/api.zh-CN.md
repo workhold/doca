@@ -67,6 +67,10 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 
 `GET /resources/:id/comments/:commentId/reaction-people?emoji=…&cursor=…` 返回单个表情的 `{items: string[], nextCursor: string | null}`。表情需做 URL 编码，首页不传游标。每页重新检查文档阅读权限，并要求评论和根评论均属于该文档且未删除。每页最多 20 个显示名，按回应时间、用户 ID 升序排列，同名用户分别列出。游标只能用于同一篇文档、同一条评论的同一表情，返回 null 表示没有下一页。
 
+`GET /resources/:id/comments/:commentId/reaction-participants?emoji=…&cursor=…` 返回 `{items: {name: string, userId: string | null}[], nextCursor: string | null}`。权限检查、每页人数、排序和游标范围与 `reaction-people` 一致。登录读者可以通过用户 ID 打开对应的用户卡片，同名用户也能区分。匿名读者收到的每条记录中，userId 均为 null。
+
+两个接口同时提供。0.3.34 客户端仍从 `reaction-people` 获取姓名字符串数组。建议先升级服务端，确保名单持续可用。新客户端连接旧服务端时，名单浮层提示重试，文档、评论正文和表情汇总仍可查看。
+
 通知使用 `GET /notifications`、`POST /notifications/read`、`POST /notifications/read-all`。WebSocket 失效事件触发重新读取；列表重新鉴权。发现、收录、最近访问和邀请接口见[发现说明](public-resource-discovery.zh-CN.md)；引用和附件下载见[编辑器集成](editor-integration.zh-CN.md)。
 
 ## 搜索

@@ -721,11 +721,31 @@
   overscroll-behavior: contain;
   list-style: none;
 }
-.reaction-people li {
+.reaction-people li span,
+.reaction-people li button {
+  display: block;
   padding: 5px 12px;
   line-height: 22px;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
-.reaction-people button {
+.reaction-people li button {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.reaction-people li button:hover,
+.reaction-people li button:focus-visible {
+  background: light-dark(#edf3ff, var(--doca-dark-blue-bg, #263653));
+  color: light-dark(#245bdb, var(--doca-dark-blue, #9db3ff));
+  outline-offset: -2px;
+}
+.reaction-people > button {
   margin: 4px 12px;
 }

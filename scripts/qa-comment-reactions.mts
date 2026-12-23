@@ -423,9 +423,18 @@ try {
     )
     .execute();
   const peopleRequests: string[] = [];
+  const reactionWrites: string[] = [];
+  const crowdProfiles: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes(`/comments/${root.id}/reaction-people?`))
+    if (request.url().includes(`/comments/${root.id}/reaction-participants?`))
       peopleRequests.push(request.url());
+    if (request.url().endsWith(`/comments/${root.id}/reaction`))
+      reactionWrites.push(request.url());
+    if (
+      request.url().includes("/users/20000000-") &&
+      request.url().endsWith("/profile")
+    )
+      crowdProfiles.push(request.url());
   });
   await page.reload();
   await page
@@ -484,6 +493,10 @@ try {
     .nth(19)
     .waitFor({ state: "attached", timeout: 4500 });
   assert.equal(await list.locator("li").count(), 20);
+  assert.equal(
+    await page.locator(".reaction-people:visible strong").innerText(),
+    "👍 共 42 人回应",
+  );
   await list.hover();
   await delay(300);
   await page.screenshot({ path: resolve(output, "reaction-people.png") });
@@ -503,6 +516,28 @@ try {
     crowd.map((member) => member.display_name),
   );
   assert.equal(peopleRequests.length, 3);
+  assert(await list.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert.equal(crowdProfiles.length, 0);
+  const sameName = list.getByRole("button", { name: "周宁", exact: true });
+  assert.equal(await sameName.count(), 2);
+  const card = page.locator(".user-profile-card:visible");
+  await list.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await sameName.first().click();
+  await card.getByText("@reader0", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await card.waitFor({ state: "hidden" });
+  await sameName.last().click();
+  await card.getByText("@crowd-0", { exact: true }).waitFor();
+  await card.hover();
+  await delay(350);
+  assert.equal(await card.locator("strong").innerText(), "周宁");
+  assert.equal(crowdProfiles.length, 1);
+  await page.screenshot({ path: resolve(output, "reaction-user-card.png") });
+  await card.locator(".user-card-close").click();
+  await card.waitFor({ state: "hidden" });
+  assert.deepEqual(reactionWrites, []);
   await page.mouse.move(2, 2);
   await list.waitFor({ state: "hidden" });
   await second.hover();
@@ -578,13 +613,44 @@ try {
   const readOnly = peerPill.filter({ hasText: "👍" });
   await readOnly.waitFor();
   assert.equal(await readOnly.getAttribute("aria-disabled"), "true");
+  // Simulate a server without the new route. Only the participant list may fail.
+  await peer.route(
+    `**/comments/${root.id}/reaction-participants?*`,
+    (route) => route.fulfill({ status: 404, json: { message: "Not Found" } }),
+    { times: 1 },
+  );
   await readOnly.focus();
+  const retry = peer
+    .locator(".reaction-people:visible")
+    .getByRole("button", { name: "重试" });
+  await retry.waitFor();
+  assert(
+    await peer
+      .getByText("上线时间确认了吗？", { exact: true })
+      .first()
+      .isVisible(),
+  );
+  assert(await peer.locator(".sk-editable").isVisible());
+  assert(await readOnly.isVisible());
+  await retry.click();
   const readList = peer.locator(".reaction-people:visible ul");
   await readList.locator("li").nth(19).waitFor({ state: "attached" });
+  await readOnly.focus();
   await readOnly.press("ArrowDown");
   await delay(300);
   assert(await readList.isVisible());
   assert((await readList.evaluate((el) => el.scrollTop)) > 0);
+  assert.equal(await readOnly.getAttribute("aria-expanded"), "true");
+  await readOnly.press("Tab");
+  assert.equal(
+    await readList.locator("button:focus").innerText({ timeout: 1200 }),
+    "陈雨",
+  );
+  await peer.keyboard.press("Enter");
+  const readCard = peer.locator(".user-profile-card:visible");
+  await readCard.getByText("@chen", { exact: true }).waitFor({ timeout: 4500 });
+  await peer.keyboard.press("Escape");
+  await readCard.waitFor({ state: "hidden" });
   await peer.keyboard.press("Escape");
   await readList.waitFor({ state: "hidden" });
   assert.deepEqual(visits, []);

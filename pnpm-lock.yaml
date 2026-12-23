@@ -200,6 +200,12 @@ importers:
       better-sqlite3:
         specifier: ^13.0.3
         version: 13.0.3
+      dequal:
+        specifier: 2.0.3
+        version: 2.0.3
+      diff:
+        specifier: 8.0.4
+        version: 8.0.4
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
@@ -284,6 +290,9 @@ importers:
       three:
         specifier: 0.172.0
         version: 0.172.0
+      unicode-segmenter:
+        specifier: 0.17.3
+        version: 0.17.3
       ws:
         specifier: ^8.21.3
         version: 8.21.3

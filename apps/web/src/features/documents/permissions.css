@@ -77,9 +77,12 @@
 .permissions-header-actions {
   gap: 4px;
 }
-.permissions-body {
+/* Embedded panels grow with the settings page and share its scroll pane. */
+.permissions-floating > .permissions-body {
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.permissions-body {
   padding: 0 22px 12px;
   min-height: 0;
 }

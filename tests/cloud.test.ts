@@ -397,6 +397,12 @@ describe("cloud baseline", () => {
     expect((await request("GET", people, alice)).json()).toEqual({
       items: ["Bob"], nextCursor: null,
     });
+    const participants = path + "-participants?emoji=" + encodeURIComponent("👍");
+    expect((await request("GET", participants, alice)).json()).toEqual({
+      items: [{ name: "Bob", userId: bobId }], nextCursor: null,
+    });
+    expect((await request("GET", participants)).statusCode).toBe(404);
+    expect((await request("GET", participants + "&cursor=bad", alice)).statusCode).toBe(400);
     expect((await request("GET", people)).statusCode).toBe(404);
     expect((await request("GET", people + "&cursor=bad", alice)).statusCode).toBe(400);
     expect((await request("GET", path + "-people?emoji=bad", alice)).statusCode).toBe(400);

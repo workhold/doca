@@ -67,6 +67,10 @@ Create a comment with `POST /resources/:id/comments` and `{richBody,parentId,anc
 
 `GET /resources/:id/comments/:commentId/reaction-people?emoji=…&cursor=…` returns `{items: string[], nextCursor: string | null}` for one emoji. Pass the URL-encoded emoji and omit the cursor on the first page. Each page checks read access and requires a live message and root in that document. Each page contains up to 20 display names ordered by reaction time and user ID. Different people can have the same name. Use the returned cursor only with the same document, message and emoji. A null cursor marks the end.
 
+`GET /resources/:id/comments/:commentId/reaction-participants?emoji=…&cursor=…` returns `{items: {name: string, userId: string | null}[], nextCursor: string | null}`. It uses the same access checks, page size, ordering and cursor scope as `reaction-people`. Signed-in readers can use the user ID to open a profile even when names match. Anonymous readers receive null for each userId.
+
+Both routes are available. Clients from 0.3.34 continue to receive strings from `reaction-people`. Upgrade the server first to keep lists available. If the new client connects to an older server, the participant list offers retry while the document, comments and reaction summaries remain available.
+
 Notifications use `GET /notifications`, `POST /notifications/read`, and `POST /notifications/read-all`. WebSocket invalidations trigger a fresh authorized read. Discovery, collections, recent activity, and invitations are in [discovery](public-resource-discovery.md); references and asset downloads are in [editor integration](editor-integration.md).
 
 ## Search

@@ -56,6 +56,46 @@ export function createInteractions(
   db: DB,
   run: ReturnType<typeof createResourceRunner>,
 ) {
+  function commentReactionParticipants(
+    actor: Actor | null,
+    id: string,
+    commentId: string,
+    emoji: string,
+    cursor?: string,
+  ) {
+    return run(actor, [id], async (ctx) => {
+      get(ctx, id, "read_content");
+      await requireReactionTarget(ctx.tx, id, commentId, emoji);
+      const fingerprint = cursorFingerprint({
+        kind: "comment-reaction-people", id, commentId, emoji,
+      });
+      let query = ctx.tx
+        .selectFrom("comment_reactions as r")
+        .innerJoin("users as u", "u.id", "r.user_id")
+        .select(["r.created_at", "r.user_id", "u.display_name"])
+        .where("r.comment_id", "=", commentId)
+        .where("r.emoji", "=", emoji);
+      if (cursor !== undefined) {
+        const c = decodePageCursor(cursor, fingerprint);
+        query = query.where((eb) => eb.or([
+          eb("r.created_at", ">", c.value),
+          eb.and([eb("r.created_at", "=", c.value), eb("r.user_id", ">", c.id)]),
+        ]));
+      }
+      const rows = await query.orderBy("r.created_at").orderBy("r.user_id").limit(21).execute();
+      const last = rows[19];
+      return {
+        items: rows.slice(0, 20).map((row) => ({
+          name: row.display_name,
+          userId: actor ? row.user_id : null,
+        })),
+        nextCursor: rows.length > 20 && last
+          ? encodePageCursor(fingerprint, last.created_at, last.user_id)
+          : null,
+      };
+    });
+  }
+
   return {
     visit(actor: Actor, id: string, stamp = new Date()) {
       return run(actor, [id], async (ctx) => {
@@ -160,41 +200,10 @@ export function createInteractions(
         };
       });
     },
-    commentReactionPeople(
-      actor: Actor | null,
-      id: string,
-      commentId: string,
-      emoji: string,
-      cursor?: string,
-    ) {
-      return run(actor, [id], async (ctx) => {
-        get(ctx, id, "read_content");
-        await requireReactionTarget(ctx.tx, id, commentId, emoji);
-        const fingerprint = cursorFingerprint({
-          kind: "comment-reaction-people", id, commentId, emoji,
-        });
-        let query = ctx.tx
-          .selectFrom("comment_reactions as r")
-          .innerJoin("users as u", "u.id", "r.user_id")
-          .select(["r.created_at", "r.user_id", "u.display_name"])
-          .where("r.comment_id", "=", commentId)
-          .where("r.emoji", "=", emoji);
-        if (cursor !== undefined) {
-          const c = decodePageCursor(cursor, fingerprint);
-          query = query.where((eb) => eb.or([
-            eb("r.created_at", ">", c.value),
-            eb.and([eb("r.created_at", "=", c.value), eb("r.user_id", ">", c.id)]),
-          ]));
-        }
-        const rows = await query.orderBy("r.created_at").orderBy("r.user_id").limit(21).execute();
-        const last = rows[19];
-        return {
-          items: rows.slice(0, 20).map((row) => row.display_name),
-          nextCursor: rows.length > 20 && last
-            ? encodePageCursor(fingerprint, last.created_at, last.user_id)
-            : null,
-        };
-      });
+    commentReactionParticipants,
+    async commentReactionPeople(...args: Parameters<typeof commentReactionParticipants>) {
+      const page = await commentReactionParticipants(...args);
+      return { items: page.items.map((person) => person.name), nextCursor: page.nextCursor };
     },
     commentReaction(
       actor: Actor,

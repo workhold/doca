@@ -1613,30 +1613,35 @@ export async function createApp(db: DB, options: CreateAppOptions) {
         req.body.anchor,
       ),
   );
-  api.get<{
-    Params: { id: string; commentId: string };
-    Querystring: { emoji: string; cursor?: string };
-  }>(
-    "/api/v1/resources/:id/comments/:commentId/reaction-people",
-    {
-      schema: {
-        summary: "分页查看单条评论的表情回应人",
-        tags: ["Content"],
-        params: object({ id, commentId: id }),
-        querystring: object({
-          emoji: Type.String({ minLength: 1, maxLength: 16 }),
-          cursor: optional(Type.String({ minLength: 1, maxLength: 2048 })),
-        }),
+  for (const [path, summary, readPage] of [
+    ["reaction-people", "分页查看单条评论的表情回应人", library.commentReactionPeople],
+    ["reaction-participants", "分页查看单条评论的表情回应人及用户 ID", library.commentReactionParticipants],
+  ] as const) {
+    api.get<{
+      Params: { id: string; commentId: string };
+      Querystring: { emoji: string; cursor?: string };
+    }>(
+      `/api/v1/resources/:id/comments/:commentId/${path}`,
+      {
+        schema: {
+          summary,
+          tags: ["Content"],
+          params: object({ id, commentId: id }),
+          querystring: object({
+            emoji: Type.String({ minLength: 1, maxLength: 16 }),
+            cursor: optional(Type.String({ minLength: 1, maxLength: 2048 })),
+          }),
+        },
       },
-    },
-    (req) => library.commentReactionPeople(
-      actor(req),
-      req.params.id,
-      req.params.commentId,
-      req.query.emoji,
-      req.query.cursor,
-    ),
-  );
+      (req) => readPage(
+        actor(req),
+        req.params.id,
+        req.params.commentId,
+        req.query.emoji,
+        req.query.cursor,
+      ),
+    );
+  }
   route<{ emoji: string; enabled: boolean }>(
     "PUT",
     "/resources/:id/comments/:commentId/reaction",

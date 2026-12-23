@@ -573,6 +573,18 @@ it("pages reaction names in stable order and rechecks live thread access", async
   const last = await read(second.nextCursor!);
   expect(last.nextCursor).toBeNull();
   expect([...first.items, ...second.items, ...last.items]).toEqual(users.map((u) => u.display_name));
+  const participants = (actor: Actor | null, cursor?: string) =>
+    content.commentReactionParticipants(actor, doc.id, reply.id, "👍", cursor);
+  const page = await participants(bob);
+  const more = await participants(bob, page.nextCursor!);
+  const end = await participants(bob, more.nextCursor!);
+  expect(end.nextCursor).toBeNull();
+  expect([...page.items, ...more.items, ...end.items]).toEqual(
+    users.map((u) => ({ name: u.display_name, userId: u.id })),
+  );
+  expect((await participants(null)).items).toEqual(
+    first.items.map((name) => ({ name, userId: null })),
+  );
   await expect(content.commentReactionPeople(owner, doc.id, root.id, "👍", first.nextCursor!))
     .rejects.toMatchObject({ status: 400 });
   await expect(content.commentReactionPeople(owner, doc.id, reply.id, "❤️", first.nextCursor!))
@@ -581,7 +593,9 @@ it("pages reaction names in stable order and rechecks live thread access", async
     .rejects.toMatchObject({ status: 404 });
   await grant(doc.id, []);
   await expect(read(first.nextCursor!)).rejects.toMatchObject({ status: 404 });
+  await expect(participants(bob, page.nextCursor!)).rejects.toMatchObject({ status: 404 });
   await content.updateComment(owner, doc.id, root.id, { version: 1, deleted: true });
+  await expect(participants(owner)).rejects.toMatchObject({ status: 404 });
   await expect(content.commentReactionPeople(owner, doc.id, reply.id, "👍"))
     .rejects.toMatchObject({ status: 404 });
 });
