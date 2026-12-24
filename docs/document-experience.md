@@ -76,9 +76,10 @@ Links use `#/s/{token}` for signed-in preview and acceptance. Signed-in visitors
 ## History and restore
 
 - The document menu provides history, snapshot previews, and manual snapshots. History normally requires editor permission; enabling reader history allows access according to resource reading permission.
+- Select one snapshot and click **Compare with current document** to see the saved content at the time of the request on the right. This also works with only one snapshot. Unsynced edits are excluded. Reopen the comparison to refresh it. Comparing creates no history entry.
 - In Web history, select two snapshots and click **Compare versions**. The earlier snapshot comes first. Text changes highlight additions and deletions in rich text or Markdown source. Switch to **Original snapshots** to check formatting and images. Select a change to reveal the affected worksheet or cell, canvas object, slide or slide element in the read-only previews. The comparison matches stable IDs within one document lineage. It covers cell values, formulas and direct styles, object properties and page order. Check the originals for other details, such as workbook filters. If matching is unavailable or the comparison is too large, both originals remain available.
 - Recent recovery points remain detailed; long-term history retains one point per ten older snapshots. The same list and preview/restore actions serve every retained point, without exposing its storage location. Sampling deliberately removes the other nine points; see [storage operations](storage.md#history-storage-and-offline-upgrade).
-- Restorable rich-text and Markdown snapshots offer restore to managers or owners. `expectedSeq` checks current content. Refresh after a conflict so an old preview cannot overwrite newer edits.
+- Restorable rich-text and Markdown snapshots offer restore to managers or owners. Confirm in the popover to save a recovery point and apply the selected content to the live document. Cancel leaves it unchanged. `expectedSeq` checks current content. Refresh after a conflict so an old preview cannot overwrite newer edits.
 - Spreadsheets, slides, and canvas have snapshots and readonly previews. They currently return `canRestore: false` and show no restore action.
 - Business history and collaboration checkpoints are persisted separately. Restore uses the snapshot's format, lineage, and assets; missing history is never replaced with current content.
 - Visit and action records recheck current permissions. They are not backups and cannot reconstruct unsaved history.
@@ -97,6 +98,7 @@ These paths have the `/api/v1` prefix:
 | --- | --- |
 | `GET /resources/:id/versions` | History list |
 | `POST /resources/:id/versions` | Manual snapshot |
+| `GET /resources/:id/versions/current` | Read the latest committed content with history access. Returns a read-only preview with `id: "current"`, read time in `createdAt`, and `currentSeq`. Creates no snapshot. |
 | `GET /resources/:id/versions/:versionId` | Preview and current content sequence |
 | `POST /resources/:id/versions/:versionId/restore` | `{expectedSeq}`, restore a supported format |
 | `POST /share/redeem` | `{token, accept?, consume?}`, preview/accept a link |

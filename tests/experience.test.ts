@@ -18,6 +18,8 @@ import {
   encodeStateAsUpdate,
   encodeStateVector,
 } from "@smartdoca/slate/yjs";
+import { DocaYjsDocument } from "@core/modules/documents/codecs/rich-runtime.js";
+import { createEditorDocument, createTable, tableCellAt } from "@smartdoca/slate/headless";
 import { createApp } from "../apps/server/src/app/create-app.js";
 import { internalDocumentId } from "../apps/web/src/features/documents/internal-document-id.js";
 let db: DB,
@@ -188,6 +190,134 @@ it("restores historical content as a new Yjs update with a stale-preview guard",
   } finally {
     runtime.destroy();
     doc.destroy();
+  }
+});
+it("restores a changed table and can recover the pre-restore layout in the same epoch", async () => {
+  const table = createTable(3, 4, randomUUID);
+  const linked = await create();
+  const cell = tableCellAt(table, 0, 0)!;
+  cell.children = [
+    {
+      type: "paragraph",
+      id: randomUUID(),
+      children: [
+        { text: "See " },
+        {
+          type: "custom:document-reference",
+          id: randomUUID(),
+          documentId: linked.id,
+          label: "Notes",
+          children: [{ text: "" }],
+        },
+      ],
+    },
+  ];
+  const { id } = await content.create(owner, {
+    kind: "document",
+    format: "rich_text",
+    title: "Plan",
+    initialContent: createEditorDocument([
+      {
+        id: randomUUID(),
+        type: "paragraph",
+        title: "h1",
+        children: [{ text: "Plan" }],
+      },
+      table,
+      { id: randomUUID(), type: "paragraph", children: [{ text: "After" }] },
+    ]),
+  });
+  const docs = createDocuments(db);
+  const initial = await docs.exchange(owner, id, {});
+  const runtime = new DocaYjsDocument(new Doc());
+  try {
+    const original = runtime.restore(unb64(initial.update));
+    const snapshot = await service.snapshot(owner, id);
+    const vector = encodeStateVector(runtime.doc);
+    runtime.execute({
+      type: "clearCells",
+      tableId: table.id,
+      cellIds: [cell.id],
+    });
+    runtime.execute({
+      type: "resizeColumn",
+      tableId: table.id,
+      id: table.columns[0]!.id,
+      size: 310,
+    });
+    runtime.execute({ type: "insertRows", tableId: table.id, count: 1 });
+    runtime.execute({
+      type: "merge",
+      tableId: table.id,
+      rowIds: [cell.rowId, tableCellAt(table, 1, 0)!.rowId],
+      columnIds: table.columns.slice(0, 2).map((column) => column.id),
+    });
+    const edited = runtime.getValue();
+    const saved = await docs.exchange(owner, id, {
+      update: b64(encodeStateAsUpdate(runtime.doc, vector)),
+    });
+    const result = await docs.exchange(owner, id, {
+      restoreVersion: snapshot.id,
+      expectedSeq: saved.seq,
+    });
+    expect(result).toMatchObject({
+      epochId: initial.epochId,
+      seq: saved.seq + 1,
+      changed: true,
+    });
+    runtime.applyRemoteUpdate(unb64(result.update));
+    expect(runtime.getValue()).toEqual(original);
+    const versions = await service.versions(owner, id);
+    const backup = versions.items.find((entry) => entry.seq === saved.seq)!;
+    expect(await service.version(owner, id, backup.id)).toMatchObject({
+      value: edited,
+    });
+    const undo = await docs.exchange(owner, id, {
+      restoreVersion: backup.id,
+      expectedSeq: result.seq,
+    });
+    runtime.applyRemoteUpdate(unb64(undo.update));
+    expect(runtime.getValue()).toEqual(edited);
+  } finally {
+    runtime.destroy();
+    runtime.doc.destroy();
+  }
+});
+it("requires history access to compare committed content without saving a version", async () => {
+  const { id } = await create();
+  const docs = createDocuments(db);
+  const initial = await docs.exchange(owner, id, {});
+  const runtime = new YjsDocument(new Doc());
+  try {
+    const [first] = runtime.restore(unb64(initial.update));
+    if (!first || !("id" in first)) throw Error("Expected a title block");
+    const saved = await docs.exchange(owner, id, {
+      update: b64(runtime.editText(first.id, 0, 0, "New title")),
+    });
+    for (const historyReaders of [false, true]) {
+      await content.permissions(owner, id, {
+        version: (await content.detail(owner, id)).resource.version,
+        accessMode: "custom",
+        visibility: "public",
+        historyReaders,
+      });
+      if (!historyReaders) {
+        await expect(service.currentVersion(guest, id)).rejects.toThrow();
+        continue;
+      }
+      expect(await service.currentVersion(guest, id)).toMatchObject({
+        id: "current",
+        currentSeq: saved.seq,
+        canRestore: false,
+        title: "New title",
+        value: runtime.getValue(),
+      });
+    }
+    expect((await service.versions(owner, id)).items).toHaveLength(0);
+    expect((await docs.exchange(owner, id, {})).seq).toBe(saved.seq);
+  } finally {
+    runtime.destroy();
+    runtime.doc.destroy();
   }
 });
 it("normalizes only same-origin document links", () => {

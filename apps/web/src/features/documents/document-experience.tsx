@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Popconfirm } from "antd";
 import { createPortal } from "react-dom";
 import { HistorySnapshotPreview, type HistorySnapshot } from "./history-snapshot.js";
 import { HistoryComparison, type HistoryEntry } from "./history-comparison.js";
@@ -649,7 +650,12 @@ function DocumentRecords({
   // The history service lists newest first, including across cursor pages.
   const chosen: HistoryEntry[] = data?.items?.filter((entry: HistoryEntry) =>
     selected.includes(entry.id)) ?? [];
-  const canCompare = tab === "history" && data?.items.length >= 2;
+  const canCompare = tab === "history" && data?.items.length > 0;
+  function openComparison() {
+    cancelPreviewRequest();
+    setError("");
+    setComparing(true);
+  }
   const records = (
     <Dialog
       title={initial === "history" ? t("doc.history") : t("doc.info")}
@@ -705,16 +711,21 @@ function DocumentRecords({
                 {canCompare && (
                   <>
                     <button
-                      className="primary"
-                      disabled={chosen.length !== 2}
-                      onClick={() => {
-                        cancelPreviewRequest();
-                        setError("");
-                        setComparing(true);
-                      }}
+                      className={chosen.length === 1 ? "primary" : ""}
+                      disabled={chosen.length !== 1}
+                      onClick={openComparison}
                     >
-                      {t("record.compare")} ({selected.length}/2)
+                      {t("record.compareCurrent")}
                     </button>
+                    {data.items.length >= 2 && (
+                      <button
+                        className={chosen.length === 2 ? "primary" : ""}
+                        disabled={chosen.length !== 2}
+                        onClick={openComparison}
+                      >
+                        {t("record.compare")} ({selected.length}/2)
+                      </button>
+                    )}
                     {selected.length > 0 && (
                       <button onClick={() => setSelected([])}>{t("common.clearSelection")}</button>
                     )}
@@ -825,7 +836,6 @@ function DocumentRecords({
                   ? t("record.rollbackLimited")
                   : t("record.rollbackHint")}
               </p>
-              {error && <Feedback message={error} tone="error" />}
               <div className="version-preview">
                 <HistorySnapshotPreview id={id} snapshot={preview} />
               </div>
@@ -835,26 +845,38 @@ function DocumentRecords({
                 </button>
                 {roleRank(detail.resource.role) >= 4 &&
                   preview.canRestore !== false && (
-                    <button
-                      className="primary"
+                    <Popconfirm
+                      placement="topRight"
+                      getPopupContainer={(trigger) => trigger.parentElement!}
+                      styles={{ root: { maxWidth: "min(340px, calc(100vw - 64px))" } }}
+                      title={t("record.confirmRestore")}
+                      description={t("record.rollbackHint")}
+                      okText={t("record.rollback")}
+                      cancelText={t("common.cancel")}
+                      okButtonProps={{ danger: true }}
                       disabled={busy}
-                      onClick={() => {
+                      onConfirm={async () => {
+                        if (busy) return;
                         setBusy(true);
                         setError("");
-                        void api(
-                          `/resources/${id}/versions/${preview.id}/restore`,
-                          "POST",
-                          { expectedSeq: preview.currentSeq },
-                        )
-                          .then(() => {
-                            closeRecords();
-                          })
-                          .catch((e) => setError(e.message))
-                          .finally(() => setBusy(false));
+                        try {
+                          await api(
+                            `/resources/${id}/versions/${preview.id}/restore`,
+                            "POST",
+                            { expectedSeq: preview.currentSeq },
+                          );
+                          closeRecords();
+                        } catch (e) {
+                          setError((e as Error).message);
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
                     >
-                      {t("record.rollback")}
-                    </button>
+                      <button className="primary" disabled={busy}>
+                        {t("record.rollback")}
+                      </button>
+                    </Popconfirm>
                   )}
               </footer>
             </Dialog>
@@ -866,12 +888,12 @@ function DocumentRecords({
   return (
     <>
       {records}
-      {comparing && chosen.length === 2 && (
+      {comparing && chosen.length > 0 && (
         <HistoryComparison
           key={chosen.map((entry) => entry.id).join("/")}
           id={id}
-          older={chosen[1]!}
-          newer={chosen[0]!}
+          older={chosen[chosen.length - 1]!}
+          newer={chosen.length === 2 ? chosen[0] : undefined}
           close={() => setComparing(false)}
         />
       )}

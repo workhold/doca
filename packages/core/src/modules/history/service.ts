@@ -168,6 +168,49 @@ export function createHistory(db: DB) {
         }
       });
     },
+    async currentVersion(actor: Actor | null, id: string) {
+      return locked(async (tx) => {
+        const resource = await access(tx, actor, id, "read_history");
+        const { format, title } = resource;
+        if (resource.kind !== "document") fail(404, "文档不存在或无权访问");
+        const preview = {
+          id: "current",
+          title,
+          createdAt: new Date().toISOString(),
+          canRestore: false,
+        };
+        if (["spreadsheet", "canvas", "presentation"].includes(format)) {
+          const loaded = await restoreSurface(tx, id, format);
+          return {
+            ...preview,
+            currentSeq: loaded.state.seq,
+            text: "",
+            surface: {
+              format,
+              epochId: loaded.epochId,
+              baseline: loaded.baseline,
+              update: b64(loaded.update),
+            },
+          };
+        }
+        const loaded =
+          format === "markdown"
+            ? await restoreMarkdown(tx, id)
+            : await restoreDocument(tx, id);
+        try {
+          if (!loaded.state) fail(409, "请先打开文档以初始化内容");
+          const currentSeq = loaded.state.seq;
+          if ("runtime" in loaded) {
+            const value = loaded.runtime.getValue();
+            return { ...preview, currentSeq, value, text: plainText(value) };
+          }
+          const markdown = loaded.doc.getText("markdown").toString();
+          return { ...preview, currentSeq, markdown, text: markdown };
+        } finally {
+          loaded.destroy();
+        }
+      });
+    },
     async version(actor: Actor | null, id: string, versionId: string) {
       const resource = await access(db, actor, id, "read_history");
       const row = await readHistorySnapshot(db, id, versionId);

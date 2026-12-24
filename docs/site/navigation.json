@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.36",
+        "0.3.36 · Restore and compare with the current document",
+        "0.3.36 · 版本回滚与当前文档对比",
+        true
+      ],
+      [
         "releases/0.3.35",
         "0.3.35 · Version comparison and reaction profiles",
         "0.3.35 · 历史版本对比与表情回应用户卡片",

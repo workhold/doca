@@ -17,7 +17,7 @@ import {
   createTextElement,
   readDocument,
 } from "@smartdoca/slides/core";
-import { createEditorDocument } from "@smartdoca/slate/headless";
+import { createEditorDocument, createTable } from "@smartdoca/slate/headless";
 import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
@@ -95,6 +95,7 @@ try {
   ] as const) {
     const original = "计划周一发布。";
     const blockId = randomUUID();
+    const table = createTable(3, 4, randomUUID);
     const { id } = await createContent(db).create(owner, {
       kind: "document",
       format,
@@ -109,6 +110,7 @@ try {
                   type: "paragraph",
                   children: [{ text: original }],
                 },
+                table,
               ]),
             }
           : {}),
@@ -238,6 +240,16 @@ try {
         await docs.exchange(owner, id, {
           update: b64(runtime.editText(blockId, 3, 1, "三")),
         });
+        await docs.exchange(owner, id, {
+          update: b64(
+            runtime.execute({
+              type: "resizeColumn",
+              tableId: table.id,
+              id: table.columns[0]!.id,
+              size: 320,
+            }),
+          ),
+        });
         runtime.destroy();
       } else {
         const text = doc.getText("markdown");
@@ -255,6 +267,28 @@ try {
       doc.destroy();
     }
     await editSurface(true);
+    if (format === "rich_text") {
+      // Only one retained version, with new commits after that snapshot.
+      await page.goto(origin + "/#/r/" + id);
+      await page
+        .getByRole("button", { name: "查看历史记录", exact: true })
+        .click();
+      await check.first().waitFor();
+      assert.equal(await check.count(), 1);
+      await check.first().check();
+      await records.getByText("与当前文档对比").click();
+      await dialog.getByText("当前文档（已同步）").waitFor();
+      assert.equal(
+        await dialog.locator(".comparison-line ins").innerText(),
+        "三",
+      );
+      await page.screenshot({ path: resolve(output, "only-version.png") });
+      await close();
+      assert.equal((await history.versions(owner, id)).items.length, 1);
+      await page
+        .locator(".modal:has(.document-records) > header button")
+        .click();
+    }
     await history.snapshot(owner, id);
     const state = async () => ({
       sequence: await db
@@ -379,6 +413,22 @@ try {
     }
     await page.screenshot({ path: resolve(output, format + "-originals.png") });
     await close();
+    await check.first().uncheck();
+    await records.getByText("与当前文档对比").click();
+    await dialog.getByText("当前文档（已同步）").waitFor();
+    if (format === "rich_text" || format === "markdown") {
+      assert.equal(
+        await dialog.locator(".comparison-line ins").innerText(),
+        "三",
+      );
+    } else {
+      await dialog
+        .locator(".surface-changes button[aria-pressed]")
+        .first()
+        .waitFor();
+    }
+    await close();
+    await check.first().check();
     if (format === "markdown") {
       const url = "**/versions/" + older.id;
       await page.route(
@@ -446,7 +496,88 @@ try {
       assert.equal((await saved).status(), 200);
       await check.first().waitFor();
     }
-    await page.locator(".modal:has(.document-records) > header button").click();
+    if (format === "rich_text") {
+      const peer = await context.newPage();
+      peer.setDefaultTimeout(15000);
+      peer.on("pageerror", (error) => errors.push(error.message));
+      peer.on("websocket", (socket) =>
+        socket.on("framesent", ({ payload }) => {
+          if (String(payload).includes('"type":"update"'))
+            updates.push(socket.url());
+        }),
+      );
+      await peer.goto(origin + "/#/r/" + id);
+      await peer
+        .locator(".sk-editable")
+        .getByText(/计划周三发布/)
+        .first()
+        .waitFor();
+      const preview = page.locator(".version-preview-dialog");
+      const restore = preview.locator("footer > button.primary");
+      const bubble = page.locator(".ant-popconfirm:visible");
+      const confirm = bubble.getByRole("button", { name: "回滚到此版本" });
+      const url = "**/versions/" + older.id + "/restore";
+      let posts = 0;
+      page.on("request", (request) => {
+        if (request.url().endsWith("/restore")) posts++;
+      });
+      await records
+        .getByRole("button", { name: "查看", exact: true })
+        .last()
+        .click();
+      await restore.click();
+      await confirm.waitFor();
+      await delay(300);
+      await page.screenshot({ path: resolve(output, "restore.png") });
+      await bubble.getByRole("button", { name: /取.*消/ }).click();
+      await bubble.waitFor({ state: "hidden" });
+      assert.equal(posts, 0);
+      assert.deepEqual(await state(), before);
+      await page.route(
+        url,
+        (route) =>
+          route.fulfill({
+            status: 409,
+            json: { message: "预览后已变化" },
+          }),
+        { times: 1 },
+      );
+      await restore.click();
+      await confirm.click();
+      await page.locator(".feedback-error").first().waitFor();
+      assert.equal(await page.locator(".feedback-error").count(), 1);
+      assert.equal(posts, 1);
+      await bubble.waitFor({ state: "hidden" });
+      await restore.click();
+      const restored = page.waitForResponse(url);
+      await confirm.click();
+      assert.equal((await restored).status(), 200);
+      await records.waitFor({ state: "detached" });
+      for (const replica of [page, peer]) {
+        await replica
+          .locator(".sk-editable")
+          .getByText(/计划周一发布/)
+          .first()
+          .waitFor();
+      }
+      if (process.env.DOCA_QA_IDLE === "1") {
+        const restoredState = await state();
+        await peer.setViewportSize({ width: 1100, height: 700 });
+        await peer.locator(".sk-editable td").first().click();
+        await peer.mouse.wheel(0, 300);
+        await delay(60000);
+        assert.deepEqual(await state(), restoredState);
+        console.log("PASS idle after restore", restoredState);
+      }
+      await peer.close();
+      assert.equal(posts, 2);
+      assert.equal((await state()).sequence.seq, before.sequence.seq + 1);
+      assert.equal((await state()).writes, before.writes);
+    } else {
+      await page
+        .locator(".modal:has(.document-records) > header button")
+        .click();
+    }
     console.log("PASS", format, before);
     assert.deepEqual(errors, []);
   }

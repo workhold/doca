@@ -53,6 +53,7 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 | `POST /resources/:id/copy` | 创建独立副本 |
 | `POST /resources/:id/trash`、`POST /resources/:id/restore` | 回收站删除 / 恢复 |
 | `GET /resources/:id/versions`、`POST /resources/:id/versions` | 历史列表 / 手动快照 |
+| `GET /resources/:id/versions/current` | 需要历史读取权限。返回当前已提交内容的只读预览，`id` 为 `current`，`createdAt` 为读取时间，`currentSeq` 为正文序号。不会创建快照。 |
 | `GET /resources/:id/versions/:versionId` | 预览；表格、幻灯片、画布的 canRestore 为 false |
 | `POST /resources/:id/versions/:versionId/restore` | `{expectedSeq}`，管理者恢复富文本/Markdown |
 | `POST /share/redeem` | 登录后预览或接受文档链接 |

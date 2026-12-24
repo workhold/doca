@@ -149,6 +149,11 @@ export function registerExperience(
     { schema: { params } },
     (req) => service.snapshot(authenticated(req), req.params.id),
   );
+  api.get<{ Params: { id: string } }>(
+    "/api/v1/resources/:id/versions/current",
+    { schema: { params } },
+    (req) => service.currentVersion(actor(req), req.params.id),
+  );
   api.get<{ Params: { id: string; versionId: string } }>(
     "/api/v1/resources/:id/versions/:versionId",
     { schema: { params: Type.Object({ id, versionId: id }) } },
