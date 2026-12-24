@@ -75,6 +75,7 @@ const reasonKeys = {
   canvas_element_id_reused: "ai.error.canvas_element_id_reused",
 
   canvas_inline_invalid: "editor.error.canvasInlineInvalid",
+  history_restore_incomplete: "record.restoreIncomplete",
   history_snapshot_unavailable: "record.snapshot.unavailable",
   book_invalid:"books.error.book_invalid",
   book_forbidden:"books.error.book_forbidden",

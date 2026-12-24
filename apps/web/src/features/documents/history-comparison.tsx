@@ -21,7 +21,7 @@ export function HistoryComparison({
 }: {
   id: string;
   older: HistoryEntry;
-  newer: HistoryEntry;
+  newer: HistoryEntry | undefined;
   close: () => void;
 }) {
   const { t } = useI18n();
@@ -37,7 +37,7 @@ export function HistoryComparison({
         undefined,
         controller.signal,
       );
-    Promise.all([read(older.id), read(newer.id)])
+    Promise.all([read(older.id), read(newer?.id ?? "current")])
       .then((result) => {
         if (!controller.signal.aborted) setPair(result);
       })
@@ -47,7 +47,7 @@ export function HistoryComparison({
         setError(e.message);
       });
     return () => controller.abort();
-  }, [id, older.id, newer.id, attempt]);
+  }, [id, older.id, newer?.id, attempt]);
 
   return (
     <Dialog
@@ -59,7 +59,7 @@ export function HistoryComparison({
         <ComparisonBody
           id={id}
           pair={pair}
-          authors={[older.display_name, newer.display_name]}
+          authors={[older.display_name, newer?.display_name]}
         />
       ) : error ? (
         <div role="alert">
@@ -87,7 +87,7 @@ function ComparisonBody({
 }: {
   id: string;
   pair: [HistorySnapshot, HistorySnapshot];
-  authors: string[];
+  authors: [string, string | undefined];
 }) {
   const { t, locale } = useI18n();
   const [originals, setOriginals] = useState(false);
@@ -135,11 +135,17 @@ function ComparisonBody({
         {pair.map((snapshot, index) => (
           <div key={snapshot.id}>
             <div className="comparison-label">
-              <strong>{index ? t("record.newer") : t("record.older")}</strong>
+              <strong>
+                {index === 0
+                  ? t("record.older")
+                  : snapshot.id === "current"
+                    ? t("record.currentDocument")
+                    : t("record.newer")}
+              </strong>
               <time dateTime={snapshot.createdAt}>
                 {new Date(snapshot.createdAt).toLocaleString(htmlLang(locale))}
               </time>
-              <span>{authors[index]}</span>
+              {authors[index] && <span>{authors[index]}</span>}
               {diff && !originals && diff.rows.length > 0 && (
                 <b className={index ? "added" : "removed"}>
                   {index

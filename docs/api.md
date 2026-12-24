@@ -53,6 +53,7 @@ Contact verification, recovery, identity linking, security verification, account
 | `POST /resources/:id/copy` | Independent copy |
 | `POST /resources/:id/trash`, `POST /resources/:id/restore` | Trash / restore |
 | `GET /resources/:id/versions`, `POST /resources/:id/versions` | History / manual snapshot |
+| `GET /resources/:id/versions/current` | Read the latest committed content with history access. Returns a read-only preview with `id: "current"`, read time in `createdAt`, and `currentSeq`. Creates no snapshot. |
 | `GET /resources/:id/versions/:versionId` | Preview; spreadsheet/slide/canvas canRestore is false |
 | `POST /resources/:id/versions/:versionId/restore` | `{expectedSeq}`, manager restore for rich text/Markdown |
 | `POST /share/redeem` | Signed-in preview or acceptance of a document link |

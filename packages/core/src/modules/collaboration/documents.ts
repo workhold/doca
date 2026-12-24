@@ -1,5 +1,6 @@
 import { checkDocumentSize } from "../access/operation-policy.js";
 import type { Transaction } from "kysely";
+import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { createEditor, Editor, Element, Node, Transforms, type Point } from "slate";
 import {
@@ -219,6 +220,44 @@ export async function documentAccess(
   if (resource.kind !== "document") fail(404, "文档不存在或无权访问");
   return { resource, rank: level };
 }
+// Slate's ordinary edit reconciler cannot insert/delete internal axes or set
+// table columns and merges. Keep text-only edits on the ordinary path.
+function layoutStructure(block: Element) {
+  if (block.type === "columns") return block.children.map((column) => column.id);
+  if (block.type === "table")
+    return {
+      columns: block.columns,
+      merges: block.merges,
+      rows: block.children.map((row) => {
+        if (!Element.isElement(row)) return;
+        return [row.id, ...row.children.map((cell) => Element.isElement(cell) ? cell.id : null)];
+      }),
+    };
+}
+
+function restoreRichValue(candidate: YjsDocument, snapshot: YjsDocument) {
+  const target = snapshot.getValue();
+  const layouts = new Map(
+    target.filter((node) => Element.isElement(node))
+      .filter((block) => block.type === "table" || block.type === "columns")
+      .map((block) => [block.id, layoutStructure(block)]),
+  );
+  // Work only on the isolated candidate. The reconciler inserts each changed
+  // layout as one block with its snapshot IDs. Peers receive one combined delta.
+  const current = candidate.getValue();
+  let removed = false;
+  for (const block of current) {
+    if (!Element.isElement(block) || !layouts.has(block.id)) continue;
+    if (!isDeepStrictEqual(layoutStructure(block), layouts.get(block.id))) {
+      candidate.execute({ type: "deleteBlock", blockId: block.id });
+      removed = true;
+    }
+  }
+  candidate.acceptEditorValue(removed ? candidate.getValue() : current, target);
+  if (!isDeepStrictEqual(candidate.getValue(), target))
+    fail(409, "无法完整恢复此版本，文档未修改", { code: "history_restore_incomplete" });
+}
+
 export function createDocuments(db: DB) {
   return {
     async exchange(
@@ -295,10 +334,7 @@ export function createDocuments(db: DB) {
             try {
               applyUpdate(oldDoc, unb64(snapshot.checkpoint, 16 * 1024 * 1024));
               applyUpdate(nextDoc, encodeStateAsUpdate(doc));
-              nextRuntime.acceptEditorValue(
-                nextRuntime.getValue(),
-                oldRuntime.getValue(),
-              );
+              restoreRichValue(nextRuntime, oldRuntime);
               input = {
                 ...input,
                 update: b64(
