@@ -1974,14 +1974,7 @@ function WorkspaceApp() {
                             key={currentDetail.resource.id}
                             targetComment={targetComment}
                             loadMoreComments={loadMoreComments}
-                            detail={{
-                              ...currentDetail,
-                              comments: currentDetail.comments.filter(
-                                (c) => !c.anchor && !currentDetail.comments.some(
-                                  (root) => root.anchor && root.id === c.parent_id,
-                                ),
-                              ),
-                            }}
+                            detail={currentDetail}
                             user={user}
                             act={act}
                             busy={busy}
@@ -2218,9 +2211,14 @@ function Comments({
   const [editing, setEditing] = useState<string | null>(null);
   const [publication, setPublication] = useState<CommentPublication | null>(null);
   useCommentPages(detail.resource.id, true, detail.commentsNextCursor, loadMoreComments);
+  const discussion = useMemo(() => {
+    const roots = new Set(
+      detail.comments.filter(c => !c.parent_id && !c.anchor && !c.deleted_at).map(c => c.id),
+    );
+    return detail.comments.filter(c => !c.deleted_at && roots.has(c.parent_id ?? c.id));
+  }, [detail.comments]);
   useEffect(() => {
-    const index = detail.comments.findIndex((c) => c.id === targetComment);
-    if (index < 0) return;
+    if (!discussion.some(c => c.id === targetComment)) return;
     const t = setTimeout(
       () =>
         document
@@ -2229,7 +2227,7 @@ function Comments({
       100,
     );
     return () => clearTimeout(t);
-  }, [targetComment, detail.comments.length]);
+  }, [targetComment, discussion.length]);
   const r = detail.resource,
     rank = roleRank(r.role);
   return (
@@ -2260,10 +2258,10 @@ function Comments({
       </div>
       <h2>
         {t("shell.pageComments")}{" "}
-        <small>{detail.comments.filter((c) => !c.deleted_at).length}</small>
+        <small>{discussion.length}</small>
       </h2>
       <CommentPublicationStatus publication={publication} comments={detail.comments} />
-      {detail.comments.map((c) => (
+      {discussion.map((c) => (
         <article
           id={`comment-${c.id}`}
           className={`whole-comment ${c.parent_id ? "reply" : ""} ${targetComment === c.id ? "notification-target" : ""}`}

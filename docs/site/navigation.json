@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.37",
+        "0.3.37 · Resource recovery and full history by default",
+        "0.3.37 · 资源恢复与历史快照默认全量保留",
+        true
+      ],
+      [
         "releases/0.3.36",
         "0.3.36 · Restore and compare with the current document",
         "0.3.36 · 版本回滚与当前文档对比",

@@ -2,9 +2,21 @@
 
 **English** · [简体中文](database-schema-evolution.zh-CN.md) · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## History sampling after 0.3.36
+
+Current DDL and `schemaEvolution` add `settings.history_sampling` and `settings.history_revision`, both initially zero for new and upgraded sites in this generation. Existing rows have NULL `document_versions.sampling_revision` and remain permanently exempt. First installation queues excess history above 20. Loss of installed fields requires review. Preserve v1 files, indexes and recovery metadata. Revalidate outstanding ten-point reservations. Single-point reservations use batch v2 with the same v1 file format.
+
+Back up SQL and file storage, stop old hosts and workers and upgrade all instances together. Failed reconciliation rolls back. Stop workers and preserve later writes for separate downgrade review. Older hosts cannot enforce this policy. See [validation](../specs/098-history-sampling/validation.md).
+
+## Resource retention after 0.3.36
+
+The approved addition in the current generation is a nullable ISO timestamp `resources.purged_at` in current DDL and `schemaEvolution`. Existing active and trashed rows start with NULL. Preserve `deleted_at`, `delete_batch`, content, grants and files. Do not convert rows or recreate data already erased by older versions. A missing previously installed column requires review.
+
+Back up the database and storage. Stop all old writers and upgrade all hosts and Web together. Startup failures roll back. Preserve the column, subsequent writes and files for separate recovery review before downgrade. See [verification](../specs/097-resource-retention/validation.md).
+
 ## Comment reactions
 
-The approved change adds one empty `comment_reactions` table through current DDL and `schemaEvolution` within the 0.3.31 compatibility generation. Existing comments start without reactions. Stored bodies, anchors, versions, permissions and resource reactions remain unchanged. No backfill or conversion runs. The key is comment, authenticated user and emoji. Soft deletion retains rows. Permanent resource purge removes the associated reactions before deleting comments.
+The approved change adds one empty `comment_reactions` table through current DDL and `schemaEvolution` within the 0.3.31 compatibility generation. Existing comments start without reactions. Stored bodies, anchors, versions, permissions and resource reactions remain unchanged. No backfill or conversion runs. The key is comment, authenticated user and emoji. Soft deletion retains rows. Removing a resource from trash also retains these reactions.
 
 Back up first and upgrade all servers and Web together. Failed startup rolls back. Preserve later writes for separate recovery review before downgrading. See [validation](../specs/082-comment-reactions/validation.md) and [0.3.32 release notes](releases/0.3.32.md).
 

@@ -32,11 +32,14 @@ Metadata `version`, configuration `revision`, and content `seq`/`epochId` have d
 | `GET /admin/stats` | Aggregate statistics without content permission |
 | `GET /admin/release-check` | Read locally stored server version check status. System administrators only |
 | `PUT /admin/release-check` | Set `{enabled: boolean}` for the deployment and return its status. System administrators only |
-| `GET /admin/document-resources` | Administrator listing of current knowledge bases or personal documents. Use `kind`, optional `q` and `cursor`. To list knowledge base documents, specify `libraryId` and optionally `parentId`. |
+| `GET /admin/document-resources` | Use `kind=library` or `kind=document` (personal). For a directory pass `libraryId` and optionally `parentId`. For a flat search pass `scope=allDocuments` with document, or `scope=books` with library. Filters and pagination are described below. |
+| `POST /admin/document-resources/:id/restore` | Active administrators can return a deleted resource and its same-batch descendants to trash with `{version}`. Return a deleted parent first. Records the affected IDs in security audit and returns `{ok,count}`. |
 | `GET /admin/document-resources/:id/preview` | Administrator-only current native document preview. The request records a security audit entry. |
 | `GET /admin/document-resources/:id/assets/:assetId` | Administrator-only read of a current attachment bound to the document. Supports `download=1` and records a security audit entry. |
 | `GET /admin/users/:id/resource-handover` | Disabled-account resource inventory; administrator only |
 | `POST /admin/users/:id/resource-handover/preview`, `POST /admin/users/:id/resource-handover/execute` | Preview / confirm selected ownership and grants; see [resource handover](admin-resource-handover.md) |
+
+Administrator search defaults to active items sorted by title. Use `status=active`, `trash`, `deleted` or `all`. Match literal substrings with `q` (title) and `author` (current owner nickname, public ID or login). Documents accept `format`. ISO timestamps `createdFrom` and `updatedFrom` are inclusive, `createdBefore` and `updatedBefore` exclusive. Use `sort=created_at`, `updated_at` or `title` with `order=asc` or `desc`. Ties use ascending ID. Send `nextCursor` as `cursor` only for the same filters and ordering. Results include `status`, `version`, `created_at` and `updated_at`. Audited previews and bound attachment reads cover all three states and exclude knowledge books.
 
 Contact verification, recovery, identity linking, security verification, account policy, and callbacks are in [authentication](authentication.md). Platform credentials use [service settings](service-credentials.md); plugins use a separate [encrypted credential service](plugin-credentials.md).
 
@@ -52,7 +55,9 @@ Contact verification, recovery, identity linking, security verification, account
 | `POST /resources/:id/transfer`, `POST /resources/:id/move` | Ownership transfer / move |
 | `POST /resources/:id/copy` | Independent copy |
 | `POST /resources/:id/trash`, `POST /resources/:id/restore` | Trash / restore |
+| `POST /resources/:id/purge`, `POST /trash/purge` | Remove a trashed subtree with `{version}` or a complete list with `{targets:[{id,version}]}` (up to 1,000). Returns `{ok,count}`. Data remains stored and only an administrator can return it to trash. |
 | `GET /resources/:id/versions`, `POST /resources/:id/versions` | History / manual snapshot |
+| `GET/PUT /admin/history-sampling` | Active system administrators read or submit `{ enabled, revision }`. Off by default. Applies only to snapshots created since enabling. Stale revisions return 409. Actual changes enter security audit. |
 | `GET /resources/:id/versions/current` | Read the latest committed content with history access. Returns a read-only preview with `id: "current"`, read time in `createdAt`, and `currentSeq`. Creates no snapshot. |
 | `GET /resources/:id/versions/:versionId` | Preview; spreadsheet/slide/canvas canRestore is false |
 | `POST /resources/:id/versions/:versionId/restore` | `{expectedSeq}`, manager restore for rich text/Markdown |

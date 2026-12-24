@@ -1,8 +1,9 @@
 import { lazy, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { htmlLang } from "@doca/i18n";
 import type { EditorValue } from "@smartdoca/slate";
 import type { SurfacePreviewData } from "@web/features/documents/surface-preview.js";
+import { Dialog } from "@web/features/documents/dialogs.js";
 import { FileIcon } from "@web/features/documents/document-controls.js";
 import { api, type Resource } from "@web/shared/api.js";
 import { Feedback } from "@web/shared/components/feedback.js";
@@ -10,6 +11,11 @@ import { LazyContent } from "@web/shared/components/lazy-content.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { listTime } from "@web/shared/utils/list-time.js";
 import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
+import {
+  DocumentFilters,
+  initialFilters,
+  appendFilters,
+} from "./document-filters.js";
 import "./document-view.css";
 
 const VersionPreview = lazy(
@@ -29,6 +35,9 @@ type Row = {
   kind: Kind;
   title: string;
   format: Resource["format"];
+  version: number;
+  status: "active" | "trash" | "deleted";
+  created_at: string;
   updated_at: string;
   ownerName: string;
   hasChildren: boolean;
@@ -115,10 +124,14 @@ function DocumentPreview({ row, back }: { row: Row; back: () => void }) {
 
 function ResourceList({
   rows,
+  books,
+  recover,
   openResource,
   openChildren,
 }: {
   rows: Row[];
+  books: boolean;
+  recover: (row: Row) => void;
   openResource: (row: Row) => void;
   openChildren?: (row: Row) => void;
 }) {
@@ -133,23 +146,39 @@ function ResourceList({
         <thead>
           <tr>
             <th scope="col">{t("home.titleColumn")}</th>
+            <th scope="col" className="admin-document-state">
+              {t("ticket.col.status")}
+            </th>
             <th scope="col" className="admin-document-owner">
               {t("home.owner")}
             </th>
             <th scope="col" className="admin-document-modified">
-              {t("home.modified")}
+              {t("home.created")}
+            </th>
+            <th scope="col" className="admin-document-modified">
+              {t("shell.updated")}
             </th>
           </tr>
         </thead>
         <tbody>
           {rows.length === 0 && (
             <tr>
-              <td className="admin-document-list-empty" colSpan={3}>
+              <td className="admin-document-list-empty" colSpan={5}>
                 {t("admin.documentViewEmpty")}
               </td>
             </tr>
           )}
           {rows.map((row) => {
+            const created = (
+              <time
+                dateTime={row.created_at}
+                title={new Date(row.created_at).toLocaleString(
+                  htmlLang(locale),
+                )}
+              >
+                {listTime(row.created_at, now, locale)}
+              </time>
+            );
             const updated = listTime(row.updated_at, now, locale);
             const timestamp = new Date(row.updated_at).toLocaleString(
               htmlLang(locale),
@@ -157,9 +186,9 @@ function ResourceList({
             return (
               <tr
                 key={row.id}
-                className="admin-document-row"
+                className={books ? "" : "admin-document-row"}
                 onClick={(event) => {
-                  if (!(event.target as Element).closest("button"))
+                  if (!books && !(event.target as Element).closest("button"))
                     openResource(row);
                 }}
               >
@@ -167,6 +196,7 @@ function ResourceList({
                   <div className="admin-document-title-cell">
                     <button
                       type="button"
+                      disabled={books}
                       className="admin-document-result"
                       onClick={() => openResource(row)}
                     >
@@ -190,14 +220,38 @@ function ResourceList({
                     {row.ownerName && (
                       <span title={row.ownerName}>{row.ownerName}</span>
                     )}
+                    <span>
+                      {t("home.created")} {created}
+                    </span>
                     <time dateTime={row.updated_at} title={timestamp}>
-                      {updated}
+                      {t("shell.updated")} {updated}
                     </time>
                   </div>
+                </td>
+                <td className="admin-document-state">
+                  <span data-status={row.status}>
+                    {t(
+                      row.status === "active"
+                        ? "admin.documentViewActive"
+                        : row.status === "trash"
+                          ? "nav.trash"
+                          : "admin.documentViewDeleted",
+                    )}
+                  </span>
+                  {row.status === "deleted" && (
+                    <button
+                      type="button"
+                      className="admin-document-recover"
+                      onClick={() => recover(row)}
+                    >
+                      {t("admin.documentViewRecover")}
+                    </button>
+                  )}
                 </td>
                 <td className="admin-document-owner" title={row.ownerName}>
                   {row.ownerName || "—"}
                 </td>
+                <td className="admin-document-modified">{created}</td>
                 <td className="admin-document-modified">
                   <time dateTime={row.updated_at} title={timestamp}>
                     {updated}
@@ -214,11 +268,14 @@ function ResourceList({
 
 export function AdminDocumentView() {
   const { t } = useI18n();
-  const [kind, setKind] = useState<Kind>("library");
+  const [kind, setKind] = useState<Kind | "allDocuments" | "books">("library");
   const [trail, setTrail] = useState<Row[]>([]);
   const [selected, setSelected] = useState<Row | null>(null);
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
+  const [recovering, setRecovering] = useState<Row | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [filters, setFilters] = useState(initialFilters);
   const [cursors, setCursors] = useState<string[]>([]);
   const [page, setPage] = useState<{
     path: string;
@@ -228,10 +285,14 @@ export function AdminDocumentView() {
   const library = trail[0];
   const parent = trail.length > 1 ? trail.at(-1) : undefined;
   const cursor = cursors.at(-1);
-  const params = new URLSearchParams({ kind: library ? "document" : kind });
+  const documents = !!library || kind === "document" || kind === "allDocuments";
+  const params = new URLSearchParams({
+    kind: documents ? "document" : "library",
+  });
+  if (kind === "allDocuments" || kind === "books") params.set("scope", kind);
   if (library) params.set("libraryId", library.id);
   if (parent) params.set("parentId", parent.id);
-  if (query) params.set("q", query);
+  appendFilters(params, filters);
   if (cursor) params.set("cursor", cursor);
   const path = `${endpoint}?${params}`;
   useEffect(() => {
@@ -244,12 +305,34 @@ export function AdminDocumentView() {
         if (!request.signal.aborted) setPage({ path, error: failure.message });
       });
     return () => request.abort();
-  }, [path]);
+  }, [path, revision]);
+
+  async function returnToTrash(row: Row) {
+    setBusy(true);
+    try {
+      await api(`${endpoint}/${row.id}/restore`, "POST", {
+        version: row.version,
+      });
+      setRecovering(null);
+      setCursors([]);
+      setPage(null);
+      setRevision((value) => value + 1);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function openDirectory(next: Row[]) {
     setTrail(next);
-    setSearch("");
-    setQuery("");
+    // Show retained children when opening a non-live directory.
+    setFilters(
+      next.length &&
+        (filters.status !== "active" || next.at(-1)?.status !== "active")
+        ? { ...initialFilters, status: "all" }
+        : initialFilters,
+    );
     setCursors([]);
   }
 
@@ -263,11 +346,6 @@ export function AdminDocumentView() {
     );
 
   const current = page?.path === path ? page : null;
-  const searchLabel = t(
-    !library && kind === "library"
-      ? "admin.documentViewLibrarySearch"
-      : "admin.documentViewSearch",
-  );
   return (
     <section className="admin-document-view admin-document-list-view">
       <div
@@ -305,61 +383,47 @@ export function AdminDocumentView() {
             ))}
           </nav>
         )}
-        <form
-          className="search-field admin-document-search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setQuery(search.trim());
+        <DocumentFilters
+          key={parent?.id ?? library?.id ?? kind}
+          documents={documents}
+          books={kind === "books"}
+          filters={filters}
+          apply={(next) => {
+            setFilters(next);
             setCursors([]);
           }}
-        >
-          <button
-            type="submit"
-            className="admin-document-search-submit"
-            aria-label={t("common.search")}
-          >
-            <Search size={16} aria-hidden="true" />
-          </button>
-          <input
-            type="search"
-            maxLength={160}
-            aria-label={searchLabel}
-            placeholder={searchLabel}
-            value={search}
-            onChange={(event) => {
-              const value = event.target.value;
-              setSearch(value);
-              if (query && !value.trim()) {
-                setQuery("");
-                setCursors([]);
-              }
-            }}
-          />
-        </form>
+        />
         {!library && (
           <div
             className="home-tabs resource-filter-tabs admin-document-tabs"
             role="group"
             aria-label={t("home.type")}
           >
-            {(["library", "document"] as const).map((tab) => (
-              <button
-                type="button"
-                key={tab}
-                className={tab === kind ? "active" : ""}
-                aria-pressed={kind === tab}
-                onClick={() => {
-                  setKind(tab);
-                  openDirectory([]);
-                }}
-              >
-                {t(
-                  tab === "library"
-                    ? "nav.libraries"
-                    : "admin.documentViewPersonal",
-                )}
-              </button>
-            ))}
+            {(["library", "document", "allDocuments", "books"] as const).map(
+              (tab) => (
+                <button
+                  type="button"
+                  key={tab}
+                  className={tab === kind ? "active" : ""}
+                  aria-pressed={kind === tab}
+                  onClick={() => {
+                    if (tab === kind) return;
+                    setKind(tab);
+                    openDirectory([]);
+                  }}
+                >
+                  {t(
+                    tab === "library"
+                      ? "nav.libraries"
+                      : tab === "document"
+                        ? "admin.documentViewPersonal"
+                        : tab === "books"
+                          ? "books.title"
+                          : "admin.documentViewAll",
+                  )}
+                </button>
+              ),
+            )}
           </div>
         )}
       </div>
@@ -369,10 +433,39 @@ export function AdminDocumentView() {
         </p>
       )}
       <Feedback message={current?.error ?? ""} tone="error" />
+      {recovering && (
+        <Dialog
+          className="modal-compact"
+          title={t("admin.documentViewRecover")}
+          close={() => {
+            if (!busy) setRecovering(null);
+          }}
+        >
+          <p>{t("admin.documentViewConfirm", { title: recovering.title })}</p>
+          <Feedback message={error} tone="error" />
+          <footer>
+            <button disabled={busy} onClick={() => setRecovering(null)}>
+              {t("common.cancel")}
+            </button>
+            <button
+              disabled={busy}
+              className="primary"
+              onClick={() => void returnToTrash(recovering)}
+            >
+              {t("admin.documentViewRecover")}
+            </button>
+          </footer>
+        </Dialog>
+      )}
       {current?.result && (
         <>
           <ResourceList
             rows={current.result.items}
+            books={kind === "books"}
+            recover={(row) => {
+              setError("");
+              setRecovering(row);
+            }}
             openResource={(row) => {
               if (row.kind === "library") openDirectory([row]);
               else setSelected(row);

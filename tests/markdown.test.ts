@@ -461,7 +461,8 @@ it("supports history preview and same-epoch rollback, independent copies and tra
       .selectAll()
       .where("resource_id", "=", r.id)
       .execute(),
-  ).toHaveLength(0);
+  ).toHaveLength(1);
+  await expect(x.content.trashPreview(owner, r.id)).rejects.toMatchObject({status:404});
   x.a.destroy();
   x.b.destroy();
 });

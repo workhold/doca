@@ -1,7 +1,8 @@
+import { useSheetImageHeight } from "./sheet-image-height.js";
 import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useCanvasRichExtensions } from "./canvas-rich-extensions.js";
 import { useSheetClipboardWriteFallback } from "@web/features/documents/sheet-clipboard-write-fallback.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCurrentUserId } from "@web/shared/components/user-mention.js";
 import { useI18n } from "@web/shared/i18n.js";
 import * as Y from "yjs";
@@ -67,17 +68,10 @@ export default function SurfacePreview({
   const richTextExtensions = useCanvasRichExtensions();
   // The sheet is shown read only here, yet a reader may still copy from it.
   useSheetClipboardWriteFallback(surface.format === "spreadsheet");
-  const sheetHandle = useRef<SpreadsheetEditorHandle | null>(null);
   const slides = useRef<PresentationWorkspaceHandle>(null);
   const [canvas, setCanvas] = useState<CanvasEditorRef | null>(null);
   const [sheet, setSheet] = useState<SpreadsheetEditorHandle | null>(null);
-  const sheetReady = useCallback(
-    (handle: SpreadsheetEditorHandle) => {
-      sheetHandle.current = handle;
-      if (onIndex) setSheet(handle);
-    },
-    [onIndex],
-  );
+  useSheetImageHeight(sheet);
   const [model, setModel] = useState<
       CanvasModel | ExlsxCollaborationSession | Y.Doc | null
     >(null),
@@ -90,7 +84,7 @@ export default function SurfacePreview({
       model instanceof CanvasModel
         ? canvasImageGallery(model.getValue().scene)
         : [],
-    sheetImages: () => sheetHandle.current?.getImageGallery() ?? [],
+    sheetImages: () => sheet?.getImageGallery() ?? [],
   });
   useEffect(() => {
     let disposed = false,
@@ -281,7 +275,7 @@ export default function SurfacePreview({
           currentUserId={currentUserId}
           onAttachmentPreview={attachmentPreview.onSheetAttachmentPreview}
           onImagePreview={attachmentPreview.onSheetImagePreview}
-          onReady={sheetReady}
+          onReady={setSheet}
           commentHighlightAnchor={
             target?.kind === "cell" ? target.anchor : null
           }

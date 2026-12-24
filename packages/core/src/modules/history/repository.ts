@@ -2,6 +2,7 @@ import { requireCapability } from "../access/operation-policy.js";
 import type { DB, Schema } from "../../../../db/src/index.js";
 import { transact } from "../../../../db/src/transactions.js";
 import { fail } from "../../shared/errors.js";
+import { readHistoryPolicy } from "./policy.js";
 import { queueHistoryRetention } from "./archive.js";
 export type RecoveryMetadata = {
   origin?: "ai";
@@ -58,9 +59,14 @@ export async function recordVersion(
       baseline: epoch?.baseline ? JSON.parse(epoch.baseline) : null,
       assetIds: assets.map((a) => a.id),
     };
+    const policy = await readHistoryPolicy(db, true);
     await db
       .insertInto("document_versions")
-      .values({ ...row, recovery_json: JSON.stringify(metadata) })
+      .values({
+        ...row,
+        sampling_revision: policy.enabled ? policy.revision : null,
+        recovery_json: JSON.stringify(metadata),
+      })
       .execute();
     await queueHistoryRetention(db, row.resource_id);
   });

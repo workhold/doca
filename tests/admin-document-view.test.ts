@@ -133,9 +133,9 @@ it("lists private libraries and nested pages, searches by title, and reads every
   expect(
     (await get(endpoint + "?kind=library&q=%20TERNAL%20")).json().items,
   ).toEqual([expect.objectContaining({ id: library.id })]);
-  expect(
-    (await get(endpoint + "?kind=library&q=Nested")).json().items,
-  ).toEqual([]);
+  expect((await get(endpoint + "?kind=library&q=Nested")).json().items).toEqual(
+    [],
+  );
   expect(
     (await get(endpoint + "?kind=document&libraryId=" + library.id)).json()
       .items,
@@ -382,6 +382,19 @@ it("scope-checks document attachments and denies non-admin or revoked sessions",
     assetId,
   });
 
+  await content.trash(owner, doc.id, doc.version);
+  await content.purgeDeleted(owner, doc.id, doc.version + 1);
+  expect(
+    (await app.inject({ url: asset, headers: adminHeaders })).statusCode,
+  ).toBe(200);
+  expect(
+    (
+      await app.inject({
+        url: `/api/v1/assets/${assetId}/content?trashPreview=1`,
+        headers: ownerHeaders,
+      })
+    ).statusCode,
+  ).toBe(404);
   await db
     .updateTable("users")
     .set({ admin: 0 })
@@ -391,4 +404,266 @@ it("scope-checks document attachments and denies non-admin or revoked sessions",
     expect((await app.inject({ url, headers: adminHeaders })).statusCode).toBe(
       403,
     );
+});
+
+it("combines literal author and title search with format, scope and independent half-open date ranges", async () => {
+  const headers = await login("admin-viewer");
+  const get = (query: string) =>
+    app.inject({ headers, url: endpoint + "?" + query });
+  const library = await content.create(owner, {
+    kind: "library",
+    title: "Design%_!",
+    format: "rich_text",
+  });
+  const doc = await content.create(owner, {
+    kind: "document",
+    title: "Design%_!",
+    format: "markdown",
+    libraryId: library.id,
+  });
+  await content.create(admin, {
+    kind: "document",
+    title: "Design%_!",
+    format: "markdown",
+  });
+  await content.create(owner, {
+    kind: "document",
+    title: "Design123",
+    format: "markdown",
+  });
+  await db
+    .updateTable("resources")
+    .set({
+      created_at: "2026-01-01T16:00:00.000Z",
+      updated_at: "2026-02-02T15:59:59.999Z",
+    })
+    .where("id", "in", [library.id, doc.id])
+    .execute();
+  for (const [prefix, id] of [
+    ["kind=library", library.id],
+    ["kind=document&scope=allDocuments&format=markdown", doc.id],
+    ["kind=document&libraryId=" + library.id, doc.id],
+  ] as const) {
+    const search = prefix + "&q=design%25_!&author=MEMBER";
+    const dates =
+      "&createdFrom=2026-01-02T00:00:00%2B08:00&createdBefore=2026-01-02T16:00:00Z&updatedFrom=2026-02-01T16:00:00Z&updatedBefore=2026-02-02T16:00:00Z";
+    for (const query of [
+      search,
+      search.replace("MEMBER", "Private-Owner") + dates,
+    ]) {
+      const response = await get(query);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json().items).toEqual([
+        expect.objectContaining({ id, created_at: "2026-01-01T16:00:00.000Z" }),
+      ]);
+    }
+    for (const filter of [
+      "createdBefore=2026-01-01T16:00:00Z",
+      "updatedFrom=2026-02-02T16:00:00Z",
+    ])
+      expect((await get(search + "&" + filter)).json().items).toEqual([]);
+    expect((await get(search.replace("MEMBER", "%25"))).json().items).toEqual(
+      [],
+    );
+  }
+  expect(
+    (await get("kind=document&scope=allDocuments&format=canvas")).json().items,
+  ).toEqual([]);
+  for (const query of [
+    "kind=library&format=canvas",
+    "kind=document&format=invalid",
+    "kind=document&updatedFrom=bad",
+    "kind=document&createdFrom=2026-01-02T00:00:00Z&createdBefore=2026-01-01T00:00:00Z",
+    "kind=document&order=bad",
+    "kind=document&sort=owner_id",
+  ])
+    expect((await get(query)).statusCode, query).toBe(400);
+});
+
+it("pages both time columns in either direction with stable ties and query-bound cursors", async () => {
+  const headers = await login("admin-viewer");
+  const doc = await content.create(owner, {
+    kind: "document",
+    title: "Seed",
+    format: "rich_text",
+  });
+  const rows = Array.from({ length: 52 }, (_, index) => ({
+    ...doc,
+    id: randomUUID(),
+    created_at: new Date(2026, 0, (index % 3) + 1).toISOString(),
+    updated_at: new Date(2026, 1, (index % 5) + 1).toISOString(),
+  }));
+  await db.insertInto("resources").values(rows).execute();
+  for (const sort of ["created_at", "updated_at"] as const) {
+    for (const order of ["asc", "desc"]) {
+      const path = endpoint + "?kind=document&sort=" + sort + "&order=" + order;
+      const first = (await app.inject({ headers, url: path })).json();
+      const url = path + "&cursor=" + first.nextCursor;
+      const next = (await app.inject({ headers, url })).json();
+      const expected = [doc, ...rows].sort(
+        (a, b) =>
+          (order === "asc" ? 1 : -1) * a[sort].localeCompare(b[sort]) ||
+          a.id.localeCompare(b.id),
+      );
+      expect([...first.items, ...next.items].map((r) => r.id)).toEqual(
+        expected.map((r) => r.id),
+      );
+      expect(next.nextCursor).toBeNull();
+      for (const change of [
+        "&author=member",
+        "&format=rich_text",
+        "&scope=allDocuments",
+        "&createdFrom=2025-01-01T00:00:00Z",
+      ])
+        expect(
+          (await app.inject({ headers, url: url + change })).statusCode,
+        ).toBe(400);
+    }
+  }
+});
+
+it("audits retained previews and restores only the selected deletion batch to trash", async () => {
+  const headers = await login("admin-viewer"),
+    member = await login("private-owner");
+  const library = await content.create(owner, {
+    kind: "library",
+    format: "rich_text",
+    title: "Closed",
+  });
+  const page = await content.create(owner, {
+    kind: "document",
+    libraryId: library.id,
+    format: "markdown",
+    title: "Page",
+    markdown: "# Page\n\nretained",
+  });
+  const nested = await content.create(owner, {
+    kind: "document",
+    parentId: page.id,
+    format: "markdown",
+    title: "Nested",
+  });
+  const row = (id: string) =>
+    db
+      .selectFrom("resources")
+      .selectAll()
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+  const list = async (query: string) =>
+    (await app.inject({ headers, url: endpoint + "?" + query })).json().items;
+  const restore = (id: string, version: number, who = headers) =>
+    app.inject({
+      headers: who,
+      method: "POST",
+      url: endpoint + "/" + id + "/restore",
+      payload: { version },
+    });
+  await content.trash(owner, nested.id, nested.version);
+  await content.trash(owner, library.id, library.version);
+  expect(await list("kind=library&status=trash")).toMatchObject([
+    { id: library.id, status: "trash" },
+  ]);
+  await content.purgeDeleted(
+    owner,
+    library.id,
+    (await row(library.id)).version,
+  );
+  const removed = await row(library.id);
+  expect(await list("kind=library&status=trash")).toEqual([]);
+  expect(
+    await list("kind=library&status=deleted&author=Member&q=Clos"),
+  ).toMatchObject([
+    { id: library.id, status: "deleted", version: removed.version },
+  ]);
+  expect(
+    await list(
+      "kind=document&scope=allDocuments&status=deleted&format=markdown",
+    ),
+  ).toHaveLength(2);
+  expect(
+    await list("kind=document&libraryId=" + library.id + "&status=all"),
+  ).toMatchObject([{ id: page.id, status: "deleted", hasChildren: true }]);
+  const preview = await app.inject({
+    headers,
+    url: endpoint + "/" + page.id + "/preview",
+  });
+  expect(preview.json().markdown).toContain("retained");
+  expect((await restore(library.id, removed.version, member)).statusCode).toBe(
+    403,
+  );
+  expect((await restore(library.id, removed.version - 1)).statusCode).toBe(409);
+  expect(
+    (await restore(page.id, (await row(page.id)).version)).statusCode,
+  ).toBe(409);
+  const result = await restore(library.id, removed.version);
+  expect(result.statusCode, result.body).toBe(200);
+  expect(result.json().count).toBe(2);
+  expect((await restore(library.id, removed.version)).statusCode).toBe(409);
+  expect(await row(library.id)).toMatchObject({
+    purged_at: null,
+    deleted_at: removed.deleted_at,
+    delete_batch: removed.delete_batch,
+  });
+  expect((await row(nested.id)).purged_at).toBeTruthy();
+  await expect(content.detail(owner, page.id)).rejects.toMatchObject({
+    status: 404,
+  });
+  await content.trash(owner, library.id, (await row(library.id)).version, true);
+  expect((await content.detail(owner, page.id)).resource.title).toBe("Page");
+  expect((await row(nested.id)).purged_at).toBeTruthy();
+  const audit = await db
+    .selectFrom("security_audit")
+    .selectAll()
+    .where("action", "=", "admin.resource_returned_to_trash")
+    .execute();
+  expect(audit).toHaveLength(1);
+  expect(JSON.parse(audit[0]!.details).resourceIds.sort()).toEqual(
+    [page.id, library.id].sort(),
+  );
+  expect(
+    (await restore(nested.id, (await row(nested.id)).version)).statusCode,
+  ).toBe(200);
+  expect((await content.list(owner, { scope: "trash" })).items).toMatchObject([
+    { id: nested.id },
+  ]);
+});
+
+it("limits knowledge books to metadata and audited recovery", async () => {
+  const { createKnowledgeBook } =
+    await import("@core/modules/knowledge-books/management.js");
+  const book = await createKnowledgeBook(db, owner, "Retained book");
+  const headers = await login("admin-viewer");
+  const version = async () =>
+    (
+      await db
+        .selectFrom("resources")
+        .select("version")
+        .where("id", "=", book.id)
+        .executeTakeFirstOrThrow()
+    ).version;
+  await content.trash(owner, book.id, await version());
+  await content.purgeDeleted(owner, book.id, await version());
+  const list = async (query: string) =>
+    (
+      await app.inject({
+        headers,
+        url: endpoint + "?kind=library&status=deleted" + query,
+      })
+    ).json().items;
+  expect(await list("")).toEqual([]);
+  expect(await list("&scope=books")).toMatchObject([
+    { id: book.id, status: "deleted" },
+  ]);
+  expect(
+    (await app.inject({ headers, url: endpoint + "/" + book.id + "/preview" }))
+      .statusCode,
+  ).toBe(404);
+  const result = await app.inject({
+    headers,
+    method: "POST",
+    url: endpoint + "/" + book.id + "/restore",
+    payload: { version: await version() },
+  });
+  expect(result.statusCode, result.body).toBe(200);
+  expect(await list("&scope=books")).toEqual([]);
 });

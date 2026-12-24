@@ -28,6 +28,7 @@ import {
 import { sendFileContent } from "../services/file-content.js";
 import {
   assertFileTrashFolderContents,
+  independentFileTrash,
   clearFileTrash,
   previewFileTrashClear,
 } from "../services/file-trash-clear.js";
@@ -2432,6 +2433,7 @@ export function registerFiles(
       .execute();
     const files = await db
       .selectFrom("file_items")
+      .where(independentFileTrash)
       .selectAll()
       .where("owner_id", "=", actor.id)
       .where("deleted_at", "is not", null)
@@ -2477,6 +2479,7 @@ export function registerFiles(
         if (req.body.kind === "file") {
           const row = await tx
             .selectFrom("file_items")
+            .where(independentFileTrash)
             .selectAll()
             .where("id", "=", req.body.id)
             .where("owner_id", "=", actor.id)
@@ -2569,6 +2572,7 @@ export function registerFiles(
         if (req.body.kind === "file") {
           const deleted = await tx
             .deleteFrom("file_items")
+            .where(independentFileTrash)
             .where("id", "=", req.body.id)
             .where("owner_id", "=", actor.id)
             .where("deleted_at", "is not", null)

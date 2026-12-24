@@ -71,11 +71,9 @@ export function parsedComment(
     throw new Error("评论结构无效");
   return body;
 }
-export function CommentContent({ comment, viewer }: { comment: Comment; viewer: string }) {
+function CommentContent({ comment, viewer }: { comment: Comment; viewer: string }) {
   const { t } = useI18n();
   const preview = useAttachmentPreview();
-  if (comment.deleted_at)
-    return <p className="subtle">{t("comment.deleted")}</p>;
   const blocks = parsedComment(comment).blocks;
   const images = blocks.filter(b => b.type === "image");
   return (
@@ -560,6 +558,7 @@ export function CommentMessage({
   const { t } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const reactions = useCommentReactions(resourceId, c.id, c.reactions, !!user && rank >= 2 && !c.deleted_at);
+  if (c.deleted_at) return null;
   return (
     <div className={`comment-message${confirmDelete ? " is-confirming" : ""}`} data-comment-id={c.id}
       onKeyDown={event => {
@@ -576,7 +575,7 @@ export function CommentMessage({
             {relativeTime(c.created_at, Date.now(), t)}
           </time>
           <span className="comment-icon-actions">
-            {user && !c.deleted_at && rank >= 2 && (
+            {user && rank >= 2 && (
               <>
                 {reactions.picker}
                 {reply && !c.resolved && (
@@ -643,7 +642,7 @@ export function CommentMessage({
           </span>
         </div>
         <CommentContent comment={c} viewer={user?.id ?? ""} />
-        {!c.deleted_at && reactions.summary}
+        {reactions.summary}
       </div>
     </div>
   );

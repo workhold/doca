@@ -172,7 +172,7 @@ export function EmptyTrash({ done }: { done: () => void }) {
                 }
               }}
             >
-              {busy ? t("trash.emptying") : t("trash.emptyNow")}
+              {busy ? t("trash.emptying") : t("trash.emptyAll")}
             </button>
           </footer>
         </Dialog>

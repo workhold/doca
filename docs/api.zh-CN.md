@@ -32,11 +32,14 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 | `GET /admin/stats` | 聚合统计，不授予内容权限 |
 | `GET /admin/release-check` | 读取本地版本检查状态，仅限系统管理员 |
 | `PUT /admin/release-check` | 用 `{enabled: boolean}` 修改部署级开关并返回状态，仅限系统管理员 |
-| `GET /admin/document-resources` | 管理员查看当前知识库或个人文档清单，按 `kind` 指定类型，支持 `q` 和 `cursor`。查询知识库内的文档需指定 `libraryId`，可用 `parentId` 展开子文档。 |
+| `GET /admin/document-resources` | 管理员按 `kind=library` 或 `kind=document` 查询知识库或个人文档。库内目录指定 `libraryId`，可加 `parentId`。跨库和个人文档用 `kind=document&scope=allDocuments`，知识册用 `kind=library&scope=books`。筛选和分页见下文。 |
+| `POST /admin/document-resources/:id/restore` | 在用系统管理员提交 `{version}`，把已删除资源和同批子文档恢复到回收站。已删除的父级须先恢复。安全审计记录受影响 ID，返回 `{ok,count}`。 |
 | `GET /admin/document-resources/:id/preview` | 管理员只读预览当前正文，查看记录写入安全审计。 |
 | `GET /admin/document-resources/:id/assets/:assetId` | 管理员读取绑定到当前文档的附件。支持 `download=1`，读取记录写入安全审计。 |
 | `GET /admin/users/:id/resource-handover` | 停用账号的资源清单，仅管理员可用 |
 | `POST /admin/users/:id/resource-handover/preview`、`POST /admin/users/:id/resource-handover/execute` | 预览／确认所选所有权和授权变更，见[资源交接](admin-resource-handover.zh-CN.md) |
+
+管理员查询默认只列正常资源，按标题升序排列。`status` 可选 `active`（正常）、`trash`（回收站）、`deleted`（已删除）、`all`（全部）。`q` 匹配名称，`author` 匹配当前所有者的昵称、公开 ID 或登录名，均为字面子串。文档可按 `format` 筛选。ISO 时间戳下界 `createdFrom`、`updatedFrom` 包含端点，上界 `createdBefore`、`updatedBefore` 不含端点。`sort` 支持 `created_at`、`updated_at`、`title`，`order` 支持 `asc`、`desc`，同值按 ID 升序。仅在同一筛选和排序下将 `nextCursor` 作为 `cursor` 续查。返回项包含 `status`、`version`、`created_at` 和 `updated_at`。三种状态均可审计预览文档和读取绑定附件，不含知识册成果。
 
 联系方式验证码、恢复、身份绑定、安全验证、账号策略和外部身份回调见[身份认证](authentication.zh-CN.md)。服务凭据见[凭据说明](service-credentials.zh-CN.md)，插件凭证使用独立[加密服务](plugin-credentials.zh-CN.md)。
 
@@ -52,7 +55,9 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 | `POST /resources/:id/transfer`、`POST /resources/:id/move` | 所有权转移 / 移动 |
 | `POST /resources/:id/copy` | 创建独立副本 |
 | `POST /resources/:id/trash`、`POST /resources/:id/restore` | 回收站删除 / 恢复 |
+| `POST /resources/:id/purge`, `POST /trash/purge` | 提交 `{version}` 将回收站子树标为已删除，或用 `{targets:[{id,version}]}` 确认完整清单（最多 1000 项）。返回 `{ok,count}`。保留数据，仅系统管理员可恢复到回收站。 |
 | `GET /resources/:id/versions`、`POST /resources/:id/versions` | 历史列表 / 手动快照 |
+| `GET/PUT /admin/history-sampling` | 仅限有效的系统管理员。读取或提交 `{ enabled, revision }`，默认关闭。仅对开启后新建的快照生效。过期版本返回 409，实际变更写入安全审计。 |
 | `GET /resources/:id/versions/current` | 需要历史读取权限。返回当前已提交内容的只读预览，`id` 为 `current`，`createdAt` 为读取时间，`currentSeq` 为正文序号。不会创建快照。 |
 | `GET /resources/:id/versions/:versionId` | 预览；表格、幻灯片、画布的 canRestore 为 false |
 | `POST /resources/:id/versions/:versionId/restore` | `{expectedSeq}`，管理者恢复富文本/Markdown |

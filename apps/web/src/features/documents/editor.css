@@ -416,8 +416,10 @@
     max-width: 100% !important;
     margin-left: 0 !important;
     padding-left: 0 !important;
-    overflow-x: auto !important;
     touch-action: pan-x pan-y;
+  }
+  .app-shell[data-workspace-layout="compact"] .sk-table-scroll {
+    overflow-x: auto !important;
   }
   .app-shell[data-workspace-layout="compact"] .sk-table-scroll table {
     width: max-content !important;

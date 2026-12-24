@@ -27,7 +27,19 @@ async function snapshot(db: any, tables: string[]) {
   for (const table of tables) {
     const rows = await db.selectFrom(table).selectAll().execute();
     if (table === "schema_baseline") rows.forEach((row: any) => delete row.structure_json);
-    if (table === "settings") rows.forEach((row: any) => delete row.site_logo);
+    if (table === "resources") for (const row of rows) {
+      if (Object.hasOwn(row, "purged_at")) assert.equal(row.purged_at, null);
+      delete row.purged_at;
+    }
+    if (table === "settings") for (const row of rows) {
+      delete row.site_logo;
+      delete row.history_sampling;
+      delete row.history_revision;
+    }
+    if (table === "document_versions") for (const row of rows) {
+      if (Object.hasOwn(row, "sampling_revision")) assert.equal(row.sampling_revision, null);
+      delete row.sampling_revision;
+    }
     result[table] = { rows: rows.length, hash: digest(rows.map(canonical).sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b)))) };
   }
   return result;
@@ -68,8 +80,10 @@ if (mode === "seed") {
   try {
     const db = connections[0];
     assert.deepEqual(await snapshot(db, before.tables), before.hashes, "Every original table's rows must be preserved");
-    const { site_logo, ...settings } = await db.selectFrom("settings").selectAll().executeTakeFirstOrThrow();
+    const { site_logo, history_sampling, history_revision, ...settings } = await db.selectFrom("settings").selectAll().executeTakeFirstOrThrow();
     assert.equal(site_logo, null);
+    assert.equal(history_sampling, 0);
+    assert.equal(history_revision, 0);
     assert.deepEqual(settings, before.settings);
     const { encodeSiteLogo } = await import("../apps/server/src/services/site-logo.js");
     const sharp = (await import("sharp")).default;

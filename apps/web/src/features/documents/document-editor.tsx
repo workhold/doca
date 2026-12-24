@@ -786,19 +786,16 @@ function RichDocument({
       setBusy(false);
     }
   }
+  const editTarget = editingComment && detail.comments.find(
+    c => c.id === editingComment.id && !c.deleted_at,
+  );
   const composer = (
     <CommentComposer
       autoFocus
       key={editingComment?.id ?? reply ?? anchor?.start ?? "new"}
       resourceId={id}
       replyTo={reply ? replyTo : undefined}
-      initial={
-        editingComment
-          ? parsedComment(
-              detail.comments.find((c) => c.id === editingComment.id)!,
-            )
-          : undefined
-      }
+      initial={editTarget ? parsedComment(editTarget) : undefined}
       disabled={busy || !connected || unsaved.current}
       submit={saveComment}
       close={() => {
@@ -1356,13 +1353,7 @@ function RichDocument({
                         />
                       ))}
                     {(reply === c.id ||
-                      (editingComment &&
-                        [
-                          c,
-                          ...detail.comments.filter(
-                            (x) => x.parent_id === c.id,
-                          ),
-                        ].some((x) => x.id === editingComment.id))) &&
+                      (editTarget && (editTarget.parent_id ?? editTarget.id) === c.id)) &&
                       composer}
                   </article>
                 );

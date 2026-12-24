@@ -1,7 +1,15 @@
+import { sql } from "kysely";
 import { createHash } from "node:crypto";
 import type { DB } from "@db/index.js";
 import { readSnapshot, transact } from "@db/transactions.js";
 import { fail } from "@core/shared/errors.js";
+
+// A document deletion owns the lifecycle of its attached files. Neither
+// individual nor bulk file trash operations may detach them from that batch.
+export const independentFileTrash = sql<boolean>`not exists (
+  select 1 from resources parent where file_items.parent_type = 'document'
+    and parent.id = file_items.parent_id and parent.deleted_at is not null
+)`;
 
 async function entries(db: DB, userId: string) {
   const [folders, files] = await Promise.all([
@@ -14,6 +22,7 @@ async function entries(db: DB, userId: string) {
       .execute(),
     db
       .selectFrom("file_items")
+      .where(independentFileTrash)
       .select(["id", "name", "version", "deleted_at"])
       .where("owner_id", "=", userId)
       .where("deleted_at", "is not", null)
@@ -93,6 +102,7 @@ export async function clearFileTrash(
     for (const row of current.files) {
       const result = await tx
         .deleteFrom("file_items")
+        .where(independentFileTrash)
         .where("id", "=", row.id)
         .where("owner_id", "=", userId)
         .where("version", "=", row.version)

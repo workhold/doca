@@ -234,7 +234,7 @@ async function queryResourcePageUnchecked(
       );
     query =
       input.scope === "trash"
-        ? query.where("r.deleted_at", "is not", null)
+        ? query.where("r.deleted_at", "is not", null).where("r.purged_at", "is", null)
         : query.where("r.deleted_at", "is", null);
     if (input.kind)
       query = query.where("r.kind", "=", input.kind as "document" | "library");

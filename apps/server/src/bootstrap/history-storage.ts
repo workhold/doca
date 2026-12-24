@@ -46,7 +46,7 @@ try {
   if (action === "upgrade") {
     await upgradeHistorySchema(db);
     console.log(
-      "History storage upgrade committed; all existing snapshot bytes remain in the database. Start the new host to begin sampling.",
+      "History storage upgrade committed; all existing snapshot bytes remain in the database. Start the new host to begin archival.",
     );
   } else {
     const manifestAt = args.indexOf("--manifest");

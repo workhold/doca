@@ -79,6 +79,10 @@ try {
   const expected = JSON.parse(await readFile(snapshot, "utf8"));
   const db = await openDatabase(config);
   try {
+    // Resource removal adds one nullable field without changing released rows.
+    for (const resource of expected.tables.resources) resource.purged_at = null;
+    for (const settings of expected.tables.settings) Object.assign(settings, { history_sampling: 0, history_revision: 0 });
+    for (const version of expected.tables.document_versions) version.sampling_revision = null;
     const retained = async () => {
       for (const [table, rows] of Object.entries(expected.tables)) {
         const actual = await db.selectFrom(table as any).selectAll().execute();

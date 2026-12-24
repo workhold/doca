@@ -482,7 +482,7 @@ it("stops on missing objects and on invalid restored results", async () => {
   ).rejects.toThrow();
   expect(produce).not.toHaveBeenCalled();
 });
-it("pins batch objects during garbage collection and releases them only with permanent book deletion", async () => {
+it("pins batch objects through trash removal and garbage collection", async () => {
   await checkpointStore().run(request(), async () => ({
     value: "retained",
     passed: true,
@@ -518,10 +518,8 @@ it("pins batch objects during garbage collection and releases them only with per
       .selectFrom("knowledge_book_batch_checkpoints")
       .selectAll()
       .execute(),
-  ).toEqual([]);
-  expect(await cleanupBookPayloads(db, Date.now() + 3600000)).toBeGreaterThan(
-    0,
-  );
+  ).toHaveLength(1);
+  expect(await cleanupBookPayloads(db, Date.now() + 3600000)).toBe(0);
 });
 it("validates the operational disable switch without deleting checkpoints", async () => {
   expect(bookBatchCheckpointsEnabled()).toBe(true);
