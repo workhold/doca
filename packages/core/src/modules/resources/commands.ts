@@ -16,7 +16,7 @@ import { Doc, encodeStateAsUpdate } from "@smartdoca/slate/yjs";
 import type { Transaction } from "kysely";
 import type { DB, Resource, Schema } from "../../../../db/src/index.js";
 import { fail } from "../../shared/errors.js";
-import { purgeHistoryArchives, queueHistoryRetention } from "../history/archive.js";
+import { queueHistoryRetention } from "../history/archive.js";
 import {
   canRemoveResource,
   label,
@@ -82,93 +82,21 @@ async function isCollaborator(
   if (resource && context.grants.some(g => g.groupId && g.memberIds?.includes(userId) && groupPermission(resource, g.groupId, context.resources, context.grants) > 0)) return true;
   return false;
 }
-async function erasePurgedResources(ctx: Context, actor: Actor, ids: string[]) {
-  for (let offset = 0; offset < ids.length; offset += 200) {
-    const batch = ids.slice(offset, offset + 200);
-    await ctx.tx
-      .updateTable("resources")
-      .set({ parent_id: null, library_id: null })
-      .where("id", "in", batch)
-      .execute();
-    await ctx.tx
-      .updateTable("comments")
-      .set({ parent_id: null })
-      .where("resource_id", "in", batch)
-      .execute();
-  }
-  for (let offset = 0; offset < ids.length; offset += 200) {
-    const batch = ids.slice(offset, offset + 200);
-    await purgeHistoryArchives(ctx.tx, batch);
-    await ctx.tx
-      .updateTable("audit_events")
-      .set({ resource_id: null })
-      .where("resource_id", "in", batch)
-      .execute();
-    // Copies may share object keys. Revoke these attachment records, leave
-    // physical object reclamation to storage GC rather than deleting live copies.
-    await ctx.tx
-      .updateTable("assets")
-      .set({ resource_id: null, deleted_at: new Date().toISOString() })
-      .where("resource_id", "in", batch)
-      .execute();
-    await ctx.tx
-      .deleteFrom("file_items")
-      .where("parent_type", "=", "document")
-      .where("parent_id", "in", batch)
-      .execute();
-    await ctx.tx
-      .deleteFrom("document_references")
-      .where("target_id", "in", batch)
-      .execute();
-    await ctx.tx
-      .deleteFrom("comment_reactions")
-      .where(
-        "comment_id",
-        "in",
-        ctx.tx
-          .selectFrom("comments")
-          .select("id")
-          .where("resource_id", "in", batch),
-      )
-      .execute();
-    for (const table of [
-      "notifications",
-      "comments",
-      "grants",
-      "reactions",
-      "resource_visits",
-      "visit_events",
-      "share_links",
-      "document_versions",
-      "document_updates",
-      "document_states",
-      "access_invitations",
-      "access_requests",
-      "document_references",
-    ] as const) {
-      if (table === "document_references")
-        await ctx.tx
-          .deleteFrom(table)
-          .where("source_id", "in", batch)
-          .execute();
-      else
-        await ctx.tx
-          .deleteFrom(table)
-          .where("resource_id", "in", batch)
-          .execute();
-    }
-  }
-  for (let offset = 0; offset < ids.length; offset += 200)
-    await ctx.tx
-      .deleteFrom("resources")
-      .where("id", "in", ids.slice(offset, offset + 200))
-      .execute();
-  for (const id of ids)
+async function removeFromTrash(ctx: Context, actor: Actor, targets: Resource[]) {
+  const now = new Date().toISOString();
+  for (const resource of targets) {
+    // Keep deleted_at, the original batch and all dependent records intact.
+    await update(ctx, resource, { purged_at: now });
+    await ctx.tx.insertInto("audit_events").values({
+      id: randomUUID(), actor_id: actor.id, resource_id: resource.id,
+      action: "resource.purged", created_at: now,
+    }).execute();
     await emitIntegrationEvent(ctx.tx, "resource.purged", {
-      resourceId: id,
+      resourceId: resource.id,
       actorId: actor.id,
     });
-  return { ok: true, count: ids.length };
+  }
+  return { ok: true, count: targets.length };
 }
 export function createResourceCommands(
   db: DB,
@@ -766,23 +694,24 @@ export function createResourceCommands(
           if (!ids.length || ids.length !== targets.length || ids.length > 1000)
             fail(400, "一次最多清空一千项，请分批处理");
           const selected = new Set(ids);
-          for (const item of targets) {
+          const confirmed = targets.map((item) => {
             const r = get(ctx, item.id, "purge", true);
             check(r, item.version);
             if (!r.deleted_at) fail(409, "文件已恢复，请刷新回收站后重试");
-          }
+            return r;
+          });
           if (
             ctx.resources.some(
               (r) =>
-                !selected.has(r.id) &&
+                !r.purged_at && !selected.has(r.id) &&
                 ((r.parent_id && selected.has(r.parent_id)) ||
                   (r.library_id && selected.has(r.library_id))),
             )
           )
             fail(409, "包含未选中或无权清空的子文档，请先处理子文档");
           // Explicit IDs + versions are frozen in the confirmation dialog. Newly trashed
-          // or restored resources cannot accidentally join this permanent deletion.
-          return erasePurgedResources(ctx, actor, ids);
+          // or restored resources cannot accidentally join this removal.
+          return removeFromTrash(ctx, actor, confirmed);
         },
       );
     },
@@ -791,37 +720,51 @@ export function createResourceCommands(
         const root = get(ctx, id, "purge", true);
         check(root, version);
         if (!root.deleted_at) fail(409, "文件已恢复，请刷新回收站后重试");
-        const tree = descendants(ctx, root);
+        const tree = descendants(ctx, root).filter((item) => !item.purged_at);
         if (tree.some((item) => !item.deleted_at))
-          fail(409, "包含仍在使用的子文档，不能永久删除");
+          fail(409, "包含仍在使用的子文档，不能从回收站删除");
         for (const item of tree) get(ctx, item.id, "purge", true);
-        return erasePurgedResources(
-          ctx,
-          actor,
-          tree.map((item) => item.id),
-        );
+        return removeFromTrash(ctx, actor, tree);
       });
     },
     trash(actor: Actor, id: string, version: number, restore = false) {
       return run(actor, [id], [id], async (ctx) => {
         const r = get(ctx, id, restore ? "manage_structure" : "trash", true);
         check(r, version);
+        const tree = descendants(ctx, r);
         if (restore) {
           if (!r.deleted_at) fail(409, "不在回收站");
           const parent = ctx.resources.find(
             (x) => x.id === (r.parent_id ?? r.library_id),
           );
           if (parent?.deleted_at) fail(409, "请先恢复上级目录或知识库");
-          for (const x of descendants(ctx, r).filter(
-            (x) => x.delete_batch === r.delete_batch,
-          )) {
+          const restoring = tree.filter(
+            (x) => x.deleted_at && !x.purged_at && x.delete_batch === r.delete_batch,
+          );
+          for (const x of restoring) {
             if (permission(x, actor, ctx.resources, ctx.grants) < 4)
               fail(403, "需要管理整个恢复批次");
             await update(ctx, x, { deleted_at: null, delete_batch: null });
           }
+          await ctx.tx
+            .updateTable("file_items")
+            .set((eb) => ({
+              deleted_at: null,
+              delete_batch: null,
+              version: eb("version", "+", 1),
+            }))
+            .where("parent_type", "=", "document")
+            .where(
+              "parent_id",
+              "in",
+              restoring.map((x) => x.id),
+            )
+            .where("delete_batch", "=", r.delete_batch)
+            .execute();
+          for (const item of restoring) await queueHistoryRetention(ctx.tx, item.id);
         } else {
           if (r.deleted_at) fail(409, "已删除");
-          const targets = descendants(ctx, r).filter((x) => !x.deleted_at);
+          const targets = tree.filter((x) => !x.deleted_at);
           if (
             targets.some(
               (x) => !canRemoveResource(x, actor, ctx.resources, ctx.grants),
@@ -853,25 +796,7 @@ export function createResourceCommands(
             .where("deleted_at", "is", null)
             .execute();
         }
-        if (restore) {
-          await ctx.tx
-            .updateTable("file_items")
-            .set((eb) => ({
-              deleted_at: null,
-              delete_batch: null,
-              version: eb("version", "+", 1),
-            }))
-            .where("parent_type", "=", "document")
-            .where(
-              "parent_id",
-              "in",
-              descendants(ctx, r).map((x) => x.id),
-            )
-            .where("delete_batch", "=", r.delete_batch)
-            .execute();
-        }
         await event(ctx, r, restore ? "resource.restored" : "resource.trashed");
-        if (restore) for (const item of descendants(ctx, r)) await queueHistoryRetention(ctx.tx, item.id);
         return { ok: true };
       });
     },

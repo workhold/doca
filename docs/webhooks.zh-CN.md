@@ -64,7 +64,7 @@ Authorization: Bearer service-token
 
 | `type` | `data` 字段 |
 | --- | --- |
-| `resource.purged` | `resourceId`，`actorId` |
+| `resource.purged` | `resourceId`，`actorId`。资源已移出普通回收站，管理员仍可恢复。此事件不能作为数据已销毁的证明。 |
 | `resource.permissions_changed` | `resourceId`，`actorId` |
 | `resource.link_changed` | `resourceId`，`actorId` |
 | `resource.link_joined` | `resourceId`，`userId` |

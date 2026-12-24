@@ -25,6 +25,7 @@ import {
   sessionExpiresAt,
   startMobilePush,
 } from "./mobile-client.js";
+import { adminHistoryPolicy } from "@core/modules/history/policy.js";
 import { registerRuntimeSettings } from "../routes/runtime-settings.js";
 import { registerReleaseCheck } from "../routes/release-check.js";
 import type { ReleaseCheckOptions } from "../services/release-check.js";
@@ -427,6 +428,25 @@ export async function createApp(db: DB, options: CreateAppOptions) {
   };
   const runtime = await registerRuntimeSettings(api, db, admin, options);
   registerReleaseCheck(api, db, admin, options.releaseCheck);
+  api.get(
+    "/api/v1/admin/history-sampling",
+    { schema: { summary: "读取文档历史快照降采样设置", tags: ["Administration"] } },
+    async req => adminHistoryPolicy(db, admin(req)),
+  );
+  api.put<{ Body: { enabled: boolean; revision: number } }>(
+    "/api/v1/admin/history-sampling",
+    {
+      schema: {
+        summary: "更新文档历史快照降采样设置",
+        tags: ["Administration"],
+        body: Type.Object({
+          enabled: Type.Boolean(),
+          revision: Type.Integer({ minimum: 0 }),
+        }, { additionalProperties: false }),
+      },
+    },
+    async req => adminHistoryPolicy(db, admin(req), req.body),
+  );
   const historyWorker = createHistoryWorker(db, runtime.storage);
   let historyProcessing: Promise<unknown> | undefined;
   let historyTimer: ReturnType<typeof setInterval> | undefined;
@@ -1096,7 +1116,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
     { schema: { summary: "读取系统设置", tags: ["Administration"] } },
     async (req) => {
       admin(req);
-      const { site_logo, ...settings } = await db
+      const { site_logo, history_sampling, history_revision, ...settings } = await db
         .selectFrom("settings")
         .selectAll()
         .where("id", "=", "system")
@@ -1521,7 +1541,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
   route<{ targets: { id: string; version: number }[] }>(
     "POST",
     "/trash/purge",
-    "永久清空已确认的回收站文件",
+    "将已确认的回收站资源标为已删除",
     object({
       targets: Type.Array(object({ id, version }), {
         minItems: 1,
@@ -1547,7 +1567,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
   route<{ version: number }>(
     "POST",
     "/resources/:id/purge",
-    "永久删除回收站中的一项及其已删除的子文档",
+    "将回收站中的一项及其子文档标为已删除",
     object({ version }),
     (req, a) => library.purgeDeleted(a, req.params.id!, req.body.version),
   );

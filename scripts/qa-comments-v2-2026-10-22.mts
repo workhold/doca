@@ -78,10 +78,16 @@ async function verifyThreadControls(p: Page, resourceId: string, rootId: string,
  await p.keyboard.press('Escape');await confirmation.waitFor({state:'hidden'});
  assert(await panel.isVisible(),'Escape cancels the bubble without closing comments');
  assert.deepEqual(await db.selectFrom('comments').selectAll().where('id','=',reply.id).executeTakeFirstOrThrow(),reply);
+ await message.hover();await message.getByRole('button',{name:'编辑评论',exact:true}).click();
+ await thread.locator('textarea').waitFor();
  await message.hover();await message.getByRole('button',{name:'删除评论',exact:true}).click();
  await confirmation.getByRole('button',{name:/删\s*除/}).click();
  await until(async()=>!!(await db.selectFrom('comments').select('deleted_at').where('id','=',reply.id).executeTakeFirstOrThrow()).deleted_at,'confirmed deletion '+format);
- await message.getByText('评论已删除',{exact:true}).waitFor();
+ await message.waitFor({state:'detached'});
+ await thread.getByText('Reply 2 '+format,{exact:true}).waitFor({state:'attached'});
+ assert.equal(await message.count(),0);
+ assert.equal(await thread.locator('textarea').count(),0);
+ assert.equal(await thread.locator('.comment-message').count(),22);
  const heading=thread.locator('.comment-thread-heading');
  assert.equal(await heading.locator('.comment-navigation button').count(),2);
  assert.equal(await thread.locator('.comment-message .comment-resolve').count(),0);
@@ -94,6 +100,7 @@ async function verifyThreadControls(p: Page, resourceId: string, rootId: string,
  const resolved=dialog.locator(`[data-thread-id="${rootId}"]`);
  await resolved.getByText('Existing '+format+' thread',{exact:true}).waitFor();
  await resolved.getByText('Reply 22 '+format,{exact:true}).waitFor({state:'attached'});
+ assert.equal(await resolved.locator(`[data-comment-id="${reply.id}"]`).count(),0);
  await until(async()=>dialog.evaluate(el=>{
   const root=el.closest('.ant-modal-root');
   return !!root&&Array.from(root.querySelectorAll<HTMLElement>('.ant-modal,.ant-modal-mask')).every(node=>
@@ -122,6 +129,7 @@ async function verifyThreadControls(p: Page, resourceId: string, rootId: string,
  await p.unroute(path);
  await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
  await thread.waitFor();
+ assert.equal(await message.count(),0);
  await shot(p,format+'-restored-thread');
 }
 try{

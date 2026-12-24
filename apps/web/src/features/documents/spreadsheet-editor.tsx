@@ -1,3 +1,4 @@
+import { useSheetImageHeight } from "./sheet-image-height.js";
 import { officeKey } from "./office-shortcuts.js";
 import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useI18n } from "@web/shared/i18n.js";
@@ -182,6 +183,7 @@ export default function SheetDocument({
   const quickEdit = useSheetQuickEdit(handle, mode, setMode);
   useSheetKeyboardGuard(surface, reading);
   useSheetClipboardWriteFallback();
+  useSheetImageHeight(handle);
   useSheetTouch(surface, handle, { open: () => reading, wants: () => mayEdit, doubleTap: quickEdit });
   const pasteDocumentLink = useSheetDocumentLinks(handle, editable, setError);
   const documentPicker = useSheetDocumentPicker(id, editable);

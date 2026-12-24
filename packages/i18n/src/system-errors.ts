@@ -37,6 +37,9 @@ type Translator = (key: MessageKey, values?: MessageValues) => string;
 const reasonKeys = {
   invalid_member_batch: "permissionsUi.batchInvalid",
   invalid_admin_document_directory: "admin.documentViewInvalidDirectory",
+  admin_resource_changed: "admin.documentViewChanged",
+  admin_restore_parent: "admin.documentViewParent",
+  invalid_admin_date_range: "admin.documentViewInvalidDates",
   admin_document_preview_unsupported: "admin.documentViewUnsupported",
   plugin_policies_unavailable: "error.system.pluginPoliciesUnavailable",
   group_invalid: "groups.error.invalid",

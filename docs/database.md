@@ -27,6 +27,8 @@ The host and AI modules can use separately configured database connections. Back
 
 resources holds both document and library identities. Formats include rich_text, markdown, spreadsheet, canvas, and presentation. owner_id identifies the single owner separately from grants. access_mode is inherit/custom; visibility is invited/requestable/authenticated/public. Authorization and discovery are separate: discoverable titles or collection entries do not grant body access.
 
+On resources, a NULL `deleted_at` means active. A non-NULL `deleted_at` means trash while `purged_at` is NULL, and deleted once `purged_at` is set. `delete_batch` groups the original deletion and attached files.
+
 Personal documents have kind=document, owner_id=current user, and no library_id or parent_id. Libraries cannot nest. A document has one location; parents must belong to the same library and parent chains cannot cycle. Foreign keys prevent dangling references, while core transactions validate cross-row tree rules. Manual SQL can still violate invariants and is not a supported product-write API.
 
 The grant key is `(resource_id,user_id,source_type,source_id)`. direct/link/parent_override grants and active/disabled state feed current permission evaluation. share_links and share_link_revocations record link generations, access, and revocation facts. Invitations, requests, collections, entries, and tickets model their distinct workflows. Read [permissions](permission-inheritance.md) and [discovery](public-resource-discovery.md) for exact rules.
@@ -100,7 +102,7 @@ The inventory below reflects the current Schema interface. Field names are liste
 | `user_card_settings` | `id`, `config`, `revision` |
 | `share_links` | `include_descendants`, `max_members`, `revoked`, `revoked_at`, `resource_id`, `token`, `token_hash`, `generation`, `revision`, `role`, `enabled`, `expires_at`, `created_by`, `created_at` |
 | `share_link_revocations` | `resource_id`, `share_id`, `revoked_by`, `revoked_at`, `revoked_user_ids` |
-| `document_versions` | `recovery_json`, `id`, `resource_id`, `seq`, `checkpoint`, `title`, `author_id`, `created_at` |
+| `document_versions` | `sampling_revision`, `recovery_json`, `id`, `resource_id`, `seq`, `checkpoint`, `title`, `author_id`, `created_at` |
 | `document_version_archives` | `id`, `resource_id`, `seq`, `title`, `author_id`, `created_at`, `is_ai`, `store_id`, `object_key`, `size`, `sha256`, `archive_version`, `archived_at` |
 | `document_history_archive_operations` | `resource_id`, `snapshot_id`, `store_id`, `object_key`, `size`, `sha256`, `batch_json`, `created_at` |
 | `document_history_garbage` | `store_id`, `object_key`, `created_at` |
@@ -144,8 +146,8 @@ The inventory below reflects the current Schema interface. Field names are liste
 | `sessions` | `id`, `user_id`, `expires_at` |
 | `plugin_webview_auth` | `id`, `kind`, `plugin_id`, `parent_session`, `expires_at` |
 | `navigation_settings` | `id`, `revision`, `draft`, `published` |
-| `settings` | `directory_mode`, `id`, `registration`, `revision`, `site_name`, `site_logo`, `default_locale`, `default_timezone`, `registration_review`, `sso_registration`, `social_registration` |
-| `resources` | `permission_overrides`, `content_bytes`, `authz_revision`, `history_readers`, `discoverable`, `last_editor_id`, `last_edited_at`, `cover_asset_id`, `page_width`, `id`, `kind`, `format`, `title`, `owner_id`, `library_id`, `parent_id`, `tree_order`, `access_mode`, `visibility`, `requests_enabled`, `share_links_enabled`, `public_role`, `version`, `deleted_at`, `delete_batch`, `created_at`, `updated_at` |
+| `settings` | `history_sampling`, `history_revision`, `directory_mode`, `id`, `registration`, `revision`, `site_name`, `site_logo`, `default_locale`, `default_timezone`, `registration_review`, `sso_registration`, `social_registration` |
+| `resources` | `permission_overrides`, `content_bytes`, `authz_revision`, `history_readers`, `discoverable`, `last_editor_id`, `last_edited_at`, `cover_asset_id`, `page_width`, `id`, `kind`, `format`, `title`, `owner_id`, `library_id`, `parent_id`, `tree_order`, `access_mode`, `visibility`, `requests_enabled`, `share_links_enabled`, `public_role`, `version`, `deleted_at`, `purged_at`, `delete_batch`, `created_at`, `updated_at` |
 | `document_templates` | `id`, `format`, `title`, `content`, `preview`, `created_by`, `created_at`, `updated_at` |
 | `grants` | `include_descendants`, `source_type`, `source_id`, `source_resource_id`, `status`, `created_by`, `created_at`, `updated_at`, `resource_id`, `user_id`, `role` |
 | `comments` | `body_json`, `anchor`, `id`, `resource_id`, `author_id`, `body`, `parent_id`, `resolved`, `deleted_at`, `version`, `created_at`, `updated_at` |

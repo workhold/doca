@@ -103,7 +103,6 @@ html[data-editor-shell="mobile"] .cm-scroller,
 html[data-editor-shell="mobile"] .katex-display {
   max-width: 100%;
 }
-html[data-editor-shell="mobile"] .sk-table-block,
 html[data-editor-shell="mobile"] .sk-code,
 html[data-editor-shell="mobile"] .sk-code-body,
 html[data-editor-shell="mobile"] .markdown-body pre,
@@ -170,8 +169,15 @@ html[data-editor-shell="mobile"] .sk-table-scroll {
   min-width: 0 !important;
   margin-left: 0 !important;
   padding-left: 0 !important;
+}
+/* Only the inner scroller should clip overflow. The corner button sits
+   across the outer edge of a zero-width row controls container. */
+html[data-editor-shell="mobile"] .sk-table-scroll {
   overflow-x: auto !important;
   overflow-y: hidden !important;
+}
+html[data-editor-shell="mobile"] .sk-table-insert-dot.is-corner-column {
+  max-width: none;
 }
 html[data-editor-shell="mobile"] .sk-table-block table {
   width: max-content !important;

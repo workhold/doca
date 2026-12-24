@@ -337,7 +337,7 @@ export function Dashboard({
       )}
       {purgeTarget && (
         <Dialog
-          title={t("home.purge")}
+          title={t("common.delete")}
           close={() => {
             if (!purgeBusy) setPurgeTarget(null);
           }}
@@ -376,7 +376,7 @@ export function Dashboard({
                 }
               }}
             >
-              {purgeBusy ? t("home.purging") : t("home.purge")}
+              {purgeBusy ? t("home.purging") : t("common.delete")}
             </button>
           </footer>
         </Dialog>

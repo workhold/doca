@@ -52,7 +52,7 @@ cp docker.env.example .env
 
 文件存储还需要 `DOCA_FILE_STORE_ID` 和 `DOCA_FILE_STORES_JSON`，示例见 `docker.env.example`。后端路径和密钥通过环境变量提供，管理页只读展示。见[文件存储](storage.zh-CN.md)。
 
-当前宿主使用数据库代际 `doca-2026-10-12-book-payload-storage-v1`。对已发布 0.1.22 的 `doca-2026-10-09-history-storage-v1`，启动时以最新 DDL 检查并对齐结构、记录新代际；旧 SQL 知识册成果等全部业务行原样保留，不增加正文转换、单独清理或旧正文适配。残留旧知识册记录可能需人工处理，已有 0.1.23 对象存储数据保留。见[数据库结构演进](database-schema-evolution.zh-CN.md)及[当前发行要求](releases/0.3.36.zh-CN.md)。0.1.13 的准确基线 `doca-2026-10-08-knowledge-books-v2` 仍需按下方步骤显式升级历史存储。保留原数据库、私有对象、配置和凭证主密钥。
+当前宿主使用数据库代际 `doca-2026-10-12-book-payload-storage-v1`。对已发布 0.1.22 的 `doca-2026-10-09-history-storage-v1`，启动时以最新 DDL 检查并对齐结构、记录新代际；旧 SQL 知识册成果等全部业务行原样保留，不增加正文转换、单独清理或旧正文适配。残留旧知识册记录可能需人工处理，已有 0.1.23 对象存储数据保留。见[数据库结构演进](database-schema-evolution.zh-CN.md)及[当前发行要求](releases/0.3.37.zh-CN.md)。0.1.13 的准确基线 `doca-2026-10-08-knowledge-books-v2` 仍需按下方步骤显式升级历史存储。保留原数据库、私有对象、配置和凭证主密钥。
 
 `DOCA_ORIGIN` 是用户在浏览器里打开的地址。包括生产环境在内，均支持 HTTP 和 HTTPS。不要加子路径、查询参数或片段；根路径末尾斜杠会被规范化。
 
@@ -78,7 +78,7 @@ docker compose pull
 docker compose run --rm --no-deps doca node --import tsx apps/server/src/bootstrap/history-storage.ts upgrade --apply
 ```
 
-命令只接受 `doca-2026-10-08-knowledge-books-v2`，不创建或重置数据库。升级事务增加历史归档表与任务，保留全部快照原字节。启动新版后，最近 20 个完整快照保留在数据库，更旧的每 10 个只保留最新 1 个到文件存储；其余 9 个在写入读回验证后淘汰，不再支持恢复。存储失败时整组原件保留。历史列表统一展示，未满一组暂留数据库。详见[历史存储及回退](storage.zh-CN.md#历史快照存储与显式升级)。
+命令只接受 `doca-2026-10-08-knowledge-books-v2`，不创建或重置数据库。升级事务增加历史归档表与任务，保留全部快照原字节。默认保留所有业务快照。每份文档最近 20 个快照保存在数据库，更早的逐个归档。管理员开启降采样后，仅本次开启后创建的快照符合条件，归档时每满 10 个保留最新 1 个，其余 9 个无法恢复。关闭后尚未提交的批次逐个保留，再次开启也不追溯。见[历史存储及回退](storage.zh-CN.md#历史快照存储与显式升级)。
 
 该命令先记录 `doca-2026-10-09-history-storage-v1`，当前宿主启动后再按已批准规则对齐为 `doca-2026-10-12-book-payload-storage-v1`。直接历史回退命令只接受历史代际及其回退中断标记，不能撤销已经被当前宿主对齐的数据库。回退前先阅读[历史维护限制](storage.zh-CN.md#历史快照存储与显式升级)和[知识册存储恢复](knowledge-book-storage-verification.zh-CN.md)。保留后续写入和文件字节；已抽稀的 9 个只能从升级前备份恢复。不要把旧镜像直接指向新版数据库。
 

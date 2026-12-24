@@ -41,6 +41,7 @@ export interface Resource {
   public_role?: "reader" | "commenter" | "editor";
   version: number;
   deleted_at: string | null;
+  purged_at?: string | null;
   delete_batch: string | null;
   created_at: string;
   updated_at: string;
@@ -347,6 +348,7 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     revoked_user_ids: string;
   };
   document_versions: {
+    sampling_revision?: number | null;
     recovery_json?: string | null;
     id: string;
     resource_id: string;
@@ -740,6 +742,8 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     published: string;
   };
   settings: {
+    history_sampling: Generated<number>;
+    history_revision: Generated<number>;
     directory_mode?: string;
     id: string;
     registration: number;

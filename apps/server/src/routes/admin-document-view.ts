@@ -1,11 +1,17 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { Type } from "@sinclair/typebox";
+import { Type, type Static } from "@sinclair/typebox";
 import { sql } from "kysely";
 import type { DB } from "@db/index.js";
 import { readSnapshot, transact } from "@db/transactions.js";
 import { b64, restoreDocument } from "@core/modules/collaboration/documents.js";
 import { restoreMarkdown } from "@core/modules/documents/codecs/markdown.js";
 import { restoreSurface } from "@core/modules/documents/codecs/surfaces.js";
+import {
+  createResourceRunner,
+  descendants,
+  update,
+  check,
+} from "@core/modules/resources/context.js";
 import { securityAudit } from "@core/modules/identity/accounts.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import {
@@ -25,35 +31,103 @@ const uuid = Type.String({ format: "uuid" });
 const resourceParams = Type.Object({ id: uuid });
 const administration = { tags: ["Administration"] };
 
-/** Eligible resources are in the live document workspace. */
-function currentResources(db: DB) {
+const timestamp = Type.Optional(
+  Type.String({ format: "date-time", maxLength: 40 }),
+);
+const listQuery = Type.Object(
+  {
+    kind: Type.Union([Type.Literal("library"), Type.Literal("document")]),
+    q: Type.Optional(Type.String({ maxLength: 160 })),
+    author: Type.Optional(Type.String({ maxLength: 160 })),
+    format: Type.Optional(
+      Type.Union([
+        Type.Literal("rich_text"),
+        Type.Literal("markdown"),
+        Type.Literal("spreadsheet"),
+        Type.Literal("presentation"),
+        Type.Literal("canvas"),
+      ]),
+    ),
+    createdFrom: timestamp,
+    createdBefore: timestamp,
+    updatedFrom: timestamp,
+    updatedBefore: timestamp,
+    sort: Type.Optional(
+      Type.Union([
+        Type.Literal("title"),
+        Type.Literal("created_at"),
+        Type.Literal("updated_at"),
+      ]),
+    ),
+    order: Type.Optional(
+      Type.Union([Type.Literal("asc"), Type.Literal("desc")]),
+    ),
+    libraryId: Type.Optional(uuid),
+    parentId: Type.Optional(uuid),
+    scope: Type.Optional(
+      Type.Union([Type.Literal("allDocuments"), Type.Literal("books")]),
+    ),
+    status: Type.Optional(
+      Type.Union([
+        Type.Literal("active"),
+        Type.Literal("trash"),
+        Type.Literal("deleted"),
+        Type.Literal("all"),
+      ]),
+    ),
+    cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 1024 })),
+  },
+  { additionalProperties: false },
+);
+
+function literalPattern(value: string) {
+  return "%" + value.replace(/[!%_]/g, "!$&") + "%";
+}
+
+function timeRange(start?: string, end?: string) {
+  const from = start ? Date.parse(start) : undefined;
+  const before = end ? Date.parse(end) : undefined;
+  if (
+    Number.isNaN(from) ||
+    Number.isNaN(before) ||
+    (from !== undefined && before !== undefined && from >= before)
+  )
+    fail(400, "invalid_admin_date_range", { code: "invalid_admin_date_range" });
+  return {
+    from: from === undefined ? undefined : new Date(from).toISOString(),
+    before: before === undefined ? undefined : new Date(before).toISOString(),
+  };
+}
+
+// A live page in a non-live library is inconsistent and must not be previewed.
+// Book results are never normal documents, even in the administrator view.
+function adminResources(db: DB, books = false) {
   return db
     .selectFrom("resources as r")
     .leftJoin("resources as library", "library.id", "r.library_id")
-    .where("r.deleted_at", "is", null)
+    .leftJoin("knowledge_books as book", "book.id", "r.id")
+    .where("book.id", books ? "is not" : "is", null)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("knowledge_books as parentBook")
+            .select("parentBook.id")
+            .whereRef("parentBook.id", "=", "r.library_id"),
+        ),
+      ),
+    )
     .where((eb) =>
       eb.or([
         eb("r.library_id", "is", null),
         eb.and([
           eb("library.id", "is not", null),
-          eb("library.deleted_at", "is", null),
+          eb.or([
+            eb("library.deleted_at", "is", null),
+            eb("r.deleted_at", "is not", null),
+          ]),
         ]),
       ]),
-    )
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom("knowledge_books as book")
-            .select("book.id")
-            .where((nested) =>
-              nested.or([
-                nested("book.id", "=", nested.ref("r.id")),
-                nested("book.id", "=", nested.ref("r.library_id")),
-              ]),
-            ),
-        ),
-      ),
     );
 }
 
@@ -69,7 +143,7 @@ async function requireCurrentAdmin(db: DB, actor: Actor) {
 }
 
 async function currentDocument(db: DB, id: string) {
-  const doc = await currentResources(db)
+  const doc = await adminResources(db)
     .select(["r.id", "r.owner_id", "r.title", "r.format"])
     .where("r.kind", "=", "document")
     .where("r.id", "=", id)
@@ -134,65 +208,78 @@ export function registerAdminDocumentView(
   runtime: StorageRuntime,
 ) {
   const storage = createStorage(runtime);
-  api.get<{
-    Querystring: {
-      kind: "library" | "document";
-      q?: string;
-      libraryId?: string;
-      parentId?: string;
-      cursor?: string;
-    };
-  }>(
+  api.get<{ Querystring: Static<typeof listQuery> }>(
     "/api/v1/admin/document-resources",
     {
       schema: {
         ...administration,
         summary:
-          "List current knowledge bases and documents for administration",
-        querystring: Type.Object(
-          {
-            kind: Type.Union([
-              Type.Literal("library"),
-              Type.Literal("document"),
-            ]),
-            q: Type.Optional(Type.String({ maxLength: 160 })),
-            libraryId: Type.Optional(uuid),
-            parentId: Type.Optional(uuid),
-            cursor: Type.Optional(
-              Type.String({ minLength: 1, maxLength: 1024 }),
-            ),
-          },
-          { additionalProperties: false },
-        ),
+          "Search documents, knowledge bases and knowledge books for administration",
+        querystring: listQuery,
       },
     },
     async (req, reply) => {
       const actor = admin(req);
-      const { kind, libraryId, parentId, cursor } = req.query;
-      if ((parentId && !libraryId) || (libraryId && kind !== "document"))
+      const {
+        kind,
+        libraryId,
+        parentId,
+        cursor,
+        format,
+        scope,
+        status = "active",
+        sort = "title",
+        order = "asc",
+      } = req.query;
+      if (
+        (parentId && !libraryId) ||
+        ((libraryId || format || scope === "allDocuments") &&
+          kind !== "document") ||
+        (scope === "books" && kind !== "library") ||
+        (scope && libraryId)
+      )
         fail(400, "invalid_admin_document_directory", {
           code: "invalid_admin_document_directory",
         });
       const q = req.query.q?.trim().toLowerCase() ?? "";
+      const author = req.query.author?.trim().toLowerCase() ?? "";
+      const created = timeRange(req.query.createdFrom, req.query.createdBefore);
+      const updated = timeRange(req.query.updatedFrom, req.query.updatedBefore);
+      const sortColumn = `r.${sort}` as const;
       const fingerprint = cursorFingerprint({
         actor: actor.id,
         kind,
         q,
         libraryId,
         parentId,
+        author,
+        created,
+        updated,
+        sort,
+        order,
+        scope,
+        status,
+        format,
       });
       const after = cursor ? decodePageCursor(cursor, fingerprint) : null;
-      const pattern = "%" + q.replace(/[!%_]/g, "!$&") + "%";
+      const authorPattern = literalPattern(author);
       const limit = 50;
       const result = await readSnapshot(db, async (tx) => {
         await requireCurrentAdmin(tx, actor);
-        const rows = await currentResources(tx)
+        const rows = await adminResources(tx, scope === "books")
           .innerJoin("users as owner", "owner.id", "r.owner_id")
           .select([
             "r.id",
             "r.title",
             "r.format",
             "r.kind",
+            "r.created_at",
+            "r.version",
+            sql<
+              "active" | "trash" | "deleted"
+            >`case when r.purged_at is not null then 'deleted' when r.deleted_at is not null then 'trash' else 'active' end`.as(
+              "status",
+            ),
             "r.updated_at",
             sql<string>`coalesce(nullif(owner.display_name, ''), owner.public_id, owner.login)`.as(
               "ownerName",
@@ -206,32 +293,69 @@ export function registerAdminDocumentView(
                   .select("child.id")
                   .whereRef("child.library_id", "=", "r.library_id")
                   .whereRef("child.parent_id", "=", "r.id")
-                  .where("child.deleted_at", "is", null),
+                  .$if(status === "active", (q) =>
+                    q.where("child.deleted_at", "is", null),
+                  ),
               )
               .as("hasChildren"),
           )
           .where("r.kind", "=", kind)
-          .where("r.library_id", libraryId ? "=" : "is", libraryId ?? null)
+          .$if(status === "active", (q) => q.where("r.deleted_at", "is", null))
+          .$if(status === "trash", (q) =>
+            q
+              .where("r.deleted_at", "is not", null)
+              .where("r.purged_at", "is", null),
+          )
+          .$if(status === "deleted", (q) =>
+            q.where("r.purged_at", "is not", null),
+          )
+          .$if(scope !== "allDocuments", (query) =>
+            query.where(
+              "r.library_id",
+              libraryId ? "=" : "is",
+              libraryId ?? null,
+            ),
+          )
           .$if(!!libraryId, (query) =>
             query.where("r.parent_id", parentId ? "=" : "is", parentId ?? null),
           )
           .$if(!!q, (query) =>
             query.where(
-              sql<boolean>`lower(r.title) like ${pattern} escape '!'`,
+              sql<boolean>`lower(r.title) like ${literalPattern(q)} escape '!'`,
             ),
+          )
+          .$if(!!author, (query) =>
+            query.where(sql<boolean>`(
+            lower(owner.display_name) like ${authorPattern} escape '!' or
+            lower(owner.public_id) like ${authorPattern} escape '!' or
+            lower(owner.login) like ${authorPattern} escape '!'
+          )`),
+          )
+          .$if(!!format, (query) => query.where("r.format", "=", format!))
+          .$if(!!created.from, (query) =>
+            query.where("r.created_at", ">=", created.from!),
+          )
+          .$if(!!created.before, (query) =>
+            query.where("r.created_at", "<", created.before!),
+          )
+          .$if(!!updated.from, (query) =>
+            query.where("r.updated_at", ">=", updated.from!),
+          )
+          .$if(!!updated.before, (query) =>
+            query.where("r.updated_at", "<", updated.before!),
           )
           .$if(!!after, (query) =>
             query.where((eb) =>
               eb.or([
-                eb("r.title", ">", after!.value),
+                eb(sortColumn, order === "asc" ? ">" : "<", after!.value),
                 eb.and([
-                  eb("r.title", "=", after!.value),
+                  eb(sortColumn, "=", after!.value),
                   eb("r.id", ">", after!.id),
                 ]),
               ]),
             ),
           )
-          .orderBy("r.title")
+          .orderBy(sortColumn, order)
           .orderBy("r.id")
           .limit(limit + 1)
           .execute();
@@ -244,12 +368,67 @@ export function registerAdminDocumentView(
           })),
           nextCursor:
             rows.length > limit && last
-              ? encodePageCursor(fingerprint, last.title, last.id)
+              ? encodePageCursor(fingerprint, last[sort], last.id)
               : null,
         };
       });
       reply.header("Cache-Control", "private, no-store");
       return result;
+    },
+  );
+  const run = createResourceRunner(db);
+  api.post<{ Params: { id: string }; Body: { version: number } }>(
+    "/api/v1/admin/document-resources/:id/restore",
+    {
+      schema: {
+        ...administration,
+        summary:
+          "Return a retained resource and same-batch descendants to trash",
+        params: resourceParams,
+        body: Type.Object(
+          { version: Type.Integer({ minimum: 1 }) },
+          { additionalProperties: false },
+        ),
+      },
+    },
+    async (req, reply) => {
+      const actor = admin(req);
+      const { id } = req.params;
+      reply.header("Cache-Control", "private, no-store");
+      return run(actor, [id], [id], async (ctx) => {
+        await requireCurrentAdmin(ctx.tx, actor);
+        const root = ctx.resources.find((row) => row.id === id);
+        if (!root) fail(404, "内容不存在");
+        check(root, req.body.version);
+        if (!root.purged_at || !root.deleted_at)
+          fail(409, "admin_resource_changed", {
+            code: "admin_resource_changed",
+          });
+        const parent = ctx.resources.find(
+          (row) => row.id === (root.parent_id ?? root.library_id),
+        );
+        if (parent?.purged_at)
+          fail(409, "admin_restore_parent", { code: "admin_restore_parent" });
+        const targets = descendants(ctx, root).filter(
+          (row) =>
+            row.purged_at &&
+            row.deleted_at &&
+            (row.id === id ||
+              (root.delete_batch && row.delete_batch === root.delete_batch)),
+        );
+        for (const row of targets) await update(ctx, row, { purged_at: null });
+        await securityAudit(
+          ctx.tx,
+          actor.id,
+          root.owner_id,
+          "admin.resource_returned_to_trash",
+          {
+            resourceId: id,
+            resourceIds: targets.map((row) => row.id),
+          },
+        );
+        return { ok: true, count: targets.length };
+      });
     },
   );
   api.get<{ Params: { id: string } }>(

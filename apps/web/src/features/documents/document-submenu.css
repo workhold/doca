@@ -61,7 +61,14 @@
 .document-submenu-panel > button > span {
   flex: 1;
 }
+.document-more-menu .document-submenu-panel > button[aria-pressed="false"]:enabled:hover {
+  background: var(--hover, #f1f3f6);
+}
 .document-more-menu .document-submenu-panel > button[aria-pressed="true"] {
   color: light-dark(#245bdb, var(--doca-dark-blue, #9db3ff));
-  background: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
+  --selected-bg: light-dark(#edf2ff, var(--doca-dark-blue-bg, #263653));
+  background: var(--selected-bg);
+}
+.document-more-menu .document-submenu-panel > button[aria-pressed="true"]:enabled:hover {
+  background: color-mix(in srgb, currentColor 9%, var(--selected-bg));
 }

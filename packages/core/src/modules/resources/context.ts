@@ -54,7 +54,7 @@ export function get(
   trash = false,
 ) {
   const r = ctx.resources.find((x) => x.id === id);
-  if (!r || permission(r, ctx.actor, ctx.resources, ctx.grants) < 1)
+  if (!r || r.purged_at || permission(r, ctx.actor, ctx.resources, ctx.grants) < 1)
     fail(404, "内容不存在或无权访问");
   if (
     !trash &&
@@ -139,6 +139,7 @@ export async function update(
         "access_mode",
         "visibility",
         "deleted_at",
+        "purged_at",
       ].some((key) => Object.hasOwn(value, key))
         ? { authz_revision: (r.authz_revision ?? 1) + 1 }
         : {}),

@@ -303,6 +303,70 @@ try {
     "Administrator UI: scoped knowledge base and personal document searches, private library and nested pages, Markdown with scoped image, and all three native surface previews",
   );
 
+  const removed = await content.create(owner, {
+    kind: "document",
+    format: "markdown",
+    title: "Archived notes",
+    markdown: "# Archived notes\n\nRetained after removal",
+  });
+  await content.trash(owner, removed.id, removed.version);
+  await content.purgeDeleted(owner, removed.id, removed.version + 1);
+  await toolbar.getByRole("button", { name: "全部文档", exact: true }).click();
+  const choose = async (name: string, option: string) => {
+    await toolbar.getByRole("combobox", { name, exact: true }).click();
+    await toolbar
+      .page()
+      .getByRole("option", { name: option, exact: true })
+      .click();
+  };
+  await results.filter({ hasText: "Nested product notes" }).waitFor();
+  await toolbar
+    .getByRole("searchbox", { name: "作者昵称或账号" })
+    .fill("doc-owner");
+  await choose("文档类型", "Markdown");
+  await choose("状态", "已删除");
+  await choose("排序字段", "更新时间");
+  await toolbar.getByRole("button", { name: "排序顺序" }).click();
+  await toolbar.getByRole("button", { name: /创建时间 .*更新时间/ }).click();
+  await toolbar.locator('input[aria-label="创建开始日期"]').fill("2025-01-01");
+  await toolbar.locator('input[aria-label="更新结束日期"]').fill("2035-01-01");
+  await results.filter({ hasText: "Archived notes" }).waitFor();
+  assert.deepEqual(await results.allTextContents(), ["Archived notes"]);
+  await page.screenshot({ path: join(output, "admin-retained.png") });
+  await page.setViewportSize({ width: 390, height: 850 });
+  await results.filter({ hasText: "Archived notes" }).waitFor();
+  await page
+    .locator(".admin-document-list-view")
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page
+    .locator(".admin-document-list-view")
+    .screenshot({ path: join(output, "admin-retained-narrow.png") });
+  assert(
+    await page
+      .locator(".admin-document-list-view")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  await page.setViewportSize({ width: 1210, height: 920 });
+  await results.filter({ hasText: "Archived notes" }).click();
+  await page.getByText("Retained after removal", { exact: true }).waitFor();
+  await page.locator(".admin-document-back").click();
+  await page.locator(".admin-document-recover").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "恢复到回收站" })
+    .click();
+  await page.getByText("没有找到资源。", { exact: true }).waitFor();
+  await choose("状态", "回收站");
+  await results.filter({ hasText: "Archived notes" }).waitFor();
+  assert(
+    (await content.list(owner, { scope: "trash" })).items.some(
+      (row) => row.id === removed.id,
+    ),
+  );
+  console.log(
+    "Administrator filters, narrow layout, retained preview and recovery passed",
+  );
+
   page = await userContext.newPage();
   page.setDefaultTimeout(10000);
   const pickerPopup = page.locator(

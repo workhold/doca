@@ -339,13 +339,16 @@ export function RegionComments({
       setBusy(false);
     }
   };
+  const editTarget = editing && detail.comments.find(
+    c => c.id === editing.id && !c.deleted_at,
+  );
   const composer = (
     <CommentComposer
       key={editing?.id ?? reply?.id ?? JSON.stringify(draft)}
       resourceId={detail.resource.id}
       autoFocus
       replyTo={reply ?? undefined}
-      initial={editing ? parsedComment(editing) : undefined}
+      initial={editTarget ? parsedComment(editTarget) : undefined}
       disabled={busy || !connected || dirty || rank < 2}
       submit={save}
       close={() => {
@@ -504,8 +507,8 @@ export function RegionComments({
                       />
                     ))}
                   {((reply && (reply.parent_id ?? reply.id) === root.id) ||
-                    (editing &&
-                      (editing.parent_id ?? editing.id) === root.id)) &&
+                    (editTarget &&
+                      (editTarget.parent_id ?? editTarget.id) === root.id)) &&
                     composer}
                 </article>
               ))}

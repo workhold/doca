@@ -6,8 +6,8 @@ import { databaseRuntimeScope } from "../../../../db/src/runtime-scope.js";
 import { readSnapshot, transact } from "../../../../db/src/transactions.js";
 import { enqueueProjection } from "../automation/jobs.js";
 import { fail } from "../../shared/errors.js";
-
-export const RECENT_HISTORY_COUNT = 20;
+import { RECENT_HISTORY_COUNT } from "../../../../db/src/history-schema.js";
+import { readHistoryPolicy } from "./policy.js";
 export const HISTORY_SAMPLE_INTERVAL = 10;
 const limit = 32 * 1024 ** 2;
 const snapshotSchema = z
@@ -25,21 +25,25 @@ const snapshotSchema = z
 const envelopeSchema = z
   .object({ version: z.literal(1), snapshot: snapshotSchema })
   .strict();
-const batchSchema = z
+const batchEntry = z
   .object({
-    version: z.literal(1),
-    snapshots: z
-      .array(
-        z
-          .object({
-            id: z.string().uuid(),
-            sha256: z.string().regex(/^[a-f0-9]{64}$/),
-          })
-          .strict(),
-      )
-      .length(HISTORY_SAMPLE_INTERVAL),
+    id: z.string().uuid(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
   })
   .strict();
+// Reservations only. The immutable file format remains v1. An interrupted
+// v1 group is never permission to delete, even when all ten hashes match.
+const batchSchema = z.discriminatedUnion("version", [
+  z
+    .object({
+      version: z.literal(1),
+      snapshots: z.array(batchEntry).length(HISTORY_SAMPLE_INTERVAL),
+    })
+    .strict(),
+  z
+    .object({ version: z.literal(2), snapshots: z.array(batchEntry).length(1) })
+    .strict(),
+]);
 export type HistorySnapshot = z.infer<typeof snapshotSchema>;
 export interface HistoryFileStore {
   readonly currentId: string;
@@ -75,11 +79,12 @@ function fileStore(db: DB) {
 const sha = (bytes: Uint8Array | string) =>
   createHash("sha256").update(bytes).digest("hex");
 function canonical(row: Schema["document_versions"]) {
-  return snapshotSchema.parse(row);
+  const { sampling_revision, ...snapshot } = row;
+  return snapshotSchema.parse(snapshot);
 }
 function batchJson(rows: Schema["document_versions"][]) {
   return JSON.stringify({
-    version: 1,
+    version: rows.length === 1 ? 2 : 1,
     snapshots: rows.map((row) => ({
       id: row.id,
       sha256: sha(JSON.stringify(canonical(row))),
@@ -158,22 +163,37 @@ export async function readHistorySnapshot(
     return archived ? readArchiveSnapshot(tx, archived) : undefined;
   });
 }
-async function candidates(db: DB, resourceId: string) {
-  const enough = await db
+async function candidates(db: DB, resourceId: string, committing = false) {
+  const policy = await readHistoryPolicy(db, committing);
+  const recent = db
     .selectFrom("document_versions")
     .select("id")
     .where("resource_id", "=", resourceId)
-    .offset(RECENT_HISTORY_COUNT + HISTORY_SAMPLE_INTERVAL - 1)
-    .limit(1)
-    .executeTakeFirst();
-  if (!enough) return [];
+    .orderBy("created_at", "desc")
+    .orderBy("id", "desc")
+    .limit(RECENT_HISTORY_COUNT);
+  const older = await db
+    .selectFrom("document_versions")
+    .select(["id", "sampling_revision"])
+    .where("resource_id", "=", resourceId)
+    .where("id", "not in", recent)
+    .orderBy("created_at", "asc")
+    .orderBy("id", "asc")
+    .limit(policy.enabled ? HISTORY_SAMPLE_INTERVAL : 1)
+    .execute();
+  // Even equal timestamps or clock skew must never mix policy revisions.
+  const protectedRow = older.find(
+    (row) => !policy.enabled || row.sampling_revision !== policy.revision,
+  );
+  if (!protectedRow && older.length < HISTORY_SAMPLE_INTERVAL) return [];
+  const ids = protectedRow ? [protectedRow.id] : older.map((row) => row.id);
   return db
     .selectFrom("document_versions")
     .selectAll()
     .where("resource_id", "=", resourceId)
+    .where("id", "in", ids)
     .orderBy("created_at", "asc")
     .orderBy("id", "asc")
-    .limit(HISTORY_SAMPLE_INTERVAL)
     .execute();
 }
 export async function queueHistoryRetention(db: DB, resourceId: string) {
@@ -181,7 +201,7 @@ export async function queueHistoryRetention(db: DB, resourceId: string) {
     .selectFrom("document_versions")
     .select("id")
     .where("resource_id", "=", resourceId)
-    .offset(RECENT_HISTORY_COUNT + HISTORY_SAMPLE_INTERVAL - 1)
+    .offset(RECENT_HISTORY_COUNT)
     .limit(1)
     .executeTakeFirst();
   if (enough)
@@ -205,10 +225,10 @@ async function garbage(db: DB, storeId: string, key: string) {
     .execute();
 }
 
-/** Upload and readback happen outside transactions; only verified bytes permit sampling. */
+/** Upload and readback happen outside transactions; only verified bytes permit removing originals. */
 export async function retainDocumentHistory(db: DB, resourceId: string) {
   const store = fileStore(db);
-  let sampled = 0;
+  let archived = 0;
   for (let round = 0; round < 25; round++) {
     const prepared = await transact(db, async (tx) => {
       const resource = await tx
@@ -221,7 +241,7 @@ export async function retainDocumentHistory(db: DB, resourceId: string) {
       const rows = await candidates(tx, resourceId);
       if (!rows.length) return null;
       const batch = batchJson(rows);
-      const encoded = encode(rows.at(-1)!); // Newest rollback point in the oldest group of ten.
+      const encoded = encode(rows.at(-1)!);
       const existing = await tx
         .selectFrom("document_history_archive_operations")
         .selectAll()
@@ -246,7 +266,7 @@ export async function retainDocumentHistory(db: DB, resourceId: string) {
         existing.store_id !== store.currentId ||
         existing.sha256 !== encoded.hash
       ) {
-        await tx
+        const reserved = await tx
           .insertInto("document_history_archive_operations")
           .values({
             resource_id: resourceId,
@@ -258,7 +278,9 @@ export async function retainDocumentHistory(db: DB, resourceId: string) {
             batch_json: batch,
             created_at: new Date().toISOString(),
           })
-          .execute();
+          .onConflict((oc) => oc.column("resource_id").doNothing())
+          .executeTakeFirst();
+        if (!reserved.numInsertedOrUpdatedRows) return null;
         // Reservation precedes external I/O, so even an interrupted upload has a durable cleanup reference.
         await garbage(tx, store.currentId, encoded.key);
       } else if (
@@ -299,35 +321,32 @@ export async function retainDocumentHistory(db: DB, resourceId: string) {
         "History archive readback failed; database originals retained",
       );
     const committed = await transact(db, async (tx) => {
-      const operation = await tx
-        .selectFrom("document_history_archive_operations")
-        .selectAll()
+      // Claim this exact reservation before inserting its index. A competing
+      // worker either sees no match or retries its serialization conflict.
+      // Rollback restores the reservation together with the original rows.
+      const claim = await tx
+        .deleteFrom("document_history_archive_operations")
         .where("resource_id", "=", resourceId)
+        .where("object_key", "=", prepared.key)
+        .where("store_id", "=", uploaded.storeId)
+        .where("batch_json", "=", prepared.batch)
         .executeTakeFirst();
-      if (
-        !operation ||
-        operation.object_key !== prepared.key ||
-        operation.store_id !== uploaded.storeId ||
-        operation.batch_json !== prepared.batch
-      )
-        return false;
+      if (!claim.numDeletedRows) return false;
       const resource = await tx
         .selectFrom("resources")
         .select("deleted_at")
         .where("id", "=", resourceId)
         .executeTakeFirst();
-      const rows = await candidates(tx, resourceId);
+      const rows = await candidates(tx, resourceId, true);
       if (
         !resource ||
         resource.deleted_at ||
-        rows.length !== HISTORY_SAMPLE_INTERVAL ||
+        !rows.length ||
         batchJson(rows) !== prepared.batch
       ) {
-        await garbage(tx, operation.store_id, operation.object_key);
-        await tx
-          .deleteFrom("document_history_archive_operations")
-          .where("resource_id", "=", resourceId)
-          .execute();
+        await garbage(tx, uploaded.storeId, uploaded.key);
+        if (resource && !resource.deleted_at)
+          await queueHistoryRetention(tx, resourceId);
         return false;
       }
       const snapshot = prepared.snapshot;
@@ -361,12 +380,8 @@ export async function retainDocumentHistory(db: DB, resourceId: string) {
           rows.map((r) => r.id),
         )
         .executeTakeFirst();
-      if (Number(deleted.numDeletedRows) !== HISTORY_SAMPLE_INTERVAL)
-        throw new Error("History group changed during sampling");
-      await tx
-        .deleteFrom("document_history_archive_operations")
-        .where("resource_id", "=", resourceId)
-        .execute();
+      if (Number(deleted.numDeletedRows) !== rows.length)
+        throw new Error("History group changed during archival");
       await tx
         .deleteFrom("document_history_garbage")
         .where("store_id", "=", uploaded.storeId)
@@ -375,42 +390,14 @@ export async function retainDocumentHistory(db: DB, resourceId: string) {
       return true;
     });
     if (!committed) break;
-    sampled++;
+    archived++;
   }
   // Preserve a new durable occurrence when a very large backlog needs another pump.
-  if (sampled === 25)
+  if (archived === 25)
     await transact(db, (tx) => queueHistoryRetention(tx, resourceId));
-  return sampled;
+  return archived;
 }
 
-/** Purge removes archive references in the same transaction, never files belonging to live copies. */
-export async function purgeHistoryArchives(db: DB, resourceIds: string[]) {
-  for (const table of [
-    "document_version_archives",
-    "document_history_archive_operations",
-  ] as const) {
-    const objects = await db
-      .selectFrom(table)
-      .select(["store_id", "object_key"])
-      .where("resource_id", "in", resourceIds)
-      .execute();
-    for (const object of objects)
-      await garbage(db, object.store_id, object.object_key);
-    await db
-      .deleteFrom(table)
-      .where("resource_id", "in", resourceIds)
-      .execute();
-  }
-  await db
-    .deleteFrom("projection_jobs")
-    .where("kind", "=", "history-retention")
-    .where(
-      "id",
-      "in",
-      resourceIds.map((id) => `history-retention:${id}`),
-    )
-    .execute();
-}
 export async function cleanupHistoryGarbage(db: DB, now = Date.now()) {
   const store = fileStore(db);
   const pending = await db

@@ -10,6 +10,7 @@ import { writeClipboardText } from "@web/shared/clipboard.js";
 import {
   ArrowLeft,
   ChevronRight,
+  ClipboardList,
   Copy,
   Link2,
   Search,
@@ -330,6 +331,18 @@ export function FolderPermissionPanel({
           <h2>{title}</h2>
         </div>
         <div className="permissions-header-actions">
+          {overview && page === "main" && (
+            <a
+              className="icon"
+              title={t("permissionsUi.tickets")}
+              aria-label={t("permissionsUi.tickets")}
+              href={`#/tickets?resourceKind=folder&resourceId=${folder.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ClipboardList size={18} />
+            </a>
+          )}
           <button
             className="icon"
             aria-label={t("sharingUi.close")}
@@ -347,14 +360,6 @@ export function FolderPermissionPanel({
         )}
         {overview && page === "main" && (
           <>
-            <a
-              className="permissions-text-button"
-              href={`#/tickets?resourceKind=folder&resourceId=${folder.id}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t("permissionsUi.tickets")}
-            </a>
             <section className="permissions-self">
               <span className="permissions-self-title">
                 {t("permissionsUi.currentUser")}

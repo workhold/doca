@@ -64,7 +64,7 @@ Other types:
 
 | `type` | `data` fields |
 | --- | --- |
-| `resource.purged` | `resourceId`, `actorId` |
+| `resource.purged` | `resourceId`, `actorId`. The resource left ordinary trash and remains recoverable by an administrator. Do not use this event as proof of erasure. |
 | `resource.permissions_changed` | `resourceId`, `actorId` |
 | `resource.link_changed` | `resourceId`, `actorId` |
 | `resource.link_joined` | `resourceId`, `userId` |

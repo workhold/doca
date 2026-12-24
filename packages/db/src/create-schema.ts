@@ -16,6 +16,7 @@ import { sql } from "kysely";
 import { createKnowledgeBookSchema } from "./knowledge-books-schema.js";
 import {
   createHistorySchema,
+  queueHistoryBacklog,
   HISTORY_SCHEMA_BASELINE,
   PRE_HISTORY_SCHEMA_BASELINE,
   HISTORY_ROLLBACK_BASELINE,
@@ -51,8 +52,8 @@ const schemaStatements = (targetDriver: "sqlite" | "postgres") => [
   `CREATE INDEX "desktop_auth_flows_expiry" on "desktop_auth_flows" ("expires_at");`,
   `CREATE TABLE "desktop_sessions" ("id" varchar(64) primary key, "user_id" varchar(36) not null references "users" ("id"), "device_name" varchar(160) not null, "created_at" varchar(32) not null, "revoked_at" varchar(32));`,
   `CREATE INDEX "desktop_sessions_user" on "desktop_sessions" ("user_id", "revoked_at");`,
-  `CREATE TABLE IF NOT EXISTS "settings" ("id" varchar(16) primary key, "registration" integer not null, "revision" integer not null, "site_name" varchar(160) not null, "site_logo" text, "registration_review" integer default 0 not null, "sso_registration" varchar(16) default 'closed' not null, "social_registration" varchar(16) default 'closed' not null, "directory_mode" varchar(16) default 'all' not null, "default_locale" varchar(16) default 'zh' not null, "default_timezone" varchar(100) default 'Asia/Shanghai' not null);`,
-  `CREATE TABLE IF NOT EXISTS "resources" ("id" varchar(36) primary key, "kind" varchar(16) not null, "format" varchar(24) not null, "title" varchar(160) not null, "owner_id" varchar(36) not null references "users" ("id"), "library_id" varchar(36) references "resources" ("id"), "parent_id" varchar(36) references "resources" ("id"), "access_mode" varchar(16) not null, "visibility" varchar(16) not null, "version" integer not null, "deleted_at" varchar(32), "delete_batch" varchar(36), "created_at" varchar(32) not null, "updated_at" varchar(32) not null, "last_editor_id" varchar(36) references "users" ("id"), "last_edited_at" varchar(32), "requests_enabled" integer default 0 not null, "tree_order" integer default 0 not null, "authz_revision" integer default 1 not null, "history_readers" integer default 0 not null, "discoverable" integer default 0 not null, "public_role" varchar(16) default 'reader' not null, "content_bytes" bigint default 0 not null, "share_links_enabled" integer default 0 not null, "permission_overrides" integer default 0 not null, "page_width" varchar(16) default 'a4', "cover_asset_id" varchar(36), constraint "resource_kind" check (kind in ('document','library')), constraint "resource_access" check (access_mode in ('inherit','custom')), constraint "resource_visibility" check (visibility in ('invited','requestable','authenticated','public')), constraint "resource_version" check (version > 0));`,
+  `CREATE TABLE IF NOT EXISTS "settings" ("id" varchar(16) primary key, "registration" integer not null, "revision" integer not null, "site_name" varchar(160) not null, "site_logo" text, "registration_review" integer default 0 not null, "sso_registration" varchar(16) default 'closed' not null, "social_registration" varchar(16) default 'closed' not null, "directory_mode" varchar(16) default 'all' not null, "default_locale" varchar(16) default 'zh' not null, "default_timezone" varchar(100) default 'Asia/Shanghai' not null, "history_sampling" integer default 0 not null, "history_revision" integer default 0 not null);`,
+  `CREATE TABLE IF NOT EXISTS "resources" ("id" varchar(36) primary key, "kind" varchar(16) not null, "format" varchar(24) not null, "title" varchar(160) not null, "owner_id" varchar(36) not null references "users" ("id"), "library_id" varchar(36) references "resources" ("id"), "parent_id" varchar(36) references "resources" ("id"), "access_mode" varchar(16) not null, "visibility" varchar(16) not null, "version" integer not null, "deleted_at" varchar(32), "delete_batch" varchar(36), "purged_at" varchar(32), "created_at" varchar(32) not null, "updated_at" varchar(32) not null, "last_editor_id" varchar(36) references "users" ("id"), "last_edited_at" varchar(32), "requests_enabled" integer default 0 not null, "tree_order" integer default 0 not null, "authz_revision" integer default 1 not null, "history_readers" integer default 0 not null, "discoverable" integer default 0 not null, "public_role" varchar(16) default 'reader' not null, "content_bytes" bigint default 0 not null, "share_links_enabled" integer default 0 not null, "permission_overrides" integer default 0 not null, "page_width" varchar(16) default 'a4', "cover_asset_id" varchar(36), constraint "resource_kind" check (kind in ('document','library')), constraint "resource_access" check (access_mode in ('inherit','custom')), constraint "resource_visibility" check (visibility in ('invited','requestable','authenticated','public')), constraint "resource_version" check (version > 0));`,
   `CREATE INDEX "resources_owner" on "resources" ("owner_id", "deleted_at");`,
   `CREATE INDEX "resources_parent" on "resources" ("parent_id");`,
   `CREATE INDEX "resources_library" on "resources" ("library_id");`,
@@ -86,7 +87,7 @@ const schemaStatements = (targetDriver: "sqlite" | "postgres") => [
   `CREATE TABLE IF NOT EXISTS "auth_identities" ("id" varchar(36) primary key, "user_id" varchar(36) not null references "users" ("id"), "provider_id" varchar(36) not null references "auth_providers" ("id"), "subject" varchar(512) not null, "display_name" varchar(160) not null, "created_at" varchar(32) not null, constraint "identity_subject" unique ("provider_id", "subject"), constraint "identity_user_provider" unique ("user_id", "provider_id"));`,
   `CREATE TABLE IF NOT EXISTS "auth_flows" ("id" varchar(64) primary key, "browser_hash" varchar(64) not null unique, "provider_id" varchar(36) not null references "auth_providers" ("id"), "provider_version" integer not null, "verifier" text not null, "nonce" text not null, "user_id" varchar(36), "session_id" varchar(64), "expires_at" varchar(32) not null, "stage" varchar(16) not null, "identity" text, "intent" text default 'login' not null);`,
   `CREATE INDEX "auth_flow_expiry" on "auth_flows" ("expires_at");`,
-  `CREATE TABLE IF NOT EXISTS "document_versions" ("id" varchar(36) primary key, "resource_id" varchar(36) not null references "resources" ("id"), "seq" integer not null, "checkpoint" text not null, "title" varchar(160) not null, "author_id" varchar(36) not null references "users" ("id"), "created_at" varchar(32) not null, "recovery_json" text);`,
+  `CREATE TABLE IF NOT EXISTS "document_versions" ("id" varchar(36) primary key, "resource_id" varchar(36) not null references "resources" ("id"), "seq" integer not null, "checkpoint" text not null, "title" varchar(160) not null, "author_id" varchar(36) not null references "users" ("id"), "created_at" varchar(32) not null, "recovery_json" text, "sampling_revision" integer);`,
   `CREATE INDEX "document_versions_resource" on "document_versions" ("resource_id", "created_at");`,
   `CREATE INDEX "document_versions_page" on "document_versions" ("resource_id", "created_at" desc, "id" desc);`,
   `CREATE TABLE IF NOT EXISTS "visit_events" ("id" varchar(36) primary key, "resource_id" varchar(36) not null references "resources" ("id"), "user_id" varchar(36) not null references "users" ("id"), "created_at" varchar(32) not null);`,
@@ -481,7 +482,11 @@ export const schemaEvolution = {
     ...bookPayloadTables,
   ],
   newColumns: [
+    "resources.purged_at",
     "settings.site_logo",
+    "settings.history_sampling",
+    "settings.history_revision",
+    "document_versions.sampling_revision",
     "file_folder_share_links.max_members",
     "file_folder_share_links.expires_at",
     "file_folder_share_links.revision",
@@ -507,6 +512,9 @@ export async function createSchema(db: Kysely<any>) {
       const advanceGeneration = await validateBaseline(tx, true);
       await validatePluginStorageFormat(tx);
       await reconcileSchema(tx, createCurrentStructure, schemaEvolution);
+      const versions = existing.find((table) => table.name === "document_versions");
+      if (!versions?.columns.some((column) => column.name === "sampling_revision"))
+        await queueHistoryBacklog(tx);
       if (advanceGeneration) {
         // Approved schema-only upgrade: old SQL book outcomes remain untouched.
         // Runtime uses the native object format; no body conversion or dual read.

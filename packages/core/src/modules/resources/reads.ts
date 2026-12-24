@@ -183,6 +183,7 @@ export function createResourceReads(
                 (r) =>
                   r.library_id === id &&
                   r.deleted_at &&
+                  !r.purged_at &&
                   permission(r, actor, ctx.resources, ctx.grants) >= 4,
               )
               .map((r) => ({ id: r.id, title: r.title })),

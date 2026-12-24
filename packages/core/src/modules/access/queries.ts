@@ -101,7 +101,7 @@ export function accessibleQuery(
   trash = false,
   includePublic = true,
 ) {
-  return sql<boolean>`exists(select 1 from resources authorized where authorized.id = ${id}
+  return sql<boolean>`exists(select 1 from resources authorized where authorized.id = ${id} and authorized.purged_at is null
     ${trash ? sql`` : sql`and authorized.deleted_at is null and not exists(select 1 from resources l where l.id = authorized.library_id and l.deleted_at is not null)`}
     and (${actor ? sql`authorized.owner_id = ${actor.id} or` : sql``}
       ${roleQuery(sql.ref("authorized.id"), actor, includePublic)} >= ${minimum}))`;
@@ -192,6 +192,7 @@ export async function authorize(
     : 0;
   if (
     !resource ||
+    resource.purged_at ||
     !rank ||
     (!trash &&
       (resource.deleted_at ||

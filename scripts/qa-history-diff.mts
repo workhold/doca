@@ -21,6 +21,7 @@ import { createEditorDocument, createTable } from "@smartdoca/slate/headless";
 import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
+import { adminHistoryPolicy } from "../packages/core/src/modules/history/policy.js";
 import { retainDocumentHistory } from "../packages/core/src/modules/history/archive.js";
 import { createHistory } from "../packages/core/src/modules/history/service.js";
 import { createDocuments, b64, unb64 } from "../tests/editor-client.js";
@@ -77,6 +78,7 @@ try {
     data: { login, password },
   });
   assert.equal(auth.status(), 200, await auth.text());
+  await adminHistoryPolicy(db, owner, { enabled: true, revision: 0 });
   const history = createHistory(db);
   const records = page.locator(".document-records");
   const compare = records.getByRole("button", { name: /对比版本/ });

@@ -108,10 +108,22 @@ export async function upgradeHistorySchema(db: DB) {
       .set({ id: HISTORY_SCHEMA_BASELINE })
       .where("id", "=", PRE_HISTORY_SCHEMA_BASELINE)
       .execute();
-    // Existing versions retain every byte. Queue sampling without running external I/O in this transaction.
+    // Existing versions retain every byte. Queue archival without running external I/O in this transaction.
     await sql`insert into projection_jobs (id,kind,payload,revision,attempts,available_at,status,plugin_id,max_attempts)
       select ${"history-retention:"} || resource_id, ${"history-retention"}, ${'{"resourceId":"'} || resource_id || ${'"}'}, 1, 0, ${new Date().toISOString()}, ${"queued"}, null, 5
       from document_versions group by resource_id having count(*) >= 30
       on conflict (id) do nothing`.execute(tx);
   });
+}
+
+export const RECENT_HISTORY_COUNT = 20;
+
+// The former threshold left 21–29 points without work. Also wake incomplete
+// groups when sampling ends, without stealing leases from active workers.
+export async function queueHistoryBacklog(db: Kysely<any>) {
+  await sql`insert into projection_jobs (id,kind,payload,revision,attempts,available_at,status,plugin_id,max_attempts)
+    select 'history-retention:' || resource_id, 'history-retention', '{"resourceId":"' || resource_id || '"}', 1, 0, ${new Date().toISOString()}, 'queued', null, 5
+    from document_versions group by resource_id having count(*) > ${RECENT_HISTORY_COUNT}
+    on conflict (id) do update set revision = projection_jobs.revision + 1,
+      available_at = excluded.available_at, status = 'queued'`.execute(db);
 }

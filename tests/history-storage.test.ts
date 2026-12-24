@@ -34,7 +34,9 @@ import {
   PRE_HISTORY_SCHEMA_BASELINE,
   upgradeHistorySchema,
 } from "@db/history-schema.js";
-import { validateSchema } from "@db/create-schema.js";
+import { adminHistoryPolicy } from "@core/modules/history/policy.js";
+import { readArchiveSnapshot } from "@core/modules/history/archive.js";
+import { createSchema, validateSchema } from "@db/create-schema.js";
 import { systemErrorText } from "@core/shared/errors.js";
 import { createTranslator } from "@doca/i18n";
 import { systemErrorMessage } from "@web/shared/system-errors.js";
@@ -101,7 +103,11 @@ async function setup(
       : await createDocuments(db).exchange(owner, resource.id, {});
   return { resource, initial, history: createHistory(db) };
 }
-async function populate(id: string, count = 35) {
+async function populateSampled(id: string, count: number) {
+  await adminHistoryPolicy(db, owner, { enabled: true, revision: 0 });
+  return populate(id, count);
+}
+async function populate(id: string, count: number) {
   const history = createHistory(db);
   const first = await history.snapshot(owner, id);
   const row = await db
@@ -158,7 +164,7 @@ it.each([
   "%s keeps one complete cloud rollback point per ten old snapshots and a transparent list",
   async (format) => {
     const { resource, history } = await setup(format);
-    const rows = await populate(resource.id, 40);
+    const rows = await populateSampled(resource.id, 40);
     const before = await history.version(owner, resource.id, rows[9]!.id);
     expect(await retainDocumentHistory(db, resource.id)).toBe(2);
     expect((await recent(resource.id)).map((r) => r.id).sort()).toEqual(
@@ -200,7 +206,7 @@ it.each([
 
 it("waits for a complete group and retries an interrupted upload without deleting database originals or duplicating files", async () => {
   const { resource } = await setup();
-  const rows = await populate(resource.id, 29);
+  const rows = await populateSampled(resource.id, 29);
   expect(await retainDocumentHistory(db, resource.id)).toBe(0);
   await recordVersion(db, {
     ...rows.at(-1)!,
@@ -231,7 +237,7 @@ it("waits for a complete group and retries an interrupted upload without deletin
 
 it("does not sample when a concurrent edit changes a candidate, and overlapping workers converge to one archive", async () => {
   const { resource } = await setup();
-  const rows = await populate(resource.id, 30);
+  const rows = await populateSampled(resource.id, 30);
   let changed = false;
   bindHistoryFileStore(db, {
     ...store,
@@ -265,9 +271,47 @@ it("does not sample when a concurrent edit changes a candidate, and overlapping 
   ).toHaveLength(1);
 });
 
+it.each([false, true])(
+  "only one worker commits a shared upload (sampling %s)",
+  async (enabled) => {
+    const { resource } = await setup();
+    const id = resource.id;
+    if (enabled) await adminHistoryPolicy(db, owner, { enabled, revision: 0 });
+    await populate(id, enabled ? 30 : 21);
+    // Synchronize both readbacks so they race to commit the same reservation.
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let readers = 0;
+    bindHistoryFileStore(db, {
+      ...store,
+      read: async (...args) => {
+        const bytes = await store.read(...args);
+        if (++readers === 2) release();
+        await ready;
+        return bytes;
+      },
+    });
+    const result = await Promise.all([
+      retainDocumentHistory(db, id),
+      retainDocumentHistory(db, id),
+    ]);
+    expect(result.sort()).toEqual([0, 1]);
+    expect(await recent(id)).toHaveLength(20);
+    expect(await archives(id)).toHaveLength(1);
+    expect(
+      await db
+        .selectFrom("document_history_archive_operations")
+        .selectAll()
+        .execute(),
+    ).toEqual([]);
+  },
+);
+
 it("keeps listing available during storage failure, refuses corrupt bytes and checks current permissions first", async () => {
   const { resource, history } = await setup();
-  const rows = await populate(resource.id, 30);
+  const rows = await populateSampled(resource.id, 30);
   bindHistoryFileStore(db, {
     ...store,
     read: async () => {
@@ -309,7 +353,7 @@ it.each(["rich_text", "markdown"] as const)(
   "%s restores an archived point as a new same-epoch commit and preserves the pre-rollback snapshot",
   async (format) => {
     const { resource, initial, history } = await setup(format);
-    const rows = await populate(resource.id, 30);
+    const rows = await populateSampled(resource.id, 30);
     await retainDocumentHistory(db, resource.id);
     const doc = new Doc();
     applyUpdate(doc, unb64(initial.update));
@@ -374,7 +418,7 @@ it.each(["rich_text", "markdown"] as const)(
 
 it("merges cross-tier pagination without gaps, duplicates or storage metadata", async () => {
   const { resource, history } = await setup();
-  await populate(resource.id, 1030);
+  await populateSampled(resource.id, 1030);
   while (await retainDocumentHistory(db, resource.id)) {
     /* drain bounded batches */
   }
@@ -396,7 +440,7 @@ it("retries a durable retention job after a storage failure without consuming sn
     root: directory,
   });
   const { resource } = await setup();
-  await populate(resource.id, 30);
+  await populateSampled(resource.id, 30);
   bindHistoryFileStore(db, {
     ...store,
     putImmutable: async () => {
@@ -432,7 +476,7 @@ it("retries a durable retention job after a storage failure without consuming sn
 
 it("preserves missing recovery metadata without inventing a baseline for an old snapshot", async () => {
   const { resource, history } = await setup();
-  const rows = await populate(resource.id, 30);
+  const rows = await populateSampled(resource.id, 30);
   await db
     .updateTable("document_versions")
     .set({ recovery_json: null })
@@ -447,7 +491,7 @@ it("preserves missing recovery metadata without inventing a baseline for an old 
 
 it("blocks host startup during an interrupted rollback and resumes without resampling already imported points", async () => {
   const { resource } = await setup();
-  await populate(resource.id, 40);
+  await populateSampled(resource.id, 40);
   await retainDocumentHistory(db, resource.id);
   const indexes = (await archives(resource.id)).sort((a, b) =>
     a.id < b.id ? -1 : 1,
@@ -471,7 +515,7 @@ it("blocks host startup during an interrupted rollback and resumes without resam
   expect(await recent(resource.id)).toHaveLength(22);
 });
 
-it("retains attachment dependencies through sampling and trash, and only reclaims archive files after explicit permanent deletion", async () => {
+it("retains attachment dependencies and history archives through sampling and removal from trash", async () => {
   const { resource, history } = await setup();
   const profile = await db
     .selectFrom("storage_profiles")
@@ -495,7 +539,7 @@ it("retains attachment dependencies through sampling and trash, and only reclaim
       deleted_at: null,
     })
     .execute();
-  const rows = await populate(resource.id, 30);
+  const rows = await populateSampled(resource.id, 30);
   await retainDocumentHistory(db, resource.id);
   const index = (await archives(resource.id))[0]!;
   expect(
@@ -515,11 +559,16 @@ it("retains attachment dependencies through sampling and trash, and only reclaim
     .where("id", "=", resource.id)
     .executeTakeFirstOrThrow();
   await content.purgeDeleted(owner, resource.id, deleted.version);
-  expect(await archives(resource.id)).toHaveLength(0);
+  expect(await archives(resource.id)).toContainEqual(index);
   await cleanupHistoryGarbage(db, Date.now() + 7200_000);
-  await expect(
-    readFile(join(directory, index.object_key)),
-  ).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFile(join(directory, index.object_key))).toBeDefined();
+  expect(
+    await db
+      .selectFrom("assets")
+      .select(["resource_id", "deleted_at"])
+      .where("id", "=", assetId)
+      .executeTakeFirst(),
+  ).toEqual({ resource_id: resource.id, deleted_at: null });
 });
 
 it("requires an explicit exact-baseline upgrade and can return all retained versions to the old database shape", async () => {
@@ -530,6 +579,8 @@ it("requires an explicit exact-baseline upgrade and can return all retained vers
     manifestPath: join(directory, "book-to-inline.json"),
   });
   const rows = await populate(resource.id, 30);
+  // The exact offline input predates policy columns. Do not widen its gate.
+  await removePolicyFieldsFromFixture();
   for (const table of Object.keys(historyTables))
     await sql.raw(`DROP TABLE ${table}`).execute(db);
   await db
@@ -575,12 +626,194 @@ it("requires an explicit exact-baseline upgrade and can return all retained vers
   });
   await retainDocumentHistory(db, resource.id);
   const index = (await archives(resource.id))[0]!;
-  expect(await rollbackHistoryStorage(db)).toBe(1);
+  expect(await rollbackHistoryStorage(db)).toBe(10);
   expect((await recent(resource.id)).map((r) => r.id).sort()).toEqual(
-    [rows[9]!.id, ...rows.slice(10).map((r) => r.id)].sort(),
+    rows.map((r) => r.id).sort(),
   );
   expect(
     await db.selectFrom("schema_baseline").select("id").executeTakeFirst(),
   ).toEqual({ id: PRE_HISTORY_SCHEMA_BASELINE });
   expect(await readFile(join(directory, index.object_key))).toBeDefined();
 });
+
+it.each([
+  "rich_text",
+  "markdown",
+  "spreadsheet",
+  "canvas",
+  "presentation",
+] as const)(
+  "%s archives each older point by default with unchanged v1 bytes and metadata",
+  async (format) => {
+    const { resource, history } = await setup(format);
+    const rows = await populate(resource.id, 31);
+    const before = await history.version(owner, resource.id, rows[0]!.id);
+    expect(await retainDocumentHistory(db, resource.id)).toBe(11);
+    expect(await recent(resource.id)).toHaveLength(20);
+    for (const index of await archives(resource.id)) {
+      const { sampling_revision, ...row } = rows.find(
+        (r) => r.id === index.id,
+      )!;
+      expect(sampling_revision).toBeNull();
+      expect(await readArchiveSnapshot(db, index)).toEqual(row);
+    }
+    const page = await history.versions(owner, resource.id);
+    expect(page.items.map((r) => r.id)).toEqual(
+      rows.map((r) => r.id).reverse(),
+    );
+    expect(page.items.find((r) => r.id === rows[9]!.id)?.is_ai).toBe(true);
+    expect(await history.version(owner, resource.id, rows[0]!.id)).toEqual(
+      before,
+    );
+  },
+);
+
+it("protects pre-enable rows, including equal timestamps, and wakes partial groups when disabled", async () => {
+  const { resource, history } = await setup();
+  const id = resource.id;
+  const old = await populate(id, 4);
+  await adminHistoryPolicy(db, owner, { enabled: true, revision: 0 });
+  for (let i = 0; i < 33; i++)
+    await recordVersion(db, {
+      ...old[0]!,
+      id: randomUUID(),
+      created_at: new Date(Date.UTC(2020, 0, 1) + (3 + i) * 1000).toISOString(),
+    });
+  const worker = createHistoryWorker(db, {
+    ...storageRuntime(),
+    root: directory,
+  });
+  await worker.pump();
+  const kept = await archives(id);
+  expect(kept).toHaveLength(5);
+  for (const row of old) expect(kept.some((a) => a.id === row.id)).toBe(true);
+  expect(await recent(id)).toHaveLength(23);
+  await adminHistoryPolicy(db, owner, { enabled: false, revision: 1 });
+  await adminHistoryPolicy(db, owner, { enabled: true, revision: 2 });
+  await worker.pump();
+  expect(await recent(id)).toHaveLength(20);
+  expect((await history.versions(owner, id)).items).toHaveLength(28);
+  worker.dispose();
+});
+
+it("cancels a ten-row removal on disable during upload, even across immediate re-enable", async () => {
+  const { resource, history } = await setup();
+  const rows = await populateSampled(resource.id, 30);
+  bindHistoryFileStore(db, {
+    ...store,
+    putImmutable: async (...args) => {
+      const result = await store.putImmutable(...args);
+      await adminHistoryPolicy(db, owner, { enabled: false, revision: 1 });
+      await adminHistoryPolicy(db, owner, { enabled: true, revision: 2 });
+      return result;
+    },
+  });
+  expect(await retainDocumentHistory(db, resource.id)).toBe(0);
+  expect(await recent(resource.id)).toHaveLength(30);
+  bindHistoryFileStore(db, store);
+  expect(await retainDocumentHistory(db, resource.id)).toBe(10);
+  await cleanupHistoryGarbage(db, Date.now() + 7200_000);
+  for (const row of rows)
+    expect((await history.version(owner, resource.id, row.id)).id).toBe(row.id);
+});
+
+it("retries interrupted lossless archival, drains a bounded backlog and paginates without holes", async () => {
+  const { resource, history } = await setup();
+  const id = resource.id;
+  const rows = await populate(id, 107);
+  bindHistoryFileStore(db, { ...store, read: async () => new Uint8Array() });
+  await expect(retainDocumentHistory(db, id)).rejects.toThrow("readback");
+  expect(await recent(id)).toHaveLength(107);
+  const worker = createHistoryWorker(db, {
+    ...storageRuntime(),
+    root: directory,
+  });
+  await worker.pump();
+  await worker.pump();
+  expect(await recent(id)).toHaveLength(20);
+  const first = await history.versions(owner, id);
+  const second = await history.versions(owner, id, first.nextCursor!);
+  expect([...first.items, ...second.items].map((r) => r.id)).toEqual(
+    rows.map((r) => r.id).reverse(),
+  );
+  expect(second.nextCursor).toBeNull();
+  worker.dispose();
+});
+
+it("upgrades protected snapshots, unqueued work and interrupted v1 groups without partial changes", async () => {
+  const { resource } = await setup();
+  const rows = await populate(resource.id, 23);
+  const other = (await setup()).resource;
+  await populateSampled(other.id, 30);
+  bindHistoryFileStore(db, {
+    ...store,
+    putImmutable: async () => {
+      throw new Error("interrupted");
+    },
+  });
+  await expect(retainDocumentHistory(db, other.id)).rejects.toThrow(
+    "interrupted",
+  );
+  await db
+    .deleteFrom("projection_jobs")
+    .where("id", "=", "history-retention:" + resource.id)
+    .execute();
+  await removePolicyFieldsFromFixture();
+  await sql`create table review_sampling (id text primary key)`.execute(db);
+  await expect(createSchema(db)).rejects.toThrow(/review_sampling/);
+  expect((await recent(resource.id))[0]).not.toHaveProperty(
+    "sampling_revision",
+  );
+  expect(
+    await db.selectFrom("settings").selectAll().executeTakeFirst(),
+  ).not.toHaveProperty("history_sampling");
+  await db.schema.dropTable("review_sampling").execute();
+  await Promise.all([createSchema(db), createSchema(db)]);
+  await createSchema(db);
+  expect(await adminHistoryPolicy(db, owner)).toEqual({
+    enabled: false,
+    revision: 0,
+  });
+  expect(await recent(resource.id)).toEqual([...rows].reverse());
+  const worker = createHistoryWorker(db, {
+    ...storageRuntime(),
+    root: directory,
+  });
+  await worker.pump();
+  expect(await archives(resource.id)).toHaveLength(3);
+  expect(await archives(other.id)).toHaveLength(10);
+  await adminHistoryPolicy(db, owner, { enabled: true, revision: 0 });
+  await createSchema(db);
+  expect(await adminHistoryPolicy(db, owner)).toEqual({
+    enabled: true,
+    revision: 1,
+  });
+  await db.schema
+    .alterTable("document_versions")
+    .dropColumn("sampling_revision")
+    .execute();
+  await expect(createSchema(db)).rejects.toThrow(/sampling_revision/);
+  worker.dispose();
+});
+
+async function removePolicyFieldsFromFixture() {
+  const baseline = await db
+    .selectFrom("schema_baseline")
+    .selectAll()
+    .executeTakeFirstOrThrow();
+  const footprint = JSON.parse(baseline.structure_json!);
+  for (const [table, column] of [
+    ["settings", "history_sampling"],
+    ["settings", "history_revision"],
+    ["document_versions", "sampling_revision"],
+  ] as const) {
+    footprint[table] = footprint[table].filter(
+      (name: string) => name !== column,
+    );
+    await db.schema.alterTable(table).dropColumn(column).execute();
+  }
+  await db
+    .updateTable("schema_baseline")
+    .set({ structure_json: JSON.stringify(footprint) })
+    .execute();
+}

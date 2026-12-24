@@ -2,9 +2,21 @@
 
 [English](database-schema-evolution.md) · **简体中文** · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## 文档历史快照降采样（0.3.36 之后）
+
+当前代际通过最新 DDL 和 `schemaEvolution` 增加 `settings.history_sampling`、`settings.history_revision`，新旧站点均从 0 开始，默认全量。新增可空 `document_versions.sampling_revision`，历史 NULL 表示永不降采样。首次安装该字段时补排超过 20 条的积压任务。已安装字段丢失须停止审查。归档文件、索引和恢复元数据保持原样，旧版十条预留须重新核验。单条预留使用 batch v2，文件仍为 v1。
+
+先备份数据库和文件，停止旧宿主和归档任务后统一更新。结构协调失败时事务回滚。降级前停止任务并保全新写入，单独评审恢复方案。旧服务不理解保留策略，不能混跑。见[验证记录](../specs/098-history-sampling/validation.md)。
+
+## 0.3.36 之后的回收站保留
+
+已同意在当前兼容代际的最新 DDL 和 `schemaEvolution` 中新增可空 ISO 时间字段 `resources.purged_at`。历史正常和回收站记录均为 NULL，保留 `deleted_at`、`delete_batch`、内容、权限和文件。不转换旧行，不重建旧版已物理删除的数据。已安装字段丢失时停止并要求审查。
+
+先备份数据库和文件存储，停止旧版写入，所有宿主和 Web 同步升级。启动失败事务回滚。降级前保全字段、后续写入与文件，另行评审恢复方案。见[验证记录](../specs/097-resource-retention/validation.md)。
+
 ## 评论表情回应
 
-已批准通过当前 DDL 和 `schemaEvolution` 在 0.3.31 所在兼容代新增空表 `comment_reactions`。旧评论初始无回应。保留原文、锚点、版本、权限和资源点赞等原有记录，无回填或转换。主键为评论、登录用户和表情。软删除保留记录，永久清理资源时先清理关联表情，再清理评论。
+已批准通过当前 DDL 和 `schemaEvolution` 在 0.3.31 所在兼容代新增空表 `comment_reactions`。旧评论初始无回应。保留原文、锚点、版本、权限和资源点赞等原有记录，无回填或转换。主键为评论、登录用户和表情。软删除和移出回收站均保留评论与表情记录。
 
 升级前先备份，同步更新所有服务实例和 Web。启动失败事务回滚，升级后如需降级，保留后续写入并单独评审恢复方案。见[验证记录](../specs/082-comment-reactions/validation.md)和[0.3.32 发行说明](releases/0.3.32.zh-CN.md)。
 

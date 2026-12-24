@@ -306,3 +306,86 @@ it("also prevents a single folder purge from deleting restored or foreign childr
     await app.close();
   }
 });
+
+it("keeps document attachments out of independent file restore, purge and clear operations", async () => {
+  const { createContent } = await import("@core/workflows/resources.js");
+  const content = createContent(db);
+  const actor = { id: owner, display_name: "Owner", admin: 1 };
+  const library = await content.create(actor, {
+    kind: "library",
+    format: "rich_text",
+    title: "Library",
+  });
+  const doc = await content.create(actor, {
+    kind: "document",
+    format: "markdown",
+    title: "With a file",
+    libraryId: library.id,
+  });
+  const file = {
+    ...item(owner, false),
+    parent_type: "document" as const,
+    parent_id: doc.id,
+  };
+  await db.insertInto("file_items").values([file, item()]).execute();
+  await content.trash(actor, library.id, library.version);
+  const preview = await previewFileTrashClear(db, owner);
+  expect(preview.fileCount).toBe(1);
+  await content.purgeDeleted(actor, doc.id, doc.version + 1);
+  await content.trash(actor, library.id, library.version + 1, true);
+  const app = await createApp(db, { origin: "http://localhost:39130" });
+  try {
+    const origin = {
+      host: "localhost:39130",
+      origin: "http://localhost:39130",
+    };
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: origin,
+      payload: { login: "trash-owner", password: "isolated-trash-password" },
+    });
+    const headers = {
+      ...origin,
+      cookie: String(login.headers["set-cookie"]).split(";")[0]!,
+    };
+    const path = "/api/v1/files/trash";
+    const listed = await app.inject({ headers, url: path });
+    expect(listed.json().files).toHaveLength(1);
+    for (const action of ["restore", "purge"]) {
+      const res = await app.inject({
+        headers,
+        method: "POST",
+        url: path + "/" + action,
+        payload: {
+          kind: "file",
+          id: file.id,
+          ...(action === "restore" ? { version: 2 } : {}),
+        },
+      });
+      expect(res.statusCode, res.body).toBe(404);
+    }
+    await clearFileTrash(
+      db,
+      owner,
+      preview.fingerprint,
+      vi.fn(async () => {}),
+    );
+    expect(
+      await db.selectFrom("file_items").selectAll().execute(),
+    ).toMatchObject([{ id: file.id, deleted_at: expect.any(String) }]);
+    const restored = await app.inject({
+      method: "POST",
+      headers,
+      url: "/api/v1/admin/document-resources/" + doc.id + "/restore",
+      payload: { version: doc.version + 2 },
+    });
+    expect(restored.statusCode, restored.body).toBe(200);
+    await content.trash(actor, doc.id, doc.version + 3, true);
+    expect(
+      await db.selectFrom("file_items").selectAll().execute(),
+    ).toMatchObject([{ id: file.id, deleted_at: null }]);
+  } finally {
+    await app.close();
+  }
+});

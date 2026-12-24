@@ -27,6 +27,8 @@ PostgreSQL 使用 pg，默认连接池上限 10；URL 与 schema 通过环境配
 
 resources 统一保存文档和知识库身份，格式包括 rich_text、markdown、spreadsheet、canvas、presentation。owner_id 表示独立于 grants 的唯一所有者；access_mode 为 inherit/custom，visibility 为 invited/requestable/authenticated/public。发现与授权分离：可见标题和收录入口不授予正文访问权限。
 
+资源的 `deleted_at` 为空表示正常。有删除时间且 `purged_at` 为空表示在回收站，两者都有值表示已删除。`delete_batch` 标识原始删除批次，包括随文档删除的附件。
+
 个人文档满足 kind=document、owner_id=当前用户、library_id 和 parent_id 为空。知识库不可嵌套，文档只有一个位置，父文档必须同库，父链不能成环。外键防止悬空，core 事务检查跨行树约束；手工 SQL 仍可能破坏规则，不属于产品写入接口。
 
 grants 主键为 `(resource_id,user_id,source_type,source_id)`，direct/link/parent_override 与 active/disabled 参与当前权限计算。share_links 和 share_link_revocations 记录链接代次、权限与撤销事实。邀请、申请、收录、入口和工单分别表达各自流程，详见[权限](permission-inheritance.zh-CN.md)与[发现收录](public-resource-discovery.zh-CN.md)。
@@ -100,7 +102,7 @@ MCP 使用四张独立表记录用户开关、服务凭据哈希与授权、执�
 | `user_card_settings` | `id`, `config`, `revision` |
 | `share_links` | `include_descendants`, `max_members`, `revoked`, `revoked_at`, `resource_id`, `token`, `token_hash`, `generation`, `revision`, `role`, `enabled`, `expires_at`, `created_by`, `created_at` |
 | `share_link_revocations` | `resource_id`, `share_id`, `revoked_by`, `revoked_at`, `revoked_user_ids` |
-| `document_versions` | `recovery_json`, `id`, `resource_id`, `seq`, `checkpoint`, `title`, `author_id`, `created_at` |
+| `document_versions` | `sampling_revision`, `recovery_json`, `id`, `resource_id`, `seq`, `checkpoint`, `title`, `author_id`, `created_at` |
 | `document_version_archives` | `id`, `resource_id`, `seq`, `title`, `author_id`, `created_at`, `is_ai`, `store_id`, `object_key`, `size`, `sha256`, `archive_version`, `archived_at` |
 | `document_history_archive_operations` | `resource_id`, `snapshot_id`, `store_id`, `object_key`, `size`, `sha256`, `batch_json`, `created_at` |
 | `document_history_garbage` | `store_id`, `object_key`, `created_at` |
@@ -144,8 +146,8 @@ MCP 使用四张独立表记录用户开关、服务凭据哈希与授权、执�
 | `sessions` | `id`, `user_id`, `expires_at` |
 | `plugin_webview_auth` | `id`, `kind`, `plugin_id`, `parent_session`, `expires_at` |
 | `navigation_settings` | `id`, `revision`, `draft`, `published` |
-| `settings` | `directory_mode`, `id`, `registration`, `revision`, `site_name`, `site_logo`, `default_locale`, `default_timezone`, `registration_review`, `sso_registration`, `social_registration` |
-| `resources` | `permission_overrides`, `content_bytes`, `authz_revision`, `history_readers`, `discoverable`, `last_editor_id`, `last_edited_at`, `cover_asset_id`, `page_width`, `id`, `kind`, `format`, `title`, `owner_id`, `library_id`, `parent_id`, `tree_order`, `access_mode`, `visibility`, `requests_enabled`, `share_links_enabled`, `public_role`, `version`, `deleted_at`, `delete_batch`, `created_at`, `updated_at` |
+| `settings` | `history_sampling`, `history_revision`, `directory_mode`, `id`, `registration`, `revision`, `site_name`, `site_logo`, `default_locale`, `default_timezone`, `registration_review`, `sso_registration`, `social_registration` |
+| `resources` | `permission_overrides`, `content_bytes`, `authz_revision`, `history_readers`, `discoverable`, `last_editor_id`, `last_edited_at`, `cover_asset_id`, `page_width`, `id`, `kind`, `format`, `title`, `owner_id`, `library_id`, `parent_id`, `tree_order`, `access_mode`, `visibility`, `requests_enabled`, `share_links_enabled`, `public_role`, `version`, `deleted_at`, `purged_at`, `delete_batch`, `created_at`, `updated_at` |
 | `document_templates` | `id`, `format`, `title`, `content`, `preview`, `created_by`, `created_at`, `updated_at` |
 | `grants` | `include_descendants`, `source_type`, `source_id`, `source_resource_id`, `status`, `created_by`, `created_at`, `updated_at`, `resource_id`, `user_id`, `role` |
 | `comments` | `body_json`, `anchor`, `id`, `resource_id`, `author_id`, `body`, `parent_id`, `resolved`, `deleted_at`, `version`, `created_at`, `updated_at` |

@@ -75,7 +75,7 @@ it("previews spreadsheet baseline and original Yjs updates without joining or ch
     update: live.update,
   });
 });
-it("purges a complete library subtree and related rows but preserves unrelated files and audit", async () => {
+it("retains a library subtree, its dependent rows and audit when clearing trash", async () => {
   const lib = await content.create(owner, {
     kind: "library",
     format: "rich_text",
@@ -90,7 +90,12 @@ it("purges a complete library subtree and related rows but preserves unrelated f
   const keep = await make("Keep");
   await createDocuments(db).exchange(owner, doc.id, {});
   await content.visit(owner, doc.id);
-  const comment = await content.comment(owner, doc.id, commentBody("comment"), null);
+  const comment = await content.comment(
+    owner,
+    doc.id,
+    commentBody("comment"),
+    null,
+  );
   await content.commentReaction(owner, doc.id, comment.id, "👍", true);
   await content.reaction(owner, doc.id, "like", true);
   await content.trash(owner, lib.id, lib.version);
@@ -102,17 +107,32 @@ it("purges a complete library subtree and related rows but preserves unrelated f
       (await targets()).filter((r) => r.id === lib.id),
     ),
   ).rejects.toThrow("子文档");
-  expect(await db.selectFrom("comment_reactions").selectAll().execute()).toHaveLength(1);
+  expect(
+    await db.selectFrom("comment_reactions").selectAll().execute(),
+  ).toHaveLength(1);
   const result = await content.purgeTrash(owner, await targets());
-  expect(await db.selectFrom("comment_reactions").selectAll().execute()).toHaveLength(0);
   expect(result.count).toBe(2);
-  expect(
-    (await db.selectFrom("resources").select("id").execute()).map((r) => r.id),
-  ).toEqual([keep.id]);
-  expect(await db.selectFrom("comments").selectAll().execute()).toHaveLength(0);
-  expect(
-    await db.selectFrom("document_states").selectAll().execute(),
-  ).toHaveLength(0);
+  expect(await targets()).toEqual([]);
+  const retained = await db.selectFrom("resources").selectAll().execute();
+  expect(retained).toHaveLength(3);
+  expect(retained.find((r) => r.id === keep.id)).toMatchObject({
+    deleted_at: null,
+    purged_at: null,
+  });
+  expect(retained.find((r) => r.id === doc.id)).toMatchObject({
+    library_id: lib.id,
+    deleted_at: expect.any(String),
+    purged_at: expect.any(String),
+    delete_batch: preview.resource.delete_batch,
+  });
+  for (const table of [
+    "comments",
+    "document_states",
+    "comment_reactions",
+    "reactions",
+    "resource_visits",
+  ] as const)
+    expect(await db.selectFrom(table).selectAll().execute()).toHaveLength(1);
   await publishIntegrationEvents(db);
   expect(
     await db
@@ -125,9 +145,10 @@ it("purges a complete library subtree and related rows but preserves unrelated f
     await db
       .selectFrom("audit_events")
       .selectAll()
-      .where("resource_id", "is", null)
+      .where("resource_id", "=", doc.id)
+      .where("action", "=", "resource.purged")
       .execute(),
-  ).not.toHaveLength(0);
+  ).toHaveLength(1);
 });
 it("purges one trashed root together with already trashed descendants", async () => {
   const lib = await content.create(owner, {
@@ -147,9 +168,21 @@ it("purges one trashed root together with already trashed descendants", async ()
   )!;
   const result = await content.purgeDeleted(owner, root.id, root.version);
   expect(result.count).toBe(2);
-  expect(await db.selectFrom("resources").selectAll().execute()).toHaveLength(
-    0,
-  );
+  expect(await targets()).toEqual([]);
+  const rows = await db.selectFrom("resources").selectAll().execute();
+  expect(rows).toHaveLength(2);
+  for (const row of rows) {
+    expect(row.purged_at).toBeTruthy();
+    await expect(content.trashPreview(owner, row.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      content.trash(owner, row.id, row.version, true),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      content.purgeDeleted(owner, row.id, row.version),
+    ).rejects.toMatchObject({ status: 404 });
+  }
 });
 it("refuses to purge a trashed parent that still has a live child", async () => {
   const lib = await content.create(owner, {
@@ -213,4 +246,72 @@ it("formats list times at day boundaries with invalid fallbacks", () => {
   expect(listTime(new Date(2026, 8, 1).toISOString(), now)).toBe("2026/09/01");
   expect(listTime("invalid", now)).toBe("—");
   expect(listTime(undefined, now)).toBe("—");
+});
+
+it("skips an already removed child in parent preview, restore and subsequent bulk removal", async () => {
+  const lib = await content.create(owner, {
+    kind: "library",
+    format: "rich_text",
+    title: "Library",
+  });
+  const child = await content.create(owner, {
+    kind: "document",
+    format: "markdown",
+    title: "Hidden",
+    libraryId: lib.id,
+  });
+  await content.trash(owner, lib.id, lib.version);
+  const deleted = (await targets()).find((r) => r.id === child.id)!;
+  await content.purgeDeleted(owner, child.id, deleted.version);
+  expect((await content.trashPreview(owner, lib.id)).children).toEqual([]);
+  await content.trash(owner, lib.id, (await targets())[0]!.version, true);
+  await expect(content.detail(owner, child.id)).rejects.toMatchObject({
+    status: 404,
+  });
+  const live = await content.detail(owner, lib.id);
+  await content.trash(owner, lib.id, live.resource.version);
+  expect((await content.purgeTrash(owner, await targets())).count).toBe(1);
+  expect(await targets()).toEqual([]);
+});
+
+it("upgrades retained rows with NULL, rejects partial changes and refuses a subsequently lost marker", async () => {
+  const { createSchema } = await import("@db/create-schema.js");
+  const { sql } = await import("kysely");
+  const active = await make("Active"),
+    removed = await make("In trash");
+  await content.trash(owner, removed.id, removed.version);
+  const rows = () =>
+    db.selectFrom("resources").selectAll().orderBy("id").execute();
+  const before = await rows();
+  const baseline = await db
+    .selectFrom("schema_baseline")
+    .selectAll()
+    .executeTakeFirstOrThrow();
+  const footprint = JSON.parse(baseline.structure_json!);
+  footprint.resources = footprint.resources.filter(
+    (name: string) => name !== "purged_at",
+  );
+  await db.schema.alterTable("resources").dropColumn("purged_at").execute();
+  await db
+    .updateTable("schema_baseline")
+    .set({ structure_json: JSON.stringify(footprint) })
+    .execute();
+  await sql`create table review_resource (id text primary key)`.execute(db);
+  await expect(createSchema(db)).rejects.toThrow(/review_resource/);
+  expect((await rows())[0]).not.toHaveProperty("purged_at");
+  await db.schema.dropTable("review_resource").execute();
+  await Promise.all([createSchema(db), createSchema(db)]);
+  await createSchema(db);
+  expect(await rows()).toEqual(before);
+  expect(
+    (await content.detail(owner, active.id)).resource.purged_at,
+  ).toBeNull();
+  const [target] = await targets();
+  await content.purgeDeleted(owner, removed.id, target!.version);
+  const kept = await rows();
+  await createSchema(db);
+  expect(await rows()).toEqual(kept);
+  await db.schema.alterTable("resources").dropColumn("purged_at").execute();
+  await expect(createSchema(db)).rejects.toThrow(/purged_at/);
+  expect((await rows())[0]).not.toHaveProperty("purged_at");
 });

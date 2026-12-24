@@ -498,7 +498,7 @@ it("rechecks source permission on a cached body and prevents any object access a
   expect(hidden.nodes[0]!.output).toBeNull();
   expect(store.reads).toBe(cachedAt);
 });
-it("keeps trash content, retries garbage deletion failures, and reclaims only after permanent purge", async () => {
+it("keeps removed book payloads and retries cleanup of separately orphaned objects", async () => {
   const { createContent } = await import("@core/workflows/resources.js");
   const content = createContent(db),
     p = await node("organize");
@@ -516,6 +516,10 @@ it("keeps trash content, retries garbage deletion failures, and reclaims only af
     .where("id", "=", bookId)
     .executeTakeFirstOrThrow();
   await content.purgeDeleted(actor, bookId, removed.version);
+  await cleanupBookPayloads(db, Date.now() + 3600000);
+  expect(await readBookPayloadRaw(db, p.marker)).toBe(payload());
+  // Simulate loss of the final reference separately from any user action.
+  await db.deleteFrom("knowledge_books").where("id","=",bookId).execute();
   expect(
     await db
       .selectFrom("knowledge_book_payload_references")
