@@ -10,13 +10,15 @@
 
 ## 已安裝包與宿主適配
 
+Doca 0.3.38 固定使用下列 npm 發佈版本。
+
 | 格式 | 當前安裝包 | 宿主入口 |
 | --- | --- | --- |
-| 富文字 | @smartdoca/slate 0.4.43 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
-| 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| 畫布 | @smartdoca/canvas 0.5.25 | canvas-editor.tsx |
-| 幻燈片 | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
+| 富文字 | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
+| 表格 | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
+| 畫布 | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
+| 幻燈片 | @smartdoca/slides 0.3.0-alpha.9 | presentation-editor.tsx |
 
 入口位於 [文件 feature](../apps/web/src/features/documents)。包負責模型、編輯命令、撤銷、格式渲染、選擇與轉換；宿主負責身份、ACL、上傳下載、引用、使用者卡片、導航、評論和協同連線。語言隻影響介面，不翻譯使用者正文，不重建編輯器。
 
@@ -82,7 +84,7 @@ Sheet 0.2.11 實際匯出 `SpreadsheetViewPreferences`、`isSpreadsheetViewPrefe
 
 永久錨點與線上游標不同。五種格式按各自協議提供內容評論；表格使用穩定行列 ID 與原生 capture/resolve/reveal 方法，校驗結構變化與已刪除目標。未知外掛元素保留原有不透明資料並展示錯誤佔位，不自動轉換或刪除。
 
-模板、素材和文件元素由已安裝提供者貢獻，預設沒有提供者。富文字原子行內和表格整單元格外掛元素已實現，不提供通用塊或表格浮動物件。見[元素契約](plugin-editor-elements.zh-Hant.md)和[模板素材](creation-resources.zh-Hant.md)。
+Web 內建個人範本和已發佈的系統範本。素材與外掛文件元素仍需安裝提供者。富文字原子行內和表格整單元格外掛元素已實現，不提供通用塊或表格浮動物件。見[元素契約](plugin-editor-elements.zh-Hant.md)和[模板素材](creation-resources.zh-Hant.md)。
 
 <a id="验证范围"></a>
 

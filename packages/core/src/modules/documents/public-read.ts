@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import { createHash } from "node:crypto";
 import * as Y from "yjs";
 import { CanvasModel, CANVAS_SCHEMA_VERSION } from "@smartdoca/canvas/model";
@@ -129,7 +130,7 @@ export function createPublicDocumentReads(db: DB): DocumentReadServiceV1 {
           try {
             if (!loaded.epochId) fail(409, "Document epoch unavailable");
             epochId = loaded.epochId;
-            content = loaded.doc.getText("markdown").toString();
+            content = getMarkdownText(loaded.doc).toString();
             schemaVersion = 1;
           } finally {
             loaded.destroy();

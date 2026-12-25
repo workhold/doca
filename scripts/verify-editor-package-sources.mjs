@@ -5,9 +5,16 @@ import { fileURLToPath } from "node:url";
 const editors = ["canvas", "markdown", "sheet", "slate", "slides"];
 
 export function assertRegistryEditorSources(manifest, workspace) {
+  const overrides =
+    workspace.match(/^overrides:\s*\n((?:^[ \t]+.*\n?|^\s*\n)*)/m)?.[1] ?? "";
   const pins = {};
   for (const editor of editors) {
     const name = `@smartdoca/${editor}`;
+    if (new RegExp(`^[ \t]+["']?${name}(?:@|["']?:)`, "m").test(overrides)) {
+      throw new Error(
+        `${name} must use its registry pin without a workspace override`,
+      );
+    }
     const pin = manifest.dependencies?.[name];
     if (
       typeof pin !== "string" ||

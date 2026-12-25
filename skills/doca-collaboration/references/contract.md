@@ -282,3 +282,9 @@ Doca 0.2.11 pins the official npm Sheet 0.2.12. Package and isolated host accept
 ## Runtime boundary for comment backgrounds — 2026-10-28
 
 Sheet 0.2.14 `commentHighlightAnchor` and Slides 0.3.0-alpha.5 `activeCommentId` are host-controlled view props. The host supplies only the explicitly clicked authorized current comment. Opening the drawer, link navigation and native content-marker clicks do not activate a comment background. Clicking elsewhere, resolution or drawer close clears it; switching comments replaces it and reopening does not restore it. SDKs use existing anchor resolution/current geometry for non-interactive backgrounds without writing models, permanent anchors, transactions, undo, presence, outboxes or storage. Canvas 0.5.16 table-port visibility is also view state. This boundary changes no anchor format or existing deleted-target resolution policy; unknown schemas still fail exact negotiation, with no old-format reader or conversion.
+
+## Local integration 099
+
+Slate 0.4.44 uses the same UTF-16 block coordinates for presence and comment segments. A registered atomic inline occupies one unit even when its editable text child is empty. Sheet 0.2.25 resolves current v4 comment membership through the session before displaying row numbers. For split row groups the UI counts distinct visible records across column groups. Stable IDs carry identity and do not encode current position.
+
+Doca keeps the transport, epoch, validation decisions, acknowledgement and outbox. The [local change](https://github.com/workhold/doca/blob/main/specs/099-editor-boundaries/spec.md) leaves historical anchor paths untouched and does not migrate stored documents.

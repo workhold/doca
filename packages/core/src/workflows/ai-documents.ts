@@ -1,18 +1,20 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import { checkJob, digest, type ExecutionContext } from "../modules/ai/execution.js";
 export { checkJob, digest } from "../modules/ai/execution.js";
 import { searchExcerpt } from "../modules/discovery/search-excerpts.js";
 import { recordVersion } from "../modules/history/repository.js";
 import { randomUUID } from "node:crypto";
 import * as Y from "yjs";
-import { createEditor, Editor, Node, Text, Transforms } from "slate";
+import { Node } from "slate";
+import { applyTextOperation, TextOperationError } from "@smartdoca/slate/headless";
 import {
   createTableBlock,
   createColumnsBlock,
 } from "@smartdoca/slate/headless";
 import { importMarkdown } from "@smartdoca/slate/conversion";
-import { CanvasModel } from "@smartdoca/canvas/model";
-import { assertCanvasPrimitiveOperation, executeCanvasWorkflow, removeCanvasElements } from "../modules/ai/canvas-workflows.js";
-import { nativeCanvasElement } from "../shared/canvas-elements.js";
+import { CanvasModel, CanvasCommandError } from "@smartdoca/canvas/model";
+import { assertCanvasPrimitiveOperation, executeCanvasWorkflow, removeCanvasElements } from "@smartdoca/canvas/model";
+import { nativeCanvasElement } from "@smartdoca/canvas/model";
 import {
   assertLinkUrl,
   validateEditOperations,
@@ -326,14 +328,14 @@ export async function readAIDocument(
         if (anchor) {
           region = resolveMarkdownTextAnchor(
             l.doc,
-            l.doc.getText("markdown"),
+            getMarkdownText(l.doc),
             decodeMarkdownAnchor(anchor, l.epochId),
           );
           if (!region) fail(409, "引用区域已失效");
         }
         return {
           resource,
-          value: l.doc.getText("markdown").toString(),
+          value: getMarkdownText(l.doc).toString(),
           seq: l.state!.seq,
           epochId: l.epochId,
           region,
@@ -469,7 +471,7 @@ export async function editAIDocument(
         epochId = l.epochId!;
         schemaVersion = 1;
         const vector = Y.encodeStateVector(l.doc),
-          text = l.doc.getText("markdown");
+          text = getMarkdownText(l.doc);
         for (const op of operations) {
           if (op.type === "append") text.insert(text.length, String(op.text));
           else if (op.type === "text") {
@@ -553,138 +555,18 @@ export async function editAIDocument(
               }
               throw error;
             }
-          } else if (op.type === "link") {
-            assertLinkUrl(op.url);
-            const before = l.runtime.getValue(),
-              editor = createEditor();
-            editor.children = structuredClone(before);
-            editor.isInline = (node) => (node as any).type === "link";
-            const entry = [...Node.nodes(editor)].find(
-              ([node]) => (node as any).id === op.blockId,
-            );
-            if (!entry || Text.isText(entry[0])) fail(400, "文字块不存在");
-            const [block, path] = entry;
-            if (
-              [...Node.elements(block)].some(
-                ([n, p]) => p.length > 0 && (n as any).type !== "link",
-              )
-            )
-              fail(400, "含原子元素的文字区域需缩小范围");
-            const leaves = [...Node.texts(block)],
-              total = leaves.reduce((n, [leaf]) => n + leaf.text.length, 0);
-            if (
-              !Number.isInteger(op.index) ||
-              !Number.isInteger(op.length) ||
-              op.index < 0 ||
-              op.length < 1 ||
-              op.index + op.length > total
-            )
-              fail(400, "链接范围无效");
-            const point = (offset: number) => {
-              for (const [leaf, p] of leaves) {
-                if (offset <= leaf.text.length)
-                  return { path: [...path, ...p], offset };
-                offset -= leaf.text.length;
-              }
-              fail(400, "链接范围无效");
-            };
-            const at = {
-              anchor: point(op.index),
-              focus: point(op.index + op.length),
-            };
-            const range = Editor.rangeRef(editor, at, { affinity: "inward" });
+          } else if (op.type === "link" || op.type === "formatText") {
+            if (op.type === "link") assertLinkUrl(op.url);
             try {
-              Transforms.unwrapNodes(editor, {
-                at,
-                match: (n) => (n as any).type === "link",
-                split: true,
-              });
-              if (range.current)
-                Transforms.wrapNodes(
-                  editor,
-                  {
-                    id: randomUUID(),
-                    type: "link",
-                    url: op.url,
-                    children: [],
-                  },
-                  { at: range.current, split: true },
-                );
-            } finally {
-              range.unref();
+              const range = { blockId: op.blockId, index: op.index, length: op.length };
+              applyTextOperation(l.runtime, op.type === "link"
+                ? { ...range, type: "link", url: op.url }
+                : { ...range, type: "formatText", style: op.style, unset: op.unset });
             }
-            l.runtime.acceptEditorValue(before, editor.children);
-          } else if (op.type === "formatText") {
-            const before = l.runtime.getValue(),
-              editor = createEditor();
-            editor.children = structuredClone(before);
-            const entry = [...Node.nodes(editor)].find(
-              ([node]) => (node as any).id === op.blockId,
-            );
-            if (!entry || Text.isText(entry[0])) fail(400, "文字块不存在");
-            const [block, path] = entry;
-            if (
-              [...Node.elements(block)].some(
-                ([n, p]) => p.length > 0 && (n as any).type !== "link",
-              )
-            )
-              fail(400, "含原子元素的文字区域需缩小范围");
-            const leaves = [...Node.texts(block)],
-              total = leaves.reduce((n, [leaf]) => n + leaf.text.length, 0);
-            if (
-              !Number.isInteger(op.index) ||
-              !Number.isInteger(op.length) ||
-              op.index < 0 ||
-              op.length < 1 ||
-              op.index + op.length > total
-            )
-              fail(400, "格式范围无效");
-            const allowed = [
-              "bold",
-              "italic",
-              "underline",
-              "strikethrough",
-              "code",
-              "fontSize",
-              "fontFamily",
-              "color",
-              "backgroundColor",
-            ];
-            if (
-              !op.style ||
-              Object.keys(op.style).some((k) => !allowed.includes(k)) ||
-              (op.unset ?? []).some((k: string) => !allowed.includes(k))
-            )
-              fail(400, "文字格式无效");
-            const point = (offset: number) => {
-              for (const [leaf, p] of leaves) {
-                if (offset <= leaf.text.length)
-                  return { path: [...path, ...p], offset };
-                offset -= leaf.text.length;
-              }
-              fail(400, "格式范围无效");
-            };
-            const at = {
-              anchor: point(op.index),
-              focus: point(op.index + op.length),
-            };
-            const range = Editor.rangeRef(editor, at, { affinity: "inward" });
-            try {
-              Transforms.setNodes(editor, op.style, {
-                at,
-                match: Text.isText,
-                split: true,
-              });
-              if (op.unset?.length && range.current)
-                Transforms.unsetNodes(editor, op.unset, {
-                  at: range.current,
-                  match: Text.isText,
-                  split: true,
-                });
-            } finally {
-              range.unref();
+            catch (error) {
+              if (error instanceof TextOperationError) fail(400, error.message);
+              throw error;
             }
-            l.runtime.acceptEditorValue(before, editor.children);
           } else if (op.type === "insertTable") {
             if (
               !Number.isInteger(op.rows) ||
@@ -816,6 +698,7 @@ export async function editAIDocument(
           update = Y.mergeUpdates(updates);
         } catch (error) {
           if (error instanceof AppError) throw error;
+          if (error instanceof CanvasCommandError) fail(400, error.message, error.reason);
           if (error instanceof Error && error.message === "PARENT_NOT_FOUND")
             fail(400, '父容器不存在。根节点新增时省略 parentId 或传 null；不能填写 "root"。放入已有容器时使用 document_read 返回的真实容器 ID。', { code: "canvas_parent_not_found" });
           if (error instanceof Error && error.message === "ELEMENT_ID_REUSE")

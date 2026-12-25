@@ -479,63 +479,9 @@ export default function MarkdownDocument({
               } catch {}
             },
             label: (a) => a.quote || t("editor.selection.markdownText"),
-            scrollOffset: () => {
-              const view = handle.current?.getEditorView();
-              if (!view) return 0;
-              if (view.dom.getClientRects().length)
-                return (
-                  (view.dom.closest(".editor-pane")?.scrollTop ?? 0) +
-                  view.scrollDOM.scrollTop
-                );
-              return (
-                view.dom.closest(".workspace")?.querySelector(".preview-pane")
-                  ?.scrollTop ?? 0
-              );
-            },
-            scrollExtent: () => {
-              const view = handle.current?.getEditorView();
-              if (!view) return 0;
-              const extent = (el: Element | null) =>
-                el ? Math.max(0, el.scrollHeight - el.clientHeight) : 0;
-              if (view.dom.getClientRects().length)
-                return (
-                  extent(view.dom.closest(".editor-pane")) +
-                  extent(view.scrollDOM)
-                );
-              return extent(
-                view.dom
-                  .closest(".workspace")
-                  ?.querySelector(".preview-pane") ?? null,
-              );
-            },
-            position: (a, commentId) => {
-              const range = handle.current?.resolveAnchor(
-                decodeMarkdownAnchor(a, epoch.current),
-              );
-              const view = handle.current?.getEditorView();
-              if (!range || !view) return null;
-              const sourceVisible = view.dom.getClientRects().length > 0;
-              if (sourceVisible) {
-                const point = view.coordsAtPos(range.from);
-                return {
-                  order: range.from,
-                  top:
-                    point?.top ??
-                    view.documentTop + view.lineBlockAt(range.from).top,
-                };
-              }
-              // Preview annotations are portalled to this document's body by
-              // the SDK. Comment IDs are resource-global UUIDs, not row indexes.
-              const mark = view.dom.ownerDocument.querySelector<HTMLElement>(
-                `.exmd-preview-comment[data-comment-id="${CSS.escape(commentId)}"]`,
-              );
-              return mark
-                ? {
-                    order: range.from,
-                    top: mark.getBoundingClientRect().top,
-                  }
-                : null;
-            },
+            scrollOffset: () => handle.current?.scrollOffset() ?? 0,
+            scrollExtent: () => handle.current?.scrollExtent() ?? 0,
+            position: (a, id) => handle.current?.anchorPosition(decodeMarkdownAnchor(a, epoch.current), id) ?? null,
           }
         : null,
     [ready, model, t],

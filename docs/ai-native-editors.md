@@ -1,6 +1,6 @@
 # AI 原生画布与演示工具
 
-当前目标：Canvas 0.5.5、Slides 0.3.0-alpha.3。宿主的 `canvas_edit` / `presentation_edit` 使用现有授权、seq/epochId 乐观校验、原生 Yjs 命令、原子验证和 durable ACK；没有第二条 JSON 保存通道。
+原始目标版本为 Canvas 0.5.5 和 Slides 0.3.0-alpha.3。宿主的 `canvas_edit` / `presentation_edit` 使用现有授权、seq/epochId 乐观校验、原生 Yjs 命令、原子验证和 durable ACK；没有第二条 JSON 保存通道。
 
 ## 画布
 
@@ -119,3 +119,7 @@ pnpm exec tsx scripts/qa-ai-native-creativity.mts
 已验证的自定义网关 `doubao-seed-2.1-lite` 在画布执行与验收中明确使用原生 `thinking:{type:"disabled"}`，`kimi-k3` 图片查看也使用已实测支持的 low；其余对话模型不添加这一模式选项。保存的模型配置、其他任务的默认参数与现有供应商协议适配不变；参数拒绝作为真实错误处理，没有新增自动重试时移除参数的路径。
 
 只读图片识别会同时获得该固定快照的有界原生对象/连线索引，坐标明确为父级局部坐标，索引仅帮助区分交叉线和真实连接，不能代替图片证据。局部图只检查可见区域；区域外节点和裁切后的线段不被当成缺失。渲染仍最多同时运行两个 Node 渲染进程，多余的少量局部查看排队，排队取消释放位置，超过有界队列才返回 busy。
+
+## 099 本地子包接入
+
+[本地验证](../specs/099-editor-boundaries/validation.md)使用 Canvas 0.5.26 和 Slides 0.3.0-alpha.9。Canvas 的 model 入口执行场景命令、元素移除、连线处理和资源枚举。Slides 的 core 入口检查原始演示结构并生成文本投影。Doca 保留工具参数校验、调用身份、资源授权、事务和错误映射。此记录仅描述本地构建。

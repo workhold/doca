@@ -1,4 +1,4 @@
-import { canvasTableSummary } from "./canvas-workflows.js";
+import { canvasTableSummary } from "@smartdoca/canvas/model";
 import { defaultOfficialSkills } from "./skills.js";
 import { richBlockTypes } from "./edit-schema.js";
 import { editToolCallExamples } from "./tool-examples.js";

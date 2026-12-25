@@ -35,7 +35,7 @@ Esta página fue verificada contra la fuente actual para el host **0.2.25** y SD
 
 - **Notas rápidas** ha sido eliminado del host. No tiene nada `#/notes` página, `/api/v1/quick-notes` API, `quick_notes` mesa, o `quick_note_compilations` Mesa. El antiguo guía se mantiene solo en [registro de investigaciones](research.es.md); sus interfaces no pueden utilizarse con el host actual. Este repositorio no proporciona ninguna versión de complemento de quick-notes ni garantía de características actuales.
 - Correo, calendario, membresía, puntos, facturación, cuotas empresariales y moderación de contenido pertenecen a plugins empresariales independientes. La imagen por defecto no instala ninguno de estos servicios empresariales. La revisión de registro y la auditoría de seguridad siguen siendo características fundamentales.
-- Los plantillas, materiales, colecciones de materiales y elementos de documento de complemento tienen interfaces y seleccionadores de anfitrión, con **Proveedores de defecto cero**Instalar un proveedor que coincida con el SDK por separado. La página de gestión de plantillas de alojamiento del anterior no está disponible. La creación de documentos en blanco sigue siendo posible sin proveedores.
+- La web incluye plantillas personales y publicadas. Los materiales y los elementos personalizados requieren proveedores. [Importar plantillas oficiales](creation-resources.es.md)
 - [Ejemplos](../examples) Apoyo al desarrollo y aceptación aislada. La imagen por defecto no los instala, y sus resultados no verifican plugins empresariales independientes.
 
 <a id="unavailable-or-requiring-separate-verification"></a>

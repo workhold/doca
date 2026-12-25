@@ -4,7 +4,7 @@ import { ensurePointerEvent } from "./support/pointer-event.js";
 
 ensurePointerEvent();
 import type { SpreadsheetEditorHandle } from "@smartdoca/sheet";
-import { listenSheetTouch } from "../apps/web/src/features/documents/sheet-touch-pan.js";
+import { listenSheetTouch } from "@smartdoca/sheet/interactions";
 import { touchScreenQuery } from "../apps/web/src/features/documents/touch-screen.js";
 
 afterEach(() => {

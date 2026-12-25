@@ -1,4 +1,3 @@
-import { useSheetImageHeight } from "./sheet-image-height.js";
 import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useCanvasRichExtensions } from "./canvas-rich-extensions.js";
 import { useSheetClipboardWriteFallback } from "@web/features/documents/sheet-clipboard-write-fallback.js";
@@ -18,7 +17,6 @@ import {
   type SurfaceIndex,
   type SurfaceTarget,
 } from "./history-surface-diff.js";
-import { revealSheetComment } from "./sheet-comment-reveal.js";
 import "@smartdoca/slides/styles.css";
 import { CanvasEditor, type CanvasEditorRef } from "@smartdoca/canvas";
 import { CanvasModel } from "@smartdoca/canvas/model";
@@ -71,7 +69,6 @@ export default function SurfacePreview({
   const slides = useRef<PresentationWorkspaceHandle>(null);
   const [canvas, setCanvas] = useState<CanvasEditorRef | null>(null);
   const [sheet, setSheet] = useState<SpreadsheetEditorHandle | null>(null);
-  useSheetImageHeight(sheet);
   const [model, setModel] = useState<
       CanvasModel | ExlsxCollaborationSession | Y.Doc | null
     >(null),
@@ -169,9 +166,7 @@ export default function SurfacePreview({
           : { type: "slide", slideId: target.slideId },
       );
     } else if (sheet && target.kind === "cell") {
-      void revealSheetComment(sheet, target.anchor).catch((e) =>
-        setError(e.message),
-      );
+      sheet.revealCommentAnchor(target.anchor);
     } else if (sheet && target.kind === "sheet") {
       sheet.revealRange(
         {

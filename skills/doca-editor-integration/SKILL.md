@@ -7,6 +7,8 @@ description: Integrate or standardize any document-type editor subpackage (rich 
 
 Read [the integration contract](references/integration.md) before changing a package boundary. It separates verified slatetsx APIs from target capabilities for other editors. Inspect the installed artifact's README and exported types before using any method; do not assume a proposed API exists.
 
+Before editing, trace the reported behavior through the host and the installed editor implementation. State where it belongs (package, Doca, or both), the evidence, the public API between them and the checks for each side. Apply this to styles and input handling too. Keep editor spacing and alignment in the package and surrounding layout in the host. When the API is missing, add the reusable capability at its source. Do not implement it through private selectors or simulated toolbar clicks in Doca. Compare the same content at matched viewport sizes before and after moving behavior.
+
 This boundary contract applies to every document-type subpackage, current and future — the per-format sections are instances of one shared host/package boundary. Subpackage developers and Doca host developers maintain it together: boundary changes require agreement on both sides, and the project docs and every packaged skill copy (project `skills/` and user skills directories) are updated in the same change.
 
 Keep the package responsible for its document model, editing commands, selection, undo, atomic nodes and format-specific rendering. Keep identity, user lookup/cards, assets/ACL, discovery policy, notifications, business references and networking in the host. Do not import Doca routes, cookies, user directory or deployment domains into a reusable editor package.

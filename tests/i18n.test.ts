@@ -74,6 +74,7 @@ it.each(locales)("localizes the built-in admin navigation in %s", (locale) => {
     "doca.admin.users": "admin.users",
     "doca.admin.registration": "admin.registration",
     "doca.admin.access": "admin.access",
+    "doca.admin.templates": "templates.manage",
     "doca.admin.ai": "admin.ai",
     "doca.admin.mcp": "mcp.adminTitle",
     "doca.admin.file-recognition": "admin.recognition",

@@ -10,7 +10,8 @@ import { loadPdfFontBytes } from "./pdf-font.js";
 // Capture the rendered view, including native tables, columns, math and diagrams.
 // Computed styles remove the dependency on the host CSS/build in the renderer.
 const properties = ("display visibility position float clear box-sizing width min-width max-width height min-height max-height margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left border-top border-right border-bottom border-left border-radius border-collapse border-spacing background-color color font-family font-size font-weight font-style font-feature-settings line-height letter-spacing text-align text-decoration text-indent text-transform white-space word-break overflow-wrap vertical-align opacity flex flex-direction flex-wrap align-items align-self justify-content gap grid-template-columns grid-column grid-row top right bottom left transform transform-origin list-style-type object-fit object-position fill stroke stroke-width").split(" ");
-const chrome = "textarea, select, .katex-mathml, .sk-block-gutter, .sk-column-header, .sk-column-resizer, .sk-column-actions, .sk-table-resizers, .sk-table-selection, .sk-image-resizer, .sk-code-slate-value, .sk-code-actions, .sk-mermaid-views, [data-slate-zero-width]";
+import { richPrint } from "@smartdoca/slate";
+const chrome = richPrint.printControls;
 
 function styleFrom(element: Element, pseudo?: string) {
   const style = getComputedStyle(element, pseudo);
@@ -108,7 +109,7 @@ export async function capturePdfView(source: HTMLElement, signal?: AbortSignal, 
   signal?.throwIfAborted();
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const deadline = Date.now() + 20_000;
-  while (source.querySelector('[aria-busy="true"], .sk-diagram-loading') || Array.from(source.querySelectorAll(".mermaid-diagram")).some(diagram => !diagram.querySelector("svg"))) {
+  while (richPrint.isPrintPending(source) || source.querySelector('[aria-busy="true"]') || Array.from(source.querySelectorAll(".mermaid-diagram")).some(diagram => !diagram.querySelector("svg"))) {
     signal?.throwIfAborted();
     if (Date.now() > deadline) throw Error("pdf_render_timeout");
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -135,25 +136,20 @@ export async function capturePdfView(source: HTMLElement, signal?: AbortSignal, 
       image.style.cssText = copy.getAttribute("style") ?? "";
       copy.replaceWith(image);
     }
-    if (original instanceof HTMLInputElement || original.matches(".sk-todo > button")) {
+    if (original instanceof HTMLInputElement || richPrint.isPrintTodo(original)) {
       const label = document.createElement("span");
       label.textContent = original instanceof HTMLInputElement ? (original.type === "checkbox" ? (original.checked ? "☑" : "☐") : original.value) : (original.classList.contains("is-checked") ? "☑" : "☐");
       label.style.cssText = copy.getAttribute("style") ?? "";
       copy.replaceWith(label);
     }
-    const before = original.classList.contains("sk-block-placeholder") ? null : pseudoContent(original, "::before"), after = pseudoContent(original, "::after");
+    const before = richPrint.isPrintPlaceholder(original) ? null : pseudoContent(original, "::before"), after = pseudoContent(original, "::after");
     if (before) copy.prepend(before);
     if (after) copy.append(after);
     // Do not clip scrolling tables/code blocks or fix paragraph heights across pages.
     if (copy instanceof HTMLElement) {
       copy.style.overflow = "visible";
       copy.style.maxHeight = "none";
-      if (original.matches("p, h1, h2, h3, h4, h5, pre, table, .sk-block-frame, .sk-editable, .sk-table-block, .sk-table-scroll, .sk-table-canvas")) copy.style.height = "auto";
-      if (original.matches(".sk-mermaid, .sk-mermaid-panes, .sk-mermaid-figure, .sk-mermaid-scroll, .sk-mermaid-preview, .sk-mermaid-preview img")) {
-        copy.style.height = "auto";
-        copy.style.minWidth = "0";
-        copy.style.maxWidth = "100%";
-      }
+      richPrint.stylePrintElement(original, copy);
     }
   }
   clone.querySelectorAll(`${chrome}, script, style, iframe, object, embed`).forEach(element => element.remove());
@@ -177,8 +173,7 @@ export async function capturePdfView(source: HTMLElement, signal?: AbortSignal, 
     }
     media.replaceWith(label);
   }
-  for (const code of Array.from(clone.querySelectorAll<HTMLElement>(".sk-code-highlight"))) Object.assign(code.style, { position: "static", transform: "none", height: "auto", whiteSpace: "pre-wrap" });
-  for (const body of Array.from(clone.querySelectorAll<HTMLElement>(".sk-code-body"))) body.style.height = "auto";
+  richPrint.finishPrintLayout(clone);
   // A computed colgroup width is the sum of its columns. Reapplying that sum
   // as CSS makes print engines use it as EACH column's minimum width.
   for (const group of Array.from(clone.querySelectorAll<HTMLElement>("colgroup"))) group.style.width = "auto";

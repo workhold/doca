@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import { withCommentReactions } from "../interactions/comment-reactions.js";
 import type { DB } from "../../../../db/src/index.js";
 import { fail } from "../../shared/errors.js";
@@ -193,7 +194,7 @@ export function createResourceReads(
           try {
             return {
               resource,
-              markdown: loaded.doc.getText("markdown").toString(),
+              markdown: getMarkdownText(loaded.doc).toString(),
             };
           } finally {
             loaded.destroy();

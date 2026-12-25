@@ -8,7 +8,7 @@ ensurePointerEvent();
 import {
   createSheetKeyboardGuard,
   useSheetKeyboardGuard,
-} from "../apps/web/src/features/documents/sheet-keyboard-guard.js";
+} from "@smartdoca/sheet/interactions";
 import { touchScreenQuery } from "../apps/web/src/features/documents/touch-screen.js";
 
 (

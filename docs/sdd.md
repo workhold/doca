@@ -14,6 +14,10 @@ This workflow applies to new work throughout Doca. GitHub Spec Kit 1.0.4 supplie
 
 Judge behavior, not line count. A one-line authorization change is full. A fix that restores specified behavior can be light if it changes no contract or high-risk boundary. Process-only changes may choose full to document adoption, as [this installation](../specs/001-sdd-adoption/spec.md) does. Raise the level and update scope before expanding a task. State the classification reason in the PR; automated checks cannot establish the correct semantic level.
 
+## Assign editor responsibilities before implementation
+
+Follow the [ownership rule](../AGENTS.md#decide-editor-ownership-before-editing) for all levels. Trace each behavior through its caller and actual SDK export. State the responsible repository, reason, public API or gap, and checks for both sides before editing. Include this in the spec or light PR. An editor's own toolbar spacing belongs in its package. The surrounding page width belongs in Doca. For moves, compare behavior, spacing and alignment at identical viewport sizes.
+
 ## Work on a change
 
 1. Inspect the module index, actual source/package exports and applicable skills. Record the current version and distinguish implemented behavior from proposals. Existing user authorization continues across review checkpoints.

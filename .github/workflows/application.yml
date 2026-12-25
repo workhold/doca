@@ -36,6 +36,10 @@ jobs:
           node-version: "22"
       - name: Enable pnpm
         run: corepack enable && corepack prepare pnpm@11.25.0 --activate
+      - name: Verify editor registry pins
+        run: |
+          node --test scripts/tests/editor-package-sources.test.mjs
+          node scripts/verify-editor-package-sources.mjs
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Type check

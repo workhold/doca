@@ -238,7 +238,7 @@ The native container now provides per-origin/user/plugin persistent storage and 
 
 ## Creation resources (SDK 0.1.5)
 
-[Template/material contract](creation-resources.md) defines the implemented zero-default provider registries, versioned consumer matching, tags/search/pagination, material import, document initialization, public clients and injected pickers. The retired template table is retained without migration or default registration; old template APIs and templateId creation are removed under the agreed plan. External providers and store resource management remain separate work.
+[Template/material contract](creation-resources.md) defines the implemented registries with built-in personal and published template providers and no default materials, versioned consumer matching, tags/search/pagination, material import, document initialization, public clients and injected pickers. The retired template table is retained without migration or default registration; old template APIs and templateId creation are removed under the agreed plan. External providers and store resource management remain separate work.
 
 The 0.1.6 source revision adds named source descriptions, multi-source `providerIds`, bounded provider-owned `retrieve`, source metadata in results and picker callbacks, and AI source-discovery/retrieval tools. The agreed query change rejects the former singular `providerId`; resource references retain their `providerId` and stored data is unchanged. Unsupported retrieval never scans browse pages. See the current [resource protocol](creation-resources.md); source verification does not imply npm publication.
 

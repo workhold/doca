@@ -4,7 +4,7 @@ import {
   createSheetPan,
   sheetPanHost,
   type SheetPanHost,
-} from "../apps/web/src/features/documents/sheet-touch-pan.js";
+} from "@smartdoca/sheet/interactions";
 
 function fixture(begin = vi.fn(() => true)) {
   const host: SheetPanHost = {

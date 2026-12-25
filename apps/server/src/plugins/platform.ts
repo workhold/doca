@@ -1,3 +1,4 @@
+import { libraryProvider } from "@core/modules/templates/library-provider.js";
 import { z } from "zod";
 import { monitoringServiceToken, telemetryServiceToken } from "@smartdoca/plugin-sdk/monitoring";
 import {
@@ -351,6 +352,8 @@ export async function providePlatform(
   context.provide(librariesServiceToken, libraries);
   const templates = createTemplatesService(db),
     materials = createMaterialsService(db);
+  for (const scope of ["personal", "published"] as const)
+    context.effect(() => templates.register(libraryProvider(db, scope)));
   context.provide(templatesServiceToken, templates);
   context.provide(materialsServiceToken, materials);
   context.effect(() =>

@@ -262,7 +262,7 @@ function SheetSurface({
       {error && <Feedback message={error} tone="error" />}
       {!session && !error && <p className="empty">正在打开表格模板…</p>}
       {session && (
-        <SpreadsheetEditor colorMode={colorMode}
+        <SpreadsheetEditor maxInlineImageHeight={120} colorMode={colorMode}
           locale={locale}
           currentUserId={currentUserId}
           workbookId={workbookId}

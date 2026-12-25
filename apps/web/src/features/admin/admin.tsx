@@ -11,6 +11,7 @@ import {
 import { defaultLocale, htmlLang, localeLabel, locales } from "@doca/i18n";
 import { AIAdmin } from "@web/features/ai/ai-admin.js";
 import { UploadSettings } from "./upload-settings.js";
+import { TemplateManager } from "../creation-resources/template-library.js";
 import { RegistrationReviews } from "@web/features/admin/registration-reviews.js";
 import type { AccountOptions } from "@web/features/auth/account-fields.js";
 import { AdminAccountEditor } from "@web/features/account/account-settings.js";
@@ -137,6 +138,7 @@ const sectionGroups: {
     group: "admin.group.content" as MessageKey,
     items: [
       { id: "access", label: "admin.access", Icon: LockKeyhole },
+      { id: "templates", label: "templates.manage", Icon: FileText },
     ],
   },
   {
@@ -635,6 +637,7 @@ export function Admin({
             </>
           )}
           {tab === "registration" && <RegistrationReviews />}
+          {tab === "templates" && <TemplateManager admin />}
           {tab === "users" && (
             <>
               <div className="admin-section-heading">

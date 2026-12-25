@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { SpreadsheetEditorHandle } from "@smartdoca/sheet";
-import { attachSheetImageHeight, imageRowHeight } from "@web/features/documents/sheet-image-height.js";
+import { attachSheetImageHeight, imageRowHeight } from "@smartdoca/sheet/interactions";
 
 type Sheet = Parameters<typeof imageRowHeight>[0];
 

@@ -10,9 +10,13 @@ Línea base del contrato: SDK `0.1.9`, contratos `0.1.7`. La creación de docume
 
 ## Manejo de datos existentes
 
-El modelo de recursos implementado elimina la entrada de gestión de plantillas del administrador. `/api/v1/templates` y `/api/v1/admin/templates`El campo de creación del old templateId y el CRUD de la tabla antigua. La tabla document_templates, los índices, las definiciones y los registros permanecen sin cambios. No hay migración, eliminación, conversión, lectura/escritura dual ni registro automático de esa tabla como proveedor. Los campos antiguos desconocidos son rechazados. Los documentos existentes conservan su contenido y activos persistidos. Una versión anterior puede leer la tabla antigua después del rollback; los documentos generados por el nuevo servicio siguen utilizando los modelos nativos actuales.
+La web incluye plantillas personales y publicadas. Los materiales y los elementos personalizados requieren proveedores.
 
-El anfitrión no instala ningún proveedor de plantillas o material por defecto. `doca.documents.create` Es un consumidor de documentos; los consumidores de correo o publicación pertenecen a plugins empresariales. Los almacenes, bibliotecas empresariales, servicios remotos y envolturas de carpetas requieren plugins de recursos instalados. Este servicio no implementa por sí mismo un protocolo de almacenamiento de recursos remoto, la administración de almacenamiento de recursos o contenido oficial.
+## Importar plantillas oficiales
+
+Descarga el JSON y su suma de comprobación de la [versión oficial](https://github.com/workhold/doca-templates/releases/tag/v1.0.0). Como administrador, importa el JSON en Gestión de plantillas, en la sección de plantillas del sistema. Revisa y publica cada borrador. Los miembros pueden crear documentos desde la biblioteca. Cada importación crea copias nuevas. No hay sincronización automática. Retirar una plantilla conserva los documentos existentes.
+
+Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.json.sha256` · [GitHub](https://github.com/workhold/doca-templates)
 
 <a id="services-and-public-boundary"></a>
 

@@ -1,3 +1,4 @@
+import { visitMediaReferences } from "@smartdoca/slate/headless";
 import type { Transaction } from "kysely";
 import type { DB, Schema } from "../../../../db/src/index.js";
 import { enqueueProjection } from "../automation/jobs.js";
@@ -17,21 +18,7 @@ export function textMediaIds(value: string) {
 
 export function documentMediaIds(value: unknown) {
   const ids = new Set<string>();
-  const seen = new Set<unknown>();
-  const visit = (node: unknown) => {
-    if (!node || typeof node !== "object" || seen.has(node)) return;
-    seen.add(node);
-    if (Array.isArray(node)) {
-      node.forEach(visit);
-      return;
-    }
-    const record = node as Record<string, unknown>;
-    for (const key of ["path", "assetId", "src", "url", "resourcePath"]) {
-      if (typeof record[key] === "string") collectUuids(record[key], ids);
-    }
-    for (const child of Object.values(record)) visit(child);
-  };
-  visit(value);
+  visitMediaReferences(value, path => collectUuids(path, ids));
   return ids;
 }
 

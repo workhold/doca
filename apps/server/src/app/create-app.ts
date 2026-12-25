@@ -89,6 +89,7 @@ import { registerAssets } from "../routes/assets.js";
 import { registerBrowserClipper } from "../routes/browser-clipper.js";
 import { authenticateBrowserConnection } from "@core/modules/browser-clipper/access.js";
 import { registerPageState } from "../routes/page-state.js";
+import { registerTemplateLibrary } from "../routes/template-library.js";
 import { registerDocumentPdf } from "../routes/document-pdf.js";
 import { registerExperience } from "../routes/experience.js";
 import { registerIdentity } from "../routes/identity.js";
@@ -566,6 +567,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
   });
   registerPageState(api, db, authenticated);
   registerDocumentPdf(api, db, actor);
+  registerTemplateLibrary(api, db, authenticated, admin);
   const pluginComposition = await composeServerPlugins({
     api,
     db,

@@ -5,7 +5,7 @@ import { Tooltip } from "antd";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RichTextEditorHandle, BlockType } from "@smartdoca/slate";
 import { FONT_FAMILIES } from "@smartdoca/slate";
-import { Editor, Element, Range, Transforms, type Range as SlateRange } from "slate";
+import { Range, Transforms, type Range as SlateRange } from "slate";
 import {
   Undo2,
   Redo2,
@@ -43,13 +43,6 @@ import { DocumentLinkControl } from "@web/features/documents/document-link-contr
 import { FileSourceDialog, FolderFilePicker } from "@web/features/files/files.js";
 import { fileUrl, type FileItem } from "@web/shared/api.js";
 import { documentUploadProblem } from "./document-upload.js";
-
-export function alignParagraph(editor: RichTextEditorHandle["editor"], align: "left" | "center" | "right") {
-  Transforms.setNodes(editor, { align }, {
-    match: (n) => Element.isElement(n) && Editor.isBlock(editor, n),
-    mode: "lowest",
-  });
-}
 
 export function EditorToolbar({
   handle,
@@ -157,17 +150,8 @@ export function EditorToolbar({
     ).map(([name, icon, align]) => ({
       name,
       icon,
-      active:
-        !!handle?.editor.selection &&
-        [
-          ...Editor.nodes(handle.editor, {
-            match: (n) =>
-              !Editor.isEditor(n) && "align" in n && n.align === align,
-            mode: "lowest",
-          }),
-        ].length > 0,
-      action: (h: RichTextEditorHandle) =>
-        alignParagraph(h.editor, align),
+      active: !!handle?.query.isAlignmentActive(align),
+      action: (h: RichTextEditorHandle) => h.commands.alignParagraph(align),
     })),
   ];
   const button = (t: (typeof tools)[number], label = false) => (

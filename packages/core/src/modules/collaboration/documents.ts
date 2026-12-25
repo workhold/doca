@@ -2,7 +2,7 @@ import { checkDocumentSize } from "../access/operation-policy.js";
 import type { Transaction } from "kysely";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { createEditor, Editor, Element, Node, Transforms, type Point } from "slate";
+import { setDocumentTitle, restoreRichValue } from "@smartdoca/slate/headless";
 import {
   Doc,
   applyUpdate,
@@ -47,72 +47,7 @@ export const DOCUMENT_CODECS = {
   presentation: null,
 } as const;
 export const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
-export function setDocumentTitle(runtime: YjsDocument, title: string) {
-  const value = runtime.getValue();
-  const first = value[0];
-  if (first && "type" in first && first.type === "paragraph") {
-    // Use native text replacement so retained title text keeps its marks and
-    // links; newly typed text inherits the format at the replacement point.
-    const editor = createEditor();
-    const inlineTypes = new Set<string>(
-      runtime.inlineCodecs.map((codec) => codec.type),
-    );
-    editor.isInline = (node) =>
-      node.type === "link" || inlineTypes.has(node.type);
-    editor.isVoid = (node) => inlineTypes.has(node.type);
-    editor.children = [structuredClone(first)];
-    const original = Array.from(Node.string(first)),
-      replacement = Array.from(title);
-    let prefix = 0,
-      suffix = 0;
-    while (
-      prefix < original.length &&
-      prefix < replacement.length &&
-      original[prefix] === replacement[prefix]
-    )
-      prefix++;
-    while (
-      suffix < original.length - prefix &&
-      suffix < replacement.length - prefix &&
-      original[original.length - suffix - 1] ===
-        replacement[replacement.length - suffix - 1]
-    )
-      suffix++;
-    const start = original.slice(0, prefix).join("").length;
-    const end = original.slice(0, original.length - suffix).join("").length;
-    const point = (offset: number): Point => {
-      for (const [leaf, path] of Node.texts(editor)) {
-        if (offset <= leaf.text.length) return { path, offset };
-        offset -= leaf.text.length;
-      }
-      return Editor.end(editor, [0]);
-    };
-    const hasAtom = Array.from(Node.descendants(first)).some(
-      ([node]) => Element.isElement(node) && editor.isVoid(node),
-    );
-    Transforms.insertText(
-      editor,
-      hasAtom
-        ? title
-        : replacement.slice(prefix, replacement.length - suffix).join(""),
-      {
-        at: hasAtom
-          ? Editor.range(editor, [0])
-          : { anchor: point(start), focus: point(end) },
-      },
-    );
-    runtime.acceptEditorValue(value, [editor.children[0]!, ...value.slice(1)]);
-  } else
-    runtime.execute({
-      type: "insertBlock",
-      block: {
-        id: randomUUID(),
-        type: "paragraph",
-        title: "h1",
-        children: [{ text: title }],
-      },
-    });
-}
+export { setDocumentTitle } from "@smartdoca/slate/headless";
 export function unb64(value: unknown, max = 1024 * 1024) {
   if (
     typeof value !== "string" ||
@@ -222,42 +157,6 @@ export async function documentAccess(
 }
 // Slate's ordinary edit reconciler cannot insert/delete internal axes or set
 // table columns and merges. Keep text-only edits on the ordinary path.
-function layoutStructure(block: Element) {
-  if (block.type === "columns") return block.children.map((column) => column.id);
-  if (block.type === "table")
-    return {
-      columns: block.columns,
-      merges: block.merges,
-      rows: block.children.map((row) => {
-        if (!Element.isElement(row)) return;
-        return [row.id, ...row.children.map((cell) => Element.isElement(cell) ? cell.id : null)];
-      }),
-    };
-}
-
-function restoreRichValue(candidate: YjsDocument, snapshot: YjsDocument) {
-  const target = snapshot.getValue();
-  const layouts = new Map(
-    target.filter((node) => Element.isElement(node))
-      .filter((block) => block.type === "table" || block.type === "columns")
-      .map((block) => [block.id, layoutStructure(block)]),
-  );
-  // Work only on the isolated candidate. The reconciler inserts each changed
-  // layout as one block with its snapshot IDs. Peers receive one combined delta.
-  const current = candidate.getValue();
-  let removed = false;
-  for (const block of current) {
-    if (!Element.isElement(block) || !layouts.has(block.id)) continue;
-    if (!isDeepStrictEqual(layoutStructure(block), layouts.get(block.id))) {
-      candidate.execute({ type: "deleteBlock", blockId: block.id });
-      removed = true;
-    }
-  }
-  candidate.acceptEditorValue(removed ? candidate.getValue() : current, target);
-  if (!isDeepStrictEqual(candidate.getValue(), target))
-    fail(409, "无法完整恢复此版本，文档未修改", { code: "history_restore_incomplete" });
-}
-
 export function createDocuments(db: DB) {
   return {
     async exchange(
@@ -334,7 +233,9 @@ export function createDocuments(db: DB) {
             try {
               applyUpdate(oldDoc, unb64(snapshot.checkpoint, 16 * 1024 * 1024));
               applyUpdate(nextDoc, encodeStateAsUpdate(doc));
-              restoreRichValue(nextRuntime, oldRuntime);
+              restoreRichValue(nextRuntime, oldRuntime, isDeepStrictEqual);
+              if (!isDeepStrictEqual(nextRuntime.getValue(), oldRuntime.getValue()))
+                fail(409, "无法完整恢复此版本，文档未修改", { code: "history_restore_incomplete" });
               input = {
                 ...input,
                 update: b64(

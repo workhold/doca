@@ -1,9 +1,8 @@
 import { useI18n } from "@web/shared/i18n.js";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { MessageSquare, Paperclip, FileText, Link } from "lucide-react";
+import { Paperclip, FileText, Link } from "lucide-react";
 import type {
-  SpreadsheetEditorHandle,
   SpreadsheetCellObject,
   SpreadsheetCellRange,
 } from "@smartdoca/sheet";
@@ -17,60 +16,6 @@ import {
   type PreviewSource,
 } from "@web/features/documents/document-file-preview.js";
 
-export function SheetSelectionComment({
-  handle,
-  enabled,
-  add,
-}: {
-  handle: SpreadsheetEditorHandle;
-  enabled: boolean;
-  add(): void;
-}) {
-const { t } = useI18n();
-
-  const [rect, setRect] = useState<DOMRect | null>(null);
-  useEffect(() => {
-    let visible = false;
-    const choose = (e: Event) => {
-      const target = e.target as HTMLElement;
-      if (target.closest(".sheet-selection-comment")) return;
-      visible = !!target.closest(".uos-editor__canvas");
-      update();
-    };
-    const update = () => {
-      try {
-        setRect(visible && enabled ? handle.getSelectionRect() : null);
-      } catch {
-        setRect(null);
-      }
-    };
-    document.addEventListener("pointerup", choose, true);
-    document.addEventListener("keyup", choose, true);
-    const timer = setInterval(update, 150);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("pointerup", choose, true);
-      document.removeEventListener("keyup", choose, true);
-    };
-  }, [handle, enabled]);
-  if (!rect || rect.bottom < 160 || rect.top > innerHeight) return null;
-  return createPortal(
-    <button
-      className="sheet-selection-comment"
-      aria-label={t("editor.commentSelection")}
-      title={t("editor.commentSelection")}
-      style={{
-        left: Math.max(8, Math.min(rect.left, innerWidth - 48)),
-        top: Math.max(140, rect.top - 38),
-      }}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={add}
-    >
-      <MessageSquare size={20} />
-    </button>,
-    document.body,
-  );
-}
 export function SheetUserPicker({
   range,
   choose,

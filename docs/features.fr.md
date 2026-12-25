@@ -35,7 +35,7 @@ Cette page a été vérifiée par rapport à la source actuelle pour l’hôte *
 
 - **Notes rapides** a été retiré de l'hôte. Il n'a pas `#/notes` page, `/api/v1/quick-notes` API, `quick_notes` table, ou `quick_note_compilations` table. Le ancien guide est conservé uniquement dans [enregistrements de recherche](research.fr.md); ses interfaces ne peuvent pas être utilisées avec l'hôte actuel. Ce dépôt ne fournit aucune version de plugin Quick-Notes ni aucune garantie concernant les fonctionnalités actuelles.
 - Courrier, calendrier, abonnement, points, facturation, quotas professionnelles et modération du contenu appartiennent aux plugins professionnels indépendants. L’image par défaut ne installe aucune de ces fonctionnalités professionnelles. Le contrôle de la registration et l’audit de sécurité restent des fonctionnalités essentielles.
-- Les modèles, les matériaux, les collections de matériaux et les éléments de document de plugin disposent d’interfaces hôte et de détecteurs, avec **provisionneurs par défaut zéro**Installer un fournisseur correspondant au SDK séparément. La page CRUD de gestion de modèle d'hôte n’est pas disponible. La création de documents vides reste possible sans fournisseur.
+- Le Web inclut les modèles personnels et publiés. Les ressources et éléments personnalisés nécessitent un fournisseur. [Importer les modèles officiels](creation-resources.fr.md)
 - [Exemples](../examples) Soutien au développement et acceptation isolée. L’image par défaut ne les installe pas, et leurs résultats ne valident pas les plugins commerciaux indépendants.
 
 <a id="unavailable-or-requiring-separate-verification"></a>

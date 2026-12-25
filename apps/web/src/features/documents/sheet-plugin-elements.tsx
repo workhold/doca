@@ -1,11 +1,10 @@
+import { captureCustomCell, refreshSheetView } from "@smartdoca/sheet/interactions";
 import { bilingualLocale } from "@doca/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SPREADSHEET_MENU_PATHS } from "@smartdoca/sheet";
 import type {
   SpreadsheetCellRenderer,
   SpreadsheetEditorHandle,
-  SpreadsheetCommentAnchor,
-  SpreadsheetCellRange,
   SpreadsheetMenuExtension,
 } from "@smartdoca/sheet";
 import {
@@ -59,12 +58,7 @@ export function useSheetPluginElements(
     readOnly: !live.current.editable,
     signal: abort.signal,
   });
-  const refresh = () =>
-    live.current.handle
-      ?.getRuntime()
-      ?.univerAPI.getActiveWorkbook()
-      ?.getActiveSheet()
-      .refreshCanvas();
+  const refresh = () => refreshSheetView(live.current.handle);
   const viewRefresh = useMemo(
     () =>
       createElementViewRefresh(
@@ -210,46 +204,11 @@ export function useSheetPluginElements(
       notifyFeedback(t("editor.element.singleCell"), "error");
       return;
     }
-    const anchor: SpreadsheetCommentAnchor | null =
-      handle.captureCommentAnchor();
-    if (!anchor) return;
-    const read = (range: SpreadsheetCellRange) =>
-      handle
-        .getRuntime()
-        ?.univerAPI.getActiveWorkbook()
-        ?.getWorkbook?.()
-        ?.getSheetBySheetId(range.sheetId)
-        ?.getCell(range.startRow, range.startColumn);
-    const original = read(selection);
-    const fingerprint = (cell: ReturnType<typeof read>) =>
-      JSON.stringify({
-        v: cell?.v,
-        f: cell?.f,
-        p: cell?.p,
-        custom: cell?.custom,
-      });
-    const expected = fingerprint(original);
-    const payload = original?.custom?.[SHEET_ELEMENT_PROPERTY];
+    const cell = captureCustomCell(handle, selection, SHEET_ELEMENT_PROPERTY,
+      () => !abort.signal.aborted && live.current.editable && live.current.handle === handle);
+    if (!cell) return;
+    const { payload } = cell;
     const current = isPluginElementPayload(payload) ? payload : null;
-    const target = () => {
-      if (
-        abort.signal.aborted ||
-        !live.current.editable ||
-        live.current.handle !== handle ||
-        handle.getFormatState().editing
-      )
-        throw Error("Editor unavailable");
-      const resolved = handle.resolveCommentAnchor(anchor);
-      if (!resolved || fingerprint(read(resolved)) !== expected)
-        throw Error("Cell changed or removed");
-      const sheet = handle
-        .getRuntime()
-        ?.univerAPI.getActiveWorkbook()
-        ?.getSheets()
-        .find((sheet) => sheet.getSheetId() === resolved.sheetId);
-      if (!sheet) throw Error("Worksheet removed");
-      return sheet.getRange(resolved.startRow, resolved.startColumn, 1, 1);
-    };
     setSession({
       type: payload
         ? typeof payload.type === "string"
@@ -271,21 +230,12 @@ export function useSheetPluginElements(
             next.dataVersion !== current.dataVersion)
         )
           throw Error("Unsupported element version");
-        const range = target();
-        range.setValue({
-          v: next.text,
-          f: null,
-          p: null,
-          t: 1,
-          // Keep the native text projection inside this canvas-backed cell.
-          s: { ...range.getCellStyleData(), tb: 2 },
-          custom: { [SHEET_ELEMENT_PROPERTY]: next },
-        });
+        cell.commit(next, next.text);
       },
       remove:
         payload !== undefined
           ? () => {
-              target().setValue({ v: null, f: null, p: null, custom: null });
+              cell.remove();
             }
           : undefined,
     });

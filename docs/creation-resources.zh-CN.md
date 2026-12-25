@@ -6,9 +6,24 @@
 
 ## 本轮已确认的数据处理
 
-移除管理员模板管理入口、旧 `/api/v1/templates` / `/api/v1/admin/templates` API、旧 `templateId` 创建字段和旧表 CRUD。`document_templates` 表、索引、定义和已有记录保持原状；没有迁移、删除、转换、双读双写，也没有将旧表注册为默认来源。未知旧字段明确拒绝。已创建文档保持自己的持久内容与素材。回退可使用上一版构建读取原表；新资源生成的文档仍是当前原生模型。
+Doca Web 使用新入口管理本地模板。旧接口 /api/v1/templates、/api/v1/admin/templates 和旧创建字段 templateId 继续停用。保留旧 document_templates 表、索引和数据，不读取、写入、转换或注册为来源。
 
-新宿主没有默认模板或素材提供者。只有在线文档消费者 `doca.documents.create`，没有邮箱/公众号等业务消费者。官方商城、企业库、网络服务或文件夹包装需要另装资源插件。本轮未实现商城远端协议、商城资源后台或官方内容。
+## 本地模板库
+
+宿主通过 templates.v1 注册 doca.templates.personal（仅本人可见）和 doca.templates.system（仅已发布副本），与插件来源并存。初始为空。没有默认素材提供者。通过创作选择类型时，首张加号卡片创建空白文档，沿用原父节点与知识库。右上角的模板库可跨五种类型浏览。文档类型与场景分类独立。选择模板后仍使用下文的原生契约和内容版本。
+
+Web 登录后使用 /api/v1/template-library/ 下的 POST 接口。list 按 personal、system、reviews 分页，支持类型和标题筛选，后两种仅管理员可用。read 和修改操作核对 ID 与修订。snapshot 需要文档编辑权限，仅复制服务端已保存的原生正文。save 可保存为个人模板或管理员草稿。提交时冻结当前副本。审核通过后发布独立副本，驳回需填写原因。编辑已发布模板会转回草稿。移除模板不改变审核快照和已创建文档。
+
+管理员可手动导入从独立仓库 Release 下载或自行维护的 JSON 包。第一版包含 version 数字 1 和 templates 数组，每包 1 至 50 个模板，总大小上限 8 MiB。各项包含 title、category、summary、format 和原生 content。全包通过校验后一次性写入草稿。系统模板预览支持导出相同结构的单模板包。不自动联网或覆盖。当前本地模板要求正文可独立使用，上传素材引用会被拒绝。卡片预览展示内容摘录，详情使用原生预览。详见[数据库升级规范](database-schema-evolution.zh-CN.md)。
+
+## 接入官方模板
+
+1. Doca 0.3.38 对应[官方模板包 v1.0.0](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)。下载同一版本的 `doca-templates.json` 和 `doca-templates.json.sha256`，在下载目录执行 `sha256sum -c doca-templates.json.sha256`。macOS 使用 `shasum -a 256 -c doca-templates.json.sha256`。校验失败请重新下载。内网站点可将已核验的 JSON 转交管理员。
+2. 管理员在 Web 管理后台打开「内容与治理 → 模板管理 → 系统模板 → 导入模板包 (.json)」，选择 JSON 文件。无需安装插件或配置 GitHub 令牌。首包导入后会新增五份草稿，包括项目周报、决策会议纪要、活动预算跟踪表、团队复盘画布和项目启动会。逐个预览，按需修改后点击「发布」。
+3. 用普通成员账号打开右上角「模板库」，选择类型，点击「使用此模板」，确认新文档可以编辑。如果找不到，请清空筛选并检查模板是否已发布。
+4. 站点不会自动同步。重复导入会新增草稿。更新前先从旧模板预览导出备份，核对并发布新版后再下架旧版。下架不影响已创建的文档。
+
+自行补充模板请参阅[制作与投稿指南](https://github.com/workhold/doca-templates/blob/main/CONTRIBUTING.md)。导入失败时请检查包版本、条数、体积、素材引用和原生正文格式。单项正文序列化后上限为 760 KiB，Markdown 文本上限为 512 KiB。
 
 ## 服务与公共边界
 

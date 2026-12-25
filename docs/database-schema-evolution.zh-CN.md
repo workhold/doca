@@ -2,6 +2,10 @@
 
 [English](database-schema-evolution.md) · **简体中文** · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## 本地模板库
+
+0.3.37 后获准在当前代际通过 createCurrentStructure 和 schemaEvolution 增加 local_templates、template_reviews 两张空表及索引。保留 document_templates 和既有记录，不迁移或读写旧模板。升级前备份数据库和文件，统一更新服务和 Web。启动失败时事务回滚。降级前保全后续写入，单独评审恢复方案。见[验证范围](../specs/101-template-library/validation.md)。
+
 ## 文档历史快照降采样（0.3.36 之后）
 
 当前代际通过最新 DDL 和 `schemaEvolution` 增加 `settings.history_sampling`、`settings.history_revision`，新旧站点均从 0 开始，默认全量。新增可空 `document_versions.sampling_revision`，历史 NULL 表示永不降采样。首次安装该字段时补排超过 20 条的积压任务。已安装字段丢失须停止审查。归档文件、索引和恢复元数据保持原样，旧版十条预留须重新核验。单条预留使用 batch v2，文件仍为 v1。

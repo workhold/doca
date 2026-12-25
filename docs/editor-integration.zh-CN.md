@@ -32,13 +32,15 @@ Slate、Markdown、Sheet、Canvas 和 Slides 的 React 编辑器提供可选的 
 
 ## 已安装包与宿主适配
 
+Doca 0.3.38 固定使用下列 npm 发布版本。参阅[接入与验证记录](../specs/102-official-templates-release/validation.md)。
+
 | 格式 | 当前安装包 | 宿主入口 |
 | --- | --- | --- |
-| 富文本 | @smartdoca/slate 0.4.43 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
-| 表格 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| 画布 | @smartdoca/canvas 0.5.25 | canvas-editor.tsx |
-| 幻灯片 | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
+| 富文本 | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
+| 表格 | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
+| 画布 | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
+| 幻灯片 | @smartdoca/slides 0.3.0-alpha.9 | presentation-editor.tsx |
 
 入口位于 [文档 feature](../apps/web/src/features/documents)。包负责模型、编辑命令、撤销、格式渲染、选择与转换；宿主负责身份、ACL、上传下载、引用、用户卡片、导航、评论和协同连接。语言只影响界面，不翻译用户正文，不重建编辑器。
 
@@ -110,7 +112,7 @@ Sheet 0.2.11 实际导出 `SpreadsheetViewPreferences`、`isSpreadsheetViewPrefe
 
 Slate 0.4.39 的 Mermaid 原生源码沿用这套代码选区方法。点击源码评论可以在当前页面打开源码面板并定位。整幅图沿用宿主的媒体评论入口和整块锚点。
 
-模板、素材和文档元素由已安装提供者贡献，默认没有提供者。富文本原子行内和表格整单元格插件元素已实现，不提供通用块或表格浮动对象。见[元素契约](plugin-editor-elements.zh-CN.md)和[模板素材](creation-resources.zh-CN.md)。
+Web 内置个人模板和已发布的系统模板。素材与插件文档元素仍需安装提供者。富文本原子行内和表格整单元格插件元素已实现，不提供通用块或表格浮动对象。见[元素契约](plugin-editor-elements.zh-CN.md)和[模板素材](creation-resources.zh-CN.md)。
 
 ## 验证范围
 

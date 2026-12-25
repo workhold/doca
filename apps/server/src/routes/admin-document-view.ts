@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Type, type Static } from "@sinclair/typebox";
 import { sql } from "kysely";
@@ -175,7 +176,7 @@ async function preview(
     try {
       return {
         format: doc.format,
-        markdown: loaded.doc.getText("markdown").toString(),
+        markdown: getMarkdownText(loaded.doc).toString(),
       };
     } finally {
       loaded.destroy();

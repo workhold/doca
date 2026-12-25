@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import { randomUUID } from "node:crypto";
 import { encodeStateVector, encodeStateAsUpdate } from "@smartdoca/slate/yjs";
 import {
@@ -46,7 +47,7 @@ export async function appendImportedContent(
     try {
       if (!loaded.epochId) fail(409, "clipper_target_uninitialized");
       const vector = markdownVector(loaded.doc);
-      const text = loaded.doc.getText(MARKDOWN_CODEC.textRoot);
+      const text = getMarkdownText(loaded.doc);
       text.insert(text.length, "\n\n" + markdown);
       return await createDocuments(db).exchange(actor, id, {
         update: b64(markdownUpdate(loaded.doc, vector)),

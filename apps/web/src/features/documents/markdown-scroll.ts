@@ -1,3 +1,4 @@
+import { markdownScrollRanges } from "@smartdoca/markdown";
 export type ScrollRange = {
   top: number;
   height: number;
@@ -20,14 +21,6 @@ export function markdownScrollTarget(
     : "outer";
 }
 
-function range(el: HTMLElement): ScrollRange {
-  return {
-    top: el.scrollTop,
-    height: el.clientHeight,
-    contentHeight: el.scrollHeight,
-  };
-}
-
 /** View-only host scroll chaining. Never changes editor selection, mode or content. */
 export function attachMarkdownScroll(container: HTMLElement) {
   const outer = container.closest<HTMLElement>(".main-scroll");
@@ -39,25 +32,9 @@ export function attachMarkdownScroll(container: HTMLElement) {
       !(target instanceof Element)
     )
       return;
-    const pane = target.closest<HTMLElement>(".editor-pane, .preview-pane");
-    if (
-      !pane ||
-      !container.querySelector(".markdown-sdk-container")?.contains(pane)
-    )
-      return;
-    const inner: ScrollRange[] = [];
-    // Nested code/diagram scroll areas retain their own scroll until their end.
-    for (
-      let el: HTMLElement | null =
-        target instanceof HTMLElement ? target : target.parentElement;
-      el && pane.contains(el);
-      el = el.parentElement
-    ) {
-      if (/^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowY))
-        inner.push(range(el));
-      if (el === pane) break;
-    }
-    if (markdownScrollTarget(delta, range(outer!), inner) !== "outer") return;
+    const inner = markdownScrollRanges(container, target);
+    if (!inner) return;
+    if (markdownScrollTarget(delta, { top: outer!.scrollTop, height: outer!.clientHeight, contentHeight: outer!.scrollHeight }, inner) !== "outer") return;
     event.preventDefault();
     // No smooth animation: wheel/trackpad deltas already provide continuous movement.
     outer!.scrollTop = Math.max(0, outer!.scrollTop + delta);

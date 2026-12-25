@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import * as Y from "yjs";
 import {
   createHostMarkdownSession,
@@ -7,7 +8,7 @@ import {
 /** Receive the authoritative checkpoint before creating any local CRDT items. */
 export function createMarkdownReplica() {
   const doc = new Y.Doc();
-  const text = doc.getText("markdown");
+  const text = getMarkdownText(doc);
   let session: ReturnType<typeof createHostMarkdownSession> | undefined;
   return {
     doc,

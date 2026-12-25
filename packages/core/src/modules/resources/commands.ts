@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import {
   checkCreation,
   requireCapability,
@@ -292,7 +293,7 @@ export function createResourceCommands(
           const loaded = await restoreMarkdown(ctx.tx, id);
           try {
             if (loaded.state) {
-              const text = loaded.doc.getText("markdown"),
+              const text = getMarkdownText(loaded.doc),
                 first = text.toString().split("\n", 1)[0]!;
               const edit = markdownTitleReplacement(first, clean(title));
               loaded.doc.transact(() => {
@@ -961,7 +962,7 @@ export function createResourceCommands(
             if (x.format === "markdown") {
               const original = await restoreMarkdown(ctx.tx, x.id);
               try {
-                let text = original.doc.getText("markdown").toString();
+                let text = getMarkdownText(original.doc).toString();
                 for (const [before, after] of assetMapping)
                   text = text.split(`](${before})`).join(`](${after})`);
                 if (x.id === id)

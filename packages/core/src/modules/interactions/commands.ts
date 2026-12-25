@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import {
   createMarkdownTextAnchor,
   resolveMarkdownTextAnchor,
@@ -321,7 +322,7 @@ export function createInteractions(
               } catch {
                 fail(400, "Markdown 评论位置或版本无效");
               }
-              const text = loaded.doc.getText("markdown");
+              const text = getMarkdownText(loaded.doc);
               const range = resolveMarkdownTextAnchor(
                 loaded.doc,
                 text,

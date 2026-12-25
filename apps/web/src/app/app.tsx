@@ -248,7 +248,7 @@ function WorkspaceApp() {
   const importInput = useRef<HTMLInputElement>(null);
   const localImportRequest = useRef<DocumentCreateRequest | null>(null);
   const importInFlight = useRef(false);
-  const [templateFormat, setTemplateFormat] = useState<Resource["format"] | null>(null);
+  const [templateFormat, setTemplateFormat] = useState<Resource["format"] | "library" | "personal" | null>(null);
   const [siteLogoUrl, setSiteLogoUrl] = useState<string | null>(null),
     [fatal, setFatal] = useState(""),
     [navigationOpen, setNavigationOpen] = useState(false),
@@ -331,6 +331,7 @@ function WorkspaceApp() {
       active = false;
     };
   }, [hash, bootstrap?.user?.id]);
+  useEffect(() => setTemplateFormat(null), [hash, bootstrap?.user?.id]);
   const mobileResourceId = /^#\/m\/r\/([a-f0-9-]{36})(?:\?|$)/.exec(hash)?.[1],
     mobileShell = !!mobileResourceId,
     resourceId = mobileResourceId ?? /^#\/r\/([a-f0-9-]{36})(?:\?|$)/.exec(hash)?.[1],
@@ -1463,6 +1464,14 @@ function WorkspaceApp() {
   // language choice in the account menu.
   const headerTools = user ? (
     <div className="global-header-tools">
+      {!workspaceOffline && !documentHeader && (["home", "documents", "libraries"].includes(scope) || currentLibraryId) && (
+        <button className="tl-entry" aria-label={t("templates.library")} title={t("templates.library")} onClick={() => {
+          setCreation({ kind: "document", parentId: null, libraryId: currentLibraryId ?? null });
+          setTemplateFormat("library");
+        }}>
+          <LayoutGrid size={16} aria-hidden />{!compactWorkspace && <span>{t("templates.library")}</span>}
+        </button>
+      )}
       {compactWorkspace ? (
         <>
           <details className="menu compact-create-menu" ref={compactCreateMenu}>
@@ -1865,6 +1874,10 @@ function WorkspaceApp() {
                       <DocumentModeSwitch />
                       {user && (
                         <DocumentMore
+                          openTemplates={() => {
+                            setCreation({ kind: "document", parentId: null, libraryId: currentLibraryId ?? null });
+                            setTemplateFormat("personal");
+                          }}
                           entryChanged={async () => {
                             await reload();
                           }}
@@ -2048,6 +2061,7 @@ function WorkspaceApp() {
       )}
       {templateFormat && (
         <TemplatePicker
+          key={user?.id}
           format={templateFormat}
           parentId={creation.parentId}
           libraryId={creation.libraryId}

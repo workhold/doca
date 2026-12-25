@@ -10,13 +10,15 @@
 
 ## インストールされたパッケージとホストアダプター
 
+Doca 0.3.38 は以下の npm 公開版に固定しています。
+
 | フォーマット | パッケージのインストール | ホストエントリ |
 | --- | --- | --- |
-| リッチテキスト | @smartdoca/slate 0.4.43 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
-| スプレッドシート | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| キャンバス | @smartdoca/canvas 0.5.25 | canvas-editor.tsx |
-| スライド | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
+| リッチテキスト | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
+| スプレッドシート | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
+| キャンバス | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
+| スライド | @smartdoca/slides 0.3.0-alpha.9 | presentation-editor.tsx |
 
 記録はここにあります [文書の特徴](../apps/web/src/features/documents)パッケージにはモデル、編集コマンド、元に戻す機能、レンダリング、選択範囲、変換機能があります。ホストにはアイデンティティ、ACL、アップロード/ダウンロード、参照情報、ユーザーカード、ナビゲーション、コメント、共同編集機能が含まれます。ロケールの更新は、コンテンツを翻訳したりエディターを再構築したりすることなく、Chromeを更新します。
 
@@ -84,7 +86,7 @@ Find/replaceはエディターモデルやネイティブ機能を使用しま�
 
 永続的なアンカーはライブカーソルとは異なります。全5つの形式でコンテンツコメントが提供されます。スプレッドシートは安定した行/列IDと、ネイティブなキャプチャ/解決/表示方法を使用し、構造的な変更や削除されたターゲットは検証されます。不明なプラグイン要素は、サポートされていないプレースホルダを持つ不透明なデータを保持し、自動的な変換や削除は行われません。
 
-インストールされたプロバイダーはテンプレート、資料、文書要素を提供し、デフォルトのプロバイダーは存在しない。豊富な原子型インライン要素およびスプレッドシート全体の要素が実装されているが、一般的なブロックや浮動スプレッドシートオブジェクトは利用できない。詳細はこちら [エレメント契約](plugin-editor-elements.ja.md) そして [創造リソース](creation-resources.ja.md).
+Web には個人用と公開済みのテンプレートがあります。素材やカスタム要素にはプロバイダーが必要です。豊富な原子型インライン要素およびスプレッドシート全体の要素が実装されているが、一般的なブロックや浮動スプレッドシートオブジェクトは利用できない。詳細はこちら [エレメント契約](plugin-editor-elements.ja.md) そして [創造リソース](creation-resources.ja.md).
 
 <a id="verification-scope"></a>
 

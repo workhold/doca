@@ -3,7 +3,7 @@ import {
   createSheetDoubleTap,
   SHEET_DOUBLE_TAP_DISTANCE,
   SHEET_DOUBLE_TAP_INTERVAL,
-} from "../apps/web/src/features/documents/sheet-double-tap.js";
+} from "@smartdoca/sheet/interactions";
 
 const tap = (taps: ReturnType<typeof createSheetDoubleTap>, at: number, x = 100, y = 200) => {
   taps.press(x, y, at);

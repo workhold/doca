@@ -227,25 +227,33 @@ try {
           }
           return { green, blue };
         };
+        // The zoom label can update before WebKit has painted the new canvas.
+        async function paintedColors(label: string, ready: (colors: {green: number; blue: number}) => boolean) {
+          const deadline = Date.now() + 4000;
+          let colors = await readColors(label);
+          while (!ready(colors) && Date.now() < deadline) {
+            await page.waitForTimeout(80);
+            colors = await readColors(label);
+          }
+          assert.ok(ready(colors), JSON.stringify(colors));
+        }
+        const bothCards = ({green, blue}: {green: number; blue: number}) => green > 400 && blue > 400;
         const zoomSelector = ".zoom-controls .zoom-value";
         await page.waitForFunction((selector) => {
           const value = Number.parseInt(document.querySelector(selector)?.textContent ?? "", 10);
           return value > 0 && value < 25;
         }, zoomSelector);
         const initialZoom = await page.locator(zoomSelector).innerText();
-        const initial = await readColors("canvas-wide-initial");
-        assert.ok(initial.green > 400 && initial.blue > 400, JSON.stringify(initial));
+        await paintedColors("canvas-wide-initial", bothCards);
         await page.getByRole("button", { name: /^(Zoom in|放大)$/ }).click();
         await page.waitForFunction(({ selector, zoom }) => document.querySelector(selector)?.textContent !== zoom, { selector: zoomSelector, zoom: initialZoom });
         await fit.click();
         await page.waitForFunction(({ selector, zoom }) => document.querySelector(selector)?.textContent === zoom, { selector: zoomSelector, zoom: initialZoom });
-        const refit = await readColors("canvas-wide-refit");
-        assert.ok(refit.green > 400 && refit.blue > 400, JSON.stringify(refit));
+        await paintedColors("canvas-wide-refit", bothCards);
         await page.goto(origin + "/#/m/r/" + wideCanvas.id + "?find=Doca+viewport+target");
         await page.reload();
         await fit.waitFor({ state: "visible" });
-        const search = await readColors("canvas-search");
-        assert.ok(search.blue > 1_000 && search.green === 0, JSON.stringify(search));
+        await paintedColors("canvas-search", ({blue,green}) => blue > 1_000 && green === 0);
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.goto(origin + "/#/r/" + canvas.id);
         await page.reload();

@@ -1,3 +1,4 @@
+import { visitSceneResources, scenePlainText } from "@smartdoca/canvas/model";
 import { canvasInlineElements } from "../canvas-inline.js";
 import { indexDocumentReferences } from "../references.js";
 import { checkDocumentSize } from "../../access/operation-policy.js";
@@ -336,12 +337,7 @@ export async function exchangeSurface(
       const value = model.getValue();
       contentBytes = Buffer.byteLength(JSON.stringify(value));
       validateJSON(value);
-      const collect = (n: any): string =>
-        [
-          typeof n.text === "string" ? n.text : "",
-          ...(n.children ?? []).map(collect),
-        ].join("\n");
-      text = collect(value.scene);
+      text = scenePlainText(value.scene);
       embeddedMedia = textMediaIds(JSON.stringify(value));
       const references = new Map<string, boolean>();
       const resource = (r: any) => {
@@ -357,18 +353,15 @@ export async function exchangeSurface(
           references.get(r.path) === true || r.kind === "image",
         );
       };
-      const assets = (n: any) => {
-        if (n.tag === "Image") {
-          if (!/^[a-f0-9-]{36}$/i.test(n.data?.resourcePath ?? ""))
+      visitSceneResources(value.scene, {
+        resource,
+        image(node) {
+          const path = (node.data as { resourcePath?: unknown } | undefined)?.resourcePath;
+          if (typeof path !== "string" || !/^[a-f0-9-]{36}$/i.test(path))
             fail(400, "图片必须通过本系统上传");
-          references.set(n.data.resourcePath, true);
-        }
-        if (n.data?.kind === "attachment") resource(n.data.resource);
-        for (const block of n.data?.richText?.value ?? [])
-          if (block.resource) resource(block.resource);
-        (n.children ?? []).forEach(assets);
-      };
-      assets(value.scene);
+          references.set(path, true);
+        },
+      });
       if (references.size) {
         const stored = await tx
           .selectFrom("assets")

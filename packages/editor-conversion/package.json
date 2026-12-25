@@ -1,0 +1,20 @@
+{
+  "name": "@doca/editor-conversion",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/pdf.ts"
+  },
+  "dependencies": {
+    "@smartdoca/slate": "0.4.44",
+    "@smartdoca/markdown": "0.4.10",
+    "pdfjs-dist": "5.7.284"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  }
+}

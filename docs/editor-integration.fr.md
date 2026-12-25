@@ -10,13 +10,15 @@ C’est le document source d’intégration pour les cinq éditeurs ; les sous-p
 
 ## Pacques installés et adaptateurs hôte
 
+Doca 0.3.38 utilise ces versions précises de npm.
+
 | Format | Pacote installé | Entrée hôte |
 | --- | --- | --- |
-| Texte enrichi | @smartdoca/slate 0.4.43 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
-| Feuille de calcul | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| Canevas | @smartdoca/canvas 0.5.25 | canvas-editor.tsx |
-| Diapositives | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
+| Texte enrichi | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
+| Feuille de calcul | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
+| Canevas | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
+| Diapositives | @smartdoca/slides 0.3.0-alpha.9 | presentation-editor.tsx |
 
 Les entrées sont dans [caractéristique du document](../apps/web/src/features/documents). Les packages contiennent les modèles, les commandes d'édition, l'opération annuler, la rendu, les sélections et la conversion. Le hôte possède l'identité, les ACL, les téléchargements/déchargements, les références, les cartes utilisateur, la navigation, les commentaires et le transport de collaboration. Les mises à jour locales mettent à jour Chrome sans traduire le contenu ni reconstruire l'éditeur.
 
@@ -84,7 +86,7 @@ L’import crée un nouveau document et une nouvelle ligne de succession, et rem
 
 Les ancres permanentes diffèrent des curseurs en temps réel. Tous les cinq formats fournissent des commentaires de contenu. La feuille de calcul utilise des identifiants de ligne/colonne stables et des méthodes de capture/ résolution/revélation natives ; les modifications structurelles et les cibles supprimées sont validées. Les éléments d’extension inconnus conservent des données opaques avec un placeholder non supporté, sans conversion ou suppression automatique.
 
-Les fournisseurs installés fournissent des modèles, des matériaux et des éléments de document, sans aucun fournisseur par défaut. Les éléments atomiques intégrés et les éléments de feuille de calcul complète sont implémentés ; les blocs généraux et les objets flottants de feuille de calcul ne sont pas disponibles. Voir [Contrat d'élément](plugin-editor-elements.fr.md) et [ressources de création](creation-resources.fr.md).
+Le Web inclut les modèles personnels et publiés. Les ressources et éléments personnalisés nécessitent un fournisseur. Les éléments atomiques intégrés et les éléments de feuille de calcul complète sont implémentés ; les blocs généraux et les objets flottants de feuille de calcul ne sont pas disponibles. Voir [Contrat d'élément](plugin-editor-elements.fr.md) et [ressources de création](creation-resources.fr.md).
 
 <a id="verification-scope"></a>
 

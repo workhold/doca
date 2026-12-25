@@ -10,13 +10,15 @@ Este es el documento de origen de integración para los cinco editores; los subp
 
 ## Paquetes instalados y adaptadores de host
 
+Doca 0.3.38 utiliza estas versiones exactas de npm.
+
 | Formato | Paquete instalado | Entrada del host |
 | --- | --- | --- |
-| Texto enriquecido | @smartdoca/slate 0.4.43 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
-| Hoja de cálculo | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| Lienzo | @smartdoca/canvas 0.5.25 | canvas-editor.tsx |
-| Diapositivas | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
+| Texto enriquecido | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
+| Hoja de cálculo | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
+| Lienzo | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
+| Diapositivas | @smartdoca/slides 0.3.0-alpha.9 | presentation-editor.tsx |
 
 Las entradas están en… [característica del documento](../apps/web/src/features/documents). Los paquetes poseen modelos, comandos de edición, deshacer, renderizado, selecciones y conversión. El host posee identidad, ACLs, subidas/bajadas, referencias, tarjetas de usuario, navegación, comentarios y transporte de colaboración. Las actualizaciones de idioma actualizan Chrome sin traducir el contenido ni reconstruir el editor.
 
@@ -84,7 +86,7 @@ La importación crea un nuevo documento y su línea de descendencia, y vuelve a 
 
 Los anclajes permanentes difieren de los punteros en tiempo real. Los cinco formatos ofrecen comentarios de contenido. Hoja de cálculo utiliza IDs estables de filas/columnas y métodos nativos de captura/resolución/revelación; los cambios estructurales y los objetivos eliminados se validan. Los elementos desconocidos del complemento conservan datos opacos con un espaciador no soportado, sin conversión ni eliminación automática.
 
-Los proveedores instalados aportan plantillas, materiales y elementos de documento, sin proveedores por defecto. Se implementan elementos atómicos en línea y hojas de cálculo completas; los bloques generales y los objetos flotantes de hoja de cálculo no están disponibles. Ver [Contrato de elemento](plugin-editor-elements.es.md) y [recursos de creación](creation-resources.es.md).
+La web incluye plantillas personales y publicadas. Los materiales y los elementos personalizados requieren proveedores. Se implementan elementos atómicos en línea y hojas de cálculo completas; los bloques generales y los objetos flotantes de hoja de cálculo no están disponibles. Ver [Contrato de elemento](plugin-editor-elements.es.md) y [recursos de creación](creation-resources.es.md).
 
 <a id="verification-scope"></a>
 

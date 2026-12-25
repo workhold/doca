@@ -757,6 +757,29 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     social_registration?: string;
   };
   resources: Resource;
+  local_templates: {
+    id: string;
+    owner_id: string;
+    state: "personal" | "draft" | "published" | "archived" | "removed" | "submission";
+    format: Resource["format"];
+    title: string;
+    category: string;
+    summary: string;
+    content: string;
+    preview: string;
+    revision: number;
+    updated_at: string;
+  };
+  template_reviews: {
+    id: string;
+    template_id: string;
+    revision: number;
+    state: "pending" | "approved" | "rejected";
+    reason: string;
+    reviewer_id: string | null;
+    submitted_at: string;
+    reviewed_at: string | null;
+  };
   document_templates: {
     id: string;
     format: Resource["format"];

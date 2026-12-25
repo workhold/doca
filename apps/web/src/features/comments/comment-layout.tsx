@@ -1,8 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-import { ReactEditor } from "slate-react";
 import type { RichTextEditorHandle } from "@smartdoca/slate";
 import type { YjsDocument } from "@smartdoca/slate/yjs";
-import { slatePoint } from "@web/features/documents/editor-presence.js";
+import { slatePoint, textCaret } from "@smartdoca/slate";
 import { resolveRichAnchor } from "@core/modules/documents/codecs/rich-anchor.js";
 import { placeCommentCards } from "@web/features/comments/comment-position.js";
 import { richBlockElement } from "./rich-block-element.js";
@@ -47,11 +46,7 @@ export function CommentCards({
             } else {
               const point = p && slatePoint(editor, p.blockId, p.start);
               if (point) {
-                const range = ReactEditor.toDOMRange(editor, {
-                  anchor: point,
-                  focus: point,
-                });
-                target = (range.getClientRects()[0]?.top ?? top) - top;
+                target = (textCaret(editor, point)?.top ?? top) - top;
               }
             }
           } catch {

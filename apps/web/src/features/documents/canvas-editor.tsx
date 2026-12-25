@@ -363,26 +363,6 @@ export default function CanvasDocument({
     <section
       ref={commentHost}
       className={`surface-editor canvas-document${embedded ? " mobile-canvas-document" : ""}`}
-      onKeyDownCapture={(event) => {
-        // Native contenteditable history is replaced during CRDT projection.
-        // Route text-input shortcuts to the package's own session undo stack.
-        if (
-          !editable ||
-          !handle ||
-          event.nativeEvent.isComposing ||
-          !(event.target instanceof HTMLElement) ||
-          !event.target.isContentEditable ||
-          !event.target.closest(".doca-canvas") ||
-          !(event.metaKey || event.ctrlKey) ||
-          event.altKey ||
-          event.key.toLowerCase() !== "z"
-        )
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.shiftKey) handle.redo();
-        else handle.undo();
-      }}
     >
       <OfflineEditingNotice editable={!!user && editable} connected={sync.connected} />
       <DocumentSaveShortcut

@@ -15,7 +15,7 @@ import {
   replaceMarkdownPaste,
   trackMarkdownPaste,
   type PastedMarkdown,
-} from "../apps/web/src/features/documents/markdown-paste.js";
+} from "@smartdoca/slate";
 
 const markdown = [
   "## Heading",

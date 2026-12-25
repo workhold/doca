@@ -36,9 +36,7 @@ const web = builtWeb ? undefined : await createServer({
   plugins: [{ name: 'qa-sheet-handle', enforce: 'pre', transform(source, id) {
     if (id.split('?')[0]?.endsWith('/features/documents/spreadsheet-editor.tsx')) {
       const observed = source.replace('onReady={setHandle}', 'onReady={h => { (window as any).__qaSheet = h; setHandle(h); }}');
-      return process.env.DOCA_QA_REPRO === '1'
-        ? observed.replace('void revealSheetComment(handle, a).catch((error) => setError(error.message));', 'handle.revealCommentAnchor(a);')
-        : observed;
+      return observed;
     }
   } }],
   server: { host: '127.0.0.1', port, strictPort: true, hmr: false, proxy: { '/api': { target: `http://127.0.0.1:${address.port}`, ws: true } } },

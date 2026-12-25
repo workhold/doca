@@ -1,3 +1,4 @@
+import { startCellEditing } from "@smartdoca/sheet/interactions";
 import { useCallback, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import type { SpreadsheetEditorHandle } from "@smartdoca/sheet";
@@ -21,31 +22,6 @@ export const quickEditReturns = (
   opened: DocumentMode,
   current: DocumentMode | undefined,
 ): boolean => current === opened;
-
-/** The engine's own operation for opening the selected cell, which its double click runs. */
-const SHOW_CELL_EDITOR = "sheet.operation.set-cell-edit-visible";
-/** The engine names its input events; this one is a double click. */
-const DOUBLE_CLICK = 3;
-
-/**
- * Opens the selected cell for editing in the engine, as a double click on that cell would.
- * The answer is false when nothing could be opened.
- */
-export async function startCellEditing(
-  handle: SpreadsheetEditorHandle,
-): Promise<boolean> {
-  const api = handle.getRuntime()?.univerAPI;
-  const unitId = api
-    ?.getActiveWorkbook()
-    ?.getWorkbook?.()
-    ?.getUnitId();
-  if (!api || !unitId) return false;
-  return api.executeCommand<object, boolean>(SHOW_CELL_EDITOR, {
-    visible: true,
-    eventType: DOUBLE_CLICK,
-    unitId,
-  });
-}
 
 /**
  * Editing one cell from view mode: the document leaves reading for the cell's editing and goes back to

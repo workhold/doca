@@ -1,43 +1,18 @@
+import { selectedTextRange, textRangeRects, selectionBounds, selectMediaNode, mediaSelector, selectedMediaSelector } from "@smartdoca/slate";
 import { AIReferenceButton } from "@web/features/ai/ai-context.js";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { MessageSquare } from "lucide-react";
 import { useI18n } from "@web/shared/i18n.js";
-import { Element, Range, Transforms } from "slate";
-import { ReactEditor } from "slate-react";
+import { Range } from "slate";
 import type { CodeSelection, RichTextEditorHandle } from "@smartdoca/slate";
 import type { YjsDocument } from "@smartdoca/slate/yjs";
 import type { Comment } from "@web/shared/api.js";
 import { resolveRichAnchor } from "@core/modules/documents/codecs/rich-anchor.js";
-import { slatePoint } from "@web/features/documents/editor-presence.js";
+import { slatePoint } from "@smartdoca/slate";
 import { richBlockElement } from "./rich-block-element.js";
 
-const mediaCommentTargets = [".sk-image", ".sk-video", ".sk-attachment", ".sk-diagram-figure", ".sk-mermaid-figure"];
-const mediaSelector = mediaCommentTargets.join(", ");
-const selectedMediaSelector = mediaCommentTargets.map(target => `${target}.is-selected`).join(", ");
-
-// Readonly Slate does not always mirror the browser selection into editor.selection.
-export function selectedTextRange(
-  editor: RichTextEditorHandle["editor"],
-  host: HTMLElement | null,
-) {
-  const selection = window.getSelection();
-  if (
-    !selection ||
-    selection.isCollapsed ||
-    !host?.contains(selection.anchorNode) ||
-    !host.contains(selection.focusNode)
-  )
-    return null;
-  try {
-    return ReactEditor.toSlateRange(editor, selection, {
-      exactMatch: false,
-      suppressThrow: true,
-    });
-  } catch {
-    return null;
-  }
-}
+export { selectedTextRange } from "@smartdoca/slate";
 export function SelectionCommentAction({
   host,
   handle,
@@ -56,17 +31,7 @@ export function SelectionCommentAction({
     [rect, setRect] = useState<{ left: number; top: number; code?: CodeSelection } | null>(null);
   const picked = useRef<HTMLElement | null>(null);
   const selectMedia = (el: HTMLElement) => {
-    const editor = handle.current?.editor;
-    if (!editor) return;
-    const slateNode =
-      el.closest<HTMLElement>('[data-slate-node="element"]') ?? el;
-    try {
-      const node = ReactEditor.toSlateNode(editor, slateNode);
-      if (!Element.isElement(node)) return;
-      Transforms.select(editor, ReactEditor.findPath(editor, node));
-    } catch {
-      /* The image node can unmount between the click and the action. */
-    }
+    if (handle.current) selectMediaNode(handle.current.editor, el);
   };
   useEffect(() => {
     let frame = 0;
@@ -114,8 +79,7 @@ export function SelectionCommentAction({
           setRect(null);
           return;
         }
-        const range = ReactEditor.toDOMRange(e, selection),
-          r = range.getBoundingClientRect();
+        const r = selectionBounds(e, selection);
         setRect(
           r.height && r.bottom > 0
             ? {
@@ -326,9 +290,7 @@ export function CommentHighlights({
             const anchor = slatePoint(e, p.blockId, p.start),
               focus = slatePoint(e, p.blockId, p.end);
             if (!anchor || !focus) continue;
-            for (const rect of Array.from(
-              ReactEditor.toDOMRange(e, { anchor, focus }).getClientRects(),
-            ))
+            for (const rect of textRangeRects(e, { anchor, focus }))
               if (rect.width > 0) hits.push({ id: c.id, rect });
           }
         } catch {}

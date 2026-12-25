@@ -178,20 +178,11 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px dashed light-dark(#d0d3d8, var(--doca-dark-line, #3b4048));
+  border: 1px solid light-dark(#e0e4eb, var(--doca-dark-line, #3b4048));
   border-radius: 12px;
   background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
   box-shadow: 0 1px 2px #1f23290f;
-}
-.template-blank strong {
-  color: light-dark(#1f2329, var(--doca-dark-text, #f0f1f3));
-  font-size: 14px;
-  font-weight: 600;
-}
-.template-blank span {
-  color: light-dark(#8f959e, var(--doca-dark-muted, #a3aab7));
-  font-size: 12px;
 }
 .template-blank:hover {
   background: light-dark(#f7f9fc, var(--doca-dark-hover, #2a2e35));

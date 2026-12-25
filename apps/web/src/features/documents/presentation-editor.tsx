@@ -1,5 +1,3 @@
-import { officeKey } from "./office-shortcuts.js";
-import { flushSync } from "react-dom";
 import { useEditorColorMode } from "@web/shared/appearance.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { OfflineEditingNotice } from "@web/features/documents/offline-editing-notice.js";
@@ -117,27 +115,9 @@ export default function PresentationDocument({
     ref.current = h;
     if (h) setReady(true);
   }, []);
-  useEffect(() => {
-    const section = root.current;
-    if (!section || !ready) return;
-    const toolbar = section.querySelector<HTMLElement>(".eppt-toolbar");
-    const footer = section.querySelector<HTMLElement>(".eppt-status");
-    const measure = () => {
-      section.style.setProperty(
-        "--ppt-toolbar-height",
-        `${toolbar?.offsetHeight ?? 72}px`,
-      );
-      section.style.setProperty(
-        "--ppt-status-height",
-        `${footer?.offsetHeight ?? 24}px`,
-      );
-    };
-    const observer = new ResizeObserver(measure);
-    if (toolbar) observer.observe(toolbar);
-    if (footer) observer.observe(footer);
-    measure();
-    return () => observer.disconnect();
-  }, [ready, presenting]);
+  const toolbarHeight = useCallback((height: number) => {
+    root.current?.style.setProperty("--ppt-toolbar-height", height + "px");
+  }, []);
   useEffect(() => {
     if (targetComment) setAnnotationsVisible(true);
   }, [targetComment]);
@@ -315,32 +295,6 @@ export default function PresentationDocument({
   return (
     <section
       ref={root}
-      onKeyDownCapture={(e) => {
-        const target = e.target as Element;
-        const workspace = target.closest<HTMLElement>(".eppt-workspace");
-        if (!editable || !workspace) return;
-        const key = officeKey(e.nativeEvent);
-        if (key !== "k" && target.closest('[contenteditable="true"]')) return;
-        if (key !== "m" && key !== "k" && !(key === "y" && target.closest(".eppt-slides"))) return;
-        const group = key === "k" ? ".eppt-context-toolbar" : ".eppt-history-actions";
-        const label = shortcutLabels[key === "k" ? "format.link" : "toolbar.redo"];
-        const button = Array.from(workspace.querySelectorAll<HTMLButtonElement>(group + " button"))
-          .find(b => b.ariaLabel === label && !b.disabled);
-        if (key !== "m" && !button) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.repeat) return;
-        // The embedded SDK owns selection and history. Its handle exposes panel
-        // visibility but no insert, format or redo commands.
-        if (key === "m") {
-          if (!workspace.querySelector(".eppt-add-slide"))
-            flushSync(() => ref.current?.setPanels({ slides: true }));
-          workspace.querySelector<HTMLButtonElement>(".eppt-add-slide")?.click();
-        } else {
-          if (button && button.ariaExpanded !== "true") flushSync(() => button.click());
-          if (key === "k") workspace.querySelector<HTMLInputElement>(".eppt-link-popover input")?.focus();
-        }
-      }}
       className={`surface-editor presentation-document ${reading ? "is-reading" : ""} ${presenting ? "is-presenting" : ""}`}
     >
       <OfflineEditingNotice editable={!!user && editable} connected={sync.connected} />
@@ -407,7 +361,7 @@ export default function PresentationDocument({
             void sync.exportRecovery().catch((e) => setError(e.message))
           }
           render={() => (
-            <PresentationWorkspace colorMode={colorMode}
+            <PresentationWorkspace onToolbarHeightChange={toolbarHeight} colorMode={colorMode}
               locale={locale}
               messages={shortcutLabels}
               ref={onReady}

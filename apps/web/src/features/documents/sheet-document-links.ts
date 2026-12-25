@@ -1,3 +1,4 @@
+import { capturePasteTarget, PasteTargetError } from "@smartdoca/sheet/interactions";
 import { useCallback, useEffect, useRef } from "react";
 import type {
   SpreadsheetCellRange,
@@ -81,51 +82,10 @@ export function useSheetDocumentLinks(
         !controller.signal.aborted &&
         current.current.enabled &&
         current.current.handle === handle;
-      const matches = () => {
-        const s = handle.getSelection();
-        return (
-          s &&
-          s.sheetId === r.sheetId &&
-          s.startRow === r.startRow &&
-          s.endRow === r.endRow &&
-          s.startColumn === r.startColumn &&
-          s.endColumn === r.endColumn
-        );
-      };
-      // Capture immediately during native editing, before an async lookup can move the caret.
-      let target: SpreadsheetTextTarget | null;
-      try {
-        target = native.getState() ? native.capture() : null;
-      } catch {
-        pending.current.delete(controller);
-        return false;
-      }
       void (async () => {
         try {
-          if (!target) {
-            if (!matches()) throw Error("选区已变化，请重新粘贴文档链接");
-            await native.begin();
-            for (
-              let n = 0;
-              n < 10 && alive() && matches() && !native.getState();
-              n++
-            )
-              await new Promise<void>((resolve) =>
-                requestAnimationFrame(() => resolve()),
-              );
-            const state = native.getState();
-            if (!alive()) return;
-            if (
-              !matches() ||
-              !state ||
-              state.cell.sheetId !== r.sheetId ||
-              state.cell.row !== r.startRow ||
-              state.cell.column !== r.startColumn
-            )
-              throw Error("无法定位插入位置，请双击单元格后粘贴");
-            target = native.capture();
-          }
-          if (!target) throw Error("当前单元格不能插入文档链接");
+          const target = await capturePasteTarget(handle, native, r, alive);
+          if (!target) return;
           await insertSheetDocumentLink(
             native,
             target,
@@ -141,9 +101,16 @@ export function useSheetDocumentLinks(
             alive,
           );
         } catch (error) {
-          if (alive()) onError((error as Error).message);
+          if (!alive()) return;
+          if (error instanceof PasteTargetError) {
+            const messages = {
+              selectionChanged: "选区已变化，请重新粘贴文档链接",
+              unavailable: "无法定位插入位置，请双击单元格后粘贴",
+              captureFailed: "当前单元格不能插入文档链接",
+            };
+            onError(messages[error.reason]);
+          } else onError((error as Error).message);
         } finally {
-          if (target) native.release(target);
           pending.current.delete(controller);
         }
       })();
@@ -154,47 +121,6 @@ export function useSheetDocumentLinks(
   useEffect(() => {
     if (!handle) return;
     const native = handle.getNativeText();
-    let focused = false;
-    const focus = (e: Event) => {
-      focused =
-        e.target instanceof Element &&
-        !!e.target.closest(".uos-editor, [data-u-comp='editor']");
-    };
-    const listener = (e: ClipboardEvent) => {
-      const state = native?.getState();
-      if (
-        !enabled ||
-        !e.clipboardData ||
-        !(e.target instanceof Element) ||
-        (!e.target.closest(".uos-editor, [data-u-comp='editor']") &&
-          !focused) ||
-        (!state && e.target.matches("input, textarea"))
-      )
-        return;
-      const range = state
-        ? {
-            sheetId: state.cell.sheetId,
-            startRow: state.cell.row,
-            endRow: state.cell.row,
-            startColumn: state.cell.column,
-            endColumn: state.cell.column,
-          }
-        : handle.getSelection();
-      if (!range) return;
-      if (
-        paste({
-          text: e.clipboardData.getData("text/plain"),
-          files: Array.from(e.clipboardData.files),
-          range,
-        })
-      ) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
-    };
-    document.addEventListener("paste", listener, true);
-    document.addEventListener("focusin", focus, true);
-    document.addEventListener("pointerdown", focus, true);
     const stop = native?.onNodeEvent((e) => {
       if (
         e?.phase === "click" &&
@@ -204,9 +130,6 @@ export function useSheetDocumentLinks(
         window.open(`#/r/${e.node.refId}`, "_blank", "noopener,noreferrer");
     });
     return () => {
-      document.removeEventListener("paste", listener, true);
-      document.removeEventListener("focusin", focus, true);
-      document.removeEventListener("pointerdown", focus, true);
       stop?.();
     };
   }, [handle, enabled, paste]);
