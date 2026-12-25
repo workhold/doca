@@ -122,6 +122,8 @@ import "@web/features/files/files.css";
 import "@web/features/workspace/workspace.css";
 import "@web/features/settings/settings-shell.css";
 import "@web/features/documents/document-layout.css";
+import { notifyFeedback } from "@web/shared/components/feedback.js";
+import type { TemplateSelection } from "@smartdoca/plugin-contracts";
 import { TemplatePicker } from "@web/features/documents/template-picker.js";
 import {
   CreatePopover,
@@ -1094,6 +1096,33 @@ function WorkspaceApp() {
       if (location.hash === request.route) location.hash = "/r/" + resource.id;
     }).finally(() => { importInFlight.current = false; });
   }
+  function createFromDefault(request: DocumentCreateRequest, format: Resource["format"], revision: number) {
+    const active = () => request.route === location.hash && request.userId === bootstrapRef.current?.user?.id;
+    if (busy || !active()) return;
+    void act(async () => {
+      try {
+        const resolved = await api<{ title: string; template: TemplateSelection }>(
+          "/document-defaults/resolve", "POST", { format, revision },
+        );
+        if (!active()) return;
+        const resource = await api<Resource>("/resources", "POST", {
+          ...request.destination, format, title: resolved.title, template: resolved.template,
+        });
+        if (!active()) return;
+        setCreateMenu(null);
+        refreshResources();
+        location.hash = "/r/" + resource.id;
+      } catch (error) {
+        if (!active()) return;
+        setCreateMenu(null);
+        const status = (error as { status?: number }).status;
+        if (!status || ![400, 403, 404, 409, 410, 422, 503].includes(status)) throw error;
+        notifyFeedback(t("defaults.chooseAgain"), "warning");
+        setCreation(request.destination);
+        setTemplateFormat(format);
+      }
+    });
+  }
   async function prepareMove(resource: Resource) {
     const account = bootstrapRef.current?.user?.id;
     if (!account) return;
@@ -2033,6 +2062,7 @@ function WorkspaceApp() {
           selection={openCreateMenu.selection}
           busy={busy}
           progress={importProgress}
+          createDefault={(format, revision) => createFromDefault(openCreateMenu, format, revision)}
           chooseLocal={() => pickLocalImport(openCreateMenu)}
           selectFile={(file) => selectImportFile(openCreateMenu, file)}
           choose={(format) => {

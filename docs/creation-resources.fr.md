@@ -6,6 +6,12 @@
 
 Base contractuelle : SDK `0.1.9`, contrats `0.1.7`. La création de documents, les clients de plugins publics, les sélectionneurs d’hôtes et l’utilisation de l’IA utilisent les mêmes services de ressources. Vérifiez les exportations réelles des paquets et les versions de déploiement avant l’intégration. Les services et appareils externes nécessitent une acceptation distincte.
 
+<a id="site-defaults-for-new-documents"></a>
+
+## Modèles par défaut
+
+Dans les paramètres généraux du site, choisissez par format un modèle partagé sans paramètres pour les documents, feuilles de calcul et présentations. La version reste fixe. Sélectionnez à nouveau le modèle après modification. Sur le Web, le menu adjacent permet de partir de zéro ou de changer de modèle. Si la version est inaccessible, choisissez à nouveau. Les documents existants, imports, copies et créations par IA restent inchangés.
+
 <a id="existing-data-handling"></a>
 
 ## Gestion des données existantes

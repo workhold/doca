@@ -6,6 +6,12 @@
 
 Línea base del contrato: SDK `0.1.9`, contratos `0.1.7`. La creación de documentos, los clientes de complementos públicos, los seleccionadores de host y el uso de IA utilizan los mismos servicios de recursos. Verifique las exportaciones reales de paquetes y las versiones de despliegue antes de la integración. Los servicios y dispositivos externos requieren una aceptación separada.
 
+<a id="site-defaults-for-new-documents"></a>
+
+## Plantillas predeterminadas
+
+En los ajustes generales del sitio, el administrador puede elegir una plantilla compartida sin parámetros para documentos, hojas de cálculo y presentaciones. Se fija la versión seleccionada. Tras editarla, vuelve a elegirla. En la web puedes elegir el formato o usar el menú contiguo para empezar en blanco o con otra plantilla. Si la versión no está disponible, elige otra. No afecta a documentos existentes, importaciones, copias ni creaciones con IA.
+
 <a id="existing-data-handling"></a>
 
 ## Manejo de datos existentes

@@ -29,6 +29,7 @@ import { adminHistoryPolicy } from "@core/modules/history/policy.js";
 import { registerRuntimeSettings } from "../routes/runtime-settings.js";
 import { registerReleaseCheck } from "../routes/release-check.js";
 import type { ReleaseCheckOptions } from "../services/release-check.js";
+import { registerDocumentDefaults } from "../routes/document-defaults.js";
 import { registerSiteBranding } from "../routes/site-branding.js";
 import { readSiteLogo } from "../services/site-logo.js";
 import type { registerAI } from "../routes/ai.js";
@@ -599,6 +600,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
   registerAssets(api, db, authenticated, actor, admin, runtime.storage, limit);
   registerAdminDocumentView(api, db, admin, runtime.storage);
   registerSiteBranding(api, db, admin);
+  registerDocumentDefaults(api, db, authenticated, admin);
   registerBrowserClipper(api, db, authenticated, origin.origin, runtime.storage, realtime.documentChanged, limit);
   const id = Type.String({ format: "uuid" }),
     nullableId = Type.Union([id, Type.Null()]),
