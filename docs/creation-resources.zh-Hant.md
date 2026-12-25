@@ -10,9 +10,13 @@
 
 ## 本輪已確認的資料處理
 
-移除管理員模板管理入口、舊 `/api/v1/templates` / `/api/v1/admin/templates` API、舊 `templateId` 建立欄位和舊錶 CRUD。`document_templates` 表、索引、定義和已有記錄保持原狀；沒有遷移、刪除、轉換、雙讀雙寫，也沒有將舊錶註冊為預設來源。未知舊欄位明確拒絕。已建立文件保持自己的持久內容與素材。回退可使用上一版構建讀取原表；新資源生成的文件仍是當前原生模型。
+Web 內建個人範本和已發佈的系統範本。素材與外掛文件元素仍需安裝提供者。
 
-新宿主沒有預設模板或素材提供者。只有線上文件消費者 `doca.documents.create`，沒有郵箱/公眾號等業務消費者。官方商城、企業庫、網路服務或資料夾包裝需要另裝資源外掛。本輪未實現商城遠端協議、商城資源後臺或官方內容。
+## 匯入官方範本
+
+從[官方版本](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)下載 JSON 檔與校驗檔。管理員在「範本管理 → 系統範本」匯入 JSON，預覽並逐一發佈。成員可從範本庫建立文件。重複匯入會新增草稿，系統不會自動同步。下架舊範本不影響已建立的文件。
+
+Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.json.sha256` · [GitHub](https://github.com/workhold/doca-templates)
 
 <a id="服务与公共边界"></a>
 

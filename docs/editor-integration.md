@@ -6,13 +6,15 @@ This is the integration source document for all five editors; subpackages consum
 
 ## Installed packages and host adapters
 
+The [099 integration](../specs/099-editor-boundaries/spec.md) ships in Doca 0.3.38 with exact npm versions. See the [release checks](../specs/102-official-templates-release/validation.md).
+
 | Format | Installed package | Host entry |
 | --- | --- | --- |
-| Rich text | @smartdoca/slate 0.4.43 | document-editor.tsx |
-| Markdown | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
-| Spreadsheet | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| Canvas | @smartdoca/canvas 0.5.25 | canvas-editor.tsx |
-| Slides | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
+| Rich text | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
+| Spreadsheet | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
+| Canvas | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
+| Slides | @smartdoca/slides 0.3.0-alpha.9 | presentation-editor.tsx |
 
 Entries are in the [document feature](../apps/web/src/features/documents). Packages own models, editing commands, undo, rendering, selections, and conversion. The host owns identity, ACLs, uploads/downloads, references, user cards, navigation, comments, and collaboration transport. Locale updates chrome without translating content or rebuilding the editor.
 
@@ -64,7 +66,7 @@ Rich text and spreadsheets pass stable `onAttachmentPreview` callbacks to the in
 
 The installed rich text, Markdown, spreadsheet and slides packages expose their current image-preview callbacks. Doca combines those callbacks with Canvas resources in one authorized image gallery. The host preserves each image occurrence's stable ID, so repeated uses of one asset remain separate entries. Slides follow page/element order; spreadsheets use the public `getImageGallery()` snapshot, including native cell drafts and other sheets. Generated diagram/Mermaid SVG previews resolve lazily alongside ordinary image assets. The lightbox supports dragging, previous/next controls, arrow keys, horizontal wheel and touch gestures, and resets pan when changing images. Active, reading, history and trash surfaces keep their existing authorization flags. Opening, navigating or closing the gallery does not commit a draft or write collaborative content.
 
-Find/replace uses editor models or native capabilities. Rich text uses a host Slate adapter; other formats use installed package find/replace or native panels. Readonly, disconnected, and presentation modes offer no content replacement. There is no generic public arbitrary-editor mutation handle or promise of identical text ranges/regex across formats.
+Find/replace uses editor models or native capabilities. Slate exports model search and replacement. Sheet opens its native find and replace dialog through its interactions entry. Other formats use package capabilities or native panels. Readonly, disconnected, and presentation modes offer no content replacement. There is no generic public arbitrary-editor mutation handle or promise of identical text ranges/regex across formats.
 
 ## Issue-tracker package integration — 2026-10-23
 
@@ -108,7 +110,7 @@ Rich-text code comments use the existing host composer. Doca captures the native
 
 Slate 0.4.39 extends the same code selection methods to native Mermaid source. Activating a source comment can open the source pane in the current view. Doca also uses the existing media comment action and whole-block anchor for the full chart.
 
-Installed providers contribute templates, materials, and document elements, with zero default providers. Rich atomic inline and spreadsheet whole-cell elements are implemented; general blocks and floating spreadsheet objects are unavailable. See [element contract](plugin-editor-elements.md) and [creation resources](creation-resources.md).
+Web includes private and published templates. Materials and custom elements still require providers. Rich atomic inline and spreadsheet whole-cell elements are implemented; general blocks and floating spreadsheet objects are unavailable. See [element contract](plugin-editor-elements.md) and [creation resources](creation-resources.md).
 
 ## Verification scope
 
@@ -280,3 +282,11 @@ Relative to 0.2.18, the public declarations, CSS and model/Yjs/XLSX/preferences 
 Doca pins the official npm `@smartdoca/sheet` 0.2.20. A single degenerate rich-text cell — an ordered-list bullet paragraph whose document skeleton yields no pages — crashed the pinned engine's auto-height measurement. The sheet column-width command measures the anchor column before its width mutation, so one such cell silently cancelled the user's column resize (reported on the first column of a live workbook), and the same crash broke the first paint and the auto-height bookkeeping of other columns' resizes. The package guards the single measurement entry (`SpreadsheetSkeleton.calculateAutoHeightForCell`): a failed measurement falls back to each caller's own default, so the resize applies and rendering continues. An unhandled rejection correlated with a local command is reported once per message as a warning toast, with the full stack in the console.
 
 Only the failure path changes: no public API, declaration export set, CSS, schema, baseline, epoch, checkpoint or host save channel changes. The model/Yjs/XLSX/preferences runtime JavaScript and index.css are byte-identical to 0.2.19. Retain the previous package pin and lockfile for rollback.
+
+## Editor ownership for 099
+
+- Slate owns inline transactions, position mapping, media and caret geometry, alignment, Markdown paste and headless model changes. Doca supplies mention identities, reference destinations, plugin data, approved assets and the comment UI.
+- Sheet owns touch and keyboard input, draft submission, custom cell tracking, frozen pane scrolling, native link and find dialogs, and inline image measurement. The host supplies the image height limit, zoom preference and access checks. The existing clipboard write fallback is still in Doca.
+- Canvas exposes model commands, scene resources, text and comparison projections. Its editor handles native history. Gallery display of historical image fields remains in Doca.
+- Slides owns raw validation, text and comparison projections, native shortcuts and toolbar measurement. Markdown owns Y.Text access, plain state validation and pane geometry. Slate and Markdown apply compact layout when the host sets the compact editor attribute.
+- Host code supplies product limits, manages authorization, controls pending writes, presents comparisons and coordinates document operations. See the [local validation](../specs/099-editor-boundaries/validation.md) for the checked versions and limits.

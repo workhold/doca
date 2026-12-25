@@ -19,7 +19,7 @@ import {
   replaceMarkdownPaste,
   trackMarkdownPaste,
   type PastedMarkdown,
-} from "./markdown-paste.js";
+} from "@smartdoca/slate";
 
 type Offer = PastedMarkdown & { id: number; converting: boolean };
 

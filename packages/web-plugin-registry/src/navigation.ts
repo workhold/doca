@@ -135,6 +135,7 @@ for (const [key, zh, en] of [
   ["users", "用户管理", "Users"],
   ["registration", "注册审核", "Registration"],
   ["access", "权限与可见性", "Permissions"],
+  ["templates", "模板管理", "Template management"],
   ["ai", "AI 能力", "AI"],
   ["mcp", "公司 MCP 服务", "Company MCP services"],
   ["file-recognition", "文件识别", "File recognition"],

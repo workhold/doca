@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { chromium, type Frame, type Page } from "playwright-core";
+import { chromium, type ElementHandle, type Frame, type Page } from "playwright-core";
 import { readDocument } from "@smartdoca/slides/core";
 import * as Y from "yjs";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
@@ -38,7 +38,7 @@ const reader = await createUser(
   db,
   { ...readerCredentials, displayName: "Offline QA reader" },
   {
-    actor: { id: user.id, admin: true },
+    actor: { ...user, admin: Number(user.admin) },
   },
 );
 const socket = createServer();
@@ -79,8 +79,17 @@ const pass = (text: string) => {
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const mode = (page: Page) => page.getByRole("combobox", { name: "文档模式", exact: true });
 async function chooseMode(page: Page, name: "编辑" | "纯净编辑") {
-  await mode(page).click();
-  await page.getByRole("option", { name, exact: true }).click();
+  // A peer update can remount the mode selector between opening and choosing.
+  await page.bringToFront();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (await mode(page).getAttribute("aria-expanded") !== "true") await mode(page).click();
+    try {
+      await page.getByRole("option", { name, exact: true }).click({ timeout: 2000 });
+      return;
+    } catch (error) {
+      if (attempt === 3) throw error;
+    }
+  }
 }
 const editor = (page: Page | Frame) =>
   page
@@ -182,7 +191,7 @@ async function verifyShellUpgrade(previousDirectory: string) {
   assert.equal(login.status(), 200);
   const previousPage = page = await upgrade.newPage();
   await previousPage.goto(`${origin}/#/offline`);
-  await previousPage.getByRole("button", { name: "下载前端以离线使用" }).click();
+  await previousPage.getByText("此浏览器现在可以离线打开 Doca。").waitFor({ timeout: 90000 });
   await previousPage.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await stopHost();
   app = await startHost();
@@ -287,7 +296,7 @@ try {
   await page.goto(`${origin}/#/r/${legacy.id}`);
   await editor(page).waitFor();
   await page
-    .getByText("已保存到云端", { exact: true })
+    .getByText(/已保存到云端$/).last()
     .waitFor({ state: "attached" });
   assert(await replica(page, legacy.id, "slate-kit:3"));
   const legacySnapshot = JSON.stringify({
@@ -326,7 +335,7 @@ try {
       await editor(page).locator(".sk-block-paragraph").last().click();
       await page.keyboard.type("Online sample from the isolated server.");
       await page
-        .getByText("已保存到云端", { exact: true })
+        .getByText(/已保存到云端$/).last()
         .waitFor({ state: "attached" });
     }
     await page
@@ -345,7 +354,7 @@ try {
     await page.goto(`${origin}/#/r/${id}`);
     await editor(page).waitFor();
     await page
-      .getByText("已保存到云端", { exact: true })
+      .getByText(/已保存到云端$/).last()
       .waitFor({ state: "attached" });
     documents.push({
       id,
@@ -626,33 +635,65 @@ try {
   await viewer.close();
   pass("Clean edit hid and restored peer selections in five editors, and rich text kept publishing the local cursor and syncing edits");
 
-  for (const item of documents.slice(0, formats.length)) {
+  for (const [index, item] of documents.slice(0, formats.length).entries()) {
+    const [format] = formats[index]!;
+    const sequence = async () => (await db.selectFrom("document_states")
+      .select("seq").where("resource_id", "=", item.id).executeTakeFirstOrThrow()).seq;
     await page.goto(`${origin}/#/r/${item.id}`);
     await page.locator(item.selector).first().waitFor();
     const saved = page.getByText(/已保存到云端/).last();
     await saved.waitFor({ state: "attached" });
     const offlineNotice = page.getByText("正在离线编辑，连接恢复后会自动同步修改。");
-    const richEditor = item.id === rich.id ? await editor(page).elementHandle() : null;
+    const richEditor: ElementHandle | null = item.id === rich.id
+      ? await editor(page).elementHandle()
+      : null;
     if (richEditor) await editor(page).locator(".sk-block-paragraph").last().click();
+    const before = await sequence();
     await context.setOffline(true);
     await offlineNotice.waitFor({ timeout: 2500 });
     if (richEditor) {
       assert.equal(await page.locator("html").getAttribute("data-qa-socket-open-at-offline"), "true");
       await page.keyboard.press("End");
       await page.keyboard.insertText(" Wi-Fi interruption edit.");
-      await page.getByText("已保存到本地 · 等待同步", { exact: true }).waitFor({ state: "attached" });
-      assert((await replica(page, rich.id, rich.codec))?.pending.length);
+    } else if (format === "markdown") {
+      await page.locator(".doca-markdown .cm-content").click();
+      await page.keyboard.press("End");
+      await page.keyboard.insertText(" Offline Markdown.");
+    } else if (format === "spreadsheet") {
+      const corner = await page.locator(".uos-editor__select-all").boundingBox();
+      assert(corner);
+      await page.mouse.click(corner.x + corner.width + 32, corner.y + corner.height + 9);
+      await page.keyboard.type("123");
+      await page.keyboard.press("Enter");
+    } else if (format === "canvas") {
+      const stage = await page.locator(".canvas-stage").boundingBox();
+      assert(stage);
+      await page.locator(".canvas-app").focus();
+      await page.keyboard.press("r");
+      await page.mouse.move(stage.x + 250, stage.y + 250);
+      await page.mouse.down();
+      await page.mouse.move(stage.x + 410, stage.y + 330, { steps: 8 });
+      await page.mouse.up();
+    } else if (format === "presentation") {
+      await page.locator(".eppt-add-slide").click();
     }
+    await page
+      .getByText(/已保存到本地 · 等待同步$/)
+      .last()
+      .waitFor({ state: "attached" });
+    assert((await replica(page, item.id, item.codec))?.pending.length, item.title);
+    assert.equal(await sequence(), before);
     await context.setOffline(false);
     await saved.waitFor({ state: "attached" });
     await offlineNotice.waitFor({ state: "hidden" });
+    assert.deepEqual((await replica(page, item.id, item.codec))?.pending, []);
+    assert(await sequence() > before, item.title);
     if (richEditor) {
-      assert.deepEqual((await replica(page, rich.id, rich.codec))?.pending, []);
       assert(await richEditor.evaluate((el) => el.isConnected && document.activeElement === el));
     }
     console.log(`Network events verified for ${item.title}`);
   }
-  pass("Five open editors followed the browser network events. Rich text switched while its socket was still open, then synced an offline edit without losing focus");
+  pass("Five editors queued offline edits and synced them after reconnect. Rich text retained focus");
 
   const personalFolder = await request("/files/folders", { name: "Scroll QA personal" });
   const sharedFolder = await request("/files/folders", { name: "Scroll QA shared", parentId: "shared" });
@@ -773,7 +814,7 @@ try {
   await page.keyboard.press("End");
   await page.keyboard.type(" Persisted offline addition.");
   await page
-    .getByText("已保存到本地 · 等待同步", { exact: true })
+    .getByText(/已保存到本地 · 等待同步$/).last()
     .waitFor({ state: "attached" });
   const pending = await replica(page, rich.id, rich.codec);
   assert(pending?.pending.length);
@@ -792,7 +833,7 @@ try {
   const editorBefore = await editor(page).elementHandle();
   app = await startHost();
   await page
-    .getByText("已保存到云端", { exact: true })
+    .getByText(/已保存到云端$/).last()
     .waitFor({ state: "attached", timeout: 30000 });
   assert.deepEqual((await replica(page, rich.id, rich.codec))?.pending, []);
   assert(

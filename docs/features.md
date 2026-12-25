@@ -29,7 +29,7 @@ This page was checked against current source for host **0.2.25** and plugin SDK 
 
 - **Quick notes** have been removed from the host. It has no `#/notes` page, `/api/v1/quick-notes` API, `quick_notes` table, or `quick_note_compilations` table. The former guide is retained only in [research records](research.md); its interfaces cannot be used with the current host. This repository supplies no quick-notes plugin release or current feature guarantee.
 - Mail, calendar, membership, points, billing, business quotas, and content moderation belong to independent business plugins. The default image installs none of these businesses. Registration review and security audit remain core features.
-- Templates, materials, material collections, and plugin document elements have host interfaces and pickers, with **zero default providers**. Install a provider matching the SDK separately. The former host template-management CRUD page is absent. Blank-document creation remains available without providers.
+- Web includes private and published templates. Materials and custom elements still require providers. [Install official templates](creation-resources.md)
 - [Examples](../examples) support development and isolated acceptance. The default image does not install them, and their results do not verify independent business plugins.
 
 ## Unavailable or requiring separate verification

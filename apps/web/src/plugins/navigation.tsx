@@ -111,6 +111,7 @@ const adminIcons: Record<string, typeof Package> = {
   "doca.admin.users": Users,
   "doca.admin.registration": UserCheck,
   "doca.admin.access": ShieldCheck,
+  "doca.admin.templates": LayoutGrid,
   "doca.admin.ai": Sparkles,
   "doca.admin.mcp": Server,
   "doca.admin.file-recognition": ScanText,
@@ -138,6 +139,7 @@ export function NavigationArea({
   const placements = data.layout.placements.filter(
     (p) =>
       p.slot === slot &&
+      p.entryId !== "doca.knowledge-books" &&
       (!action || (p.entryId === "doca.search") === (action === "search")),
   );
   const groups = [...new Set(placements.map((p) => p.group ?? ""))];

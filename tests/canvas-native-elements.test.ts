@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { nativeCanvasElement } from "@core/shared/canvas-elements.js";
+import { nativeCanvasElement } from "@smartdoca/canvas/model";
 import { validateEditOperations } from "@core/modules/ai/edit-schema.js";
 
 it("rejects descriptive names and classification changes that hide native controls", () => {

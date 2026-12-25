@@ -2,6 +2,10 @@
 
 **English** · [简体中文](database-schema-evolution.zh-CN.md) · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## Local template library
+
+The approved change after 0.3.37 adds empty local_templates and template_reviews tables and their indexes using createCurrentStructure and schemaEvolution in the current generation. Preserve document_templates and all existing rows without migration or runtime access. Back up database and file storage before coordinated upgrade. Startup failure rolls back. Preserve later writes and review recovery separately before downgrade. See [validation scope](../specs/101-template-library/validation.md).
+
 ## History sampling after 0.3.36
 
 Current DDL and `schemaEvolution` add `settings.history_sampling` and `settings.history_revision`, both initially zero for new and upgraded sites in this generation. Existing rows have NULL `document_versions.sampling_revision` and remain permanently exempt. First installation queues excess history above 20. Loss of installed fields requires review. Preserve v1 files, indexes and recovery metadata. Revalidate outstanding ten-point reservations. Single-point reservations use batch v2 with the same v1 file format.

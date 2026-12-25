@@ -10,7 +10,6 @@ import { captureRichSelection } from "@web/features/comments/rich-selection-anch
 import { captureRichCodeSelection, resolveRichAnchor, type RichAnchor } from "@core/modules/documents/codecs/rich-anchor.js";
 import { useDocumentEditorMode } from "@web/features/documents/document-mode.js";
 import { useFitPane } from "@web/features/workspace/fit-pane.js";
-import { DocumentFind } from "@web/features/documents/document-find.js";
 import { CommentNavigation, CommentThreadHeading } from "@web/features/comments/comment-navigation.js";
 import { ResolvedComments } from "@web/features/comments/resolved-comments.js";
 import { useCommentPages } from "@web/features/comments/use-comment-pages.js";
@@ -28,7 +27,6 @@ import { createEditorDocument } from "@smartdoca/slate/headless";
 import { renderKatex } from "@smartdoca/slate/katex";
 import { useRichTextPdfProjection } from "./rich-text-pdf.js";
 import { ModelFind } from "@web/features/search/model-find.js";
-import { replaceRichText } from "@web/features/search/rich-text-search.js";
 import {
   lazy,
   Suspense,
@@ -45,8 +43,8 @@ const CanvasDocument = lazy(() => import("@web/features/documents/canvas-editor.
 const PresentationDocument = lazy(() => import("@web/features/documents/presentation-editor.js"));
 const MarkdownDocument = lazy(() => import("@web/features/documents/markdown-editor.js"));
 import { createPortal } from "react-dom";
-import { Editor, Element, Node, Range, Transforms } from "slate";
-import { ReactEditor } from "slate-react";
+import { Element, Node, Range } from "slate";
+import { selectDropTarget } from "@smartdoca/slate";
 import {
   RichTextEditor,
   type RichTextEditorHandle,
@@ -91,7 +89,7 @@ import "@smartdoca/slate/style.css";
 import "@web/features/documents/editor.css";
 import "@web/features/documents/document-page-width.css";
 import { officeKey } from "./office-shortcuts.js";
-import { alignParagraph, EditorToolbar } from "@web/features/documents/editor-toolbar.js";
+import { EditorToolbar } from "@web/features/documents/editor-toolbar.js";
 import { documentUploadProblem, uploadDocumentResource } from "./document-upload.js";
 import { OutlineDrawer } from "@web/features/documents/outline-drawer.js";
 import { DocumentOutline } from "@web/features/documents/document-outline.js";
@@ -821,13 +819,18 @@ function RichDocument({
             e.preventDefault();
             e.stopPropagation();
             if (e.repeat) return;
-            if (align) alignParagraph(handle.current.editor, align);
+            if (align) handle.current.commands.alignParagraph(align);
             else {
               const link = toolbarSlot?.querySelector<HTMLDetailsElement>(".toolbar-link-menu");
               const overflow = link?.closest<HTMLDetailsElement>(".toolbar-overflow");
               if (overflow) overflow.open = true;
               if (!link?.open) link?.querySelector("summary")?.click();
-              link?.querySelector("input")?.focus();
+              const input = link?.querySelector("input");
+              if (input && link?.open) {
+                // Release Slate before a pending selection update can refocus the editor.
+                handle.current.commands.blur();
+                input.focus();
+              }
             }
             return;
           }
@@ -1095,7 +1098,7 @@ function RichDocument({
             if (problem) { setMediaCommandError(t(problem.key, problem.values)); return; }
             // Use the native upload command at the drop location; it owns placeholders and the live insertion range.
             try {
-              Transforms.select(editorHandle.editor, ReactEditor.findEventRange(editorHandle.editor, event));
+              selectDropTarget(editorHandle.editor, event);
               editorHandle.commands.focus();
               setMediaCommandError("");
               for (const file of files) void editorHandle.commands.uploadMedia(file).catch((error: Error) => setMediaCommandError(error.message));

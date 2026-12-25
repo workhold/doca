@@ -1,6 +1,8 @@
+import { TypeLabel } from "./template-library.js";
+import { TEMPLATE_FORMATS } from "@core/modules/templates/content.js";
 import { bilingualLocale } from "@doca/i18n";
 import { Popover, Select } from "antd";
-import { Search, X, LoaderCircle, SlidersHorizontal } from "lucide-react";
+import { Plus, Search, X, LoaderCircle, SlidersHorizontal } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useI18n } from "@web/shared/i18n.js";
 import { api, type Resource } from "@web/shared/api.js";
@@ -33,6 +35,14 @@ const Surface = lazy(() =>
     default: m.TemplateSurface,
   })),
 );
+export function nativeTemplateFormat(item: CreationResourceResult) {
+  return TEMPLATE_FORMATS.find((format) =>
+    item.contract.id === "doca.document." + format &&
+    item.contract.version === 1 &&
+    item.contentType.id === "doca.native." + format &&
+    item.contentType.version === (format === "presentation" ? 2 : 1)
+  );
+}
 export type ResourceRequest = <T>(
   operation: string,
   input: unknown,
@@ -98,7 +108,8 @@ export function MaterialPicker(
     />
   );
 }
-function ResourceBrowser({
+export function ResourceBrowser({
+  libraryTools,
   kind,
   contract,
   contentType,
@@ -109,6 +120,7 @@ function ResourceBrowser({
   providerIds: initialProviderIds,
   onSourcesChange,
 }: {
+  libraryTools?: React.ReactNode;
   kind: "templates" | "materials";
   contract?: ResourceType;
   contentType?: ResourceType;
@@ -493,6 +505,9 @@ function ResourceBrowser({
     setSearchMode("keyword");
     setSort("updated");
   }
+  const visibleItems = libraryTools
+    ? items.filter((item) => "contract" in item && nativeTemplateFormat(item))
+    : items;
   const nativeFormat = preview?.contentType.id.startsWith("doca.native.")
     ? (preview.contentType.id.slice(12) as Resource["format"])
     : null;
@@ -501,13 +516,14 @@ function ResourceBrowser({
       title={
         selected?.title ??
         collectionScope?.title ??
-        t(kind === "templates" ? "resources.templates" : "resources.materials")
+        t(libraryTools ? "templates.library" : kind === "templates" ? "resources.templates" : "resources.materials")
       }
       close={busy ? () => {} : close}
-      className="modal-gallery resource-browser"
+      className={`modal-gallery resource-browser${libraryTools ? " tl-picker" : ""}`}
     >
       {!selected && (
         <div className="resource-browser-view">
+          {libraryTools}
           {kind === "materials" &&
             (collectionScope ? (
               <div className="resource-collection-heading">
@@ -788,7 +804,7 @@ function ResourceBrowser({
             <span role="status" aria-live="polite">
               {loading
                 ? t("resources.loading")
-                : t("resources.loadedCount", { count: items.length })}
+                : t("resources.loadedCount", { count: visibleItems.length })}
             </span>
           </div>
           <div className="resource-results">
@@ -820,6 +836,7 @@ function ResourceBrowser({
               {blank && (
                 <button
                   className="template-blank"
+                  aria-label={t("resources.blank")}
                   disabled={busy}
                   onClick={() => {
                     setBusy(true);
@@ -831,11 +848,10 @@ function ResourceBrowser({
                       });
                   }}
                 >
-                  <strong>{t("resources.blank")}</strong>
-                  <span>{t("resources.blankHelp")}</span>
+                  <Plus size={38} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
-              {items.map((item) => (
+              {visibleItems.map((item) => (
                 <button
                   className="template-card"
                   key={JSON.stringify(item.ref)}
@@ -850,13 +866,14 @@ function ResourceBrowser({
                     <div className="resource-card-cover">
                       <img
                         src={item.preview}
-                        alt={item.title}
+                        alt={libraryTools ? "" : item.title}
                         loading="lazy"
                         decoding="async"
                       />
                     </div>
                   )}
                   <strong>{item.title}</strong>
+                  {libraryTools && "contract" in item && <TypeLabel format={nativeTemplateFormat(item)!}/>}
                   {"count" in item && item.count !== undefined && (
                     <small>
                       {t("resources.collectionCount", { count: item.count })}
@@ -872,7 +889,9 @@ function ResourceBrowser({
                 </button>
               ))}
             </div>
-            {!loading && !items.length && <p>{t("resources.empty")}</p>}
+            {!blank && !loading && !visibleItems.length && (
+              <p>{t(libraryTools ? "templates.empty" : "resources.empty")}</p>
+            )}
             {loading && <p>{t("resources.loading")}</p>}
             {cursor && (
               <button disabled={loading || busy} onClick={() => void more()}>
@@ -1048,7 +1067,7 @@ function ResourceBrowser({
               disabled={busy}
               onClick={() => void useSelected()}
             >
-              {t("resources.use")}
+              {t(libraryTools ? "templates.use" : "resources.use")}
             </button>
           </footer>
         </section>

@@ -157,6 +157,17 @@ try {
   await slides(4);
   await help("新建幻灯片");
   console.log("Slides link, insert, duplicate, thumbnail history and help passed");
+  await open("spreadsheet");
+  const grid = page.locator(".uos-editor__canvas").first();
+  await grid.click({ position: { x: 88, y: 49 } });
+  await key("ControlOrMeta+k");
+  await page.locator(".uos-inline-insert-form").waitFor();
+  const popup = await page.locator(".uos-office-popover").boundingBox();
+  const toolbar = await page.locator(".uos-office-toolbar").boundingBox();
+  assert(popup && toolbar && popup.y >= toolbar.y + toolbar.height - 4,
+    "The link form should open below the toolbar");
+  await key("Escape");
+  console.log("Sheet native link shortcut passed");
   for (const [format, label] of [
     ["rich_text", "保存并创建快照"], ["spreadsheet", "向右填充"],
     ["presentation", "新建幻灯片"], ["markdown", "保存"], ["canvas", "保存"],

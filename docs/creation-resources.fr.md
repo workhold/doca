@@ -10,9 +10,13 @@ Base contractuelle : SDK `0.1.9`, contrats `0.1.7`. La création de documents, l
 
 ## Gestion des données existantes
 
-Le modèle de ressource mis en œuvre supprime l’entrée de gestion du modèle pour l’administrateur. `/api/v1/templates` et `/api/v1/admin/templates`Le champ de création de templateId ancien, ainsi que les fonctionnalités CRUD de la table ancienne, restent inchangés. La table document_templates, ses index, ses définition et ses enregistrements restent identiques. Il n’y a pas de migration, de suppression, de conversion, de lecture/écriture double, ni d’enregistrement automatique de cette table en tant que fournisseur. Les champs anciens inconnus sont rejetés. Les documents existants conservent leur contenu et leurs ressources persistants. Une version précédente peut lire la table ancienne après un rollback ; les documents générés par le nouveau service utilisent toujours les modèles natifs actuels.
+Le Web inclut les modèles personnels et publiés. Les ressources et éléments personnalisés nécessitent un fournisseur.
 
-Le hôte ne installe aucun fournisseur de modèle ou de matériel par défaut. `doca.documents.create` C’est un consommateur de documents ; les consommateurs de courriels ou de publications appartiennent aux plugins d’entreprise. Les bases de données, les bibliothèques d’entreprise, les services distants et les enveloppeurs de dossiers nécessitent des plugins de ressources installés. Ce service ne met pas en œuvre lui-même un protocole de stockage de ressources distante, une administration de stockage de ressources ou des contenus officiels.
+## Importer les modèles officiels
+
+Téléchargez le JSON et sa somme de contrôle depuis la [version officielle](https://github.com/workhold/doca-templates/releases/tag/v1.0.0). Dans Gestion des modèles, importez le JSON parmi les modèles système en tant qu’administrateur. Vérifiez et publiez chaque brouillon. Les membres peuvent créer des documents depuis la bibliothèque. Chaque import ajoute des copies sans synchronisation automatique. Le retrait préserve les documents existants.
+
+Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.json.sha256` · [GitHub](https://github.com/workhold/doca-templates)
 
 <a id="services-and-public-boundary"></a>
 

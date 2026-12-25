@@ -13,11 +13,7 @@ import {
   indexDocumentReferences,
   documentReferenceIds,
 } from "@core/modules/documents/references.js";
-import {
-  richTextMatches,
-  replaceRichText,
-} from "../apps/web/src/features/search/rich-text-search.js";
-
+import { findEditorText, replaceAllEditorText, type RichEditor } from "@smartdoca/slate/headless";
 import { Doc, encodeStateAsUpdate, applyUpdate } from "@smartdoca/slate/yjs";
 import { DocaYjsDocument } from "@core/modules/documents/codecs/rich-runtime.js";
 
@@ -48,10 +44,10 @@ it("finds across formatted leaves, replaces backwards with undo, excluding atomi
       children: [{ text: "" }],
     },
   ];
-  expect(richTextMatches(e, "abc")).toHaveLength(4);
+  expect(findEditorText(e as RichEditor, "abc")).toHaveLength(4);
   const original = structuredClone(e.children);
   HistoryEditor.withNewBatch(e, () =>
-    expect(replaceRichText(e, "abc", "x", true)).toBe(4),
+    expect(replaceAllEditorText(e as RichEditor, "abc", "x")).toBe(4),
   );
   expect(Node.string(e.children[0]!)).toBe("x x abc end");
   expect((e.children[1] as { code: string }).code).toBe("x x");

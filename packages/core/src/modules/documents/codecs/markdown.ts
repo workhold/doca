@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import { checkDocumentSize } from "../../access/operation-policy.js";
 import type { Transaction } from "kysely";
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -14,12 +15,9 @@ import type { Actor } from "../../identity/passwords.js";
 import { detachUnreferencedDocumentFiles, textMediaIds } from "../media.js";
 import { indexDocumentReferences } from "../references.js";
 
-// Headless codec boundary. Contract tests compare these with the SDK's public capabilities.
+import { MARKDOWN_CODEC as codec, MARKDOWN_SCHEMA_VERSION, COLLABORATION_PROTOCOL_VERSION, MARKDOWN_TEXT_KEY, initializeMarkdownDocument, markdownStateError } from "@smartdoca/markdown";
 export const MARKDOWN_CODEC = {
-  codec: "markdown-ytext",
-  schemaVersion: 1,
-  protocolVersion: 1,
-  textRoot: "markdown",
+  codec, schemaVersion: MARKDOWN_SCHEMA_VERSION, protocolVersion: COLLABORATION_PROTOCOL_VERSION, textRoot: MARKDOWN_TEXT_KEY,
 } as const;
 export function markdownReferenceNodes(content: string) {
   const root = fromMarkdown(content);
@@ -64,7 +62,7 @@ export async function markdownSelection(
         loaded.doc,
       );
       if (!point) return null; // A point ahead of the durable update is transient.
-      if (point.type !== loaded.doc.getText("markdown"))
+      if (point.type !== getMarkdownText(loaded.doc))
         fail(400, "Markdown 选区数据根无效");
     }
     return {
@@ -78,37 +76,15 @@ export async function markdownSelection(
 }
 export function newMarkdown(text = "") {
   const doc = new Y.Doc();
-  doc.transact(() => {
-    doc.getMap("exmd:meta").set("codec", MARKDOWN_CODEC.codec);
-    doc.getMap("exmd:meta").set("schemaVersion", 1);
-    if (text) doc.getText("markdown").insert(0, text);
-  });
+  initializeMarkdownDocument(doc, text);
   return doc;
 }
 export function validateMarkdown(doc: Y.Doc) {
-  const meta = doc.getMap("exmd:meta"),
-    text = doc.getText("markdown");
-  if (
-    meta.get("codec") !== MARKDOWN_CODEC.codec ||
-    meta.get("schemaVersion") !== 1 ||
-    meta.size !== 2
-  )
-    fail(409, "Markdown 编码或版本不匹配");
-  if (
-    [...doc.share.keys()].some(
-      (key) => !["markdown", "exmd:meta"].includes(key),
-    )
-  )
-    fail(400, "非法 Markdown 数据根");
-  if (
-    text
-      .toDelta()
-      .some(
-        (part: { insert?: unknown; attributes?: unknown }) =>
-          typeof part.insert !== "string" || part.attributes,
-      )
-  )
-    fail(400, "Markdown 仅支持纯文本数据");
+  switch (markdownStateError(doc)) {
+    case "metadata": fail(409, "Markdown 编码或版本不匹配");
+    case "root": fail(400, "非法 Markdown 数据根");
+    case "text": fail(400, "Markdown 仅支持纯文本数据");
+  }
   if (doc.store.pendingStructs || doc.store.pendingDs)
     fail(409, "更新缺少依赖，请重新同步");
   if (Y.encodeStateAsUpdate(doc).length > 16 * 1024 * 1024)
@@ -290,7 +266,7 @@ export async function exchangeMarkdown(
       checkpointSeq = state!.checkpoint_seq,
       changed = false,
       update = input.update;
-    const text = doc.getText("markdown"),
+    const text = getMarkdownText(doc),
       before = b64(Y.encodeStateAsUpdate(doc));
     if (input.restoreVersion) {
       if (!actor || rank < 4) fail(403, "需要管理权限才能回滚文档");
@@ -304,8 +280,8 @@ export async function exchangeMarkdown(
         validateMarkdown(previous);
         Y.applyUpdate(candidate, Y.encodeStateAsUpdate(doc));
         // A rollback is a new transaction in the current epoch, never a replacement Y.Doc.
-        const target = previous.getText("markdown").toString(),
-          current = candidate.getText("markdown");
+        const target = getMarkdownText(previous).toString(),
+          current = getMarkdownText(candidate);
         if (current.toString() !== target)
           candidate.transact(() => {
             current.delete(0, current.length);

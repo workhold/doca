@@ -1,7 +1,8 @@
+import { insertAtomicInline } from "@smartdoca/slate";
 import { useI18n } from "@web/shared/i18n.js";
 import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Editor, Element, Node, Point, Range, Transforms } from "slate";
+import { Editor, Element, Node, Point, Range } from "slate";
 import { ReactEditor } from "slate-react";
 import {
   createAtomicInlineExtension,
@@ -150,17 +151,14 @@ const { t } = useI18n();
     if (!target || !handle || !enabled) return;
     const e = handle.editor;
     ReactEditor.focus(e);
-    Transforms.select(e, target.range);
     const label = mentionLabel(u);
-    Transforms.insertNodes(e, {
+    insertAtomicInline(e, {
       id: crypto.randomUUID(),
       type: "custom:user-mention",
       userId: u.id,
       label,
       children: [{ text: "" }],
-    });
-    Transforms.move(e);
-    e.insertText(" ");
+    }, target.range, " ");
     setTarget(null);
   };
   useEffect(() => {

@@ -10,13 +10,15 @@
 
 ## 설치된 패키지 및 호스트 어댑터
 
+Doca 0.3.38은 아래 npm 버전을 사용합니다.
+
 | 포맷 | 패키지 설치됨 | 호스트 항목 |
 | --- | --- | --- |
-| 서식 있는 텍스트 | @smartdoca/slate 0.4.43 | document-editor.tsx |
-| 마크다운 | @smartdoca/markdown 0.4.9 | markdown-editor.tsx |
-| 스프레드시트 | @smartdoca/sheet 0.2.24 | spreadsheet-editor.tsx |
-| 캔버스 | @smartdoca/canvas 0.5.25 | canvas-editor.tsx |
-| 슬라이드 | @smartdoca/slides 0.3.0-alpha.8 | presentation-editor.tsx |
+| 서식 있는 텍스트 | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| 마크다운 | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
+| 스프레드시트 | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
+| 캔버스 | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
+| 슬라이드 | @smartdoca/slides 0.3.0-alpha.9 | presentation-editor.tsx |
 
 등록 정보가 있습니다. [문서 특징](../apps/web/src/features/documents)패키지는 모델, 편집 명령어, 취소 기능, 렌더링, 선택 영역 및 변환 기능을 소유합니다. 호스트는 식별 정보, ACL, 업로드/다운로드, 참조 정보, 사용자 카드, 내비게이션, 댓글 및 공동 작업 전송 기능을 소유합니다. 로컬 언어 업데이트는 콘텐츠를 번역하거나 편집기를 재구성하지 않고 크롬을 업데이트합니다.
 
@@ -84,7 +86,7 @@ Sheet 0.2.11 수출 `SpreadsheetViewPreferences`, `isSpreadsheetViewPreferences`
 
 영구적인 앵커는 실시간 커서와는 다릅니다. 모든 5가지 형식은 콘텐츠 코멘트를 제공합니다. 스프레드시트는 안정적인 행/열 ID와 기본적인 캡처/해결/노출 방법을 사용하며, 구조적 변경 및 삭제된 타겟은 검증됩니다. 알려지지 않은 플러그인 요소는 지원되지 않는 플레이스홀더와 함께 불투명한 데이터를 유지하며, 자동 변환이나 삭제는 이루어지지 않습니다.
 
-설치된 제공자는 템플릿, 자료, 문서 요소를 제공하며 기본 제공자는 없습니다. 풍부한 원자적 인라인 및 스프레드시트 전체 세포 요소가 구현되었으나, 일반 블록 및 부동 스프레드시트 객체는 사용할 수 없습니다. 자세한 내용은 참조하세요. [엘리먼트 계약](plugin-editor-elements.ko.md) 그리고 [창조 자원](creation-resources.ko.md).
+웹은 개인 및 게시된 템플릿을 제공합니다. 자료와 사용자 지정 요소에는 공급자가 필요합니다. 풍부한 원자적 인라인 및 스프레드시트 전체 세포 요소가 구현되었으나, 일반 블록 및 부동 스프레드시트 객체는 사용할 수 없습니다. 자세한 내용은 참조하세요. [엘리먼트 계약](plugin-editor-elements.ko.md) 그리고 [창조 자원](creation-resources.ko.md).
 
 <a id="verification-scope"></a>
 

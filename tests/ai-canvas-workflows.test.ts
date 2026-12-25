@@ -7,7 +7,7 @@ import {
   editAIDocument,
   readAIDocument,
 } from "@core/workflows/ai-documents.js";
-import { canvasSceneNodes } from "@core/modules/ai/canvas-workflows.js";
+import { canvasSceneNodes } from "@smartdoca/canvas/model";
 import { CanvasModel } from "@smartdoca/canvas/model";
 import { restoreSurface } from "@core/modules/documents/codecs/surfaces.js";
 import { documentReadPayload } from "@core/modules/ai/document-read.js";
@@ -16,8 +16,8 @@ import {
   validateEditOperations,
 } from "@core/modules/ai/edit-schema.js";
 import { z } from "zod";
-import { executeCanvasWorkflow } from "@core/modules/ai/canvas-workflows.js";
-import { canvasTableSummary } from "@core/modules/ai/canvas-workflows.js";
+import { executeCanvasWorkflow } from "@smartdoca/canvas/model";
+import { canvasTableSummary } from "@smartdoca/canvas/model";
 import { relevantSkillFormats } from "@core/modules/ai/skills.js";
 
 let db: Awaited<ReturnType<typeof openTestDatabase>>,

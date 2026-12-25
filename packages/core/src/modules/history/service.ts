@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import { requireCapability } from "../access/operation-policy.js";
 import { sql, type Transaction } from "kysely";
 import { randomUUID } from "node:crypto";
@@ -204,7 +205,7 @@ export function createHistory(db: DB) {
             const value = loaded.runtime.getValue();
             return { ...preview, currentSeq, value, text: plainText(value) };
           }
-          const markdown = loaded.doc.getText("markdown").toString();
+          const markdown = getMarkdownText(loaded.doc).toString();
           return { ...preview, currentSeq, markdown, text: markdown };
         } finally {
           loaded.destroy();
@@ -244,8 +245,8 @@ export function createHistory(db: DB) {
             id: row.id,
             title: row.title,
             createdAt: row.created_at,
-            markdown: doc.getText("markdown").toString(),
-            text: doc.getText("markdown").toString(),
+            markdown: getMarkdownText(doc).toString(),
+            text: getMarkdownText(doc).toString(),
             currentSeq:
               (
                 await db

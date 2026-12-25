@@ -1,7 +1,7 @@
 import { executionJobIds, recordExecutionResource, requireConversationJob } from "@core/modules/ai/execution.js";
 import { currentAssistantSkills } from "./skill-catalog.js";
 import type { ExternalToolOptions, AssistantToolRuntime } from "./external-tools.js";
-import { canvasTableSummary } from "@core/modules/ai/canvas-workflows.js";
+import { canvasTableSummary } from "@smartdoca/canvas/model";
 import { createCanvasView, canvasViewSchema, renderCanvasSnapshot, type CanvasViewSnapshot } from "./canvas-view.js";
 import { inspectVisualImages } from "./visual-inspection.js";
 import { canvasRoutingAudit } from "./canvas-command-audit.js";

@@ -1,3 +1,4 @@
+import { SaveAsTemplate } from "../creation-resources/template-library.js";
 import { officeKey, officeShortcuts, shortcutLabel } from "./office-shortcuts.js";
 import { PluginSlot } from "@web/plugins/extensions.js";
 import { htmlLang, type Locale } from "@doca/i18n";
@@ -18,6 +19,7 @@ import {
   Flag,
   Sparkles,
   MoreHorizontal,
+  LayoutTemplate,
   CircleHelp,
   Maximize,
   Info,
@@ -423,6 +425,7 @@ export function LikePeople({ detail }: { detail: Detail }) {
   );
 }
 export function DocumentMore({
+  openTemplates,
   detail,
   move,
   transfer,
@@ -433,6 +436,7 @@ export function DocumentMore({
   move: (resource: Resource) => void;
   transfer: () => void;
   remove: () => void;
+  openTemplates: () => void;
   entryChanged?: () => Promise<void>;
 }) {
   const { t } = useI18n();
@@ -441,6 +445,7 @@ export function DocumentMore({
   const r = detail.resource;
   const shortcuts = officeShortcuts[r.format];
   const [help, setHelp] = useState(false);
+  const [template, setTemplate] = useState<"save" | "saved" | null>(null);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (officeKey(event) !== "/" || !(event.target as Element).closest(
@@ -455,6 +460,15 @@ export function DocumentMore({
   }, [shortcuts]);
   return (
     <>
+      {template === "save" && <SaveAsTemplate key={r.id} id={r.id} format={r.format}
+        close={() => setTemplate(null)} saved={() => setTemplate("saved")} />}
+      {template === "saved" && <Dialog title={t("templates.personal")} className="modal-compact" close={() => setTemplate(null)}>
+        <p>{t("knowledge.saved")} · {t("templates.personal")}</p>
+        <footer>
+          <button onClick={() => setTemplate(null)}>{t("dialog.close")}</button>
+          <button className="primary" onClick={() => { setTemplate(null); openTemplates(); }}>{t("templates.openMine")}</button>
+        </footer>
+      </Dialog>}
       {help && (
         <Dialog title={t("doc.shortcuts.title")} className="modal-compact" close={() => setHelp(false)}>
           <dl className="office-shortcuts">
@@ -494,6 +508,14 @@ export function DocumentMore({
             {t("doc.present")}
           </button>
           {r.kind === "document" && <div id="document-export-slot" />}
+          {r.kind === "document" && roleRank(r.role) >= 3 && (
+            <button onClick={(event) => {
+              event.currentTarget.closest("details")?.removeAttribute("open");
+              setTemplate("save");
+            }}>
+              <LayoutTemplate size={16} />{t("templates.saveAs")}
+            </button>
+          )}
           {r.kind === "document" && <CopyDocumentLink documentId={r.id} />}
           <button onClick={() => setPanel("stats")}>
             <Info size={16} />

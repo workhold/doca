@@ -28,6 +28,11 @@ Keep acceptance IDs stable. Fill every placeholder before marking accepted. -->
 
 ## Architecture and contracts
 
+<!-- For editor work, decide ownership before implementation. For each behavior
+record the responsible repository, evidence from source or isolated reproduction,
+the public API or gap, host wiring and checks on each side. Include UI parity
+for moves, including spacing, alignment, focus and shortcuts. -->
+
 [Affected current contracts and sections, actual exports, proposed changes and same-PR documentation updates. State not applicable with a reason when appropriate.]
 
 ## Compatibility decision

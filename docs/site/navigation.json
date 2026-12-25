@@ -317,6 +317,12 @@
     "zh": "发行记录",
     "pages": [
       [
+        "releases/0.3.38",
+        "0.3.38 · Template library and editable Office paste",
+        "0.3.38 · 模板库与 Office 表格粘贴",
+        true
+      ],
+      [
         "releases/0.3.37",
         "0.3.37 · Resource recovery and full history by default",
         "0.3.37 · 资源恢复与历史快照默认全量保留",

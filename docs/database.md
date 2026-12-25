@@ -148,6 +148,8 @@ The inventory below reflects the current Schema interface. Field names are liste
 | `navigation_settings` | `id`, `revision`, `draft`, `published` |
 | `settings` | `history_sampling`, `history_revision`, `directory_mode`, `id`, `registration`, `revision`, `site_name`, `site_logo`, `default_locale`, `default_timezone`, `registration_review`, `sso_registration`, `social_registration` |
 | `resources` | `permission_overrides`, `content_bytes`, `authz_revision`, `history_readers`, `discoverable`, `last_editor_id`, `last_edited_at`, `cover_asset_id`, `page_width`, `id`, `kind`, `format`, `title`, `owner_id`, `library_id`, `parent_id`, `tree_order`, `access_mode`, `visibility`, `requests_enabled`, `share_links_enabled`, `public_role`, `version`, `deleted_at`, `purged_at`, `delete_batch`, `created_at`, `updated_at` |
+| `local_templates` | `id`, `owner_id`, `state`, `format`, `title`, `category`, `summary`, `content`, `preview`, `revision`, `updated_at` |
+| `template_reviews` | `id`, `template_id`, `revision`, `state`, `reason`, `reviewer_id`, `submitted_at`, `reviewed_at` |
 | `document_templates` | `id`, `format`, `title`, `content`, `preview`, `created_by`, `created_at`, `updated_at` |
 | `grants` | `include_descendants`, `source_type`, `source_id`, `source_resource_id`, `status`, `created_by`, `created_at`, `updated_at`, `resource_id`, `user_id`, `role` |
 | `comments` | `body_json`, `anchor`, `id`, `resource_id`, `author_id`, `body`, `parent_id`, `resolved`, `deleted_at`, `version`, `created_at`, `updated_at` |

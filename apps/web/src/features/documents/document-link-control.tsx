@@ -1,6 +1,7 @@
+import { insertAtomicInline } from "@smartdoca/slate";
 import { useEffect, useRef, useState } from "react";
 import { Link2, Unlink } from "lucide-react";
-import { Editor, Range, Transforms, type RangeRef } from "slate";
+import { Editor, Transforms, type RangeRef } from "slate";
 import type { RichTextEditorHandle } from "@smartdoca/slate";
 import { workspaceDocumentId } from "@web/features/documents/internal-document-id.js";
 import { api, type Detail } from "@web/shared/api.js";
@@ -94,21 +95,13 @@ export function DocumentLinkControl({
           }
           Transforms.select(handle.editor, range.current.current);
           if (id) {
-            Editor.withoutNormalizing(handle.editor, () => {
-              if (
-                handle.editor.selection &&
-                Range.isExpanded(handle.editor.selection)
-              )
-                Transforms.delete(handle.editor);
-              Transforms.insertNodes(handle.editor, {
+            insertAtomicInline(handle.editor, {
                 id: crypto.randomUUID(),
                 type: "custom:document-reference",
                 documentId: id,
                 label: label ?? "文档链接",
                 children: [{ text: "" }],
-              });
-              Transforms.move(handle.editor);
-            });
+            }, range.current.current);
           } else handle.commands.insertLink(href, label);
           range.current?.unref();
           range.current = null;

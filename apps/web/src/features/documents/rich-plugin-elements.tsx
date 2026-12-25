@@ -1,3 +1,4 @@
+import { insertAtomicInline, editAtomicInline } from "@smartdoca/slate";
 import { bilingualLocale } from "@doca/i18n";
 import {
   createContext,
@@ -7,8 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Editor, Element, Transforms, type RangeRef } from "slate";
-import { HistoryEditor } from "slate-history";
+import { Editor, Element, type RangeRef } from "slate";
 import { ReactEditor, useReadOnly } from "slate-react";
 import {
   createAtomicInlineExtension,
@@ -195,13 +195,7 @@ export function RichPluginElements({
           next.type !== current.type
         )
           throw Error("Unsupported element version");
-        HistoryEditor.withNewBatch(editor as HistoryEditor, () =>
-          Transforms.setNodes(
-            editor,
-            { payload: next, label: next.text },
-            { at: target[1], voids: true },
-          ),
-        );
+        editAtomicInline(editor, target[1], { payload: next, label: next.text });
       },
       remove() {
         live();
@@ -212,9 +206,7 @@ export function RichPluginElements({
           JSON.stringify(payload)
         )
           throw Error("Element changed");
-        HistoryEditor.withNewBatch(editor as HistoryEditor, () =>
-          Transforms.removeNodes(editor, { at: target[1], voids: true }),
-        );
+        editAtomicInline(editor, target[1], null);
       },
     });
   };
@@ -251,17 +243,13 @@ export function RichPluginElements({
             if (!insertionRange.current)
               throw Error("Insertion position removed");
             ReactEditor.focus(editor);
-            HistoryEditor.withNewBatch(editor as HistoryEditor, () => {
-              Transforms.select(editor, insertionRange.current!);
-              Transforms.insertNodes(editor, {
+            insertAtomicInline(editor, {
                 type: "custom:plugin-element",
                 id: crypto.randomUUID(),
                 payload,
                 label: payload.text,
                 children: [{ text: "" }],
-              });
-              Transforms.move(editor);
-            });
+            }, insertionRange.current);
           },
         });
       }}

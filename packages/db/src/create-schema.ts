@@ -59,6 +59,11 @@ const schemaStatements = (targetDriver: "sqlite" | "postgres") => [
   `CREATE INDEX "resources_library" on "resources" ("library_id");`,
   `CREATE INDEX "users_created_page" on "users" ("created_at" desc, "id");`,
   `CREATE INDEX "users_status_created_page" on "users" ("status", "created_at" desc, "id");`,
+  `CREATE TABLE "local_templates" ("id" varchar(36) primary key, "owner_id" varchar(36) not null references "users" ("id"), "state" varchar(16) not null, "format" varchar(24) not null, "title" varchar(160) not null, "category" varchar(60) not null, "summary" text not null, "content" text not null, "preview" text not null, "revision" integer not null, "updated_at" varchar(32) not null);`,
+  `CREATE INDEX "local_templates_scope" on "local_templates" ("state","format","updated_at");`,
+  `CREATE INDEX "local_templates_owner" on "local_templates" ("owner_id","state","updated_at");`,
+  `CREATE TABLE "template_reviews" ("id" varchar(36) primary key, "template_id" varchar(36) not null references "local_templates" ("id"), "revision" integer not null, "state" varchar(16) not null, "reason" text not null, "reviewer_id" varchar(36) references "users" ("id"), "submitted_at" varchar(32) not null, "reviewed_at" varchar(32));`,
+  `CREATE INDEX "template_reviews_source" on "template_reviews" ("template_id","revision");`,
   `CREATE TABLE IF NOT EXISTS "document_templates" ("id" varchar(36) primary key, "format" varchar(24) not null, "title" varchar(160) not null, "content" text not null, "preview" text default '' not null, "created_by" varchar(36) not null references "users" ("id"), "created_at" varchar(32) not null, "updated_at" varchar(32) not null);`,
   `CREATE INDEX IF NOT EXISTS "document_templates_format" on "document_templates" ("format", "updated_at");`,
   `CREATE TABLE IF NOT EXISTS "comments" ("id" varchar(36) primary key, "resource_id" varchar(36) not null references "resources" ("id"), "author_id" varchar(36) not null references "users" ("id"), "body" text not null, "parent_id" varchar(36) references "comments" ("id"), "resolved" integer not null, "deleted_at" varchar(32), "version" integer not null, "created_at" varchar(32) not null, "updated_at" varchar(32) not null, "anchor" text, "body_json" text);`,
@@ -470,6 +475,8 @@ export async function createCurrentStructure(
 export const schemaEvolution = {
   alignColumns: true,
   newTables: [
+    "local_templates",
+    "template_reviews",
     "comment_reactions",
     "desktop_auth_flows",
     "desktop_sessions",

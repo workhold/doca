@@ -1,3 +1,4 @@
+import { getMarkdownText } from "@smartdoca/markdown";
 import { randomUUID } from "node:crypto";
 import { encodeStateAsUpdate, encodeStateVector } from "@smartdoca/slate/yjs";
 import * as Y from "yjs";
@@ -45,7 +46,7 @@ export async function preparePlainTextAppend(
     try {
       if (!loaded.epochId) fail(409, "clipper_target_uninitialized");
       const vector = Y.encodeStateVector(loaded.doc);
-      const value = loaded.doc.getText(MARKDOWN_CODEC.textRoot);
+      const value = getMarkdownText(loaded.doc);
       value.insert(value.length, (value.length ? "\n\n" : "") + text);
       return {
         ...protocol,

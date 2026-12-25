@@ -1,4 +1,5 @@
-import { Editor, Element, Node, Transforms } from "slate";
+import { insertAtomicInline, editAtomicInline } from "@smartdoca/slate";
+import { Editor, Element, Node } from "slate";
 import { DocumentInlineReference } from "./document-inline-reference.js";
 import { ReactEditor } from "slate-react";
 import {
@@ -30,14 +31,13 @@ export const documentLinkPlugin: EditorPlugin = {
       const id = workspaceDocumentId(data.getData("text/plain").trim());
       if (!id || data.files.length) return insertData(data);
       const nodeId = crypto.randomUUID();
-      Transforms.insertNodes(e, {
+      insertAtomicInline(e, {
         type: "custom:document-reference",
         id: nodeId,
         documentId: id,
         label: "文档链接",
         children: [{ text: "" }],
       });
-      Transforms.move(e);
       void api<Detail>(`/resources/${id}`)
         .then((detail) => {
           if (detail.resource.kind !== "document" || ReactEditor.isReadOnly(e))
@@ -50,10 +50,7 @@ export const documentLinkPlugin: EditorPlugin = {
             }),
           ][0];
           if (found && (found[0] as any).label === "文档链接")
-            Transforms.setNodes(e, { label: detail.resource.title } as any, {
-              at: found[1],
-              voids: true,
-            });
+            editAtomicInline(e, found[1], { label: detail.resource.title });
         })
         .catch(() => {});
     };
