@@ -79,7 +79,6 @@ This phase does not change database structure or persisted JSON. Existing `ai_jo
 
 ## Future work
 
-- Evaluate a small LangGraph adapter against the same host contract.
-- Decide whether external-process or MCP deployment is required for untrusted store packages.
-- Version the public assistant package SDK only after trust, permissions, isolation, upgrade, disable, uninstall and rollback rules are accepted.
-- Move more runner internals behind the contract after the second-runtime evaluation exposes stable differences.
+[SDD 111](../specs/111-assistant-registry-and-pluggable-runtime/spec.md) proposes three steps toward internal assistant selection. First separate host scheduling and delivery from single-turn execution. Then test an independent read-only knowledge assistant in an isolated application. Finally, after separate compatibility agreement, bind each new chat job to its original assistant and verify recovery across process restarts.
+
+These steps remain proposals. Mastra is the production default. Existing local agents continue to use [MCP](mcp.md). External execution, personal selection and installable assistants have separate [future requirements](../specs/111-assistant-registry-and-pluggable-runtime/research.md#later-milestones-outside-p1).
