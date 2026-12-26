@@ -8,7 +8,7 @@
     ".": "./src/pdf.ts"
   },
   "dependencies": {
-    "@smartdoca/slate": "0.4.44",
+    "@smartdoca/slate": "0.4.45",
     "@smartdoca/markdown": "0.4.10",
     "pdfjs-dist": "5.7.284"
   },

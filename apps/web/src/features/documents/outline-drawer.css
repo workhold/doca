@@ -15,6 +15,11 @@
   border-radius: 6px;
   box-shadow: 0 3px 12px #1f232914;
 }
+/* Leave 2px on each side of the button in the narrow DSH pane's 28px gutter. */
+.outline-floating-toggle[data-compact] {
+  left: calc(var(--outline-left) + 2px);
+  width: 24px;
+}
 .outline-floating-toggle:hover {
   color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
   background: light-dark(#f0f4ff, var(--doca-dark-hover, #2a2e35));

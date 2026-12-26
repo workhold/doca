@@ -178,6 +178,19 @@ export function nextDshSource(hash: string, search: string, previous: boolean) {
   return previous;
 }
 
+/** DSH opens the current document URL in a new pane with separate sessionStorage. */
+export function dshDocumentHash(hash: string, dsh: boolean) {
+  if (!dsh) return hash;
+  const { path, params } = splitHash(hash);
+  if (!path.startsWith("#/r/") || !documentRoute.test(path)) return hash;
+  if (params.has("from") && params.get("from") !== "dsh") return hash;
+  if (params.has("layout") && params.get("layout") !== "compact") return hash;
+  if (params.has("from") && params.has("layout")) return hash;
+  if (!params.has("from")) params.set("from", "dsh");
+  if (!params.has("layout")) params.set("layout", "compact");
+  return path + "?" + params;
+}
+
 const sourceKey = "doca.source.dsh";
 
 export function readDshSource() {

@@ -1,5 +1,3 @@
-/* Selection actions live in the host portal. Keep the comment target visible
-   independently of the width of the formatting toolbar. */
 .selection-comment-floating.compact-selection {
   z-index: 110;
   transform: translateX(-50%);
@@ -9,7 +7,7 @@
   border-radius: 12px;
   user-select: none;
 }
-.selection-comment-floating.compact-selection button {
+:is(.selection-comment-floating, .doca-selection-actions).compact-selection button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -24,15 +22,15 @@
   white-space: nowrap;
   touch-action: manipulation;
 }
-.selection-comment-floating.compact-selection button span {
+:is(.selection-comment-floating, .doca-selection-actions).compact-selection button span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.selection-comment-floating.compact-selection button svg {
+:is(.selection-comment-floating, .doca-selection-actions).compact-selection button svg {
   flex: none;
 }
-.selection-comment-floating.compact-selection [role="status"] {
+:is(.selection-comment-floating, .doca-selection-actions).compact-selection [role="status"] {
   position: absolute;
   top: 100%;
   left: 0;
@@ -178,6 +176,7 @@
   margin-left: auto;
 }
 .phone-assistant header svg:first-child,
+.doca-selection-actions .ai-reference-button,
 .compact-selection .phone-ask {
   color: light-dark(#5840c9, #bdadff);
 }

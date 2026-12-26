@@ -361,16 +361,36 @@
   padding: 6px;
   display: flex;
 }
+.doca-selection-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.doca-selection-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: light-dark(#a66d00, var(--doca-dark-amber, #f7c47a));
+  background: transparent;
+}
 .selection-comment-floating button,
-.sk-floating .doca-comment-trigger {
+.comment-action-divider .doca-comment-trigger {
   border: 0;
   background: transparent;
   padding: 6px;
   color: light-dark(#646a73, var(--doca-dark-secondary, #c2c7d1));
   display: inline-flex;
 }
+.doca-selection-actions button:hover:not(:disabled),
 .selection-comment-floating button:hover,
-.sk-floating .doca-comment-trigger:hover {
+.comment-action-divider .doca-comment-trigger:hover {
   background: light-dark(#f0f2f5, var(--doca-dark-hover, #2a2e35));
   color: light-dark(#3370ff, var(--doca-dark-blue, #9db3ff));
 }
