@@ -1927,7 +1927,7 @@ function WorkspaceApp() {
           }
         >
         {resourceId && <div id="editor-offline-slot" role="status" />}
-        {resourceId && <div id="editor-toolbar-slot" hidden={documentMode.readOnly}>
+        {resourceId && <div id="editor-toolbar-slot" hidden={documentMode.readOnly && !(mobileShell && phoneEditor)}>
           {commentInToolbar && <span className="compact-comment-slot" ref={setCommentToggle} />}
         </div>}
         {user && detail?.resource.kind === "document" && <PluginSlot slot="document.toolbar" scope="document" resource={detail.resource} />}

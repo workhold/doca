@@ -54,20 +54,26 @@
   color: light-dark(#2261e3, #96b9ff);
 }
 .phone-doc-actions.embedded-mode {
-  top: 10px;
-  margin-right: 12px;
-  gap: 6px;
-  align-items: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--line);
 }
-.phone-doc-actions.embedded-mode > .editor-panel-toggle.comment-control {
+.phone-doc-actions.embedded-mode > .subtle {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.phone-doc-actions.embedded-mode > button.icon {
   display: inline-flex;
-  position: static;
-  height: 44px;
-}
-.phone-doc-actions.embedded-mode button {
-  background: var(--card, light-dark(white, #1b1d20));
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  white-space: nowrap;
+  font-size: 14px;
 }
 .app-shell[data-phone-editor]
   .topbar[data-reading-tools="closed"]

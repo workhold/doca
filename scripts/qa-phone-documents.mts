@@ -1,6 +1,10 @@
 // After pnpm build, run pnpm exec tsx scripts/qa-phone-documents.mts.
 // This test owns the server, credentials, memory database and fake model.
 import assert from "node:assert/strict";
+import {
+  mobileEditorScript,
+  phoneBetasScript,
+} from "../apps/mobile/src/mobile-editor-css.js";
 import { chromium } from "playwright-core";
 import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -267,6 +271,37 @@ try {
     0,
   );
   await shot("dsh");
+  // Exercise the App's real layout and preference injection on a fresh page.
+  // The WebView and system keyboard are checked separately on Android.
+  const embedded = await ctx.newPage();
+  embedded.on("pageerror", (e) => errors.push(e.message));
+  await embedded.addInitScript({
+    content: mobileEditorScript + phoneBetasScript({ editor: true, ai: true }),
+  });
+  await embedded.goto(origin + "/#/m/r/" + item.id);
+  await embedded.getByText("Review 重点", { exact: true }).first().waitFor();
+  const mode = embedded.locator(".phone-mode");
+  const scroll = embedded.locator(".main-scroll");
+  const checkRow = async () => {
+    await scroll.evaluate((area) => {
+      area.scrollTop = 200;
+    });
+    const button = await mode.boundingBox();
+    const area = await scroll.boundingBox();
+    assert.ok(button && area && button.y + button.height <= area.y);
+  };
+  await checkRow();
+  await mode.tap();
+  await embedded.locator(".phone-toolbar").waitFor();
+  await checkRow();
+  await embedded.locator(".editor-panel-toggle").tap();
+  await embedded.locator(".content-comments").waitFor();
+  await checkRow();
+  await embedded.locator(".editor-panel-toggle").tap();
+  await embedded.locator(".content-comments").waitFor({ state: "hidden" });
+  await mode.tap();
+  await embedded.locator(".phone-toolbar").waitFor({ state: "hidden" });
+  await embedded.close();
   assert.deepEqual(errors, []);
   console.log(
     "Passed mobile Web comments, beta settings, preview, replacement, undo and DSH checks.",

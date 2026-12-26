@@ -865,6 +865,19 @@ function RichDocument({
       }}
     />
   );
+  const commentButton = (
+    <button
+      className="icon comment-control editor-panel-toggle"
+      aria-label={t(commentsOpen ? "comment.closeRegion" : "comment.openRegion")}
+      title={t("comment.region")}
+      aria-expanded={commentsOpen}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => setCommentsOpen(!commentsOpen)}
+    >
+      <MessageSquare size={18} />
+      {roots.length > 0 && <small className="comment-control-count">{roots.length}</small>}
+    </button>
+  );
   const phoneControls = <>
     {phone.ai && !mobileEditor && (
       <button type="button" className="icon phone-ask" aria-label={t("nav.assistant")}
@@ -881,6 +894,7 @@ function RichDocument({
           setMode?.(reading ? "edit" : "read");
         }}>
         {reading ? <Pencil size={19} /> : <Check size={20} />}
+        {mobileEditor && <span>{t(reading ? "doc.mode.edit" : "phone.done")}</span>}
       </button>
     )}
   </>;
@@ -1052,23 +1066,16 @@ function RichDocument({
           </span>,
           liveInfo,
         )}
-      {!commentsOpen && (
-        <div className={mobileEditor && phone.editor
-          ? "comment-toggle-anchor phone-doc-actions embedded-mode" : "comment-toggle-anchor"}>
-          {!presenting && mobileEditor && phone.editor && phoneControls}
-          <button
-            className="icon comment-control editor-panel-toggle"
-            aria-label={t("comment.openRegion")}
-            title={t("comment.region")}
-            aria-expanded={false}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setCommentsOpen(true)}
-          >
-            <MessageSquare size={18} />
-            {roots.length > 0 && <small className="comment-control-count">{roots.length}</small>}
-          </button>
-        </div>
-      )}
+      {mobileEditor && phone.editor
+        ? !presenting && toolbarSlot && createPortal(
+            <div className="phone-doc-actions embedded-mode">
+              <span className="subtle">{t(reading ? "doc.mode.read" : status)}</span>
+              {phoneControls}
+              {commentButton}
+            </div>,
+            toolbarSlot,
+          )
+        : !commentsOpen && <div className="comment-toggle-anchor">{commentButton}</div>}
       {error && (
         <div className="error" role="alert">
           {error}{" "}
