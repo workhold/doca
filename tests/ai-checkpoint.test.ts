@@ -19,6 +19,25 @@ import {
   type AIProgress,
 } from "@core/modules/ai/progress.js";
 import { mockAI } from "./ai-mock.js";
+
+it("routes runner lifecycle calls through the current runtime methods", async () => {
+  const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
+  const runner = createAIRunner(db);
+  const pump = vi.spyOn(runner.runtime, "pump");
+  const cancel = vi.spyOn(runner.runtime, "cancel");
+  const close = vi.spyOn(runner.runtime, "close");
+  try {
+    await runner.pump();
+    runner.cancel("job", "shutdown");
+  } finally {
+    await runner.close();
+    await db.destroy();
+  }
+  expect(pump).toHaveBeenCalled();
+  expect(cancel).toHaveBeenCalledWith("job", "shutdown");
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
 it("replays chronological events by offset without duplicating earlier steps", () => {
   const start: AIProgress = {
     phase: "thinking",

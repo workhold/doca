@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { HOST_VERSION } from "@server/app/version.js";
 import {
   ASSISTANT_RUNTIME_CONTRACT_VERSION,
   isAssistantPackageManifest,
@@ -15,7 +16,7 @@ describe("assistant runtime contract", () => {
     expect(ASSISTANT_RUNTIME_CONTRACT_VERSION).toBe("1");
     expect(defaultAssistantRuntimeDescriptor).toEqual({
       assistantId: "default.doca-assistant",
-      packageVersion: "0.3.39",
+      packageVersion: HOST_VERSION,
       runtimeKind: "mastra",
       contractVersion: "1",
       capabilities: [
@@ -100,6 +101,11 @@ describe("assistant runtime contract", () => {
       deploymentMode: "external-process",
     };
     expect(isAssistantPackageManifest(manifest)).toBe(true);
+    for (const key of ["assistantId", "packageVersion", "runtimeType", "supportedDocaSdkRange"]) {
+      for (const value of ["", "  "]) {
+        expect(isAssistantPackageManifest({ ...manifest, [key]: value }), key).toBe(false);
+      }
+    }
     for (const key of ["capabilities", "modelRequirements", "toolNamespaces", "requiredPermissions", "uiEntryPoints"]) {
       expect(isAssistantPackageManifest({ ...manifest, [key]: [null] })).toBe(false);
     }

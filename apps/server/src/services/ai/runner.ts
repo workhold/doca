@@ -7697,9 +7697,9 @@ export function createAIRunner(
     memory,
     ensureThread,
     runtime,
-    pump: runtime.pump,
-    cancel: runtime.cancel,
-    close: runtime.close,
+    pump: () => runtime.pump(),
+    cancel: (...args: Parameters<typeof runtime.cancel>) => runtime.cancel(...args),
+    close: () => runtime.close(),
     externalTools: (job: Schema["ai_jobs"], signal: AbortSignal, options: ExternalToolOptions) =>
       runtime.externalTools({ job, options }, signal),
   };

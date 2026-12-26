@@ -14,6 +14,7 @@
 - [x] T010 Run the expanded focused AI suite, typecheck, SDD and documentation checks; record prior-phase and expanded-phase evidence. AC-008 AC-009.
 - [x] T011 Verify direct tool validation, dispatch, metadata guards and facade event and outcome shapes. AC-001 AC-003 AC-008 AC-009.
 - [x] T012 Isolate parallel test builds and browser storage, compare large byte buffers natively, document the pinned PDF environment and rerun targeted and full checks. AC-010.
+- [x] T013 Check the host version, nonblank manifest fields, guarded input rejection and runner lifecycle delegation during PR review. AC-001 AC-003 AC-008 AC-009.
 
 ## References
 

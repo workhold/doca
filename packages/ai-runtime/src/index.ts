@@ -244,6 +244,10 @@ export interface AssistantPackageManifest {
   readonly deploymentMode: AssistantPackageDeploymentMode;
 }
 
+function isNonBlankString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
@@ -254,13 +258,10 @@ export function isAssistantPackageManifest(
   if (!value || typeof value !== "object") return false;
   const manifest = value as Partial<AssistantPackageManifest>;
   return (
-    typeof manifest.assistantId === "string" &&
-    manifest.assistantId.length > 0 &&
-    typeof manifest.packageVersion === "string" &&
-    manifest.packageVersion.length > 0 &&
-    typeof manifest.runtimeType === "string" &&
-    manifest.runtimeType.length > 0 &&
-    typeof manifest.supportedDocaSdkRange === "string" &&
+    isNonBlankString(manifest.assistantId) &&
+    isNonBlankString(manifest.packageVersion) &&
+    isNonBlankString(manifest.runtimeType) &&
+    isNonBlankString(manifest.supportedDocaSdkRange) &&
     isStringList(manifest.capabilities) &&
     isStringList(manifest.modelRequirements) &&
     isStringList(manifest.toolNamespaces) &&

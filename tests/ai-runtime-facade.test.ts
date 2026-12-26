@@ -54,6 +54,25 @@ describe("Doca assistant facade", () => {
     expect(calls).toEqual(["ok", "bad"]);
   });
 
+  it("rejects non-object inputs before a host guard can turn them into writes", async () => {
+    const writes: string[] = [];
+    const tool = createAssistantTool({
+      id: "scoped_create",
+      inputSchema: z.object({ target: z.string() }),
+      execute: ({ target }) => writes.push(target),
+    });
+    guardAssistantToolInput(tool, async (input) => {
+      if (input.target) throw new Error("unexpected target");
+      return { ...input, target: "allowed" };
+    });
+    for (const input of [null, undefined, 1, false, "text", []]) {
+      const result = await tool.execute!(input);
+      expect(isAssistantValidationError(result)).toBe(true);
+    }
+    expect(isAssistantValidationError(await tool.execute!([], { resumeData: {} }))).toBe(true);
+    expect(writes).toEqual([]);
+  });
+
   it("checks host restrictions on every invocation of a scoped tool", async () => {
     const writes: string[] = [];
     const tool = createAssistantTool({

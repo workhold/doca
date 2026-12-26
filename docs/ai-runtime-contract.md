@@ -46,8 +46,10 @@ The server facade exports the current internal construction and delegation funct
 The adapter keeps native tools and skills behind weak references. The host can
 inspect their identifiers, schemas and descriptions. Direct tool calls and
 agent calls both use Mastra's input validation, context handling and output
-validation. The browser assistant supplies a host guard that checks the current
-job and constrains document creation to the authorized target on every call.
+validation. A guarded tool rejects null, arrays and primitive inputs with a
+structured validation error before the guard can inject fields. For object
+inputs the browser assistant checks the current job and constrains document
+creation to the authorized target on every call.
 
 The stream exposes step starts, text and reasoning deltas, tool calls, results,
 tool failures and errors. Other implementation events become a payload-free
@@ -67,7 +69,7 @@ The generic `AssistantMemory` and `AssistantWorkflow` interfaces describe operat
 
 ## Package manifest
 
-`AssistantPackageManifest` describes a future installable assistant package. It contains the assistant id, package version, runtime kind, supported SDK range, declared capabilities, model requirements, tool namespaces, required permissions, memory scope, approval policy, UI entry points and deployment mode.
+`AssistantPackageManifest` describes a future installable assistant package. The assistant ID, package version, runtime type and supported SDK range must be nonblank strings. The manifest also contains declared capabilities, model requirements, tool namespaces, required permissions, memory scope, approval policy, UI entry points and deployment mode. The shape check does not evaluate version compatibility.
 
 Manifest typing does not implement installation. The current plugin SDK exposes `ai.v2` tool, skill and continuation registration. It does not export runtime replacement. Installed server plugins execute in a trusted host process and are not a sandbox, so an application-store runtime replacement needs a separate trust, isolation, upgrade and recovery contract.
 

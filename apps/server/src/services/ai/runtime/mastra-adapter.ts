@@ -26,6 +26,7 @@ import {
 import {
   createTool as createMastraTool,
   isValidationError as isMastraValidationErrorImpl,
+  type ValidationError,
 } from "@mastra/core/tools";
 import { createSkill as createMastraSkill } from "@mastra/core/skills";
 import { Memory as MastraMemory } from "@mastra/memory";
@@ -223,8 +224,18 @@ export function guardMastraToolInput(
   const raw = toolHandles.get(tool);
   if (!raw?.execute) throw new Error(`Unknown executable assistant tool: ${tool.id}`);
   const execute = raw.execute.bind(raw);
-  raw.execute = async (input, context) =>
-    execute(await guard(input as Record<string, unknown>), context);
+  raw.execute = async (input, context) => {
+    // A guard can inject required fields before Mastra validates the tool schema.
+    if (input === null || typeof input !== "object" || Array.isArray(input)) {
+      const message = `Expected an object as input for tool ${tool.id}`;
+      return {
+        error: true,
+        message,
+        validationErrors: { errors: [message], fields: {} },
+      } satisfies ValidationError;
+    }
+    return execute(await guard(input as Record<string, unknown>), context);
+  };
 }
 
 export function createMastraSkillFacade(definition: unknown): AssistantSkill {

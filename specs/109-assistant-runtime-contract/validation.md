@@ -69,6 +69,14 @@ pnpm exec vitest run --maxWorkers=2 --reporter=verbose \
 
 The default-concurrency run above remains recorded separately. The successful complete rerun used three workers. The eight PostgreSQL and three Redis checks require configured isolated services. No new skip was introduced.
 
+## PR review follow-up
+
+On the PR branch at `266ea1b5`, three regression checks first reproduced acceptance of blank manifest fields, a null input reaching a scoped guard, and a runner bypassing the current runtime method. In an isolated source copy with the host version set to `0.3.40`, the original descriptor assertion also failed. These checks used no published release, user data or live provider.
+
+- AC-001 and AC-003. All four contract tests passed in the simulated next-version copy after switching the assertion to `HOST_VERSION` and checking each required scalar for blank values. The real host version remains `0.3.39`.
+- AC-003, AC-008 and AC-009. The guarded tool returns a validation error for null, undefined, numbers, booleans, strings and arrays without writing. The resume case also rejects an array. The lifecycle test observes the current runtime's pump, cancellation arguments and shutdown.
+- `pnpm exec vitest run --maxWorkers=2` passed 59 tests across the runtime contract, facade, checkpoint, AI source lifecycle, browser assistant, MCP, AI history and plugin AI capability suites. See `pr315/red.log`, `pr315/green.log` and `pr315/next-version-{red,green}.log` under the local verification directory.
+
 ## Exclusions
 
 No second runtime, store installation, sandbox, deployed service, public package or live model provider was tested. All model responses used local fixtures. The existing conditional PostgreSQL and Redis tests require separately configured services.
