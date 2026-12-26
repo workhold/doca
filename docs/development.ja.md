@@ -33,12 +33,14 @@ Open http://127.0.0.1:39130. APIは39120でリスニングしており、開発�
 
 ## ソース開発のためのPDFレンダリング
 
-リッチテキストとMarkdownのPDFエクスポートには、一時的なPythonプロセスでWeasyPrint 70.0が使用されます。Python 3.10+とPangoをインストールし、その後、固定された依存関係をインストールしてください。
+リッチテキストとMarkdownのPDFエクスポートには、一時的なPythonプロセスでWeasyPrint 70.0が使用されます。Python 3.11+とPangoをインストールし、その後、固定された依存関係をインストールしてください。
 
 ```sh
 python3 -m venv .local/pdf-renderer
 .local/pdf-renderer/bin/pip install -r docker/pdf-requirements.txt
 export DOCA_PDF_PYTHON="$PWD/.local/pdf-renderer/bin/python"
+"$DOCA_PDF_PYTHON" -c 'import weasyprint; print(weasyprint.__version__)'
+pnpm exec vitest run tests/document-pdf.test.ts
 ```
 
 macOSでは、Pangoを以下のようにインストールします。 `brew install pango`ライブラリの検出が必要なら、設定する `DYLD_FALLBACK_LIBRARY_PATH` 〜に `$(brew --prefix)/lib`Debian/Ubuntuでは必要です。 `python3-venv`, `libpango-1.0-0`, `libpangoft2-1.0-0` そして `libharfbuzz-subset0`Dockerfileではこれらの依存関係がインストールされます。 `DOCA_PDF_CHROMIUM` 既に時代遅れであり、明確に拒否されている。起動前に削除してください。ブラウザでの代替手段はありません。

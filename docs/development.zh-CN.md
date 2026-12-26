@@ -25,15 +25,19 @@ pnpm dev
 
 ## 源码环境的 PDF 渲染
 
-富文本和 Markdown 的 PDF 导出使用独立 Python 进程中的 WeasyPrint 70.0。安装 Python 3.10+、Pango 和固定依赖：
+macOS 用 `brew install pango` 安装系统库。若无法找到动态库，请在检查渲染器前执行 `export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib"`。Debian/Ubuntu 需要 `python3-venv`、`libpango-1.0-0`、`libpangoft2-1.0-0`、`libharfbuzz-subset0`。Dockerfile 已安装这些依赖。
+
+富文本和 Markdown 的 PDF 导出使用独立 Python 进程中的 WeasyPrint 70.0。全量 `pnpm test` 会实际导出并重新导入 PDF。锁定的 Pillow 和 FontTools 等依赖要求 Python 3.11 或更新版本。以下命令和测试应在同一个终端会话中运行，版本检查应输出 `70.0`。
 
 ```sh
 python3 -m venv .local/pdf-renderer
 .local/pdf-renderer/bin/pip install -r docker/pdf-requirements.txt
 export DOCA_PDF_PYTHON="$PWD/.local/pdf-renderer/bin/python"
+"$DOCA_PDF_PYTHON" -c 'import weasyprint; print(weasyprint.__version__)'
+pnpm exec vitest run tests/document-pdf.test.ts
 ```
 
-macOS 用 `brew install pango` 安装系统库；若无法找到动态库，可将 `DYLD_FALLBACK_LIBRARY_PATH` 设为 `$(brew --prefix)/lib`。Debian/Ubuntu 需要 `python3-venv`、`libpango-1.0-0`、`libpangoft2-1.0-0`、`libharfbuzz-subset0`；Dockerfile 已安装这些依赖。旧 `DOCA_PDF_CHROMIUM` 会被明确拒绝，启动前删除该配置，不回退浏览器。
+旧 `DOCA_PDF_CHROMIUM` 会被明确拒绝，启动前删除该配置，不回退浏览器。
 
 AI 画板图片复用已安装 Canvas SDK 的 SVG 导出，在隔离 Node DOM 中用原生 Canvas 测量文字，再用 resvg 与随包中文字体生成 PNG。依赖变化后运行 `pnpm build:canvas-render`。PDF 读取/导入继续使用 PDF.js，Office 转换继续使用 LibreOffice。
 

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -217,10 +217,12 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
       }) as typeof fetch,
     });
     try {
+      const execute = vi.spyOn(runner.runtime, "execute");
       await runner.pump();
       for (let i = 0; i < 200 && !waiting; i++)
         await new Promise((r) => setTimeout(r, 20));
       expect(waiting).toBe(true);
+      expect(execute).toHaveBeenCalledTimes(1);
       const job = await db
         .selectFrom("ai_jobs")
         .selectAll()
@@ -266,6 +268,7 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
           reasoning: "继续核对结果。",
         }),
       });
+      const resume = vi.spyOn(runner.runtime, "resume");
       await runner.pump();
       let final;
       for (let i = 0; i < 200; i++) {
@@ -278,6 +281,7 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
         await new Promise((r) => setTimeout(r, 20));
       }
       expect(final?.status, final?.error).toBe("completed");
+      expect(resume).toHaveBeenCalledTimes(1);
       expect(
         resumed[0].messages.filter((m: any) => m.role === "tool"),
       ).toHaveLength(2);

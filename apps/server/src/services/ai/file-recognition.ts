@@ -1,4 +1,4 @@
-import { Agent } from "@mastra/core/agent";
+import { createAssistantAgent } from "./runtime/facade.js";
 import type { DB } from "@db/index.js";
 import type { AIModel } from "@core/modules/ai/config.js";
 import type { StorageRuntime } from "../../adapters/storage.js";
@@ -124,7 +124,7 @@ export async function recognizeStoredFile(
       input.jobId ?? null,
       input.fetch,
     );
-    const agent = new Agent({
+    const agent = createAssistantAgent({
       id: "file-recognizer",
       name: "文件识别助手",
       model,

@@ -33,12 +33,14 @@ Open http://127.0.0.1:39130. API는 39120에서 수신하며, 개발 서버는 �
 
 ## 소스 개발을 위한 PDF 렌더링
 
-리치 텍스트 및 Markdown PDF 내보내기는 일회용 파이썬 프로세스에서 WeasyPrint 70.0을 사용합니다. 파이썬 3.10+와 Pango를 설치한 다음, 고정된 의존성들을 설치하세요.
+리치 텍스트 및 Markdown PDF 내보내기는 일회용 파이썬 프로세스에서 WeasyPrint 70.0을 사용합니다. 파이썬 3.11+와 Pango를 설치한 다음, 고정된 의존성들을 설치하세요.
 
 ```sh
 python3 -m venv .local/pdf-renderer
 .local/pdf-renderer/bin/pip install -r docker/pdf-requirements.txt
 export DOCA_PDF_PYTHON="$PWD/.local/pdf-renderer/bin/python"
+"$DOCA_PDF_PYTHON" -c 'import weasyprint; print(weasyprint.__version__)'
+pnpm exec vitest run tests/document-pdf.test.ts
 ```
 
 macOS에서는 Pango를 설치하세요. `brew install pango`; 라이브러리 발견에 필요하다면 설정하세요 `DYLD_FALLBACK_LIBRARY_PATH` to `$(brew --prefix)/lib`Debian/Ubuntu는 요구합니다. `python3-venv`, `libpango-1.0-0`, `libpangoft2-1.0-0` 그리고 `libharfbuzz-subset0`Dockerfile은 이러한 의존성들을 설치합니다. `DOCA_PDF_CHROMIUM` 사용되지 않으며 명시적으로 거부됩니다; 시작 전에 제거하세요. 브라우저 대체 옵션은 없습니다.

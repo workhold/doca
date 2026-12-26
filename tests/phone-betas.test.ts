@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+/// <reference types="vitest/jsdom" />
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setPhoneBeta, usePhoneBetas } from "@web/features/settings/phone-betas.js";
 import { LocaleProvider } from "@web/shared/i18n.js";
 import { PersonalSettings } from "@web/features/account/profile.js";
@@ -14,6 +15,12 @@ import {
 } from "../apps/mobile/src/mobile-editor-css.js";
 
 let root: Root | undefined;
+
+beforeEach(() => {
+  // Node's global localStorage can shadow the window provided by Vitest.
+  vi.stubGlobal("localStorage", jsdom.window.localStorage);
+  vi.stubGlobal("Storage", jsdom.window.Storage);
+});
 
 it("reserves only the Android keyboard overlap and restores the complete WebView on hide", () => {
   expect(phoneKeyboardInset(891, 578)).toBe(313);
@@ -118,9 +125,9 @@ it("reads the App settings at page load and on change without using browser pref
 afterEach(() => {
   act(() => root?.unmount());
   root = undefined;
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  localStorage.clear();
+  jsdom.window.localStorage.clear();
+  vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
   document.getElementById("doca-mobile-editor")?.remove();
   document.body.replaceChildren();

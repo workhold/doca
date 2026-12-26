@@ -107,6 +107,7 @@ export async function registerAI(
 ) {
   const segmentationProfile = options.segmentationProfile ?? await resolveSegmentationProfile();
   const runner = createAIRunner(db, { ...options, segmentationProfile, logger: api.log });
+  const runtime = runner.runtime;
   const sessionEvents = createAISessionEventStore(db);
   api.get("/api/v1/admin/ai/upload-policy", async (req) => {
     admin(req);
@@ -194,7 +195,7 @@ export async function registerAI(
       });
     return result;
   });
-  api.addHook("preClose", async () => runner.close());
+  api.addHook("preClose", async () => runtime.close());
   const session = async (
     user: Actor,
     sessionId: string,
@@ -1378,7 +1379,7 @@ export async function registerAI(
           .execute();
         return row;
       });
-      void runner.pump().catch(() => {});
+      void runtime.pump().catch(() => {});
       return { id: job.id, status: continuationJobStatus(job) };
     },
   );
@@ -1468,7 +1469,7 @@ export async function registerAI(
           .execute();
         return { ...current, status };
       });
-      if (job.status === "queued") void runner.pump().catch(() => {});
+      if (job.status === "queued") void runtime.pump().catch(() => {});
       return { id: job.id, status: continuationJobStatus(job) };
     },
   );
@@ -1488,7 +1489,7 @@ export async function registerAI(
             .executeTakeFirst();
         });
       if (r) {
-        runner.cancel(r.id);
+        runtime.cancel(r.id);
         if (["queued", "awaiting_approval"].includes(r.status))
           await db
             .updateTable("ai_jobs")

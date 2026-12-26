@@ -33,12 +33,14 @@ Copiar `.env.example` Antes de comenzar: son necesarias las variables file-store
 
 ## Renderizado de PDF para el desarrollo de fuentes
 
-La exportación de PDF en texto rico y Markdown utiliza WeasyPrint 70.0 en un proceso de Python desechable. Instale Python 3.10+ y Pango, y luego las dependencias fijas:
+La exportación de PDF en texto rico y Markdown utiliza WeasyPrint 70.0 en un proceso de Python desechable. Instale Python 3.11+ y Pango, y luego las dependencias fijas:
 
 ```sh
 python3 -m venv .local/pdf-renderer
 .local/pdf-renderer/bin/pip install -r docker/pdf-requirements.txt
 export DOCA_PDF_PYTHON="$PWD/.local/pdf-renderer/bin/python"
+"$DOCA_PDF_PYTHON" -c 'import weasyprint; print(weasyprint.__version__)'
+pnpm exec vitest run tests/document-pdf.test.ts
 ```
 
 En macOS, instale Pango con `brew install pango`; si la detección de bibliotecas lo necesita, establece `DYLD_FALLBACK_LIBRARY_PATH` a `$(brew --prefix)/lib`Debian/Ubuntu requieren `python3-venv`, `libpango-1.0-0`, `libpangoft2-1.0-0` y `libharfbuzz-subset0`El Dockerfile instala estas dependencias. `DOCA_PDF_CHROMIUM` Es obsoleto y explícitamente rechazado; elimínelo antes de iniciar el sistema. No hay fallback para el navegador.

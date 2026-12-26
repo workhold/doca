@@ -534,7 +534,7 @@ export function registerBrowserAssistant(
           .where("status", "in", ["queued", "running", "awaiting_approval"])
           .execute();
         });
-        runner.cancel(id);
+        runner.runtime.cancel(id);
         return { id, status: "cancelled" };
       }
       const decision = parseClipper(
@@ -609,6 +609,6 @@ export function registerBrowserAssistant(
       .where("j.cancelled", "=", 1)
       .where("j.status", "=", "cancelled")
       .execute();
-    for (const job of jobs) runner.cancel(job.id);
+    for (const job of jobs) runner.runtime.cancel(job.id);
   });
 }

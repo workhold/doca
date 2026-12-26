@@ -792,7 +792,7 @@ it("displays reasoning from the OpenAI Responses API without any interface setti
   }
 }, 30000);
 it("runs model tool loops for all five native formats and blocks revoked conversation sources", async () => {
-  await (await import("vite")).build({ configFile: "apps/server/canvas-render.vite.config.ts", logLevel: "silent" });
+  await (await import("./canvas-render-build.js")).ensureCanvasRendererBuilt();
   const c = await configured();
   c.models[0]!.maxOutput = 100_000;
   await saveAIConfig(db, {

@@ -33,12 +33,14 @@ Copier `.env.example` Avant de commencer : les variables file-store sont nécess
 
 ## Réception de PDF pour le développement source
 
-L’export en texte riche et en format Markdown en PDF utilise WeasyPrint 70.0 dans un processus Python temporaire. Installer Python 3.10+ et Pango, puis les dépendances prédéfinies :
+L’export en texte riche et en format Markdown en PDF utilise WeasyPrint 70.0 dans un processus Python temporaire. Installer Python 3.11+ et Pango, puis les dépendances prédéfinies :
 
 ```sh
 python3 -m venv .local/pdf-renderer
 .local/pdf-renderer/bin/pip install -r docker/pdf-requirements.txt
 export DOCA_PDF_PYTHON="$PWD/.local/pdf-renderer/bin/python"
+"$DOCA_PDF_PYTHON" -c 'import weasyprint; print(weasyprint.__version__)'
+pnpm exec vitest run tests/document-pdf.test.ts
 ```
 
 Sur macOS, installez Pango avec `brew install pango`; si la découverte de bibliothèques le nécessite, le définir `DYLD_FALLBACK_LIBRARY_PATH` à `$(brew --prefix)/lib`Debian/Ubuntu exigent `python3-venv`, `libpango-1.0-0`, `libpangoft2-1.0-0` et `libharfbuzz-subset0`Le Dockerfile installe ces dépendances. `DOCA_PDF_CHROMIUM` C’est obsolète et explicitement rejeté ; supprimez-le avant le démarrage. Il n’y a pas de fallback via le navigateur.

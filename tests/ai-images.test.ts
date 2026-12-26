@@ -2301,9 +2301,9 @@ it("retries only the same paid Qwen result URL after real 503 and 429 downloads,
     width: 1024,
     height: 1024,
   });
-  expect(await sharp(final).ensureAlpha().raw().toBuffer()).toEqual(
-    await sharp(pixels).ensureAlpha().raw().toBuffer(),
-  );
+  const actualPixels = await sharp(final).ensureAlpha().raw().toBuffer();
+  const expectedPixels = await sharp(pixels).ensureAlpha().raw().toBuffer();
+  expect(actualPixels.equals(expectedPixels)).toBe(true);
   const ledger = await fixture.ledgerRows();
   expect(ledger).toHaveLength(1);
   expect(ledger[0]).toMatchObject({

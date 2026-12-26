@@ -25,15 +25,19 @@ Copy `.env.example` before starting: file-store variables are required. Its stor
 
 ## PDF rendering for source development
 
-Rich-text and Markdown PDF export use WeasyPrint 70.0 in a disposable Python process. Install Python 3.10+ and Pango, then the pinned dependencies:
+On macOS, install Pango with `brew install pango`. If needed, run `export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib"` before checking the renderer. Debian/Ubuntu require `python3-venv`, `libpango-1.0-0`, `libpangoft2-1.0-0` and `libharfbuzz-subset0`. The Dockerfile installs these dependencies.
+
+Rich-text and Markdown PDF export use WeasyPrint 70.0 in a disposable Python process. The full `pnpm test` suite uses this renderer for real export and reimport. Install Pango and use Python 3.11 or newer for the pinned packages, including Pillow and FontTools. Run the following in the same shell as the tests. The version check should print `70.0`.
 
 ```sh
 python3 -m venv .local/pdf-renderer
 .local/pdf-renderer/bin/pip install -r docker/pdf-requirements.txt
 export DOCA_PDF_PYTHON="$PWD/.local/pdf-renderer/bin/python"
+"$DOCA_PDF_PYTHON" -c 'import weasyprint; print(weasyprint.__version__)'
+pnpm exec vitest run tests/document-pdf.test.ts
 ```
 
-On macOS, install Pango with `brew install pango`; if library discovery needs it, set `DYLD_FALLBACK_LIBRARY_PATH` to `$(brew --prefix)/lib`. Debian/Ubuntu require `python3-venv`, `libpango-1.0-0`, `libpangoft2-1.0-0` and `libharfbuzz-subset0`. The Dockerfile installs these dependencies. `DOCA_PDF_CHROMIUM` is obsolete and explicitly rejected; remove it before startup. There is no browser fallback.
+`DOCA_PDF_CHROMIUM` is obsolete and explicitly rejected; remove it before startup. There is no browser fallback.
 
 AI canvas images use the installed Canvas SDK's SVG exporter in an isolated Node DOM with native text measurement, followed by resvg rasterization and bundled CJK fonts. Run `pnpm build:canvas-render` after dependency changes. PDF reading/import still uses PDF.js; Office conversion still uses LibreOffice.
 

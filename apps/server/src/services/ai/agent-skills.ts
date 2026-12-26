@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createSkill } from "@mastra/core/skills";
+import { createAssistantSkill } from "./runtime/facade.js";
 import { skillPrefixInstructions } from "@core/modules/ai/skills.js";
 
 /** Public Doca IDs are namespaced; Mastra names have a separate, stricter syntax. */
@@ -8,7 +8,7 @@ export function createAgentSkill(skill: {
   name: string;
   description: string;
 }) {
-  return createSkill({
+  return createAssistantSkill({
     // Stable across catalog ordering and distinct for dot/hyphen namespaces.
     name: `skill-${createHash("sha256").update(skill.id).digest("hex").slice(0, 58)}`,
     description: skill.description,

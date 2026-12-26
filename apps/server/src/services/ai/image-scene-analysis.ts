@@ -1,4 +1,4 @@
-import { Agent } from "@mastra/core/agent";
+import { createAssistantAgent } from "./runtime/facade.js";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { z } from "zod";
@@ -609,7 +609,7 @@ export async function analyzeImageScene(
     });
     return prompt;
   };
-  const agent = new Agent({
+  const agent = createAssistantAgent({
     id: "image-scene-analysis",
     name: "原稿事实核对",
     model: await meteredModel(

@@ -514,6 +514,9 @@ importers:
       '@doca/ai-host':
         specifier: workspace:*
         version: link:../../packages/ai-host
+      '@doca/ai-runtime':
+        specifier: workspace:*
+        version: link:../../packages/ai-runtime
       '@doca/documents-capability':
         specifier: workspace:*
         version: link:../../packages/documents-capability
@@ -610,6 +613,8 @@ importers:
         version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.4)(jsdom@26.1.0(supports-color@8.1.1))(lightningcss@1.33.0)(supports-color@8.1.1)(terser@5.51.2)(tsx@4.23.13)(yaml@2.9.0)
 
   packages/ai-host: {}
+
+  packages/ai-runtime: {}
 
   packages/core:
     dependencies:

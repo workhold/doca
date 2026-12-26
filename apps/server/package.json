@@ -6,6 +6,7 @@
   "type": "module",
   "dependencies": {
     "@doca/ai-host": "workspace:*",
+    "@doca/ai-runtime": "workspace:*",
     "@doca/documents-capability": "workspace:*",
     "@smartdoca/files-capability": "workspace:*",
     "@smartdoca/knowledge-capability": "workspace:*",
