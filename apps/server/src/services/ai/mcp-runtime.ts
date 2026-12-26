@@ -13,6 +13,8 @@ import { checkJob, digest, recordExecutionResource } from "@core/modules/ai/exec
 import { stableId, type FilesServiceV1 } from "@smartdoca/files-capability";
 import type { AIRunner, AIInput } from "./runner.js";
 import type { AssistantToolRuntime } from "./external-tools.js";
+import { isReviewTool, isReviewWrite } from "@core/shared/mcp-review.js";
+import { executeReview, mcpReviewTools, type ReviewChanged } from "./mcp-review.js";
 import {
   activeMcpService,
   allowsMcpSkill,
@@ -99,7 +101,7 @@ function executionJob(actor: Actor, text: string, contextInput: Partial<AIInput>
 }
 type Context = {
   id: string;
-  service: McpService;
+  readonly service: McpService;
   actor: Actor;
   job: Schema["ai_jobs"];
   runtime: AssistantToolRuntime;
@@ -112,14 +114,24 @@ type Context = {
 
 export function createMcpRuntime(
   db: DB,
-  runner: AIRunner,
+  runner: Pick<AIRunner, "externalTools">,
   files?: FilesServiceV1,
+  reviewChanged?: ReviewChanged,
 ) {
   const contexts = new Map<string, Context>(),
     instanceId = randomUUID();
   const ttl = 15 * 60 * 1000;
   let pendingOpens = 0;
   const pendingByService = new Map<string, number>();
+  function toolsFor(runtime: AssistantToolRuntime, service?: McpService) {
+    if (runtime.tools.some(({ id }) => isReviewTool(id)))
+      fail(409, "A tool conflicts with a reserved MCP review ID");
+    const hostTools = files ? [...mcpTransferTools, ...mcpReviewTools] : mcpReviewTools;
+    return [
+      ...runtime.tools,
+      ...hostTools.filter(({ id }) => !service || allowsMcpTool(service, id)),
+    ];
+  }
   async function catalog(actor: Actor, service?: McpService) {
     const job = executionJob(actor, "MCP catalog");
     const runtime = await runner.externalTools(
@@ -134,14 +146,7 @@ export function createMcpRuntime(
       },
     );
     return {
-      tools: [
-        ...runtime.tools,
-        ...(files
-          ? mcpTransferTools.filter(
-              (tool) => !service || allowsMcpTool(service, tool.id),
-            )
-          : []),
-      ],
+      tools: toolsFor(runtime, service),
       skills: runtime.skills,
     };
   }
@@ -264,7 +269,7 @@ export function createMcpRuntime(
         if (!context.busy && context.expires < Date.now())
           return close(context, "interrupted");
         const current = await activeMcpService(db, context.service.id);
-        if (current.token_hash !== service.token_hash)
+        if (current.token_hash !== service.token_hash || current.revision !== service.revision)
           return close(context, "interrupted");
         await mcpActor(
           db,
@@ -287,18 +292,20 @@ export function createMcpRuntime(
         allowsTool: (tool) => allowsMcpTool(context.service, tool),
         allowsSkill: (skill) => allowsMcpSkill(context.service, skill),
         authorize: async (tool) => {
-          context.service = await activeMcpService(db, service.id);
-          if (context.service.token_hash !== service.token_hash)
+          const current = await activeMcpService(db, service.id);
+          if (current.token_hash !== service.token_hash)
             fail(401, "MCP token was rotated");
+          if (current.revision !== service.revision)
+            fail(403, "MCP grant changed. Open a new context.");
           Object.assign(
             actor,
             await mcpActor(
               db,
-              context.service,
+              current,
               service.kind === "admin" ? actor.id : undefined,
             ),
           );
-          if (!allowsMcpTool(context.service, tool))
+          if (!allowsMcpTool(current, tool))
             fail(403, "MCP tool is not granted");
         },
       });
@@ -310,12 +317,7 @@ export function createMcpRuntime(
         contextId: id,
         taskId: job.id,
         expiresAt: new Date(context.expires).toISOString(),
-        tools: [
-          ...context.runtime.tools,
-          ...(files
-            ? mcpTransferTools.filter((tool) => allowsMcpTool(service, tool.id))
-            : []),
-        ].map(({ id, description }) => ({
+        tools: toolsFor(context.runtime, service).map(({ id, description }) => ({
           id,
           description: description.slice(0, 240),
         })),
@@ -334,6 +336,7 @@ export function createMcpRuntime(
       !context ||
       context.expires < Date.now() ||
       context.service.id !== service.id ||
+      context.service.revision !== service.revision ||
       context.actor.id !== actor.id ||
       context.service.token_hash !== service.token_hash
     )
@@ -474,9 +477,32 @@ export function createMcpRuntime(
       );
     Object.assign(context.actor, actor);
     context.busy = true;
-    context.service = service;
     context.expires = Date.now() + ttl;
     const inputHash = digest({ tool, input });
+    // A review write commits the call status and audit with its business change.
+    // Other tools retain their existing completion boundary after delivery checks.
+    async function complete(storage: DB) {
+      const update = storage
+        .updateTable("mcp_tool_calls")
+        .set({ status: "completed", updated_at: new Date().toISOString() })
+        .where("context_id", "=", contextId)
+        .where("request_id", "=", requestId);
+      if (isReviewWrite(tool)) {
+        const claimed = await update.where("status", "=", "running").executeTakeFirst();
+        if (Number(claimed.numUpdatedRows) !== 1)
+          fail(409, "MCP review is no longer running");
+      } else {
+        await update.execute();
+      }
+      await securityAudit(storage, service.owner_id, actor.id, "mcp.tool.completed", {
+        serviceId: service.id, contextId, requestId, tool,
+      });
+      await storage
+        .updateTable("mcp_contexts")
+        .set({ expires_at: new Date(context.expires).toISOString() })
+        .where("id", "=", contextId)
+        .execute();
+    }
     let claimed = false;
     try {
       await checkJob(db, {
@@ -497,7 +523,7 @@ export function createMcpRuntime(
             409,
             previous.input_hash !== inputHash
               ? "requestId was already used with different parameters"
-              : `MCP request already ${previous.status}; inspect the saved document/file before issuing another write`,
+              : `MCP request already ${previous.status}; inspect the saved result before issuing another write`,
           );
         const now = new Date().toISOString();
         await tx
@@ -520,41 +546,25 @@ export function createMcpRuntime(
         });
       });
       claimed = true;
-      const result = Object.hasOwn(transferSchemas, tool)
+      const result = isReviewTool(tool) || Object.hasOwn(transferSchemas, tool)
         ? {
-            output: await transfer(
-              context,
-              tool as keyof typeof transferSchemas,
-              input,
-              requestId,
-            ),
+            output: isReviewTool(tool)
+              ? await executeReview(db, tool, input, {
+                  service, actor, job: context.job, signal: context.controller.signal,
+                  commit: complete, reviewChanged,
+                })
+              : await transfer(context, tool as keyof typeof transferSchemas, input, requestId),
             modelOutput: undefined,
             delivered() {},
             aborted() {},
           }
         : await context.runtime.call(tool, input, requestId);
+      if (isReviewWrite(tool)) return result;
       try {
         context.controller.signal.throwIfAborted();
         await checkJob(db, { actor: context.actor, jobId: context.job.id, lease: context.job.lease! });
       } catch (error) { result.aborted(); throw error; }
-      await db
-        .updateTable("mcp_tool_calls")
-        .set({ status: "completed", updated_at: new Date().toISOString() })
-        .where("context_id", "=", contextId)
-        .where("request_id", "=", requestId)
-        .execute();
-      await securityAudit(
-        db,
-        service.owner_id,
-        actor.id,
-        "mcp.tool.completed",
-        { serviceId: service.id, contextId, requestId, tool },
-      );
-      await db
-        .updateTable("mcp_contexts")
-        .set({ expires_at: new Date(context.expires).toISOString() })
-        .where("id", "=", contextId)
-        .execute();
+      await complete(db);
       return result;
     } catch (error) {
       if (claimed) {
@@ -611,10 +621,7 @@ export function createMcpRuntime(
       ids: string[],
     ) => {
       const context = get(service, actor, contextId);
-      const tools = [
-        ...context.runtime.tools,
-        ...(files ? mcpTransferTools : []),
-      ];
+      const tools = toolsFor(context.runtime, service);
       return ids.map((id) => {
         const tool = tools.find((tool) => tool.id === id);
         if (!tool || !allowsMcpTool(service, id))

@@ -24,6 +24,12 @@ The official Doca plugin for DeepSeek Harness (DSH). Inside a DSH conversation t
 - **Connect a site.** Open any of the Doca entries and enter the site's address, your username and your password; see [Connecting a site](#connecting-a-site).
 - **Upgrade.** Install the matching plugin build when upgrading DSH. If no build targets the new release yet, wait for one. Keep your profile and saved credentials. Do not override DSH’s version check.
 
+## Opt in to document review
+
+Signing in creates a personal **DeepSeek Harness** service with all standard capabilities. Review tools require explicit selection. In Doca's personal MCP settings, edit that service, switch to selected capabilities and check which existing tools and skills to keep. Selected services receive only the saved list, including after future updates. Save the list and start a new task in DSH. The token stays the same.
+
+Grant discussion reads together with comment writes so DSH can verify the result. Grant notification reads separately, including when enabling mark as read. In the default confirmation mode, posting and replying prompt for approval because they can notify others. Choose `write` to also ask before resolving, reopening or marking read.
+
 ## Entry points
 
 Three Doca entries share one logic and differ only in where the site appears:

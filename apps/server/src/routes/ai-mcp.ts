@@ -20,15 +20,19 @@ import type { AIRunner, createAIRunner } from "../services/ai/runner.js";
 import { registerMcpManagement } from "./mcp-management.js";
 
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26"];
+export type AIMcpOptions = Parameters<typeof createAIRunner>[1] & {
+  reviewChanged?: Parameters<typeof createMcpRuntime>[3];
+};
+
 export async function registerAIMcp(
   api: FastifyInstance,
   db: DB,
   auth: (req: FastifyRequest) => Actor,
   admin: (req: FastifyRequest) => Actor,
   runner: AIRunner,
-  options: Parameters<typeof createAIRunner>[1] = {},
+  options: AIMcpOptions = {},
 ) {
-  const runtime = createMcpRuntime(db, runner, options.files);
+  const runtime = createMcpRuntime(db, runner, options.files, options.reviewChanged);
   api.addHook("preClose", async () => runtime.close());
   await registerMcpManagement(
     api,

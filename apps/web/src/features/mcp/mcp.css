@@ -114,7 +114,7 @@
   color: light-dark(#1f2329, var(--doca-dark-text, #f0f1f3));
   font-size: 17px;
 }
-.mcp-dialog {
+.modal.mcp-dialog {
   width: min(860px, calc(100vw - 32px));
 }
 .modal.mcp-executions-dialog {
@@ -129,19 +129,60 @@
 }
 .mcp-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+}
+.mcp-form > label,
+.mcp-form > p,
+.mcp-form .mcp-grant {
+  margin: 0;
 }
 .mcp-form > label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
 }
 .mcp-form > label.setting-toggle {
   display: flex;
   justify-content: space-between;
 }
+.mcp-presets .mcp-actions,
+.mcp-form-actions {
+  flex-wrap: wrap;
+}
+.mcp-presets .mcp-actions button {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.mcp-presets button[aria-pressed="true"] {
+  background: var(--selected);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.mcp-form .mcp-presets p {
+  margin: 8px 0;
+}
+.mcp-presets details {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.mcp-presets summary {
+  cursor: pointer;
+  color: var(--brand);
+}
+.mcp-presets h4 {
+  margin: 8px 0 2px;
+}
+.mcp-presets details > div {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--selected);
+}
 .mcp-grants {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 .mcp-grants fieldset {
@@ -156,12 +197,17 @@
 }
 .mcp-grant {
   display: flex;
+  cursor: pointer;
   align-items: flex-start;
   gap: 9px;
   padding: 9px 3px;
 }
-.mcp-grant input {
-  margin-top: 4px;
+.mcp-grant input[type="checkbox"] {
+  margin: 2px 0 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
   flex: none;
 }
 .mcp-grant span {
@@ -179,6 +225,14 @@
   margin-top: 4px;
   max-height: 4.5em;
   overflow: hidden;
+}
+.mcp-review .mcp-grant small {
+  overflow-wrap: anywhere;
+  font-family: monospace;
+}
+.mcp-form-actions .mcp-danger {
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
 }
 .mcp-form-actions {
   justify-content: flex-end;
@@ -255,8 +309,11 @@
     flex-direction: column;
     gap: 12px;
   }
+  .modal.mcp-dialog {
+    padding: 16px;
+  }
   .mcp-grants {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .mcp-actions {
     flex-wrap: wrap;

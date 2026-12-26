@@ -115,6 +115,7 @@ assert.equal(fixture.origin, "http://127.0.0.1:39472");
       fullPage: true,
       animations: "disabled",
     });
+    await verifyReviewGrants(page, "Codex 验收服务", 1440);
     const rounds = [],
       runId = Date.now();
     for (let index = 1; index <= 3; index++) {
@@ -218,12 +219,14 @@ assert.equal(fixture.origin, "http://127.0.0.1:39472");
       await editor
         .getByRole("combobox", { name: "开放能力", exact: true })
         .click();
-      await page.getByRole("option", { name: "全部能力", exact: true }).click();
+      await page
+        .getByRole("option", { name: "全部常规能力", exact: true })
+        .click();
       await editor
         .getByRole("button", { name: "保存服务", exact: true })
         .click();
       await editor.waitFor({ state: "hidden" });
-      await row.getByText("全部能力", { exact: false }).waitFor();
+      await row.getByText("全部常规能力", { exact: false }).waitFor();
       await row.locator("summary").click();
       assert((await row.textContent()).includes("config.toml"));
       rounds.push({
@@ -255,6 +258,7 @@ assert.equal(fixture.origin, "http://127.0.0.1:39472");
       fullPage: true,
       animations: "disabled",
     });
+    await verifyReviewGrants(page, "公司测试平台", 375, true);
     await page.goto(fixture.origin + "/#/mcp");
     await page.setViewportSize({ width: 700, height: 1000 });
     await page
@@ -321,6 +325,7 @@ assert.equal(fixture.origin, "http://127.0.0.1:39472");
       passed: true,
       rounds,
       adminExamples: true,
+      reviewGrants: true,
       responsive: true,
       zoom200: true,
       switchPersisted: true,
@@ -339,3 +344,79 @@ assert.equal(fixture.origin, "http://127.0.0.1:39472");
   console.error(error);
   process.exitCode = 1;
 });
+
+async function verifyReviewGrants(page, name, width, admin = false) {
+  await page.setViewportSize({ width, height: 844 });
+  const row = page.locator(".mcp-service").filter({ hasText: name });
+  const dialog = page.getByRole("dialog", { name: "编辑服务", exact: true });
+  const edit = row.getByRole("button", { name: "编辑服务", exact: true });
+  const button = (name) => dialog.getByRole("button", { name, exact: true });
+  const save = button("保存服务");
+  const checkbox = (id) => dialog.locator(`input[value="${id}"]`);
+  const selected = () =>
+    dialog
+      .locator(".mcp-grant input:checked")
+      .evaluateAll((nodes) => nodes.map((node) => node.value).sort());
+  await edit.click();
+  await dialog.getByRole("combobox", { name: "开放能力" }).click();
+  await page.getByRole("option", { name: "按清单授权" }).click();
+  assert.deepEqual(await selected(), []);
+  assert(await save.isDisabled());
+  assert.equal(
+    await dialog.getByText(/目标用户的个人 SKILL/).count(),
+    admin ? 1 : 0,
+  );
+  await button(
+    admin ? "选中管理员可见的常规能力" : "选中当前全部常规能力",
+  ).click();
+  await dialog.locator(".mcp-presets summary").click();
+  await dialog
+    .getByRole("heading", {
+      name: admin ? "管理员可见的目录" : "当前授权",
+      exact: true,
+    })
+    .waitFor();
+  await dialog.locator(".mcp-presets summary").click();
+  assert.equal(await dialog.locator(".mcp-review input:checked").count(), 0);
+  assert(await checkbox("document_read").isChecked());
+  const read = [
+    "knowledge_search",
+    "document_read",
+    "resource_list",
+    "library_children",
+    "comment_list",
+    "comment_thread",
+  ];
+  await button("只读评审").click();
+  assert.deepEqual(await selected(), [...read].sort());
+  assert.equal(await button("只读评审").getAttribute("aria-pressed"), "true");
+  await button("参与讨论").click();
+  const participate = [...read, "comment_create", "comment_reply"].sort();
+  assert.deepEqual(await selected(), participate);
+  await checkbox("comment_thread").uncheck();
+  await checkbox("notification_mark_read").check();
+  assert(await save.isDisabled());
+  assert.match(
+    await dialog.getByRole("alert").innerText(),
+    /comment_thread.*notification_list/,
+  );
+  assert.equal(await checkbox("notification_list").isChecked(), false);
+  assert.equal(
+    await dialog
+      .locator(".modal-body")
+      .evaluate((node) => node.scrollWidth > node.clientWidth),
+    false,
+  );
+  await checkbox("comment_thread").check();
+  await checkbox("notification_mark_read").uncheck();
+  await save.click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.reload();
+  await edit.click();
+  assert.deepEqual(await selected(), participate);
+  await dialog.getByRole("combobox", { name: "开放能力" }).click();
+  await page.getByRole("option", { name: "全部常规能力", exact: true }).click();
+  await save.click();
+  await dialog.waitFor({ state: "hidden" });
+  await row.getByText("全部常规能力", { exact: false }).waitFor();
+}

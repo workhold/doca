@@ -1,7 +1,6 @@
 /**
  * Classification of every Doca assistant tool the confirmation gate and the
- * ledger share. Grounded in the real catalog of Doca 0.2.45 (63 tools) and the
- * additions of 0.2.46 (nine image tools).
+ * ledger share. Covers the recorded 0.2.46 catalog and opt-in review tools.
  *
  * A tool missing from both tables classifies as `unknown` — deliberately
  * stricter than Doca: the catalog is dynamic, and a future tool must never
@@ -47,6 +46,18 @@ const STATIC_CLASS: Readonly<Record<string, OperationClass>> = {
   document_exists: 'read',
   document_read: 'read',
   canvas_view: 'read',
+  // Review grants are explicit. Posting may notify others. Resolving,
+  // reopening and marking read each change existing state independently.
+  resource_list: 'read',
+  library_children: 'read',
+  comment_list: 'read',
+  comment_thread: 'read',
+  notification_list: 'read',
+  comment_create: 'create',
+  comment_reply: 'create',
+  comment_resolve: 'modify',
+  comment_reopen: 'modify',
+  notification_mark_read: 'modify',
   // files & attachments — reads
   file_browse: 'read',
   file_read: 'read',

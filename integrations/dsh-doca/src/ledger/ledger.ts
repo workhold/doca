@@ -42,6 +42,7 @@ const EDIT_TOOLS = new Set(['rich_text_edit', 'markdown_edit', 'canvas_edit', 'p
 const DOCUMENT_TOOLS = new Set([
   'document_read', 'document_exists', 'canvas_view', 'document_request_access',
   'document_create', 'resource_manage', ...EDIT_TOOLS,
+  'comment_list', 'comment_thread', 'comment_create', 'comment_reply', 'comment_resolve', 'comment_reopen',
 ])
 /** Doca file tools plus the plugin's own transfer tools: both move files. */
 const FILE_TOOLS = new Set([

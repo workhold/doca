@@ -70,6 +70,7 @@ import {
   type Actor,
 } from "@core/modules/identity/passwords.js";
 import {
+  markNotificationsRead,
   notificationPage,
   visibleUsers,
 } from "@core/modules/interactions/community.js";
@@ -1734,12 +1735,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
     "标记自己的通知为已读",
     object({ ids: Type.Array(id, { minItems: 1, maxItems: 100 }) }),
     async (req, a) => {
-      await db
-        .updateTable("notifications")
-        .set({ read_at: new Date().toISOString() })
-        .where("user_id", "=", a.id)
-        .where("id", "in", req.body.ids)
-        .execute();
+      await markNotificationsRead(db, a, req.body.ids, "requested");
       return { ok: true };
     },
   );
