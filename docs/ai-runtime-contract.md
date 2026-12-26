@@ -79,6 +79,6 @@ This phase does not change database structure or persisted JSON. Existing `ai_jo
 
 ## Future work
 
-[SDD 111](../specs/111-assistant-registry-and-pluggable-runtime/spec.md) proposes three steps toward internal assistant selection. First separate host scheduling and delivery from single-turn execution. Then test an independent read-only knowledge assistant in an isolated application. Finally, after separate compatibility agreement, bind each new chat job to its original assistant and verify recovery across process restarts.
+[SDD 111](../specs/111-assistant-registry-and-pluggable-runtime/spec.md) proposes that a site administrator can switch the default for new team conversations between Mastra and read-only Codex without restarting a prepared installation. Existing conversations and running jobs keep their original assistant. Disabling an assistant stops its execution without rerouting the work.
 
-These steps remain proposals. Mastra is the production default. Existing local agents continue to use [MCP](mcp.md). External execution, personal selection and installable assistants have separate [future requirements](../specs/111-assistant-registry-and-pluggable-runtime/research.md#later-milestones-outside-p1).
+The [plan](../specs/111-assistant-registry-and-pluggable-runtime/plan.md) separates the host lifecycle, a real Codex integration for questions about selected documents, and live team selection with durable recovery. These are proposed changes. Mastra remains the current implementation. Members can continue using their own agents through [MCP](mcp.md). Personal assistant settings are [deferred pending team demand](../specs/111-assistant-registry-and-pluggable-runtime/research.md#later-milestones-outside-p1).

@@ -3,64 +3,72 @@
 **Level**: full
 **Status**: accepted
 **Created**: 2026-12-27
-**Decision**: The owner authorized documenting and merging the P1 scope and the PR A/B/C breakdown. Acceptance covers this planning baseline only. Implementation, activation and the proposed stored-format decision remain outside this authorization.
+**Decision**: The owner proposed using real Codex for the second runtime and prioritizing an administrator's choice for the whole team. This updates the planning baseline from [PR 316](https://github.com/workhold/doca/pull/316). Acceptance concerns direction only. Implementation, compatibility, external processing and rollout remain separate decisions.
 
 ## Scope
 
-Can two different assistants answer through the same Doca conversation service while Doca retains control of access, approvals, cost and delivery? [SDD 109](../109-assistant-runtime-contract/spec.md) isolated Mastra imports. In Doca 0.3.39 at [143a0c11](https://github.com/workhold/doca/commit/143a0c11d62c8d7fd43935f37af348f3288eed3e) the server still delegates both execution paths to the same runner. Registering a new model, skill or tool alone cannot change who plans and resumes a turn.
+A site administrator can change which assistant handles **new team conversations** without restarting Doca or asking each member to configure an agent. A member sees the active assistant, its limits and where their question and selected material will go. Their own account and resource permissions always apply.
 
-P1 would keep `default.doca-assistant` (Mastra) as the production default. A second, read-only knowledge assistant would run only in isolated verification. Both would use the existing chat endpoint, queue, access rules, model accounting, history and event stream. One job keeps its original assistant through retries, waits and restarts. A missing implementation stops the job with a reason the operator can act on.
+P1 offers two preconfigured choices. Mastra (`default.doca-assistant`) remains the initial full assistant. Hosted Codex answers questions about explicitly selected documents and cannot edit them. The administrator can switch back. Changing the default leaves existing conversations and their jobs with the original assistant. Disabling an assistant stops its use. Neither action silently reroutes a turn.
+
+This is the product goal for P1. [SDD 109](../109-assistant-runtime-contract/spec.md) isolated Mastra imports, but Doca 0.3.39 at [143a0c11](https://github.com/workhold/doca/commit/143a0c11d62c8d7fd43935f37af348f3288eed3e) still delegates both execution paths to one runner. The earlier plan to build a separate TypeScript question-answering assistant is retired. Codex itself must demonstrate substitution through the existing chat service.
 
 | Delivery | Independently reviewable outcome |
 | --- | --- |
-| PR A · Host lifecycle | The existing assistant keeps its behavior while Doca gains a single place to enforce execution authority and publish results. |
-| PR B · Second assistant | A different planning loop answers from authorized documents, cites its evidence and declines writes. |
-| PR C · Durable routing | New chat jobs record their assistant. A new worker can recover valid work after restart and isolate damaged or incompatible work. |
+| PR A · Host lifecycle | The default assistant keeps its behavior. Doca owns execution authority, delivery and the assistant registry. |
+| PR B · Real Codex, read only | An isolated Doca installation uses Codex to search, read and cite authorized documents through a real queued turn. Team activation stays off. |
+| PR C · Team switching and recovery | An admin changes the site default and switches back live. Conversation and job bindings survive restarts. Stale clients, revocation and corrupt records fail safely. |
 
-The milestone covers trusted, embedded implementations. It excludes production switching, new user or team settings, public SDK changes, external processes, new MCP services, desktop dispatch, credentials, a store and a new memory engine. Browser restrictions, independent MCP executions, document suggestions, standalone image and knowledge-book jobs retain their own entry rules. No editor, collaboration, transport or client storage changes are proposed.
+“Team” uses the existing site administration boundary. P1 adds no organization hierarchy, personal assistant selector, member credential store or dynamic package installer. Members can already use their own local agents through [MCP](../../docs/mcp.md). Revisit personal in-product assistants only if teams need simultaneous different assistants inside Doca. This prioritization is a product hypothesis, with no usage-frequency claim.
+
+Ordinary Doca chat is in scope. Browser-restricted chat stays on Mastra. Independent MCP, document suggestions, standalone image tasks and knowledge-book jobs retain their entry rules. Codex writes, remote desktop dispatch, untrusted extensions and a new memory engine are out of scope.
 
 ## User Scenarios & Testing
 
 ### US1 · Keep the default assistant predictable (Priority: P1)
 
-1. A member asks the default assistant to create a document. Current chat policy governs the request. Approval, rejection, background waits, image review and final delivery still work. A local agent using an existing MCP grant continues independently.
-2. While an answer is streaming, the member cancels or access is revoked. The old worker loses authority to use tools or deliver a late answer. Committed work and real usage remain accounted for.
-3. An operator runs two instances. Closing one during a claim drains its work without disabling the other instance or transferring an in-flight job to another assistant.
+1. A member requests a document in a Mastra conversation. Chat approvals, refusals, background waits, image review and delivery still work. A local agent using its own MCP grant continues independently.
+2. On cancellation, revocation or shutdown during a claim, the old worker loses authority to call tools or deliver a late answer. Committed work and actual usage remain accounted for.
 
-### US2 · Answer from selected evidence (Priority: P1)
+### US2 · Answer from selected evidence with Codex (Priority: P1)
 
-1. In an isolated instance, a member asks which problems recurred in two retrospectives. The knowledge assistant searches, reads and produces a single answer with references the member can open. The member can reload the conversation and inspect progress and usage.
-2. With no matching evidence, it says so. With a request to delete an old retrospective, it declines. Neither case delegates to another assistant or expands the authorized scope.
-3. A document is withdrawn between retrieval and delivery. No further call or final answer may reuse the withdrawn material. A user without retrieval access cannot obtain it by guessing a tool name.
+1. A member asks which problems recurred in two selected retrospectives. Codex chooses the allowed search and read tools. Doca shows progress, checks the citations and stores a single answer that the member can reopen.
+2. A missing selection asks for material. No matches produce an insufficient-evidence answer. A delete request is declined. No case delegates to another assistant or expands the search to all documents.
+3. A second member cannot retrieve the first member's documents, history, tools or process state. Revocation between search and delivery blocks further disclosure. An unavailable Codex reports the problem without falling back.
 
-### US3 · Recover the original task (Priority: P1)
+### US3 · Switch the team default and recover the original task (Priority: P1)
 
-1. A worker saves a safe point after retrieval. The operator changes the test default and restarts against the same database. The original assistant continues once under renewed authority, or Doca explains why the task cannot continue.
-2. The client resends a request, retries a stopped job, approves a request or receives a background wake. None of these actions silently changes the assistant or duplicates a committed operation.
-3. On upgrade, a valid historical chat can resume under the original default. One corrupt record cannot block the next conversation, hide healthy history or gain approval.
+1. The administrator checks Codex readiness, sees the read-only limitation and data destination, and saves it as the default. Members on two servers see Codex in new conversations. An open Mastra conversation, even an empty saved one, keeps Mastra. Switching back has the same rule in reverse.
+2. A member comes online with an unsent draft after the switch. Doca preserves the text and selections and obtains confirmation before sending to a changed destination. A stale administrator cannot overwrite a newer decision.
+3. A worker restarts after the default changes. Retries, approvals, dependency wakes and resends preserve original ownership. An emergency disable blocks further use and late callbacks. History remains readable under its normal permissions.
+4. On upgrade, valid historical chats retain Mastra. One corrupt record cannot stop the next conversation, hide healthy history or grant access.
 
 ## Acceptance
 
-- **AC-001**: Each instance admits its own enabled, compatible assistants, rejects duplicate and invalid registrations and releases each registration once. Production admits only the existing default. A missing or disabled selection causes an explicit failure.
+- **AC-001**: Each instance admits its own enabled, compatible assistants, rejects duplicate and invalid registrations and releases each registration once. Mastra is the initial default. Only explicitly prepared, healthy assistants are selectable. A missing or disabled selection causes an explicit failure.
 - **AC-002**: The host enforces one active turn per conversation and the existing concurrency bound. Cancellation, lease loss, revocation and shutdown during a claim prevent further unauthorized work, including late progress, writes and delivery.
 - **AC-003**: Default chat preserves approval, refusal, continuation, review, image and attachment behavior. Only the host can publish a pause or completion. Each successful job yields one visible answer and one logical terminal event, even after a failed delivery attempt. A partial save cannot create a usable orphan answer.
 - **AC-004**: Existing MCP grants, task ownership and audit survive changes to chat registration. Chat never borrows MCP authority. Browser and plugin entry constraints remain effective. A contribution cannot replace the runtime or grant itself approval.
-- **AC-005**: The isolated knowledge assistant completes a real queued turn with search, paged reads, progress, verifiable citations and history, without invoking the default planning or review loop. No evidence yields an explicit insufficient-evidence answer.
+- **AC-005**: A real Codex process completes a queued Doca turn with search, paged reads, progress, verifiable citations and history, without invoking the default planning or review loop. No evidence yields an explicit insufficient-evidence answer.
 - **AC-006**: Only the two authorized read operations are available to that assistant. Empty selection, denied retrieval, revoked access, forged identifiers and write requests yield no out-of-scope data or change to user content, revisions, files or grants, including on direct invocation and resume.
-- **AC-007**: Both assistants use an admitted Doca model. Every actual provider attempt retains its own host usage record, including failed and cancelled attempts. Replaying delivery adds no charge. Uncertain usage stays distinguishable from zero.
+- **AC-007**: Both assistants use an admitted Doca model under the proposed P1 integration. Every actual provider attempt retains its own host usage record, including failed and cancelled attempts. Replaying delivery adds no charge. Uncertain usage stays distinguishable from zero.
 - **AC-008**: Each new chat job, including browser jobs, has one immutable server-selected binding. Duplicate sends preserve request identity and conflicts. Explicit retries inherit the original assistant and recheck authority. Clients cannot supply trusted routing or state.
 - **AC-009**: Only an owned, supported, safe checkpoint can resume. After a real process restart or default change, queued work, retries, approval and dependency wakes use the original assistant or stop explicitly. No replay of unresolved paid requests or writes is automatic.
 - **AC-010**: Malformed input, result or checkpoint data is isolated per job during scheduling, recovery, shutdown and user-facing reads. Healthy work proceeds, damaged evidence remains available for diagnosis and no invalid approval expands access.
 - **AC-011**: Verified historical chat formats retain their original default and data without a manual inventory or backfill. Unknown formats stop safely. Historical and independent MCP work stay outside chat. Upgrade and recovery demonstrations prevent an old worker from consuming bound jobs.
+- **AC-012**: Only a site administrator can change the default. Two competing saves at one revision yield one winner and one conflict. A failed readiness check preserves the previous default. Each successful decision is audited without secrets.
+- **AC-013**: Without a restart, new ordinary conversations on two instances use the committed default in both switch directions. Existing sessions, including empty ones, and queued or waiting work keep their original assistant. Disabling it stops new work, calls and late delivery without transferring history.
+- **AC-014**: Members see assistant identity, read-only capability and destination before sending. Stale pages, offline drafts, plugin launches and incompatible clients cannot silently send to a changed destination or choose another runtime. A rejected send preserves the pending content.
+- **AC-015**: Real Codex sessions for two members share no private state or ambient credentials. Unapproved commands, resources, network destinations and tool callbacks are denied. Cancellation, timeout, disable and process failure leave no usable authority or orphan child.
 
 ## Architecture and contracts
 
-The [current runtime contract](../../docs/ai-runtime-contract.md) describes the implemented internal boundary. The [plugin SDK](../../docs/plugin-sdk-contract.md#8-ai-tools-skills-and-usage), [continuations](../../docs/plugin-ai-continuations.md), [MCP](../../docs/mcp.md) and [browser](../../docs/browser-assistant.md) boundaries remain in force. This PR updates only future direction in the current runtime document. The [plan](plan.md) assigns contract updates to the PR that changes each behavior.
+The [current runtime contract](../../docs/ai-runtime-contract.md) describes the implemented internal boundary. The [plugin SDK](../../docs/plugin-sdk-contract.md#8-ai-tools-skills-and-usage), [continuations](../../docs/plugin-ai-continuations.md), [MCP](../../docs/mcp.md) and [browser](../../docs/browser-assistant.md) boundaries remain in force. This documentation update changes future direction only. The [plan](plan.md) assigns contract updates to the PR that changes each behavior.
 
 ## Compatibility decision
 
-**Proposed, awaiting separate agreement.** The [format and recovery proposal](data-model.md) covers 0.3.39 ordinary and browser chat, stored results, historical exclusions and mixed workers. This is a full change because it crosses architectural, authorization and persisted JSON boundaries. This documentation PR introduces no reader, writer, conversion or compatibility behavior. A and B must leave stored formats unchanged. Before implementing C or any earlier compatibility change, record the owner's explicit decision under [repository rules](../../AGENTS.md#compatibility-changes-require-prior-agreement).
+**Proposed, awaiting separate agreement.** The [format and recovery proposal](data-model.md) covers site policy, existing and new sessions, job identity, checkpoints, pending messages, older clients and mixed workers. This is a full SDD because it crosses architectural, authorization, deployment and persistence boundaries. A and B leave shared formats unchanged. Before C or any earlier compatibility work obtain the owner's explicit decision under [repository rules](../../AGENTS.md#compatibility-changes-require-prior-agreement).
 
 ## Review guide
 
-Read the [source findings](research.md), [implementation plan](plan.md) and [data decisions](data-model.md) together. [Tasks](tasks.md) and [validation](validation.md) distinguish document review from future acceptance. P1 is complete only when all three slices pass. [Requirements checklist](checklists/requirements.md) · [SDD workflow](../../docs/sdd.md) · [Module index](../../docs/sdd-module-index.md)
+Read the [source findings](research.md), [implementation plan](plan.md) and [data decisions](data-model.md) together. [Tasks](tasks.md) and [validation](validation.md) distinguish documentation review from future acceptance. P1 requires a real Codex turn **and** an administrator switching the team live. [Requirements checklist](checklists/requirements.md) · [SDD workflow](../../docs/sdd.md) · [Module index](../../docs/sdd-module-index.md)
