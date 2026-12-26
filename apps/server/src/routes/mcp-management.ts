@@ -6,6 +6,7 @@ import { transact } from "@db/transactions.js";
 import { mcpFail as fail } from "../services/ai/mcp-errors.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { securityAudit } from "@core/modules/identity/accounts.js";
+import { reviewDependencies } from "@core/shared/mcp-review.js";
 import { lockAIUser } from "@core/modules/ai/config.js";
 import {
   grantIds,
@@ -142,6 +143,12 @@ export async function registerMcpManagement(
         fail(400, "Select at least one capability");
       if (input.expiresAt && input.expiresAt <= new Date().toISOString())
         fail(400, "Expiration must be in the future");
+      for (const id of input.toolIds) {
+        for (const dependency of reviewDependencies(id)) {
+          if (!input.toolIds.includes(dependency))
+            fail(400, `${id} requires an explicit ${dependency} grant`);
+        }
+      }
       const catalog = await runtime.catalog(actor);
       if (
         input.toolIds.some(

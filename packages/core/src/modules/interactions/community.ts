@@ -248,6 +248,21 @@ export async function notify(
       }
     }
 }
+export async function markNotificationsRead(
+  db: DB,
+  actor: Actor,
+  ids: readonly string[],
+  mode: "requested" | "unread",
+) {
+  let query = db
+    .updateTable("notifications")
+    .set({ read_at: new Date().toISOString() })
+    .where("user_id", "=", actor.id)
+    .where("id", "in", ids);
+  if (mode === "unread") query = query.where("read_at", "is", null);
+  return Number((await query.executeTakeFirst()).numUpdatedRows);
+}
+
 export async function notificationPage(db: DB, actor: Actor, offset: number) {
   const canRead = accessibleQuery(sql.ref("notifications.resource_id"), actor);
   const base = db

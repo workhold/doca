@@ -185,13 +185,40 @@ function describeTransfer(call: DocaCall): GateDisplay | undefined {
   }
 }
 
+/** Only display a well-formed target ID. Never echo comment text or a thread stamp. */
+function describeReview(call: DocaCall): GateDisplay | undefined {
+  const target = (key: string) => {
+    const id = call.input[key]
+    return typeof id === 'string' && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/iu.test(id) ? ` (${id})` : ''
+  }
+  const card = (en: string, zh: string) => ({ reason: en, displayReason: { en, zh } })
+  switch (call.tool) {
+    case 'comment_create':
+      return card(
+        `Doca wants to post a comment on the document${target('resourceId')}. This may notify others.`,
+        `Doca 要在文档${target('resourceId')} 中发表评论，可能会通知其他人。`,
+      )
+    case 'comment_reply':
+      return card(
+        `Doca wants to reply to a discussion${target('rootId')}. This may notify others.`,
+        `Doca 要回复讨论${target('rootId')}，可能会通知其他人。`,
+      )
+    case 'comment_resolve':
+      return card(`Doca wants to resolve the discussion${target('rootId')}`, `Doca 要将讨论${target('rootId')} 标为已解决`)
+    case 'comment_reopen':
+      return card(`Doca wants to reopen the discussion${target('rootId')}`, `Doca 要重新打开讨论${target('rootId')}`)
+    case 'notification_mark_read':
+      return card(`Doca wants to mark the notification${target('notificationId')} as read`, `Doca 要将通知${target('notificationId')} 标为已读`)
+  }
+}
+
 /**
  * Card copy for the DSH approval prompt, localized at the card layer by
  * displayReason's locale map. The English line is the source copy.
  */
 export function describe(requirement: ConfirmationRequirement, call: DocaCall): GateDisplay {
-  const transfer = describeTransfer(call)
-  if (transfer !== undefined) return transfer
+  const specific = describeTransfer(call) ?? describeReview(call)
+  if (specific !== undefined) return specific
   const target = describeTarget(call)
   if (requirement === 'move' && call.tool === 'file_manage' && call.input['action'] === 'copy') {
     return {
