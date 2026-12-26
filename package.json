@@ -77,7 +77,7 @@
     "@smartdoca/plugin-sdk": "workspace:*",
     "@smartdoca/search-host": "workspace:*",
     "@smartdoca/sheet": "0.2.25",
-    "@smartdoca/slate": "0.4.44",
+    "@smartdoca/slate": "0.4.45",
     "@smartdoca/slides": "0.3.0-alpha.9",
     "antd": "^6.6.3",
     "better-sqlite3": "^13.0.3",

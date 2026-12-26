@@ -14,7 +14,7 @@ Doca 0.3.38은 아래 npm 버전을 사용합니다.
 
 | 포맷 | 패키지 설치됨 | 호스트 항목 |
 | --- | --- | --- |
-| 서식 있는 텍스트 | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| 서식 있는 텍스트 | @smartdoca/slate 0.4.45 | document-editor.tsx |
 | 마크다운 | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
 | 스프레드시트 | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
 | 캔버스 | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |

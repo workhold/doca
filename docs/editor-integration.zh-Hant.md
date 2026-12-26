@@ -14,7 +14,7 @@ Doca 0.3.38 固定使用下列 npm 發佈版本。
 
 | 格式 | 當前安裝包 | 宿主入口 |
 | --- | --- | --- |
-| 富文字 | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| 富文字 | @smartdoca/slate 0.4.45 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
 | 表格 | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
 | 畫布 | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |

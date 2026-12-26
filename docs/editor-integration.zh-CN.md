@@ -36,7 +36,7 @@ Doca 0.3.38 固定使用下列 npm 发布版本。参阅[接入与验证记录](
 
 | 格式 | 当前安装包 | 宿主入口 |
 | --- | --- | --- |
-| 富文本 | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| 富文本 | @smartdoca/slate 0.4.45 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
 | 表格 | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
 | 画布 | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
@@ -60,7 +60,7 @@ Doca 在实时富文本视图中开启 Slate 的 `headingFolding`。编辑者切
 
 原生文档列表显示服务端提供的 `access_state`。文档顶部的盾牌可查看本人权限和生效可见范围。「文件」页的共享文件夹显示共享接口返回的本人角色与公开状态。一级共享文件夹可查看服务端允许展示的成员。
 
-[富文本选区接入](../specs/106-slate-selection/spec.md) 使用 Slate 0.4.45 候选包，正式发布前依赖表仍锁定 0.4.44。Slate 负责选词、菜单定位和表格触控。Doca 通过 `selectionActions.render` 提供评论、复制和助手按钮。手机和窄窗设置 `compact` 与 `data-compact-editor`，通过 `bottomBoundary` 指定键盘工具栏。宽表局部滚动，长按选词，点入单元格后通过省略号操作。文字评论用 `visibleTextRangeRects` 裁剪高亮，点击时用 `revealTableTextRange` 仅在表内定位原文。
+[富文本选区接入](../specs/106-slate-selection/spec.md) 使用 npm 正式版 `@smartdoca/slate` 0.4.45。Slate 负责选词、菜单定位和表格触控。Doca 通过 `selectionActions.render` 提供评论、复制和助手按钮。手机和窄窗设置 `compact` 与 `data-compact-editor`，通过 `bottomBoundary` 指定键盘工具栏。宽表局部滚动，长按选词，点入单元格后通过省略号操作。文字评论用 `visibleTextRangeRects` 裁剪高亮，点击时用 `revealTableTextRange` 仅在表内定位原文。
 
 新版手机编辑和 AI 辅助编辑均为独立的本机偏好，初始关闭。选区替换使用原选区的带修订号目标，确认时复核权限、评论和锚点。DSH 文档地址保留 `from=dsh&layout=compact`，切换到右侧独立窗口后仍无文档 AI 入口和手机键盘工具栏。
 

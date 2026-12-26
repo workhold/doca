@@ -14,7 +14,7 @@ Doca 0.3.38 utilise ces versions précises de npm.
 
 | Format | Pacote installé | Entrée hôte |
 | --- | --- | --- |
-| Texte enrichi | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| Texte enrichi | @smartdoca/slate 0.4.45 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
 | Feuille de calcul | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
 | Canevas | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |

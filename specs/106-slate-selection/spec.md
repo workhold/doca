@@ -1,7 +1,7 @@
 # 富文本选区扩展与表格触控
 
 **Level**: full
-**Status**: accepted
+**Status**: implemented
 **Created**: 2026-12-26
 **Decision**: 用户同意两仓分阶段合入。先合入 Slate 并发布 0.4.45，Doca 固定正式 npm 依赖后复验手机 Web、App 和 DSH。三端和 CI 通过后合入 Doca，暂不部署。
 
@@ -20,6 +20,6 @@
 
 ## Ownership and compatibility
 
-核对安装的 @smartdoca/slate 0.4.44、README、类型导出、FloatingToolbar、search、表格实现及对应测试。原版没有选文操作插槽，find 按不重叠匹配前进。Android 上编辑单元格长按触发菜单且选区为空。Slate 负责手势、选择、匹配和编辑命令。Doca 从 DocumentEditor 传入操作与遮挡边界，校验评论锚点、权限和实验设置。仅接入新 SDK，不引入旧 API 适配、数据迁移或协议变化。[Slate PR #35](https://github.com/smartdoca/slate/pull/35) 已合入 [5fe06f0](https://github.com/smartdoca/slate/commit/5fe06f05b8c5694bd75135e23154b910faff643f)。正式接入须同步更新根项目、`@doca/editor-conversion` 和锁文件。
+核对安装的 @smartdoca/slate 0.4.44、README、类型导出、FloatingToolbar、search、表格实现及对应测试。原版没有选文操作插槽，find 按不重叠匹配前进。Android 上编辑单元格长按触发菜单且选区为空。Slate 负责手势、选择、匹配和编辑命令。Doca 从 DocumentEditor 传入操作与遮挡边界，校验评论锚点、权限和实验设置。仅接入新 SDK，不引入旧 API 适配、数据迁移或协议变化。[Slate PR #35](https://github.com/smartdoca/slate/pull/35) 已合入 [5fe06f0](https://github.com/smartdoca/slate/commit/5fe06f05b8c5694bd75135e23154b910faff643f)。根项目与 `@doca/editor-conversion` 同步固定 npm 正式版 0.4.45，使用同一份 pnpm 锁文件。
 
 [设计](plan.md) · [任务](tasks.md) · [验收](validation.md) · [编辑器集成](../../docs/editor-integration.md)

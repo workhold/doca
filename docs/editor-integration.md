@@ -10,7 +10,7 @@ The [099 integration](../specs/099-editor-boundaries/spec.md) ships in Doca 0.3.
 
 | Format | Installed package | Host entry |
 | --- | --- | --- |
-| Rich text | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| Rich text | @smartdoca/slate 0.4.45 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
 | Spreadsheet | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
 | Canvas | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
@@ -56,7 +56,7 @@ The embedded canvas fits the drawing after the SDK and a measured drawing area a
 
 Native document lists show the server-projected `access_state`. The shield in the document header opens the current user's role and effective visibility. Shared folder entries in Files use the role and publication state supplied by the shared-folders endpoint. The folder details show the server-authorized member list for top-level shares.
 
-The [selection integration](../specs/106-slate-selection/spec.md) requires the Slate 0.4.45 candidate. The registry pin above stays at 0.4.44 until publication. Slate owns the selection gesture, toolbar positioning and table touch behavior. Doca supplies comment, copy and assistant buttons through `selectionActions.render`, sets `compact` and `data-compact-editor` on phones and narrow panes, and supplies the keyboard dock through `bottomBoundary`. Tapping a table cell exposes its action button. Long-press selects text and wide tables scroll inside the document. For text comments, Doca draws only the rectangles returned by `visibleTextRangeRects` and uses `revealTableTextRange` to pan the table to the quote. The top formatting toolbar remains available in ordinary edit mode. The separate format painter from the package floating bar has no public command in this package and is unavailable in compact selection mode.
+The [selection integration](../specs/106-slate-selection/spec.md) uses the published npm package `@smartdoca/slate` 0.4.45. Slate owns the selection gesture, toolbar positioning and table touch behavior. Doca supplies comment, copy and assistant buttons through `selectionActions.render`, sets `compact` and `data-compact-editor` on phones and narrow panes, and supplies the keyboard dock through `bottomBoundary`. Tapping a table cell exposes its action button. Long-press selects text and wide tables scroll inside the document. For text comments, Doca draws only the rectangles returned by `visibleTextRangeRects` and uses `revealTableTextRange` to pan the table to the quote. The top formatting toolbar remains available in ordinary edit mode. The separate format painter from the package floating bar has no public command in this package and is unavailable in compact selection mode.
 
 Two independent device preferences start off. Phone editing opens in reading mode and places groups of existing commands above the keyboard while editing. The App supplies its own preferences to the embedded route and reserves the Android keyboard overlap. The AI option opens a document suggestion panel. A rewrite needs explicit confirmation and the original revision-stamped selection match. Doca verifies the current block ID, offsets, quote, epoch, permissions and comment overlap. An overlapping occurrence may be selected even when a full-text search would skip it. The editor handles replacement, undo and ordinary collaboration. Disabling the option leaves the existing general assistant in place.
 

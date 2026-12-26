@@ -14,7 +14,7 @@ Doca 0.3.38 は以下の npm 公開版に固定しています。
 
 | フォーマット | パッケージのインストール | ホストエントリ |
 | --- | --- | --- |
-| リッチテキスト | @smartdoca/slate 0.4.44 | document-editor.tsx |
+| リッチテキスト | @smartdoca/slate 0.4.45 | document-editor.tsx |
 | Markdown | @smartdoca/markdown 0.4.10 | markdown-editor.tsx |
 | スプレッドシート | @smartdoca/sheet 0.2.25 | spreadsheet-editor.tsx |
 | キャンバス | @smartdoca/canvas 0.5.26 | canvas-editor.tsx |
