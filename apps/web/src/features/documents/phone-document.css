@@ -1,0 +1,243 @@
+/* Selection actions live in the host portal. Keep the comment target visible
+   independently of the width of the formatting toolbar. */
+.selection-comment-floating.compact-selection {
+  z-index: 110;
+  transform: translateX(-50%);
+  align-items: center;
+  max-width: calc(100vw - 16px);
+  padding: 2px;
+  border-radius: 12px;
+  user-select: none;
+}
+.selection-comment-floating.compact-selection button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 9px !important;
+  font-size: 14px;
+  border-radius: 9px;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.selection-comment-floating.compact-selection button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.selection-comment-floating.compact-selection button svg {
+  flex: none;
+}
+.selection-comment-floating.compact-selection [role="status"] {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.phone-doc-actions {
+  display: inline-flex;
+  flex: none;
+}
+.phone-doc-actions > button.icon {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: light-dark(#2261e3, #96b9ff);
+}
+.phone-doc-actions.embedded-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.phone-doc-actions.embedded-mode > .subtle {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.phone-doc-actions.embedded-mode > button.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.app-shell[data-phone-editor]
+  .topbar[data-reading-tools="closed"]
+  :is(
+    .compact-workspace-nav,
+    .global-header-tools,
+    .document-reaction-buttons,
+    .document-topbar-actions,
+    .last-editor,
+    .resource-access-tag
+  ) {
+  display: none;
+}
+.app-shell[data-phone-editor] .topbar .compact-reading-toggle {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 36px;
+}
+/* Some WebViews treat an inline-size container as the containing block
+   for fixed descendants. Anchor the comment sheet to the visible viewport. */
+.app-shell[data-phone-rich] .document-editor-shell {
+  container-type: normal;
+}
+.app-shell[data-phone-rich] .editor-columns {
+  padding: 16px 12px 0;
+}
+.app-shell[data-phone-rich] .document-scroll-buttons {
+  display: none;
+}
+.app-shell[data-phone-editor] .document-editor-shell[data-phone-editing] {
+  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+}
+.app-shell[data-phone-rich] .editor-columns.comments-sheet > .content-comments {
+  position: fixed;
+  z-index: 80;
+  inset: auto 0 0;
+  width: 100%;
+  margin: 0;
+  height: min(55dvh, 470px);
+  border: 0;
+  border-radius: 16px 16px 0 0;
+  background: light-dark(white, var(--doca-dark-surface, #1b1d20));
+  padding: 0 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+}
+.app-shell[data-phone-rich] .comments-sheet .comment-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: auto !important;
+}
+.app-shell[data-phone-rich] .comments-sheet .selection-thread {
+  position: static !important;
+}
+.app-shell[data-phone-rich] .comments-sheet .selection-thread.draft {
+  order: -1;
+}
+.app-shell[data-phone-rich]:has(.comments-sheet) .ai-document-trigger {
+  visibility: hidden;
+}
+.phone-assistant {
+  position: fixed;
+  z-index: 100;
+  inset: auto 0 0;
+  max-height: 60dvh;
+  box-sizing: border-box;
+  padding: 0 max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  border-radius: 18px 18px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: light-dark(white, var(--doca-dark-surface, #1b1d20));
+  box-shadow: 0 -6px 24px rgb(13 26 56 / 14%);
+}
+.phone-assistant
+  :is(header, form, .phone-ai-choices, .phone-ai-confirm, button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.phone-assistant button {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  padding: 0 10px;
+  color: inherit;
+  font-size: 14px;
+}
+.phone-assistant header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: inherit;
+  font-size: 16px;
+  font-weight: 600;
+}
+.phone-assistant header button {
+  margin-left: auto;
+}
+.phone-assistant header svg:first-child,
+.compact-selection .phone-ask {
+  color: light-dark(#5840c9, #bdadff);
+}
+.phone-assistant blockquote {
+  border-left: 3px solid #948ce3;
+  padding-left: 10px;
+  margin: 4px 0 12px;
+  max-height: 4.5em;
+  line-height: 1.5;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+.phone-ai-choices {
+  overflow-x: auto;
+  margin: 0 0 10px;
+  overscroll-behavior: contain;
+}
+.phone-ai-choices button {
+  flex: none;
+  border: 1px solid var(--line);
+}
+.phone-ai-choices button[aria-pressed="true"],
+.phone-ai-answer {
+  background: light-dark(#f1f3ff, #2b3045);
+}
+.phone-assistant form {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 3px;
+}
+.phone-assistant form :is(input, select) {
+  min-width: 0;
+  flex: 1;
+  background: inherit;
+  border: 0;
+  padding: 8px;
+  font: inherit;
+  font-size: 16px;
+}
+.phone-assistant button:is(.primary, [type="submit"]) {
+  background: #265fe6;
+  color: white;
+}
+.phone-assistant button:disabled {
+  opacity: 0.5;
+}
+.phone-ai-answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  line-height: 1.6;
+}
+.phone-assistant p {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.phone-ai-confirm {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}

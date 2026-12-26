@@ -5,7 +5,7 @@ html, body { width: 100% !important; max-width: 100% !important; overflow-x: hid
 }
 .editor-content { width: 100% !important; max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
 .document-scroll-buttons, .document-outline,
-.outline-floating-toggle, .outline-drawer-host, .content-comments, .note-float, .note-float-pill {
+.outline-floating-toggle, .outline-drawer-host, .app-shell:not([data-phone-rich]) .content-comments, .note-float, .note-float-pill {
   display: none !important;
 }
 `;
@@ -28,3 +28,29 @@ export const mobileEditorScript = `
 })();
 true;
 `;
+
+export function phoneAIButtonScript(format: string | undefined, enabled: boolean) {
+  if (enabled && format === "rich_text") {
+    return 'window.dispatchEvent(new Event("doca:phone-ai")); true;';
+  }
+}
+
+// The Android layout may already have resized beneath the native header.
+export function phoneKeyboardInset(viewBottom: number, keyboardTop: number | undefined) {
+  return keyboardTop === undefined ? 0 : Math.max(0, viewBottom - keyboardTop);
+}
+
+export function phoneBetasScript(flags: { editor: boolean; ai: boolean }) {
+  return `
+(function applyPhoneBetas() {
+  if (!document.documentElement) {
+    document.addEventListener("DOMContentLoaded", applyPhoneBetas, { once: true });
+    return;
+  }
+  document.documentElement.dataset.phoneEditor = "${flags.editor ? "1" : "0"}";
+  document.documentElement.dataset.phoneAi = "${flags.ai ? "1" : "0"}";
+  window.dispatchEvent(new Event("doca:phone-betas"));
+})();
+true;
+`;
+}

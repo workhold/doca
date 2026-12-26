@@ -39,6 +39,7 @@ export type AIFileContext = {
   name: string;
 };
 type AIContextValue = {
+  hideDocumentActions: boolean;
   userId?: string;
   resource?: Resource;
   open: boolean;
@@ -70,6 +71,7 @@ type AIContextValue = {
 const AIContext = createContext<AIContextValue | null>(null);
 export const useAI = () => useContext(AIContext);
 export function AIProvider({
+  hideDocumentActions = false,
   userId,
   resource,
   hash,
@@ -80,6 +82,7 @@ export function AIProvider({
   userId?: string;
   resource?: Resource;
   hash: string;
+  hideDocumentActions?: boolean;
   contextLoading: boolean;
   onResourcesChanged?: () => void;
   children: ReactNode;
@@ -323,6 +326,7 @@ export function AIProvider({
   return (
     <AIContext.Provider
       value={{
+        hideDocumentActions,
         userId,
         resource,
         open,
@@ -424,7 +428,7 @@ export function AIReferenceButton({ anchor }: { anchor?: unknown }) {
   const { t } = useI18n();
 
   const ai = useAI();
-  if (!ai?.userId) return null;
+  if (!ai?.userId || ai.hideDocumentActions) return null;
   return (
     <button
       type="button"

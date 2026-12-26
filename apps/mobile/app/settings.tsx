@@ -1,7 +1,7 @@
 import { createThemedStyles, useMobileColors } from "../src/theme";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 import { Text } from "react-native-paper";
 import { htmlLang, localeLabel, locales } from "@doca/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ import { api } from "../src/api";
 import { useAccountProfile } from "../src/account-avatar";
 import { useI18n } from "../src/locale";
 import { normalizeOrigin } from "../src/session";
+import { usePhoneBetas } from "../src/use-phone-betas";
 
 export default function Settings() {
   const styles = useStyles();
@@ -21,6 +22,7 @@ export default function Settings() {
   const { locale, setLocale, t } = useI18n();
   const client = useQueryClient();
   const { data: profile } = useAccountProfile();
+  const phone = usePhoneBetas();
   const appearance = useMutation({
     mutationFn: (theme: Appearance) => {
       const preferences = profile!.preferences;
@@ -108,6 +110,32 @@ export default function Settings() {
               );
             })}
             {appearance.error && <Text accessibilityLiveRegion="polite" style={styles.error}>{appearance.error.message}</Text>}
+          </View>
+        </>
+      )}
+      {showAppearance && (
+        <>
+          <Text style={styles.section} accessibilityRole="header">{t("settings.phoneExperiments")}</Text>
+          <View style={styles.card}>
+            {([
+              ["editor", t("settings.phoneEditor"), t("settings.phoneEditorHint")],
+              ["ai", t("settings.phoneAI"), t("settings.phoneAIHint")],
+            ] as const).map(([name, label, hint]) => (
+              <View style={styles.row} key={name}>
+                <View style={[styles.rowCopy, styles.experiment]}>
+                  <Text style={styles.name}>{label}</Text>
+                  <Text style={styles.description}>{hint}</Text>
+                </View>
+                <Switch
+                  accessibilityLabel={label}
+                  accessibilityHint={hint}
+                  value={phone.flags[name]}
+                  disabled={phone.disabled}
+                  onValueChange={value => phone.set({ name, value })}
+                />
+              </View>
+            ))}
+            {phone.failed && <Text accessibilityRole="alert" style={styles.error}>{t("settings.phoneStorageError")}</Text>}
           </View>
         </>
       )}
@@ -203,6 +231,8 @@ const useStyles = createThemedStyles((colors, viewColor) => ({
   card: { backgroundColor: colors.card, borderRadius: 14, borderCurve: "continuous", paddingHorizontal: 14, paddingVertical: 12 },
   row: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12 },
   rowCopy: { flex: 1 },
+  experiment: { paddingVertical: 8, gap: 4 },
+  description: { color: colors.secondary, fontSize: 13, lineHeight: 18 },
   name: { color: colors.ink, fontSize: 16, fontWeight: "600" },
   origin: { color: colors.secondary, fontSize: 13, marginTop: 2 },
   mark: { color: colors.accent, fontSize: 13 },

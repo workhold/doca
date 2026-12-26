@@ -9,17 +9,20 @@ import { richBlockElement } from "./rich-block-element.js";
 /** Each root thread stays a separate card, aligned to its own live CRDT anchor. */
 export function CommentCards({
   children,
+  stacked,
   handle,
   contentHost,
   runtime,
 }: {
   children: ReactNode;
+  stacked?: boolean;
   handle: RefObject<RichTextEditorHandle | null>;
   contentHost: RefObject<HTMLElement | null>;
   runtime: YjsDocument;
 }) {
   const rail = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (stacked) return;
     let frame = 0;
     function layout() {
       const host = rail.current;
@@ -103,7 +106,7 @@ export function CommentCards({
       content?.removeEventListener("scroll", codeScrolled, true);
       window.removeEventListener("resize", schedule);
     };
-  }, [children, contentHost, handle, runtime]);
+  }, [children, contentHost, handle, runtime, stacked]);
   return (
     <div className="comment-cards" ref={rail}>
       {children}

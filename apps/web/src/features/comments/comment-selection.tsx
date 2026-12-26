@@ -2,7 +2,8 @@ import { selectedTextRange, textRangeRects, selectionBounds, selectMediaNode, me
 import { AIReferenceButton } from "@web/features/ai/ai-context.js";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { MessageSquare } from "lucide-react";
+import { selectionMenuTop } from "../documents/phone-document.js";
+import { Copy, MessageSquare, Sparkles } from "lucide-react";
 import { useI18n } from "@web/shared/i18n.js";
 import { Range } from "slate";
 import type { CodeSelection, RichTextEditorHandle } from "@smartdoca/slate";
@@ -18,17 +19,29 @@ export function SelectionCommentAction({
   handle,
   editable,
   canComment,
+  compact,
+  suppressAI,
+  onAsk,
   create,
 }: {
   host: RefObject<HTMLElement | null>;
   handle: RefObject<RichTextEditorHandle | null>;
   editable: boolean;
   canComment: boolean;
+  compact: boolean;
+  suppressAI: boolean;
+  onAsk?: () => void;
   create: (code?: CodeSelection) => void;
 }) {
   const { t } = useI18n();
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null),
     [rect, setRect] = useState<{ left: number; top: number; code?: CodeSelection } | null>(null);
+  const [copyMessage, setCopyMessage] = useState("");
+  useEffect(() => {
+    if (!copyMessage) return;
+    const timer = setTimeout(() => setCopyMessage(""), 1800);
+    return () => clearTimeout(timer);
+  }, [copyMessage]);
   const picked = useRef<HTMLElement | null>(null);
   const selectMedia = (el: HTMLElement) => {
     if (handle.current) selectMediaNode(handle.current.editor, el);
@@ -42,7 +55,8 @@ export function SelectionCommentAction({
       const slate = handle.current;
       if (!h || !slate) return;
       const e = slate.editor;
-      setToolbar(h.querySelector<HTMLElement>(".sk-floating"));
+      // A narrow selection menu is independent of the editor's formatting bar.
+      if (!compact) setToolbar(h.querySelector<HTMLElement>(".sk-floating"));
       if (sourcePointer !== null || selectionKeys.size) return;
       const code = slate.getCodeSelection();
       if (code) {
@@ -80,6 +94,18 @@ export function SelectionCommentAction({
           return;
         }
         const r = selectionBounds(e, selection);
+        if (compact) {
+          const viewport = window.visualViewport;
+          const start = viewport?.offsetTop ?? 0;
+          const dock = document.querySelector(".phone-toolbar");
+          const end = Math.min(start + (viewport?.height ?? window.innerHeight),
+            dock?.getBoundingClientRect().top ?? Infinity);
+          setRect(r.height && r.bottom > start && r.top < end
+            ? { left: (viewport?.offsetLeft ?? 0) + (viewport?.width ?? window.innerWidth) / 2,
+                top: selectionMenuTop(r.top, r.bottom, start, end) }
+            : null);
+          return;
+        }
         setRect(
           r.height && r.bottom > 0
             ? {
@@ -142,6 +168,9 @@ export function SelectionCommentAction({
     document.addEventListener("focusout", (event) => {
       if (isSource(event.target) && !isSource(event.relatedTarget)) reset();
     }, capture);
+    const dock = compact && document.querySelector(".phone-toolbar");
+    const resize = new ResizeObserver(schedule);
+    if (dock) resize.observe(dock);
     const o = new MutationObserver(schedule);
     if (host.current)
       o.observe(host.current, {
@@ -184,9 +213,12 @@ export function SelectionCommentAction({
     document.addEventListener("pointerdown", clearMedia);
     host.current?.addEventListener("pointerup", chooseMedia);
     window.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("resize", schedule, capture);
+    window.visualViewport?.addEventListener("scroll", schedule, capture);
     schedule();
     return () => {
       gestures.abort();
+      resize.disconnect();
       o.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener("selectionchange", schedule);
@@ -198,7 +230,7 @@ export function SelectionCommentAction({
       host.current?.removeEventListener("pointerup", chooseMedia);
       window.removeEventListener("resize", schedule);
     };
-  }, [host, handle, editable]);
+  }, [host, handle, editable, compact]);
   const button = (
     <button
       type="button"
@@ -210,31 +242,47 @@ export function SelectionCommentAction({
       onClick={() => create(rect?.code)}
     >
       <MessageSquare size={16} />
+      {compact && <span>{t("editor.comment")}</span>}
     </button>
   );
+  const mediaSelected = Boolean(
+    host.current?.querySelector(selectedMediaSelector) ||
+      (picked.current && host.current?.contains(picked.current)),
+  );
+  const compactText = compact && !mediaSelected && !rect?.code;
   const floating = rect ? (
     <div
-      className={`selection-comment-floating${rect.code ? " code-comment-floating" : ""}`}
-      style={{ left: rect.left, top: rect.top }}
+      className={`selection-comment-floating${compact ? " compact-selection" : ""}${rect.code ? " code-comment-floating" : ""}`}
+      style={{ left: compact && !compactText ? "50%" : rect.left, top: rect.top }}
+      onPointerDown={compact ? event => event.preventDefault() : undefined}
       onMouseDown={() => {
         if (!rect.code && picked.current) selectMedia(picked.current);
       }}
     >
       {button}
-      {!rect.code && <AIReferenceButton />}
+      {!rect.code && !suppressAI && (onAsk
+        ? compactText && <button type="button" onClick={onAsk} className="phone-ask"><Sparkles size={16} /><span>{t("phone.askAI")}</span></button>
+        : <AIReferenceButton />)}
+      {compactText && <button type="button" aria-label={t("common.copy")} onClick={async () => {
+        const text = window.getSelection()?.toString();
+        try {
+          if (!text) throw new Error();
+          await navigator.clipboard.writeText(text);
+          setCopyMessage(t("sharingUi.copied"));
+        } catch {
+          setCopyMessage(t("mcp.copyFailed"));
+        }
+      }}><Copy size={16} /><span>{t("common.copy")}</span></button>}
+      {copyMessage && <span role="status">{copyMessage}</span>}
     </div>
   ) : null;
-  const mediaSelected = Boolean(
-    host.current?.querySelector(selectedMediaSelector) ||
-      (picked.current && host.current?.contains(picked.current)),
-  );
-  return (rect?.code || mediaSelected) && floating
+  return compact ? (floating && createPortal(floating, document.body)) : (rect?.code || mediaSelected) && floating
     ? createPortal(floating, document.body)
     : editable && toolbar
       ? createPortal(
           <span className="comment-action-divider">
             {button}
-            <AIReferenceButton />
+            {!suppressAI && <AIReferenceButton />}
           </span>,
           toolbar,
         )

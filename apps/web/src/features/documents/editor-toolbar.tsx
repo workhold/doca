@@ -1,11 +1,12 @@
+import { PhoneToolbar } from "./phone-toolbar.js";
 import { richShortcuts, shortcutLabel } from "./office-shortcuts.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { Tooltip } from "antd";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { RichTextEditorHandle, BlockType } from "@smartdoca/slate";
 import { FONT_FAMILIES } from "@smartdoca/slate";
-import { Range, Transforms, type Range as SlateRange } from "slate";
+import { Editor, Range, Transforms, type Range as SlateRange } from "slate";
 import {
   Undo2,
   Redo2,
@@ -18,18 +19,18 @@ import {
   Eraser,
   Table2,
   Columns3,
-  Plus,
+  AtSign,
+  ListTodo,
   MoreHorizontal,
   ChevronDown,
   AlignLeft,
   AlignCenter,
   AlignRight,
-  Baseline,
+  type LucideIcon,
   Highlighter,
   Palette,
   ImagePlus,
   Paperclip,
-  FolderOpen,
   Square,
   Minus,
   Quote,
@@ -44,20 +45,42 @@ import { FileSourceDialog, FolderFilePicker } from "@web/features/files/files.js
 import { fileUrl, type FileItem } from "@web/shared/api.js";
 import { documentUploadProblem } from "./document-upload.js";
 
+type Tool = {
+  name: string;
+  icon: LucideIcon;
+  active?: boolean;
+  preserveSelection?: boolean;
+  action: (handle: RichTextEditorHandle) => void;
+};
+
+function mention({ editor, commands }: RichTextEditorHandle) {
+  commands.focus();
+  // DocumentMentions ignores @ within words and email addresses.
+  const start = editor.selection && Range.start(editor.selection);
+  const before = start && Editor.before(editor, start, { unit: "character" });
+  const previous = start && before ? Editor.string(editor, { anchor: before, focus: start }) : "";
+  editor.insertText(/[\w@]$/.test(previous) ? " @" : "@");
+}
+
 export function EditorToolbar({
   handle,
   disabled,
   elementInsert,
   selfContained = false,
+  phone = false,
+  openLinkRef,
 }: {
   handle: RichTextEditorHandle | null;
   disabled: boolean;
   selectionRevision?: number;
   elementInsert?: ReactNode;
   selfContained?: boolean;
+  phone?: boolean;
+  openLinkRef?: RefObject<(() => void) | null>;
 }) {
   const { t: tr } = useI18n();
   const host = useRef<HTMLDivElement>(null);
+  const phoneLink = useRef<(() => void) | null>(null);
   const savedSelection = useRef<SlateRange | null>(null);
   const savedColorSelection = useRef<SlateRange | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -68,13 +91,15 @@ export function EditorToolbar({
   const [width, setWidth] = useState(1000),
     [error, setError] = useState("");
   useEffect(() => {
+    if (phone) return;
     const o = new ResizeObserver(([e]) =>
       setWidth(e?.contentRect.width ?? 1000),
     );
     if (host.current) o.observe(host.current);
     return () => o.disconnect();
-  }, []);
+  }, [phone]);
   const rememberSelection = () => {
+    if (phone) return;
     const selection = handle?.editor.selection;
     if (selection && Range.isExpanded(selection))
       savedSelection.current = structuredClone(selection);
@@ -94,14 +119,14 @@ export function EditorToolbar({
       // mousedown only in that case. An expanded range that differs is the
       // user's current selection, or one the browser already grew; selecting
       // the snapshot would paint the mark on the wrong characters.
-      if (preserveSelection && savedSelection.current) {
+      if (!phone && preserveSelection && savedSelection.current) {
         const current = editor.selection;
         if (!current || Range.isCollapsed(current))
           Transforms.select(editor, savedSelection.current);
       }
       fn(handle);
       if (
-        preserveSelection &&
+        !phone && preserveSelection &&
         editor.selection &&
         Range.isExpanded(editor.selection)
       )
@@ -111,7 +136,7 @@ export function EditorToolbar({
       setError((e as Error).message);
     }
   };
-  const tools = [
+  const historyTools = [
     {
       name: tr("toolbar.undo"),
       icon: Undo2,
@@ -122,6 +147,8 @@ export function EditorToolbar({
       icon: Redo2,
       action: (h: RichTextEditorHandle) => h.commands.redo(),
     },
+  ];
+  const textTools = [
     ...(
       [
         [tr("toolbar.bold"), Bold, "bold"],
@@ -143,37 +170,30 @@ export function EditorToolbar({
       preserveSelection: true,
       action: (h: RichTextEditorHandle) => h.commands.clearFormatting(),
     },
-    ...(
-      [
-        [tr("toolbar.alignLeft"), AlignLeft, "left"],
-        [tr("toolbar.alignCenter"), AlignCenter, "center"],
-        [tr("toolbar.alignRight"), AlignRight, "right"],
-      ] as const
-    ).map(([name, icon, align]) => ({
-      name,
-      icon,
-      active: !!handle?.query.isAlignmentActive(align),
-      action: (h: RichTextEditorHandle) => h.commands.alignParagraph(align),
-    })),
   ];
-  const button = (t: (typeof tools)[number], label = false) => (
+  const alignmentTools = (
+    [
+      [tr("toolbar.alignLeft"), AlignLeft, "left"],
+      [tr("toolbar.alignCenter"), AlignCenter, "center"],
+      [tr("toolbar.alignRight"), AlignRight, "right"],
+    ] as const
+  ).map(([name, icon, align]) => ({
+    name,
+    icon,
+    active: !!handle?.query.isAlignmentActive(align),
+    action: (h: RichTextEditorHandle) => h.commands.alignParagraph(align),
+  }));
+  const button = (t: Tool) => (
     <button
       type="button"
       key={t.name}
       disabled={disabled}
       aria-label={t.name}
-      aria-pressed={"active" in t ? t.active : undefined}
-      onMouseDown={(e) =>
-        "preserveSelection" in t && t.preserveSelection
-          ? holdSelection(e)
-          : e.preventDefault()
-      }
-      onClick={() =>
-        run(t.action, "preserveSelection" in t && t.preserveSelection)
-      }
+      aria-pressed={t.active}
+      onMouseDown={(e) => t.preserveSelection ? holdSelection(e) : e.preventDefault()}
+      onClick={() => run(t.action, t.preserveSelection)}
     >
-      <t.icon size={16} />
-      {label && t.name}
+      <t.icon size={phone ? 19 : 16} />
     </button>
   );
   const marks = handle?.query.getSelection()?.marks;
@@ -285,13 +305,13 @@ export function EditorToolbar({
             defaultValue={background ? "#fff1b8" : "#1f2329"}
             onMouseDown={(e) => {
               e.stopPropagation();
-              savedColorSelection.current = handle?.editor.selection
+              savedColorSelection.current = !phone && handle?.editor.selection
                 ? structuredClone(handle.editor.selection)
                 : null;
             }}
             onChange={(e) =>
               run((h) => {
-                if (savedColorSelection.current)
+                if (!phone && savedColorSelection.current)
                   Transforms.select(h.editor, savedColorSelection.current);
                 h.commands.toggleMark(
                   background ? "backgroundColor" : "color",
@@ -304,10 +324,32 @@ export function EditorToolbar({
       </div>
     </details>
   );
-  const items = [
-    ...tools
-      .slice(0, 2)
-      .map((t) => ({ key: t.name, width: 30, node: button(t) })),
+  const blockButtons = (
+    [
+      ["paragraph", tr("toolbar.paragraph")],
+      ["heading-one", tr("toolbar.h1")],
+      ["heading-two", tr("toolbar.h2")],
+      ["heading-three", tr("toolbar.h3")],
+      ["heading-four", tr("toolbar.h4")],
+      ["heading-five", tr("toolbar.h5")],
+      ["bulleted-list", tr("toolbar.bullets")],
+      ["numbered-list", tr("toolbar.numbers")],
+      ["todo", tr("toolbar.todo")],
+      ["block-quote", tr("toolbar.quote")],
+    ] as [BlockType, string][]
+  ).map(([type, label]) => (
+    <button
+      key={type}
+      disabled={disabled}
+      aria-pressed={!!handle?.query.isBlockActive(type)}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => run((h) => h.commands.toggleBlock(type))}
+    >
+      {label}
+    </button>
+  ));
+  const firstItems = [
+    ...historyTools.map((t) => ({ key: t.name, width: 30, node: button(t) })),
     {
       key: "撤销分隔",
       width: 10,
@@ -328,34 +370,13 @@ export function EditorToolbar({
             {tr("toolbar.paragraph")} <ChevronDown size={12} />
           </summary>
           <div>
-            {(
-              [
-                ["paragraph", tr("toolbar.paragraph")],
-                ["heading-one", tr("toolbar.h1")],
-                ["heading-two", tr("toolbar.h2")],
-                ["heading-three", tr("toolbar.h3")],
-                ["heading-four", tr("toolbar.h4")],
-                ["heading-five", tr("toolbar.h5")],
-                ["bulleted-list", tr("toolbar.bullets")],
-                ["numbered-list", tr("toolbar.numbers")],
-                ["todo", tr("toolbar.todo")],
-                ["block-quote", tr("toolbar.quote")],
-              ] as [BlockType, string][]
-            ).map(([type, label]) => (
-              <button
-                key={type}
-                disabled={disabled}
-                aria-pressed={!!handle?.query.isBlockActive(type)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => run((h) => h.commands.toggleBlock(type))}
-              >
-                {label}
-              </button>
-            ))}
+            {blockButtons}
           </div>
         </details>
       ),
     },
+  ];
+  const fontItems = [
     {
       key: tr("toolbar.font"),
       width: 82,
@@ -408,11 +429,29 @@ export function EditorToolbar({
     { key: tr("toolbar.fontSize"), width: 52, node: sizeMenu },
     { key: tr("toolbar.textColor"), width: 30, node: colorMenu(false) },
     { key: tr("toolbar.background"), width: 30, node: colorMenu(true) },
-    ...tools.slice(2).map((t) => ({ key: t.name, width: 30, node: button(t) })),
+  ];
+  const chooseSource = (kind: "media" | "attachment") => {
+    if (selfContained) throw Error(tr("templates.unsupported"));
+    if (phone) handle?.commands.blur();
+    setFileKind(kind);
+    setSourcePicker(true);
+  };
+  const mediaTool = {
+    name: tr("toolbar.media"),
+    icon: ImagePlus,
+    action: () => chooseSource("media"),
+  };
+  const insertItems = [
     {
       key: tr("toolbar.link"),
       width: 30,
-      node: <DocumentLinkControl handle={handle} disabled={disabled} />,
+      node: (
+        <DocumentLinkControl
+          handle={handle}
+          disabled={disabled}
+          openLinkRef={phone ? phoneLink : openLinkRef}
+        />
+      ),
     },
     {
       key: tr("toolbar.emoji"),
@@ -524,23 +563,11 @@ export function EditorToolbar({
           children: [{ text: "" }],
         }),
       },
-      {
-        name: tr("toolbar.media"),
-        icon: ImagePlus,
-        action: () => {
-          if (selfContained) throw Error(tr("templates.unsupported"));
-          setFileKind("media");
-          setSourcePicker(true);
-        },
-      },
+      mediaTool,
       {
         name: tr("toolbar.attachment"),
         icon: Paperclip,
-        action: () => {
-          if (selfContained) throw Error(tr("templates.unsupported"));
-          setFileKind("attachment");
-          setSourcePicker(true);
-        },
+        action: () => chooseSource("attachment"),
       },
     ].map((t) => ({ key: t.name, width: 30, node: button(t) })),
     {
@@ -609,7 +636,82 @@ export function EditorToolbar({
       ),
     },
   ];
-  if (elementInsert) items.push({ key: tr("editor.element.insert"), width: 34, node: <>{elementInsert}</> });
+  if (elementInsert) insertItems.push({ key: tr("editor.element.insert"), width: 34, node: <>{elementInsert}</> });
+  const dialogs = (
+    <>
+      <input
+        ref={file}
+        hidden
+        type="file"
+        accept={
+          fileKind === "media" ? "image/*,.svg,image/svg+xml,video/*" : undefined
+        }
+        onChange={(e) => {
+          const selected = e.target.files?.[0];
+          e.target.value = "";
+          if (!selected || !handle || disabled) return;
+          const problem = documentUploadProblem(selected);
+          if (problem) { setError(tr(problem.key, problem.values)); return; }
+          void (
+            fileKind === "media"
+              ? handle.commands.uploadMedia(selected)
+              : handle.commands.uploadAttachment(selected)
+          ).catch((e) => setError(e.message));
+        }}
+      />
+      {error && <Feedback message={error} tone="error" />}
+      {folderPicker && <FolderFilePicker initialSource={folderPicker === "materials" ? "materials" : "folders"} close={() => setFolderPicker(false)} select={async (item: FileItem) => {
+        if (!handle || disabled) return;
+        const problem = documentUploadProblem(item);
+        if (problem) throw new Error(tr(problem.key, problem.values));
+        const response = await fetch(fileUrl(item.id));
+        if (!response.ok) throw new Error("文件读取失败");
+        const selected = new File([await response.blob()], item.name, { type: item.mime });
+        const svg = /\.svg$/i.test(item.name) || item.mime === "image/svg+xml";
+        if (svg || item.mime.startsWith("image/") || item.mime.startsWith("video/")) await handle.commands.uploadMedia(selected);
+        else await handle.commands.uploadAttachment(selected);
+      }} />}
+      {sourcePicker && <FileSourceDialog title={fileKind === "media" ? tr("toolbar.addMedia") : tr("toolbar.addAttachment")} close={() => setSourcePicker(false)} chooseDoca={source => setFolderPicker(source ?? true)} chooseLocal={() => requestAnimationFrame(() => file.current?.click())} />}
+    </>
+  );
+  if (phone) {
+    const nodes = (items: typeof insertItems) =>
+      items.map((item) => <div className="toolbar-item" key={item.key}>{item.node}</div>);
+    return (
+      <>
+        <PhoneToolbar
+          handle={handle}
+          disabled={disabled}
+          openLinkRef={openLinkRef}
+          phoneLink={phoneLink}
+          history={historyTools.map(button)}
+          groups={{
+            insert: nodes(insertItems),
+            block: blockButtons,
+            format: <>{textTools.map(button)}{nodes(fontItems)}</>,
+            alignment: alignmentTools.map(button),
+          }}
+          shortcuts={<>
+            {button(mediaTool)}
+            {button({
+              name: tr("toolbar.todo"),
+              icon: ListTodo,
+              active: !!handle?.query.isBlockActive("todo"),
+              action: (h) => h.commands.toggleBlock("todo"),
+            })}
+            {button({ name: tr("comment.mention"), icon: AtSign, action: mention })}
+          </>}
+        />
+        {dialogs}
+      </>
+    );
+  }
+  const items = [
+    ...firstItems,
+    ...fontItems,
+    ...[...textTools, ...alignmentTools].map((t) => ({ key: t.name, width: 30, node: button(t) })),
+    ...insertItems,
+  ];
   const mobileEditor =
     typeof document !== "undefined" &&
     document.documentElement.dataset.editorShell === "mobile";
@@ -695,39 +797,7 @@ export function EditorToolbar({
           </details>
         )}
       </div>
-      <input
-        ref={file}
-        hidden
-        type="file"
-        accept={
-          fileKind === "media" ? "image/*,.svg,image/svg+xml,video/*" : undefined
-        }
-        onChange={(e) => {
-          const selected = e.target.files?.[0];
-          e.target.value = "";
-          if (!selected || !handle || disabled) return;
-          const problem = documentUploadProblem(selected);
-          if (problem) { setError(tr(problem.key, problem.values)); return; }
-          void (
-            fileKind === "media"
-              ? handle.commands.uploadMedia(selected)
-              : handle.commands.uploadAttachment(selected)
-          ).catch((e) => setError(e.message));
-        }}
-      />
-      {error && <Feedback message={error} tone="error" />}
-      {folderPicker && <FolderFilePicker initialSource={folderPicker === "materials" ? "materials" : "folders"} close={() => setFolderPicker(false)} select={async (item: FileItem) => {
-        if (!handle || disabled) return;
-        const problem = documentUploadProblem(item);
-        if (problem) throw new Error(tr(problem.key, problem.values));
-        const response = await fetch(fileUrl(item.id));
-        if (!response.ok) throw new Error("文件读取失败");
-        const selected = new File([await response.blob()], item.name, { type: item.mime });
-        const svg = /\.svg$/i.test(item.name) || item.mime === "image/svg+xml";
-        if (svg || item.mime.startsWith("image/") || item.mime.startsWith("video/")) await handle.commands.uploadMedia(selected);
-        else await handle.commands.uploadAttachment(selected);
-      }} />}
-      {sourcePicker && <FileSourceDialog title={fileKind === "media" ? tr("toolbar.addMedia") : tr("toolbar.addAttachment")} close={() => setSourcePicker(false)} chooseDoca={source => setFolderPicker(source ?? true)} chooseLocal={() => requestAnimationFrame(() => file.current?.click())} />}
+      {dialogs}
     </div>
   );
 }

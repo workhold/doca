@@ -1,5 +1,5 @@
 import { insertAtomicInline } from "@smartdoca/slate";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react";
 import { Link2, Unlink } from "lucide-react";
 import { Editor, Transforms, type RangeRef } from "slate";
 import type { RichTextEditorHandle } from "@smartdoca/slate";
@@ -8,12 +8,15 @@ import { api, type Detail } from "@web/shared/api.js";
 export function DocumentLinkControl({
   handle,
   disabled,
+  openLinkRef,
 }: {
   handle: RichTextEditorHandle | null;
   disabled: boolean;
+  openLinkRef?: RefObject<(() => void) | null>;
 }) {
   const range = useRef<RangeRef | null>(null),
-    menu = useRef<HTMLDetailsElement>(null);
+    menu = useRef<HTMLDetailsElement>(null),
+    input = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState(""),
     [error, setError] = useState("");
   useEffect(
@@ -22,6 +25,29 @@ export function DocumentLinkControl({
     },
     [],
   );
+  function open() {
+    if (!menu.current || disabled || !handle) return;
+    if (!menu.current.open) {
+      range.current?.unref();
+      range.current = handle.editor.selection
+        ? Editor.rangeRef(handle.editor, handle.editor.selection)
+        : null;
+      const link = Editor.above(handle.editor, {
+        match: (n) => "type" in n && n.type === "link",
+      });
+      setUrl(link && "url" in link[0] ? String(link[0].url) : "");
+      menu.current.open = true;
+    }
+    return true;
+  }
+  useImperativeHandle(openLinkRef, () => () => {
+    if (!open()) return;
+    const overflow = menu.current?.closest<HTMLDetailsElement>(".toolbar-overflow");
+    if (overflow) overflow.open = true;
+    // Release Slate before a pending selection update can refocus the editor.
+    handle?.commands.blur();
+    input.current?.focus();
+  });
   return (
     <details
       ref={menu}
@@ -46,20 +72,8 @@ export function DocumentLinkControl({
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {
           e.preventDefault();
-          if (!menu.current || disabled) return;
-          if (!menu.current.open) {
-            range.current?.unref();
-            range.current = handle?.editor.selection
-              ? Editor.rangeRef(handle.editor, handle.editor.selection)
-              : null;
-            const link =
-              handle &&
-              Editor.above(handle.editor, {
-                match: (n) => "type" in n && n.type === "link",
-              });
-            setUrl(link && "url" in link[0] ? String(link[0].url) : "");
-          }
-          menu.current.open = !menu.current.open;
+          if (menu.current?.open) menu.current.open = false;
+          else open();
         }}
       >
         <Link2 size={16} />
@@ -112,6 +126,7 @@ export function DocumentLinkControl({
         }}
       >
         <input
+          ref={input}
           aria-label="超链接地址"
           placeholder="输入链接地址"
           value={url}

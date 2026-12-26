@@ -164,7 +164,7 @@ export function TreeDocumentMenu({
       }}
     >
       {resource && <PluginSlot slot="library.nodeMenu" scope="library" resource={resource} />}
-      {ai?.userId && resource && resource.kind === "document" && (
+      {ai?.userId && !ai.hideDocumentActions && resource && resource.kind === "document" && (
         <button
           role="menuitem"
           disabled={favorite === null }

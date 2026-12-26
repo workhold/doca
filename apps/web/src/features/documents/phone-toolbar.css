@@ -1,0 +1,119 @@
+.phone-toolbar {
+  --dock-width: 100vw;
+  --dock-height: 100dvh;
+  --dock-bottom: 0px;
+  --dock-left: 0px;
+  --dock-safe: env(safe-area-inset-bottom, 0px);
+  --dock-line: light-dark(#e4e8ee, var(--doca-dark-line, #3b4048));
+  position: fixed;
+  z-index: 60;
+  bottom: 0;
+  left: var(--dock-left);
+  width: var(--dock-width);
+  padding: 0 env(safe-area-inset-right, 0px) var(--dock-safe) env(safe-area-inset-left, 0px);
+  border-top: 1px solid var(--dock-line);
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
+  box-shadow: 0 -3px 12px #2433480a;
+  user-select: none;
+}
+.phone-toolbar:has(details[open], .emoji-palette) {
+  z-index: 111;
+}
+.phone-tools-row,
+.phone-toolbar .phone-tools-rail {
+  display: flex;
+  align-items: center;
+  height: 50px;
+}
+.phone-toolbar .phone-tools-rail {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  justify-content: flex-start;
+  gap: 1px;
+  scrollbar-width: none;
+}
+.phone-tools-rail::-webkit-scrollbar {
+  display: none;
+}
+.phone-tools-row .phone-tools-rail {
+  border-inline: 1px solid var(--dock-line);
+}
+.phone-toolbar .editor-toolbar-buttons {
+  padding-inline: 4px;
+  border-bottom: 1px solid var(--dock-line);
+}
+.phone-toolbar .phone-tools-row button,
+.phone-toolbar .phone-tools-rail > button,
+.phone-toolbar .editor-toolbar-buttons .toolbar-item > button,
+.phone-toolbar .editor-toolbar-buttons .emoji-picker > button,
+.phone-toolbar .editor-toolbar-buttons summary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  color: light-dark(#434f63, var(--doca-dark-text, #f0f1f3));
+  background: transparent;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.phone-toolbar .phone-tools-row button[aria-expanded] {
+  font-size: 18px;
+  font-weight: 600;
+}
+.phone-toolbar .phone-tools-rail :is(button[aria-pressed="true"], button[aria-expanded="true"], details[open] > summary) {
+  color: light-dark(#2361e5, var(--doca-dark-blue, #9db3ff));
+  background: light-dark(#ecf2ff, var(--doca-dark-blue-bg, #263653));
+}
+/* A fixed panel uses the visible viewport, outside the rail's scroll clip.
+   Reserve both rows and allow a tall picker to scroll vertically. */
+.phone-toolbar .editor-toolbar-buttons .menu > :is(div, .toolbar-link-form),
+.phone-toolbar .editor-toolbar-buttons .emoji-palette {
+  position: fixed;
+  inset: auto auto calc(var(--dock-bottom) + var(--dock-safe) + 104px) calc(var(--dock-left) + var(--dock-width) / 2);
+  transform: translateX(-50%);
+  max-height: calc(var(--dock-height) - var(--dock-safe) - 110px);
+  max-width: calc(var(--dock-width) - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.phone-toolbar .editor-toolbar-buttons .menu > .toolbar-link-form input {
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+}
+.phone-toolbar .editor-toolbar-buttons .menu > .toolbar-font-sizes {
+  display: flex;
+  width: 212px;
+}
+.phone-toolbar .editor-toolbar-buttons .menu > .toolbar-color-panel {
+  width: 218px;
+}
+.phone-toolbar .editor-toolbar-buttons .menu > div button {
+  min-height: 40px;
+}
+.phone-toolbar .editor-toolbar-buttons .menu .toolbar-table-grid {
+  min-width: 0;
+  grid-template-columns: repeat(6, 40px);
+}
+.phone-toolbar .editor-toolbar-buttons :is(.toolbar-colors, .toolbar-font-sizes, .toolbar-table-grid) button {
+  width: 40px;
+  justify-content: center;
+}
+/* The Doca file chooser is a sibling portal. In landscape its contents may
+   be taller than the viewport, even with the keyboard dismissed. */
+body:has(> .phone-toolbar) > .file-source-backdrop {
+  padding: 12px;
+}
+body:has(> .phone-toolbar) > .file-source-backdrop .file-source-dialog {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
