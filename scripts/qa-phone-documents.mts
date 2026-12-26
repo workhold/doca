@@ -312,6 +312,41 @@ try {
   await loc(".outline-drawer-panel").waitFor();
   await page.keyboard.press("Escape");
   await loc(".outline-drawer-panel").waitFor({ state: "hidden" });
+  // A comment launcher inside the scroller can obscure the last table column
+  // even if the text is initially below it. Check the entire scrolling area.
+  const checkCommentButton = async () => {
+    const toggle = loc(".editor-panel-toggle");
+    await toggle.locator(".comment-control-count").waitFor();
+    assert.equal(await toggle.innerText(), "1");
+    const button = await toggle.boundingBox();
+    const scroll = await loc(".main-scroll").boundingBox();
+    const share = await loc(".document-topbar-actions .share-button").boundingBox();
+    assert.ok(button && scroll && button.y + button.height <= scroll.y,
+      "DSH comment button overlaps the document viewport");
+    assert.ok(share && Math.abs(share.y - button.y) < 4,
+      "DSH comment count forces the document actions onto another row");
+    assert.ok(button.x >= 0 && button.x + button.width <= page.viewportSize()!.width);
+    assert.ok(await toggle.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.scrollWidth <= el.clientWidth + 1 &&
+        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button") === el;
+    }));
+  };
+  const checkDshComments = async () => {
+    await checkCommentButton();
+    await loc(".editor-panel-toggle").tap();
+    await loc(".content-comments").getByText("Comment308", { exact: true }).waitFor();
+    await quote.tap();
+    await loc(".comment-range-mark").first().waitFor();
+    assert.ok((await tableOffset()) > 0);
+    await loc('.content-comments [aria-label="收起内容评论"]').tap();
+    await loc(".content-comments").waitFor({ state: "hidden" });
+    await checkCommentButton();
+  };
+  await checkDshComments();
+  // Return focus from the comment drawer before starting a new selection.
+  await outsideTable.tap();
+  await page.waitForTimeout(150);
   await choose("Agenda 讨论要点");
   assert.equal(
     await loc(
@@ -320,6 +355,10 @@ try {
     0,
   );
   await shot("dsh");
+  await loc(".document-mode-switch .select-trigger").tap();
+  await page.getByRole("option", { name: "阅读", exact: true }).tap();
+  await loc("#editor-toolbar-slot[hidden]").waitFor({ state: "attached" });
+  await checkDshComments();
   const handoff = page.url();
   const params = new URLSearchParams(new URL(handoff).hash.split("?")[1]);
   assert.equal(params.get("from"), "dsh");
@@ -351,6 +390,18 @@ try {
     assert.equal(await pane.locator(".phone-toolbar").count(), 0);
     assert.equal(await pane.locator(".app-shell").getAttribute("data-workspace-layout"), url === doc ? null : "compact");
     await pane.screenshot({ path: join(out, url === doc ? "desktop.png" : "handoff.png") });
+    if (url === handoff) {
+      // A complete keyboard gesture must show the actions in the DSH pane.
+      await pane.keyboard.press("ArrowRight");
+      await actions.waitFor({ state: "hidden" });
+      // Allow the caret move to settle before the next selection gesture.
+      await pane.waitForTimeout(150);
+      await pane.keyboard.press(process.platform === "darwin" ? "Meta+Shift+ArrowLeft" : "Control+Shift+ArrowLeft");
+      await actions.locator(".doca-comment-trigger").waitFor();
+      assert.equal(await pane.evaluate(() => getSelection()?.toString()), "Agenda");
+    } else {
+      assert.equal(await pane.locator(".topbar .editor-panel-toggle").count(), 0);
+    }
     await pane.close();
   }
   await desktop.close();

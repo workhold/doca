@@ -11,6 +11,7 @@ import { captureRichCodeSelection, resolveRichAnchor, type RichAnchor } from "@c
 import { useDocumentEditorMode } from "@web/features/documents/document-mode.js";
 import { useFitPane } from "@web/features/workspace/fit-pane.js";
 import { CommentNavigation, CommentThreadHeading } from "@web/features/comments/comment-navigation.js";
+import { CommentToggleSlot } from "@web/features/comments/comment-sidebar.js";
 import { ResolvedComments } from "@web/features/comments/resolved-comments.js";
 import { useCommentPages } from "@web/features/comments/use-comment-pages.js";
 import { useCommentHighlight } from "@web/features/comments/use-comment-highlight.js";
@@ -253,6 +254,7 @@ function RichDocument({
   const openLinkRef = useRef<(() => void) | null>(null);
   const [writing, setWriting] = useState<WritingTarget | null>(null);
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
+  const commentToggleSlot = useContext(CommentToggleSlot);
   const [pasteNoticeSlot, setPasteNoticeSlot] = useState<HTMLElement | null>(null);
   const unsaved = useRef(false);
   const epoch = useRef<string | undefined>(undefined);
@@ -1089,7 +1091,9 @@ function RichDocument({
             </div>,
             toolbarSlot,
           )
-        : !commentsOpen && <div className="comment-toggle-anchor">{commentButton}</div>}
+        : commentToggleSlot
+          ? createPortal(commentButton, commentToggleSlot)
+          : !commentsOpen && <div className="comment-toggle-anchor">{commentButton}</div>}
       {error && (
         <div className="error" role="alert">
           {error}{" "}

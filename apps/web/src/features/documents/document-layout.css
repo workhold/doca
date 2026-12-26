@@ -437,3 +437,16 @@ html[data-editor-shell="mobile"] .markdown-body img {
   flex: none;
   z-index: 24;
 }
+/* Rich text can open before any of the other document surfaces load. */
+.compact-comment-slot {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.compact-comment-slot:empty { display: none; }
+@media (max-width: 540px) {
+  .document-topbar-actions:has(.compact-comment-slot) {
+    .online-user-count, .online-avatar-stack > span:not(:first-child) { display: none; }
+    .document-people > summary { width: 34px; padding-inline: 4px; }
+  }
+}

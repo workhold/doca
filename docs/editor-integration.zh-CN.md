@@ -62,7 +62,7 @@ Doca 在实时富文本视图中开启 Slate 的 `headingFolding`。编辑者切
 
 [富文本选区接入](../specs/106-slate-selection/spec.md) 使用 npm 正式版 `@smartdoca/slate` 0.4.45。Slate 负责选词、菜单定位和表格触控。Doca 通过 `selectionActions.render` 提供评论、复制和助手按钮。手机和窄窗设置 `compact` 与 `data-compact-editor`，通过 `bottomBoundary` 指定键盘工具栏。宽表局部滚动，长按选词，点入单元格后通过省略号操作。文字评论用 `visibleTextRangeRects` 裁剪高亮，点击时用 `revealTableTextRange` 仅在表内定位原文。
 
-新版手机编辑和 AI 辅助编辑均为独立的本机偏好，初始关闭。选区替换使用原选区的带修订号目标，确认时复核权限、评论和锚点。DSH 文档地址保留 `from=dsh&layout=compact`，切换到右侧独立窗口后仍无文档 AI 入口和手机键盘工具栏。
+新版手机编辑和 AI 辅助编辑均为独立的本机偏好，初始关闭。选区替换使用原选区的带修订号目标，确认时复核权限、评论和锚点。DSH 文档地址保留 `from=dsh&layout=compact`，切换到右侧独立窗口后仍无文档 AI 入口和手机键盘工具栏。阅读和编辑时，[富文本评论按钮和计数](../specs/107-dsh-rich-comments/spec.md) 均位于 DSH 文档顶栏，滚动时不会遮住单元格。
 
 ## 引用、资源与查找
 
