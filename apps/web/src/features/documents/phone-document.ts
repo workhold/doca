@@ -21,29 +21,14 @@ export function phonePresentation(
 }
 export type PhonePresentation = ReturnType<typeof phonePresentation>;
 
-export function selectionMenuTop(
-  top: number,
-  bottom: number,
-  start: number,
-  end: number,
-) {
-  // Native selection menus occupy the area above the quote. Leave room for
-  // drag handles below it, or clear the menu when the keyboard limits space.
-  const height = 50;
-  const below = bottom + 34;
-  const above = top - height - 90;
-  const limit = end - height - 8;
-  return Math.max(start + 4, Math.min(limit, below <= limit ? below : above));
-}
-
 // Use the package's revision-stamped match, never the first occurrence of a quote.
 export function selectedMatch(
   runtime: YjsDocument,
   anchor: RichAnchor,
-  matches: EditorFindMatch[],
+  match: EditorFindMatch | null,
   comments: string[],
 ) {
-  if (anchor.segments || anchor.kind) return;
+  if (anchor.segments || anchor.kind || match?.kind !== "text") return;
   try {
     const [part] = resolveRichAnchor(runtime, anchor);
     if (!part || part.kind || quotedRichAnchor(runtime, part) !== anchor.quote)
@@ -60,14 +45,12 @@ export function selectedMatch(
       )
         return;
     }
-    return matches.find(
-      (m) =>
-        m.kind === "text" &&
-        m.blockId === part.blockId &&
-        m.start === part.start &&
-        m.end === part.end &&
-        m.text === anchor.quote,
-    );
+    if (
+      match.blockId === part.blockId &&
+      match.start === part.start &&
+      match.end === part.end &&
+      match.text === anchor.quote
+    ) return match;
   } catch {
     // If a range cannot be verified the suggestion is still available to copy.
     return;

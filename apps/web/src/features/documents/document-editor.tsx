@@ -52,6 +52,10 @@ import {
   type ResourceUploadState,
   type DocumentHeading,
   type CodeSelection,
+  type EditorSelectionContext,
+  selectedTextRange,
+  revealTableTextRange,
+  slatePoint,
 } from "@smartdoca/slate";
 import {
   applyUpdate,
@@ -80,9 +84,9 @@ import {
   type CommentPublication,
 } from "@web/features/comments/rich-comments.js";
 import {
-  SelectionCommentAction,
+  BlockCommentAction,
+  TextSelectionActions,
   CommentHighlights,
-  selectedTextRange,
 } from "@web/features/comments/comment-selection.js";
 import type { CommentBody } from "@core/modules/interactions/community.js";
 import "@smartdoca/slate/style.css";
@@ -108,6 +112,8 @@ import { mentionPlugin, DocumentMentions } from "@web/features/documents/documen
 import { createRichEditorSession } from "./rich-editor-session.js";
 import { pluginElementPlugin, RichPluginElements } from "./rich-plugin-elements.js";
 import { useMarkdownPaste } from "./markdown-paste-prompt.js";
+
+const phoneToolbarBoundary = () => document.querySelector<HTMLElement>(".phone-toolbar");
 const documentPlugins = [mentionPlugin, documentLinkPlugin, pluginElementPlugin];
 type Anchor = RichAnchor;
 export function DocumentEditor({
@@ -308,6 +314,12 @@ function RichDocument({
       const resolved = resolveRichAnchor(session.runtime, JSON.parse(stored))[0];
       if (!resolved) return;
       const block = revealBlock(resolved.blockId);
+      const editor = handle.current?.editor;
+      if (editor && !resolved.kind && !resolved.inputRange) {
+        const anchor = slatePoint(editor, resolved.blockId, resolved.start);
+        const focus = slatePoint(editor, resolved.blockId, resolved.end);
+        if (anchor && focus) revealTableTextRange(editor, { anchor, focus });
+      }
       if (!navigation) return;
       const code = resolved.inputRange && handle.current?.revealCodeRange(resolved.blockId, ...resolved.inputRange);
       if (!navigation.scroll) return;
@@ -357,6 +369,8 @@ function RichDocument({
   const commentsOpen = commentsChoice ?? (!phone.phone && !compact && availableWidth > 0);
   const compactSelection = phone.phone || (availableWidth > 0 && availableWidth < 530);
   const assistantOpen = !!writing && phone.ai && !presenting;
+  const showSelectionActions = ready && !assistantOpen && !(phone.phone && commentsOpen);
+  const suppressSelectionAI = phone.dsh || (mobileEditor && !phone.ai);
   // Beside the page the comments area is a column. A narrow pane without sideways
   // scrolling shows it as a sheet over the lower part of the page instead.
   const commentsSheet = commentsOpen && (phone.phone || (fitPane && compact && availableWidth > 0 && availableWidth < 720));
@@ -402,6 +416,7 @@ function RichDocument({
   }, [id]);
   const [serverRank, setServerRank] = useState<number | null>(null);
   const rank = Math.min(roleRank(detail.resource.role), serverRank ?? 5);
+  const canCommentSelection = connected && rank >= 2 && !presenting;
   useEffect(() => {
     const changed = () => setPresenting(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", changed);
@@ -697,19 +712,19 @@ function RichDocument({
     };
   }, [id]);
   const pdfProjection = useRichTextPdfProjection({ resources, plugins: documentPlugins, locale, formulaRenderer: renderKatex });
-  function captureAISelection() {
+  function captureAISelection(range?: Range) {
       const editor = handle.current?.editor;
-      const dom = editor ? selectedTextRange(editor, contentHost.current) : null;
+      const dom = range ?? (editor ? selectedTextRange(editor, contentHost.current) : null);
       const selection = dom && !Range.isCollapsed(dom) ? dom : editor?.selection;
       if (!editor || !selection) throw new Error("comment_need_selection");
       return captureRichSelection(editor, session.runtime, selection, epoch.current);
   }
-  function selectComment(selectedCode?: CodeSelection) {
+  function selectComment(selectedCode?: CodeSelection, range?: Range) {
     try {
-      const code = selectedCode ?? handle.current?.getCodeSelection();
+      const code = range ? null : selectedCode ?? handle.current?.getCodeSelection();
       setAnchor(code
         ? captureRichCodeSelection(session.runtime, code.blockId, code.value, code.start, code.end, epoch.current)
-        : captureAISelection());
+        : captureAISelection(range));
       setReply(null);
       setEditingComment(null);
       setCommentsOpen(true);
@@ -735,11 +750,10 @@ function RichDocument({
   function commentAnchors() {
     return detail.comments.flatMap(c => c.anchor && !c.deleted_at ? [c.anchor] : []);
   }
-  function askSelection() {
+  function askSelection(context: EditorSelectionContext) {
     try {
-      const anchor = captureAISelection();
-      const matches = handle.current?.find(anchor.quote, { caseSensitive: true, includeCode: false }) ?? [];
-      const match = selectedMatch(session.runtime, anchor, matches, commentAnchors());
+      const anchor = captureAISelection(context.range);
+      const match = selectedMatch(session.runtime, anchor, context.match, commentAnchors());
       setWriting({ anchor, match, revision });
       setCommentsChoice(false);
       setError("");
@@ -753,7 +767,7 @@ function RichDocument({
     const current = handle.current;
     if (!current || !phone.ai || !editable || !canSend || !writing?.anchor || writing.invalid || !writing.match ||
         writing.revision !== revision || epoch.current !== writing.anchor.epochId ||
-        !selectedMatch(session.runtime, writing.anchor, [writing.match], commentAnchors())) return false;
+        !selectedMatch(session.runtime, writing.anchor, writing.match, commentAnchors())) return false;
     session.runtime.undoManager.stopCapturing();
     try {
       return current.replace(writing.match, text);
@@ -1288,6 +1302,19 @@ function RichDocument({
                   locale={locale}
                   formulaRenderer={renderKatex}
                   onChange={selectionChanged}
+                  selectionActions={showSelectionActions ? {
+                    compact: compactSelection,
+                    bottomBoundary: phone.editor ? phoneToolbarBoundary : undefined,
+                    render: context => (
+                      <TextSelectionActions
+                        context={context}
+                        canComment={canCommentSelection}
+                        suppressAI={suppressSelectionAI}
+                        onAsk={phone.ai ? askSelection : undefined}
+                        create={selectComment}
+                      />
+                    ),
+                  } : undefined}
                   firstLineTitle
                   headingFolding={!presenting}
                   plugins={liveDocumentPlugins}
@@ -1312,14 +1339,12 @@ function RichDocument({
           )}
           {ready && (
             <>
-              {!assistantOpen && !(phone.phone && commentsOpen) && <SelectionCommentAction
+              {showSelectionActions && <BlockCommentAction
                 host={contentHost}
                 handle={handle}
-                editable={connected && editable}
-                canComment={connected && rank >= 2 && !presenting}
+                canComment={canCommentSelection}
                 compact={compactSelection}
-                suppressAI={mobileEditor && !phone.ai}
-                onAsk={phone.ai ? askSelection : undefined}
+                suppressAI={suppressSelectionAI || phone.ai}
                 create={selectComment}
               />}
               <CommentHighlights

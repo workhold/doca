@@ -60,6 +60,10 @@ Doca 在实时富文本视图中开启 Slate 的 `headingFolding`。编辑者切
 
 原生文档列表显示服务端提供的 `access_state`。文档顶部的盾牌可查看本人权限和生效可见范围。「文件」页的共享文件夹显示共享接口返回的本人角色与公开状态。一级共享文件夹可查看服务端允许展示的成员。
 
+[富文本选区接入](../specs/106-slate-selection/spec.md) 使用 Slate 0.4.45 候选包，正式发布前依赖表仍锁定 0.4.44。Slate 负责选词、菜单定位和表格触控。Doca 通过 `selectionActions.render` 提供评论、复制和助手按钮。手机和窄窗设置 `compact` 与 `data-compact-editor`，通过 `bottomBoundary` 指定键盘工具栏。宽表局部滚动，长按选词，点入单元格后通过省略号操作。文字评论用 `visibleTextRangeRects` 裁剪高亮，点击时用 `revealTableTextRange` 仅在表内定位原文。
+
+新版手机编辑和 AI 辅助编辑均为独立的本机偏好，初始关闭。选区替换使用原选区的带修订号目标，确认时复核权限、评论和锚点。DSH 文档地址保留 `from=dsh&layout=compact`，切换到右侧独立窗口后仍无文档 AI 入口和手机键盘工具栏。
+
 ## 引用、资源与查找
 
 五种编辑器均使用精确正式 npm 版本。已安装 Canvas 0.5.14、Sheet 0.2.11、Slate 0.4.25 与公开归档逐文件一致；Canvas 与此前通过验收的 C1 字节相同。Slate 0.4.25 已包含原 DOCX 修复，Markdown 0.4.4 已包含原 KaTeX/延迟 PDF 修复。过时编辑器补丁已移除，可通过 Git 历史及保留的本地产物恢复；部署打包与发布检查拒绝编辑器本地归档和活动补丁。逐包审计及版本限定的网站结果见[正式 npm 接入验收](verification/issue-tracker-2026-10-21/npm-direct.md)。Sheet 0.2.11 已提供实际受控缩放接口及获批尺寸；73 个安装文件与正式归档一致，最终宿主网站验收与此前 0.2.10 收据分开记录。

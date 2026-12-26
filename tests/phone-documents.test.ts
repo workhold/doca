@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { nextDshSource } from "@web/app/compact-workspace-route.js";
+import { dshDocumentHash, nextDshSource } from "@web/app/compact-workspace-route.js";
 import {
   phonePresentation,
-  selectionMenuTop,
   selectedMatch,
 } from "@web/features/documents/phone-document.js";
 import { Doc, YjsDocument } from "@smartdoca/slate/yjs";
@@ -11,6 +10,17 @@ import type { EditorFindMatch } from "@smartdoca/slate";
 
 const id = "00000000-0000-4000-8000-000000000001";
 describe("phone and DSH documents", () => {
+  it("keeps DSH document links self-contained across panes and preserves other targets", () => {
+    const document = "#/r/" + id;
+    const target = dshDocumentHash(document + "?comment=c", true);
+    expect(target).toBe(document + "?comment=c&from=dsh&layout=compact");
+    expect(nextDshSource(target, "", false)).toBe(true);
+    expect(dshDocumentHash(target, true)).toBe(target);
+    expect(dshDocumentHash(document, false)).toBe(document);
+    for (const path of ["#/m/r/" + id, "#/documents", "#/auth/complete", document + "?layout=full", document + "?from=other"]) {
+      expect(dshDocumentHash(path, true)).toBe(path);
+    }
+  });
   it("keeps the DSH origin through list, login and document navigation without treating ordinary compact tabs as DSH", () => {
     expect(nextDshSource("#/documents?layout=compact", "", false)).toBe(false);
     expect(
@@ -52,12 +62,6 @@ describe("phone and DSH documents", () => {
       ).toMatchObject({ phone: false, editor: false, ai: false });
     }
   });
-  it("places selection actions within the visible window as the keyboard moves", () => {
-    expect(selectionMenuTop(180, 202, 160, 400)).toBeGreaterThan(202);
-    expect(selectionMenuTop(385, 410, 160, 400)).toBeLessThanOrEqual(245);
-    expect(selectionMenuTop(280, 304, 0, 600)).toBeGreaterThanOrEqual(336);
-    expect(selectionMenuTop(10, 40, 0, 390)).toBeGreaterThanOrEqual(40);
-  });
 });
 
 it("finds the exact selected occurrence in its own block and refuses stale or commented ranges", () => {
@@ -80,7 +84,7 @@ it("finds the exact selected occurrence in its own block and refuses stale or co
         focus: { path: [blockId === "a" ? 0 : 1, 0], offset: start + 4 },
       },
     });
-    const matches = [match("a", 5), match("b", 0), match("b", 5)];
+    const matches = [match("a", 5), match("b", 0), match("b", 5)] as const;
     const anchor = {
       ...encodeRichAnchorPart(runtime.createCommentAnchor("b", 5, 9)),
       epochId: "e",
@@ -88,13 +92,16 @@ it("finds the exact selected occurrence in its own block and refuses stale or co
     const overlapping = encodeRichAnchorPart(
       runtime.createCommentAnchor("b", 3, 6),
     );
-    expect(selectedMatch(runtime, anchor, matches, [])).toBe(matches[2]);
+    expect(selectedMatch(runtime, anchor, matches[0], [])).toBeUndefined();
+    expect(selectedMatch(runtime, anchor, matches[1], [])).toBeUndefined();
+    expect(selectedMatch(runtime, anchor, null, [])).toBeUndefined();
+    expect(selectedMatch(runtime, anchor, matches[2], [])).toBe(matches[2]);
     expect(
-      selectedMatch(runtime, anchor, matches, [JSON.stringify(overlapping)]),
+      selectedMatch(runtime, anchor, matches[2], [JSON.stringify(overlapping)]),
     ).toBeUndefined();
-    expect(selectedMatch(runtime, anchor, matches, ["bad"])).toBeUndefined();
+    expect(selectedMatch(runtime, anchor, matches[2], ["bad"])).toBeUndefined();
     runtime.editText("b", 6, 1, "X");
-    expect(selectedMatch(runtime, anchor, matches, [])).toBeUndefined();
+    expect(selectedMatch(runtime, anchor, matches[2], [])).toBeUndefined();
   } finally {
     runtime.destroy();
     runtime.doc.destroy();

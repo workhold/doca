@@ -18,7 +18,7 @@ import { LibrarySidebarResize } from "@web/features/workspace/library-sidebar-re
 import { OfflineWorkspace } from "@web/features/workspace/offline-workspace.js";
 
 import {
-  nextDshSource, readDshSource, rememberDshSource,
+  dshDocumentHash, nextDshSource, readDshSource, rememberDshSource,
   compactFlagTransition,
   compactMenuNavigation,
   compactWorkspaceQuery,
@@ -300,6 +300,12 @@ function WorkspaceApp() {
     rememberDshSource(dsh);
     setPreviousDsh(dsh);
   }, [dsh]);
+  useEffect(() => {
+    const target = dshDocumentHash(hash, dsh);
+    if (target === hash || location.hash !== hash) return;
+    history.replaceState(history.state, "", target);
+    setHash(target);
+  }, [hash, dsh]);
   const [compactChoice, setCompactChoice] = useState(readCompactTabChoice);
   const compactViewport = useSyncExternalStore(subscribeCompactViewport, isCompactViewport, () => false);
   const compactSticky = isCompactTab(compactChoice, compactViewport);

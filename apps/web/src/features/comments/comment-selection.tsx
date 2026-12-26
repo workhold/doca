@@ -1,47 +1,82 @@
-import { selectedTextRange, textRangeRects, selectionBounds, selectMediaNode, mediaSelector, selectedMediaSelector } from "@smartdoca/slate";
+import { visibleTextRangeRects, selectMediaNode, mediaSelector, selectedMediaSelector } from "@smartdoca/slate";
 import { AIReferenceButton } from "@web/features/ai/ai-context.js";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { selectionMenuTop } from "../documents/phone-document.js";
 import { Copy, MessageSquare, Sparkles } from "lucide-react";
 import { useI18n } from "@web/shared/i18n.js";
-import { Range } from "slate";
-import type { CodeSelection, RichTextEditorHandle } from "@smartdoca/slate";
+import type { CodeSelection, EditorSelectionContext, RichTextEditorHandle } from "@smartdoca/slate";
 import type { YjsDocument } from "@smartdoca/slate/yjs";
 import type { Comment } from "@web/shared/api.js";
 import { resolveRichAnchor } from "@core/modules/documents/codecs/rich-anchor.js";
 import { slatePoint } from "@smartdoca/slate";
 import { richBlockElement } from "./rich-block-element.js";
 
-export { selectedTextRange } from "@smartdoca/slate";
-export function SelectionCommentAction({
-  host,
-  handle,
-  editable,
-  canComment,
-  compact,
-  suppressAI,
-  onAsk,
-  create,
-}: {
-  host: RefObject<HTMLElement | null>;
-  handle: RefObject<RichTextEditorHandle | null>;
-  editable: boolean;
+type ActionProps = {
   canComment: boolean;
   compact: boolean;
   suppressAI: boolean;
-  onAsk?: () => void;
-  create: (code?: CodeSelection) => void;
+  create: (code?: CodeSelection, range?: EditorSelectionContext["range"]) => void;
+};
+
+function CommentButton({ canComment, compact, onClick }: Pick<ActionProps, "canComment" | "compact"> & { onClick: () => void }) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      className="doca-comment-trigger"
+      title={canComment ? t("comment.selection") : t("comment.needPermission")}
+      aria-label={t("comment.selection")}
+      disabled={!canComment}
+      onMouseDown={e => e.preventDefault()}
+      onClick={onClick}
+    >
+      <MessageSquare size={16} />
+      {compact && <span>{t("editor.comment")}</span>}
+    </button>
+  );
+}
+
+export function TextSelectionActions({
+  context, canComment, suppressAI, create, onAsk,
+}: Omit<ActionProps, "compact"> & {
+  context: EditorSelectionContext;
+  onAsk?: (context: EditorSelectionContext) => void;
 }) {
   const { t } = useI18n();
-  const [toolbar, setToolbar] = useState<HTMLElement | null>(null),
-    [rect, setRect] = useState<{ left: number; top: number; code?: CodeSelection } | null>(null);
+  const { compact, readOnly, range, text } = context;
   const [copyMessage, setCopyMessage] = useState("");
   useEffect(() => {
     if (!copyMessage) return;
     const timer = setTimeout(() => setCopyMessage(""), 1800);
     return () => clearTimeout(timer);
   }, [copyMessage]);
+  return (
+    <span className={compact ? "doca-selection-actions compact-selection" : readOnly ? "doca-selection-actions" : "comment-action-divider"}>
+      <CommentButton canComment={canComment} compact={compact} onClick={() => create(undefined, range)} />
+      {!suppressAI && (onAsk
+        ? <button type="button" onClick={() => onAsk(context)} className="phone-ask"><Sparkles size={16} /><span>{t("phone.askAI")}</span></button>
+        : <AIReferenceButton />)}
+      {compact && <button type="button" aria-label={t("common.copy")} onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopyMessage(t("sharingUi.copied"));
+        } catch {
+          setCopyMessage(t("mcp.copyFailed"));
+        }
+      }}><Copy size={16} /><span>{t("common.copy")}</span></button>}
+      {copyMessage && <span role="status">{copyMessage}</span>}
+    </span>
+  );
+}
+
+// Native code inputs and selected media have their own comment anchor types.
+export function BlockCommentAction({
+  host, handle, canComment, compact, suppressAI, create,
+}: ActionProps & {
+  host: RefObject<HTMLElement | null>;
+  handle: RefObject<RichTextEditorHandle | null>;
+}) {
+  const [rect, setRect] = useState<{ left: number; top: number; code?: CodeSelection } | null>(null);
   const picked = useRef<HTMLElement | null>(null);
   const selectMedia = (el: HTMLElement) => {
     if (handle.current) selectMediaNode(handle.current.editor, el);
@@ -54,9 +89,6 @@ export function SelectionCommentAction({
       const h = host.current;
       const slate = handle.current;
       if (!h || !slate) return;
-      const e = slate.editor;
-      // A narrow selection menu is independent of the editor's formatting bar.
-      if (!compact) setToolbar(h.querySelector<HTMLElement>(".sk-floating"));
       if (sourcePointer !== null || selectionKeys.size) return;
       const code = slate.getCodeSelection();
       if (code) {
@@ -87,39 +119,7 @@ export function SelectionCommentAction({
         );
         return;
       }
-      try {
-        const selection = selectedTextRange(e, h);
-        if (!selection || Range.isCollapsed(selection)) {
-          setRect(null);
-          return;
-        }
-        const r = selectionBounds(e, selection);
-        if (compact) {
-          const viewport = window.visualViewport;
-          const start = viewport?.offsetTop ?? 0;
-          const dock = document.querySelector(".phone-toolbar");
-          const end = Math.min(start + (viewport?.height ?? window.innerHeight),
-            dock?.getBoundingClientRect().top ?? Infinity);
-          setRect(r.height && r.bottom > start && r.top < end
-            ? { left: (viewport?.offsetLeft ?? 0) + (viewport?.width ?? window.innerWidth) / 2,
-                top: selectionMenuTop(r.top, r.bottom, start, end) }
-            : null);
-          return;
-        }
-        setRect(
-          r.height && r.bottom > 0
-            ? {
-                left: Math.max(
-                  8,
-                  Math.min(window.innerWidth - 50, r.left + r.width / 2 - 18),
-                ),
-                top: r.top > 60 ? r.top - 44 : r.bottom + 8,
-              }
-            : null,
-        );
-      } catch {
-        setRect(null);
-      }
+      setRect(null);
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -128,7 +128,7 @@ export function SelectionCommentAction({
     // The code pane stops propagation. Capture the gesture before it reaches
     // the textarea and measure its final range on the frame after release.
     const isSource = (target: EventTarget | null) =>
-      target instanceof HTMLTextAreaElement && target.matches(".sk-code-editor") && host.current?.contains(target);
+      target instanceof HTMLTextAreaElement && host.current?.contains(target);
     const gestures = new AbortController();
     const capture = { capture: true, signal: gestures.signal };
     document.addEventListener("pointerdown", (event) => {
@@ -168,9 +168,6 @@ export function SelectionCommentAction({
     document.addEventListener("focusout", (event) => {
       if (isSource(event.target) && !isSource(event.relatedTarget)) reset();
     }, capture);
-    const dock = compact && document.querySelector(".phone-toolbar");
-    const resize = new ResizeObserver(schedule);
-    if (dock) resize.observe(dock);
     const o = new MutationObserver(schedule);
     if (host.current)
       o.observe(host.current, {
@@ -218,7 +215,6 @@ export function SelectionCommentAction({
     schedule();
     return () => {
       gestures.abort();
-      resize.disconnect();
       o.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener("selectionchange", schedule);
@@ -230,65 +226,22 @@ export function SelectionCommentAction({
       host.current?.removeEventListener("pointerup", chooseMedia);
       window.removeEventListener("resize", schedule);
     };
-  }, [host, handle, editable, compact]);
-  const button = (
-    <button
-      type="button"
-      className="doca-comment-trigger"
-      title={canComment ? t("comment.selection") : t("comment.needPermission")}
-      aria-label={t("comment.selection")}
-      disabled={!canComment}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => create(rect?.code)}
-    >
-      <MessageSquare size={16} />
-      {compact && <span>{t("editor.comment")}</span>}
-    </button>
-  );
-  const mediaSelected = Boolean(
-    host.current?.querySelector(selectedMediaSelector) ||
-      (picked.current && host.current?.contains(picked.current)),
-  );
-  const compactText = compact && !mediaSelected && !rect?.code;
-  const floating = rect ? (
+  }, [host, handle]);
+  if (!rect) return null;
+  return createPortal(
     <div
       className={`selection-comment-floating${compact ? " compact-selection" : ""}${rect.code ? " code-comment-floating" : ""}`}
-      style={{ left: compact && !compactText ? "50%" : rect.left, top: rect.top }}
-      onPointerDown={compact ? event => event.preventDefault() : undefined}
-      onMouseDown={() => {
+      style={{ left: compact ? "50%" : rect.left, top: rect.top }}
+      onMouseDown={event => {
+        if (compact) event.preventDefault();
         if (!rect.code && picked.current) selectMedia(picked.current);
       }}
     >
-      {button}
-      {!rect.code && !suppressAI && (onAsk
-        ? compactText && <button type="button" onClick={onAsk} className="phone-ask"><Sparkles size={16} /><span>{t("phone.askAI")}</span></button>
-        : <AIReferenceButton />)}
-      {compactText && <button type="button" aria-label={t("common.copy")} onClick={async () => {
-        const text = window.getSelection()?.toString();
-        try {
-          if (!text) throw new Error();
-          await navigator.clipboard.writeText(text);
-          setCopyMessage(t("sharingUi.copied"));
-        } catch {
-          setCopyMessage(t("mcp.copyFailed"));
-        }
-      }}><Copy size={16} /><span>{t("common.copy")}</span></button>}
-      {copyMessage && <span role="status">{copyMessage}</span>}
-    </div>
-  ) : null;
-  return compact ? (floating && createPortal(floating, document.body)) : (rect?.code || mediaSelected) && floating
-    ? createPortal(floating, document.body)
-    : editable && toolbar
-      ? createPortal(
-          <span className="comment-action-divider">
-            {button}
-            {!suppressAI && <AIReferenceButton />}
-          </span>,
-          toolbar,
-        )
-      : !editable && floating
-        ? createPortal(floating, document.body)
-        : null;
+      <CommentButton canComment={canComment} compact={compact} onClick={() => create(rect.code)} />
+      {!rect.code && !suppressAI && <AIReferenceButton />}
+    </div>,
+    document.body,
+  );
 }
 export function CommentHighlights({
   host,
@@ -338,7 +291,7 @@ export function CommentHighlights({
             const anchor = slatePoint(e, p.blockId, p.start),
               focus = slatePoint(e, p.blockId, p.end);
             if (!anchor || !focus) continue;
-            for (const rect of textRangeRects(e, { anchor, focus }))
+            for (const rect of visibleTextRangeRects(e, { anchor, focus }))
               if (rect.width > 0) hits.push({ id: c.id, rect });
           }
         } catch {}
