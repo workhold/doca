@@ -1,3 +1,4 @@
+import { localeNames, type Locale } from "@doca/i18n";
 import {
   lazy,
   Suspense,
@@ -16,7 +17,6 @@ import {
   LayoutGrid,
   ChevronLeft,
   ChevronRight,
-  Upload,
   Search,
   Download,
   Copy,
@@ -32,6 +32,7 @@ import { api } from "@web/shared/api.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { Dialog } from "@web/features/documents/dialogs.js";
 import { Feedback } from "@web/shared/components/feedback.js";
+import { TemplateUpdates, LinkTemplate } from "./template-updates.js";
 import "./template-library.css";
 
 const Surface = lazy(() =>
@@ -54,10 +55,12 @@ type Definition = {
   category: string;
   content: unknown;
 };
+type Identity = { id: string; edition: number };
 type Item = Omit<Definition, "content"> & {
   id: string;
   revision: number;
   preview: string;
+  source?: { source_id: string; edition: number; locale: Locale | null };
   author?: string;
   state: "personal" | "published" | "draft" | "archived" | "submission";
   review?: {
@@ -87,6 +90,9 @@ function message(e: unknown, t: ReturnType<typeof useI18n>["t"]) {
     ].includes(msg)
   )
     return t("templates.changed");
+  if (msg === "template_language_mismatch")
+    return t("templates.languageMismatch");
+  if (msg === "invalid_template_target") return t("templates.invalidPack");
   if (["invalid_template_content", "template_assets_unsupported"].includes(msg))
     return t("templates.unsupported");
   return msg || t("common.failed");
@@ -127,12 +133,15 @@ export function FormatTabs({
     </div>
   );
 }
-function exportPack(value: Definition) {
+function exportPack(value: Definition, identity: Identity) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ version: 1, templates: [value] })], {
-      type: "application/json",
-    }),
+    new Blob(
+      [JSON.stringify({ version: 2, templates: [{ ...identity, ...value }] })],
+      {
+        type: "application/json",
+      },
+    ),
   );
   link.download = "doca-templates.json";
   link.click();
@@ -159,12 +168,14 @@ export function SaveAsTemplate({
   );
 }
 function TemplateDialog({
+  language,
   target,
   scope,
   close,
   done,
   use,
 }: {
+  language?: Locale;
   target: Target;
   scope: Scope;
   close: () => void;
@@ -177,6 +188,7 @@ function TemplateDialog({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [reason, setReason] = useState("");
+  const [identity, setIdentity] = useState<Identity>();
   const read = useRef<() => Promise<unknown>>(undefined);
   const bind = useCallback((fn: () => Promise<unknown>) => {
     read.current = fn;
@@ -188,10 +200,15 @@ function TemplateDialog({
     async function load() {
       if (documentId)
         return call<Definition>("snapshot", { id: documentId }, ac.signal);
-      const content = row
-        ? (await call<{ content: unknown }>("read", ref(row), ac.signal))
-            .content
-        : blankTemplateContent(format);
+      const result = row
+        ? await call<{ content: unknown; identity?: Identity }>(
+            "read",
+            ref(row),
+            ac.signal,
+          )
+        : null;
+      if (!ac.signal.aborted) setIdentity(result?.identity);
+      const content = result ? result.content : blankTemplateContent(format);
       return {
         format,
         title: row?.title ?? "",
@@ -241,7 +258,7 @@ function TemplateDialog({
       close={() => {
         if (!busy) close();
       }}
-      className="tl-dialog"
+      className={writing ? "tl-dialog tl-author" : "tl-dialog"}
     >
       {error && <Feedback tone="error" message={error} />}
       {value ? (
@@ -311,11 +328,33 @@ function TemplateDialog({
                     />
                   </label>
                 )}
-                {scope === "system" && mode === "view" && (
-                  <button onClick={() => exportPack(value)}>
-                    <Download size={15} />
-                    {t("templates.export")}
-                  </button>
+                {scope === "system" && mode === "view" && row && identity && (
+                  <>
+                    <small>
+                      {row.source?.source_id ?? identity.id} · v
+                      {row.source?.edition ?? identity.edition}
+                    </small>
+                    <button onClick={() => exportPack(value, identity)}>
+                      <Download size={15} />
+                      {t("templates.export")}
+                    </button>
+                    {!row.source && language && (
+                      <LinkTemplate
+                        language={language}
+                        busy={busy}
+                        format={format}
+                        link={(id) =>
+                          void run(() =>
+                            call("link", {
+                              id,
+                              locale: language,
+                              ref: ref(row),
+                            }),
+                          )
+                        }
+                      />
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -412,7 +451,9 @@ export function TemplateManager({
   back?: () => void;
   close?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [selected, setSelected] = useState<Locale>();
+  const language = selected ?? locale;
   const [scope, setScope] = useState<Scope>(admin ? "system" : "personal"),
     [format, setFormat] = useState<TemplateFormat | undefined>(fixed);
   const [query, setQuery] = useState(""),
@@ -423,7 +464,6 @@ export function TemplateManager({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [newType, setNewType] = useState(false);
-  const upload = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const ac = new AbortController();
     setPage(undefined);
@@ -476,6 +516,7 @@ export function TemplateManager({
   }
   const dialog = target ? (
     <TemplateDialog
+      language={language}
       scope={scope}
       target={target}
       close={() => setTarget(undefined)}
@@ -543,33 +584,6 @@ export function TemplateManager({
             }}
           />
         </label>
-        {scope === "system" && (
-          <>
-            <input
-              type="file"
-              hidden
-              ref={upload}
-              accept=".json"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (f)
-                  void execute(async () => {
-                    if (f.size > 8 * 1024 * 1024)
-                      throw Error(t("templates.unsupported"));
-                    await call("import", JSON.parse(await f.text()));
-                    setFormat(undefined);
-                    setQuery("");
-                    setOffset(0);
-                  });
-              }}
-            />
-            <button disabled={busy} onClick={() => upload.current?.click()}>
-              <Upload size={15} />
-              {t("templates.import")}
-            </button>
-          </>
-        )}
         {scope !== "reviews" && (
           <button
             className="primary"
@@ -582,6 +596,20 @@ export function TemplateManager({
           </button>
         )}
       </div>
+      {scope === "system" && (
+        <TemplateUpdates
+          key={language}
+          language={language}
+          choose={setSelected}
+          version={version}
+          done={() => {
+            setFormat(undefined);
+            setQuery("");
+            setOffset(0);
+            refresh();
+          }}
+        />
+      )}
       {fixed ? (
         <TypeLabel format={fixed} />
       ) : (
@@ -617,7 +645,14 @@ export function TemplateManager({
                 <img src={row.preview} alt="" />
                 <span>
                   <strong>{row.title}</strong>
-                  <small>{row.author || row.category}</small>
+                  <small>
+                    {[
+                      row.source?.locale && localeNames[row.source.locale],
+                      row.author || row.category,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
                 </span>
               </button>
               <TypeLabel format={row.format} />

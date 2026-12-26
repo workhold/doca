@@ -30,6 +30,7 @@ try {
     webhookDatabase: webhookDb,
     webhookDispatch: true,
     releaseCheck: {},
+    templateCheck: {},
     redisUrl: cfg.redisUrl,
     redisPrefix: cfg.redisPrefix,
     instanceId: cfg.instanceId,

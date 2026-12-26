@@ -14,9 +14,11 @@ La web incluye plantillas personales y publicadas. Los materiales y los elemento
 
 ## Importar plantillas oficiales
 
-Descarga el JSON y su suma de comprobación de la [versión oficial](https://github.com/workhold/doca-templates/releases/tag/v1.0.0). Como administrador, importa el JSON en Gestión de plantillas, en la sección de plantillas del sistema. Revisa y publica cada borrador. Los miembros pueden crear documentos desde la biblioteca. Cada importación crea copias nuevas. No hay sincronización automática. Retirar una plantilla conserva los documentos existentes.
+En las plantillas del sistema, vincula cada copia anterior a su UUID oficial una sola vez desde la vista previa. Descarga las plantillas o importa el JSON verificado. Tras la instalación, el servidor comprueba el manifiesto cada seis horas. Aplica las actualizaciones manualmente. Solo una edición superior con el mismo UUID sustituye el contenido y mantiene el estado de publicación. Los elementos nuevos son borradores. Las modificaciones locales requieren confirmación. Se conservan los documentos existentes.
 
-Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.json.sha256` · [GitHub](https://github.com/workhold/doca-templates)
+Doca 0.3.39 selecciona inicialmente el idioma de la interfaz. Cambia de idioma para instalar varias bibliotecas en el mismo sitio. Cada idioma tiene sus propias versiones y UUID. Antes de importar sin conexión, selecciona el idioma del archivo.
+
+[es-v2.1.0](https://github.com/workhold/doca-templates/releases/tag/es-v2.1.0) · `doca-templates.es.json` · `sha256sum -c doca-templates.es.json.sha256` · [Doca 0.3.38 → v1.0.0](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)
 
 <a id="services-and-public-boundary"></a>
 

@@ -35,7 +35,6 @@ import {
   type EditorResources,
   type MarkdownTextSelection,
   type ToolbarProps,
-  Toolbar,
   exportMarkdownFile,
   createMarkdownTextAnchor,
   type RemoteMarkdownSelection,
@@ -55,7 +54,7 @@ import {
 } from "@web/features/documents/realtime.js";
 import { createMarkdownReplica } from "./markdown-replica.js";
 import { useAttachmentPreview } from "./attachment-preview.js";
-import MarkdownPreview from "./markdown-preview.js";
+import { markdownComponents, MarkdownTools } from "./markdown-tools.js";
 import { openReplica } from "@web/features/documents/offline-replica.js";
 import { UpdateOutbox } from "@web/features/documents/update-outbox.js";
 import { Feedback } from "@web/shared/components/feedback.js";
@@ -74,26 +73,12 @@ import "@smartdoca/markdown/style.css";
 import "katex/dist/katex.min.css";
 import "@web/features/documents/markdown.css";
 
-const Empty = () => null;
 function MarkdownToolbar(props: ToolbarProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setSlot(document.getElementById("editor-toolbar-slot")), []);
-  // Public SDK commands, host layout. Prevent icon clicks from discarding the text selection.
-  return slot
-    ? createPortal(
-        <div
-          className="doca-markdown markdown-toolbar"
-          onMouseDown={(e) => {
-            if ((e.target as HTMLElement).closest("button")) e.preventDefault();
-          }}
-        >
-          <Toolbar {...props} hostActions={undefined} />
-        </div>,
-        slot,
-      )
-    : null;
+  return slot ? createPortal(<MarkdownTools {...props} />, slot) : null;
 }
-const components = { Header: Empty, Footer: Empty, Toolbar: MarkdownToolbar, Preview: MarkdownPreview };
+const components = { ...markdownComponents, Toolbar: MarkdownToolbar };
 const protocol = {
   codec: MARKDOWN_HOST_CAPABILITIES.codec,
   schemaVersion: MARKDOWN_HOST_CAPABILITIES.schemaVersion,

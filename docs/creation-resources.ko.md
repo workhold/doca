@@ -14,9 +14,11 @@
 
 ## 공식 템플릿 가져오기
 
-[공식 릴리스](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)에서 JSON과 체크섬 파일을 받으세요. 관리자가 템플릿 관리의 시스템 템플릿에서 JSON을 가져오고 각 초안을 미리 본 후 게시합니다. 구성원은 라이브러리에서 문서를 만들 수 있습니다. 자동 동기화되지 않으며 다시 가져오면 새 초안이 추가됩니다. 게시를 중단해도 기존 문서는 유지됩니다.
+관리 화면의 시스템 템플릿 미리 보기에서 기존 항목에 공식 UUID를 한 번 연결하세요. 공식 템플릿을 다운로드하거나 검증한 JSON을 가져오세요. 설치 후 서버는 6시간마다 확인하며 업데이트는 직접 적용합니다. 같은 UUID의 더 높은 버전만 게시 상태를 유지하며 교체합니다. 새 항목은 초안으로 저장하고 로컬 수정은 덮어쓰기 전에 확인합니다. 기존 문서는 유지됩니다.
 
-Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.json.sha256` · [GitHub](https://github.com/workhold/doca-templates)
+Doca 0.3.39에서는 화면 언어가 기본으로 선택됩니다. 관리자는 언어를 바꿔 여러 라이브러리를 함께 설치할 수 있습니다. 언어별로 릴리스와 UUID가 독립적입니다. 오프라인으로 가져오기 전에 파일과 같은 언어를 선택하세요.
+
+[ko-v2.1.0](https://github.com/workhold/doca-templates/releases/tag/ko-v2.1.0) · `doca-templates.ko.json` · `sha256sum -c doca-templates.ko.json.sha256` · [Doca 0.3.38 → v1.0.0](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)
 
 <a id="services-and-public-boundary"></a>
 

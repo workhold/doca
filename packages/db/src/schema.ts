@@ -770,6 +770,19 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     revision: number;
     updated_at: string;
   };
+  template_sources: {
+    source_id: string;
+    template_id: string;
+    edition: number;
+    digest: string | null;
+    locale: string | null;
+  };
+  template_checks: {
+    id: string;
+    checked_at: string;
+    manifest: string | null;
+    failed: number;
+  };
   template_reviews: {
     id: string;
     template_id: string;

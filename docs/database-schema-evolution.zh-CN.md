@@ -2,6 +2,14 @@
 
 [English](database-schema-evolution.md) · **简体中文** · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## 版本化模板包（0.3.38 之后）
+
+经单独确认，当前代际在最新 DDL 和 `schemaEvolution` 中增加空表 `template_sources` 与 `template_checks`。前者将外部 UUID 一对一关联到系统模板，记录来源版本和上次导入内容摘要。管理员首次手动关联只插入映射，版本为 0、摘要为空，首次覆盖需确认。后者只存官方清单与检查结果。保留所有旧行，不回填或按名称绑定。已安装表丢失需停止审查。
+
+本代际另行批准在最新 DDL 和 `schemaEvolution` 增加可空的 `template_sources.locale`（varchar(16)，无默认值）。保留旧行的 NULL 和旧检查记录 `official`，不回填。读取时仅通过已发布清单识别已知 UUID，未知语言保持为空。新导入和手动关联明确指定语言。各语言使用独立的 `official:<locale>` 检查记录。已安装列丢失时停止升级并审查。见[多语言验证](../specs/104-template-locales/validation.md)。
+
+先备份数据库与文件，停止旧实例写入，统一升级 Web 和后端。新导入仅接受 v2，0.3.38 保留独立的 v1.0.0 下载。结构协调失败事务回滚，降级前停止写入并保全新增数据，另行评审恢复。见[验证记录](../specs/103-template-sync/validation.md)。
+
 ## 本地模板库
 
 0.3.37 后获准在当前代际通过 createCurrentStructure 和 schemaEvolution 增加 local_templates、template_reviews 两张空表及索引。保留 document_templates 和既有记录，不迁移或读写旧模板。升级前备份数据库和文件，统一更新服务和 Web。启动失败时事务回滚。降级前保全后续写入，单独评审恢复方案。见[验证范围](../specs/101-template-library/validation.md)。
