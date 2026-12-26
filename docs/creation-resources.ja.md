@@ -14,9 +14,11 @@ Web には個人用と公開済みのテンプレートがあります。素材�
 
 ## 公式テンプレートの導入
 
-[公式リリース](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)から JSON と検証用ファイルをダウンロードします。管理者が「テンプレート管理」のシステムテンプレートに JSON を取り込み、下書きを確認して個別に公開します。メンバーはライブラリから文書を作成できます。自動同期はなく、再度取り込むと下書きが増えます。公開を停止しても既存の文書は残ります。
+管理画面のシステムテンプレートで旧版をプレビューし、公式 UUID に一度だけ関連付けます。公式版をダウンロードするか、確認済みの JSON を読み込みます。サーバーは導入後 6 時間ごとに確認し、更新は手動で適用します。同じ UUID の新版だけが公開状態を維持して置換されます。新規項目は下書きになり、ローカルの変更には確認が必要です。既存の文書には影響しません。
 
-Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.json.sha256` · [GitHub](https://github.com/workhold/doca-templates)
+Doca 0.3.39では、最初に画面の言語が選択されます。管理者は言語を切り替えて複数のライブラリを追加できます。リリースと UUID は言語ごとに独立しています。オフラインで読み込む前に、ファイルと同じ言語を選んでください。
+
+[ja-v2.1.0](https://github.com/workhold/doca-templates/releases/tag/ja-v2.1.0) · `doca-templates.ja.json` · `sha256sum -c doca-templates.ja.json.sha256` · [Doca 0.3.38 → v1.0.0](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)
 
 <a id="services-and-public-boundary"></a>
 

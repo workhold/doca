@@ -48,11 +48,13 @@ export function EditorToolbar({
   handle,
   disabled,
   elementInsert,
+  selfContained = false,
 }: {
   handle: RichTextEditorHandle | null;
   disabled: boolean;
   selectionRevision?: number;
   elementInsert?: ReactNode;
+  selfContained?: boolean;
 }) {
   const { t: tr } = useI18n();
   const host = useRef<HTMLDivElement>(null);
@@ -526,6 +528,7 @@ export function EditorToolbar({
         name: tr("toolbar.media"),
         icon: ImagePlus,
         action: () => {
+          if (selfContained) throw Error(tr("templates.unsupported"));
           setFileKind("media");
           setSourcePicker(true);
         },
@@ -534,6 +537,7 @@ export function EditorToolbar({
         name: tr("toolbar.attachment"),
         icon: Paperclip,
         action: () => {
+          if (selfContained) throw Error(tr("templates.unsupported"));
           setFileKind("attachment");
           setSourcePicker(true);
         },

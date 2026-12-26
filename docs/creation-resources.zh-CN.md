@@ -14,16 +14,18 @@ Doca Web 使用新入口管理本地模板。旧接口 /api/v1/templates、/api/
 
 Web 登录后使用 /api/v1/template-library/ 下的 POST 接口。list 按 personal、system、reviews 分页，支持类型和标题筛选，后两种仅管理员可用。read 和修改操作核对 ID 与修订。snapshot 需要文档编辑权限，仅复制服务端已保存的原生正文。save 可保存为个人模板或管理员草稿。提交时冻结当前副本。审核通过后发布独立副本，驳回需填写原因。编辑已发布模板会转回草稿。移除模板不改变审核快照和已创建文档。
 
-管理员可手动导入从独立仓库 Release 下载或自行维护的 JSON 包。第一版包含 version 数字 1 和 templates 数组，每包 1 至 50 个模板，总大小上限 8 MiB。各项包含 title、category、summary、format 和原生 content。全包通过校验后一次性写入草稿。系统模板预览支持导出相同结构的单模板包。不自动联网或覆盖。当前本地模板要求正文可独立使用，上传素材引用会被拒绝。卡片预览展示内容摘录，详情使用原生预览。详见[数据库升级规范](database-schema-evolution.zh-CN.md)。
+新建和编辑使用文档页的五种编辑器与格式工具栏。模板仅在保存时提交，正文必须独立可用，不能引用上传素材。系统模板预览支持导出单个 v2 包。原样导出的已导入模板保留来源 ID 和版本，本地修改后导出采用本地 ID 和修订号，避免冒充官方新版。
 
 ## 接入官方模板
 
-1. Doca 0.3.38 对应[官方模板包 v1.0.0](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)。下载同一版本的 `doca-templates.json` 和 `doca-templates.json.sha256`，在下载目录执行 `sha256sum -c doca-templates.json.sha256`。macOS 使用 `shasum -a 256 -c doca-templates.json.sha256`。校验失败请重新下载。内网站点可将已核验的 JSON 转交管理员。
-2. 管理员在 Web 管理后台打开「内容与治理 → 模板管理 → 系统模板 → 导入模板包 (.json)」，选择 JSON 文件。无需安装插件或配置 GitHub 令牌。首包导入后会新增五份草稿，包括项目周报、决策会议纪要、活动预算跟踪表、团队复盘画布和项目启动会。逐个预览，按需修改后点击「发布」。
-3. 用普通成员账号打开右上角「模板库」，选择类型，点击「使用此模板」，确认新文档可以编辑。如果找不到，请清空筛选并检查模板是否已发布。
-4. 站点不会自动同步。重复导入会新增草稿。更新前先从旧模板预览导出备份，核对并发布新版后再下架旧版。下架不影响已创建的文档。
+已发布的 Doca 0.3.38 请使用 [v1.0.0](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)。以下步骤适用于支持多语言 v2 模板库的 Doca 0.3.39。升级前按[数据库升级规范](database-schema-evolution.zh-CN.md)备份并统一更新 Web 与服务器。新接口拒绝 v1 包。
 
-自行补充模板请参阅[制作与投稿指南](https://github.com/workhold/doca-templates/blob/main/CONTRIBUTING.md)。导入失败时请检查包版本、条数、体积、素材引用和原生正文格式。单项正文序列化后上限为 760 KiB，Markdown 文本上限为 512 KiB。
+1. 管理员打开「内容与治理 → 模板管理 → 系统模板」。模板语言默认跟随界面，可手动切换。各语言库拥有独立的 UUID 和 Release，同一种模板的译本也有各自的 ID。如果已有 v1 副本，先在旧模板预览中点击「关联官方模板 ID」，选择同类型条目或填写对应源文件的 UUID。确认前核对 ID，每项只允许关联一次。没有关联的同名模板保留原样，再导入会新增草稿。
+2. 选择语言并点击「下载官方模板」。可切换语言逐个下载，多个库会同时保留。点击「已安装」下的语言可查看该库状态。后端读取[该语言的发布清单](https://github.com/workhold/doca-templates/tree/main/releases)，校验语言、标签与模板包 SHA-256。安装后每 6 小时分别检查各库，也可以点击「检查更新」。检查不会上传本地模板或自动安装更新。后端需能通过 HTTPS 访问 raw.githubusercontent.com、api.github.com、github.com 和 release-assets.githubusercontent.com。
+3. 有新版时点击「下载更新」。离线时，从[各语言 Release](https://github.com/workhold/doca-templates/releases) 下载 JSON 和同名的 `.sha256`。例如[日语](https://github.com/workhold/doca-templates/releases/tag/ja-v2.1.0)使用 `doca-templates.ja.json`，运行 `sha256sum -c doca-templates.ja.json.sha256`（macOS 使用 `shasum -a 256 -c doca-templates.ja.json.sha256`）。简中沿用 `doca-templates.json`，其他语言使用 `doca-templates.<locale>.json`。校验通过后选中对应语言，点击「导入模板包 (.json)」。已知 UUID 与所选语言不符会拒绝整包。对没有清单记录的新 UUID，请核对来源目录 `templates/<语言>/<类型>/<名称>.json` 后选择语言。
+4. 两种方式均按 UUID 更新。新项以草稿保存，预览后逐个发布。相同 ID 只接受更高版本，原位替换后保留本地 ID、所有者和上下架状态。已发布模板立即生效。旧版、同版和已移除模板跳过。首次覆盖手动关联的旧模板或覆盖本地修改时先列明冲突并要求确认，取消则整包不写入。可先导出备份。个人模板、审核快照和已有文档不变。
+
+管理员接口位于 `/api/v1/template-library/`。POST 请求体分别为 `official/status` 的 `{locale,force}`、`official/download` 的 `{locale,approved?}` 和 `link` 的 `{ref,id,locale}`。语言代码为 `zh`、`en`、`zh-Hant`、`ja`、`fr`、`ko`、`es`、`ru`。离线 `import?locale=<语言>` 接受 `{version:2,templates:[…]}`，1–50 项、最多 8 MiB。每项包含固定 UUID v4 的 id、1 至 2147483647 的整数 edition、title、category、summary、format 和原生 content。正文序列化上限 760 KiB，Markdown 文本上限 512 KiB。同包重复 ID、类型变化或正文无效会拒绝整包。冲突时用返回的所有 token 作为 approved，在线重试下载，离线向 `import/confirm?locale=<原语言>` 提交 `{pack,approved}`，期间本地修订变化会拒绝确认。详见[制作与投稿指南](https://github.com/workhold/doca-templates/blob/main/CONTRIBUTING.md)。
 
 ## 服务与公共边界
 

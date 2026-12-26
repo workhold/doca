@@ -1,29 +1,32 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { readSnapshot, transact, type DB, type Schema } from "@db/index.js";
+import { readSnapshot, transact, type DB } from "@db/index.js";
 import { authorize, activeActor } from "@core/modules/access/queries.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { createPublicDocumentReads } from "@core/modules/documents/public-read.js";
 import { validateImport } from "@core/modules/documents/import.js";
 import { resourceRequest } from "@core/modules/creation-resources/document-template.js";
-import {
-  assertTemplateContent,
-  TEMPLATE_FORMATS,
-} from "@core/modules/templates/templates.js";
+import { assertTemplateContent } from "@core/modules/templates/templates.js";
 import { fail } from "@core/shared/errors.js";
-import { templatePreview } from "../services/template-preview.js";
+import {
+  definition,
+  format,
+  prepare,
+  fresh,
+  update,
+  sourceId,
+  applyPack,
+  packSchema,
+  language,
+  knownTemplates,
+  checkAdmin,
+  exportIdentity,
+  type Row,
+} from "../services/template-pack.js";
+import { initialLanguages } from "../services/template-origins.js";
+import { createOfficialTemplates } from "../services/official-templates.js";
 
-const format = z.enum(TEMPLATE_FORMATS);
-const definition = z
-  .object({
-    title: z.string().trim().min(1).max(160),
-    format,
-    category: z.string().trim().max(60),
-    summary: z.string().trim().max(500),
-    content: z.unknown(),
-  })
-  .strict();
 const version = z
   .object({ id: z.string().uuid(), revision: z.number().int().positive() })
   .strict();
@@ -47,35 +50,8 @@ const metadata = [
   "updated_at",
   "preview",
 ] as const;
-type Row = Schema["local_templates"];
 type Auth = (req: FastifyRequest) => Actor;
 const now = () => new Date().toISOString();
-async function prepare(def: z.infer<typeof definition>) {
-  validateImport(def.content);
-  await assertTemplateContent(def.format, def.content);
-  const content = JSON.stringify(def.content);
-  if (Buffer.byteLength(content) > 760 * 1024 || content.includes("material:"))
-    fail(400, "invalid_template_content");
-  return {
-    ...def,
-    content,
-    preview: templatePreview(def.format, def.title, def.content),
-  };
-}
-function fresh(
-  owner_id: string,
-  state: Row["state"],
-  fields: Awaited<ReturnType<typeof prepare>>,
-): Row {
-  return {
-    ...fields,
-    id: randomUUID(),
-    owner_id,
-    state,
-    revision: 1,
-    updated_at: now(),
-  };
-}
 const system = ["published", "draft", "archived"] as const;
 async function access(db: DB, actor: Actor, ref: z.infer<typeof version>) {
   const row = await db
@@ -92,23 +68,36 @@ async function access(db: DB, actor: Actor, ref: z.infer<typeof version>) {
   if (row.revision !== ref.revision) fail(409, "template_changed");
   return row;
 }
-async function update(db: DB, row: Row, values: Partial<Row>) {
-  const result = await db
-    .updateTable("local_templates")
-    .set({ ...values, revision: row.revision + 1, updated_at: now() })
-    .where("id", "=", row.id)
-    .where("revision", "=", row.revision)
-    .where("state", "=", row.state)
-    .executeTakeFirst();
-  if (!result.numUpdatedRows) fail(409, "template_changed");
-}
 export function registerTemplateLibrary(
   api: FastifyInstance,
   db: DB,
   authenticated: Auth,
   admin: Auth,
+  options?: { fetch?: typeof fetch },
 ) {
   const root = "/api/v1/template-library/";
+  const official = createOfficialTemplates(db, options?.fetch);
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let monitoring: Promise<void> | undefined;
+  function monitor() {
+    monitoring ??= official
+      .monitor()
+      .catch(() => api.log.warn("Template check unavailable"))
+      .finally(() => {
+        monitoring = undefined;
+      });
+  }
+  if (options)
+    api.addHook("onReady", async () => {
+      monitor();
+      timer = setInterval(monitor, 60000);
+      timer.unref();
+    });
+  api.addHook("preClose", async () => {
+    clearInterval(timer);
+    await official.close();
+    await monitoring;
+  });
   api.post(root + "snapshot", async (req) => {
     const a = authenticated(req);
     const { id } = z.object({ id: z.string().uuid() }).strict().parse(req.body);
@@ -150,6 +139,20 @@ export function registerTemplateLibrary(
       .limit(13)
       .execute();
     const page = rows.slice(0, 12);
+    const sources =
+      page.length && input.scope === "system"
+        ? await db
+            .selectFrom("template_sources")
+            .select(["template_id", "source_id", "edition", "locale"])
+            .where(
+              "template_id",
+              "in",
+              page.map((r) => r.id),
+            )
+            .execute()
+        : [];
+    for (const source of sources)
+      source.locale ??= initialLanguages.get(source.source_id) ?? null;
     const reviews =
       page.length && input.scope !== "system"
         ? await db
@@ -185,6 +188,7 @@ export function registerTemplateLibrary(
         );
         return {
           ...row,
+          source: sources.find((s) => s.template_id === row.id),
           author: authors.find((u) => u.id === row.owner_id)?.display_name,
           review: review && {
             state: review.state,
@@ -196,8 +200,20 @@ export function registerTemplateLibrary(
     };
   });
   api.post(root + "read", async (req) => {
-    const row = await access(db, authenticated(req), version.parse(req.body));
-    return { content: JSON.parse(row.content) };
+    const actor = authenticated(req);
+    const ref = version.parse(req.body);
+    return readSnapshot(db, async (tx) => {
+      const row = await access(tx, actor, ref);
+      const content = JSON.parse(row.content);
+      if (row.state === "personal" || row.state === "submission")
+        return { content };
+      const source = await tx
+        .selectFrom("template_sources")
+        .selectAll()
+        .where("template_id", "=", row.id)
+        .executeTakeFirst();
+      return { content, identity: exportIdentity(row, source) };
+    });
   });
   api.post(root + "save", { bodyLimit: 1024 * 1024 }, async (req) => {
     const a = authenticated(req);
@@ -230,22 +246,101 @@ export function registerTemplateLibrary(
       return { id: row.id };
     });
   });
+  function parse<T>(schema: z.ZodType<T>, body: unknown) {
+    const result = schema.safeParse(body);
+    if (!result.success) fail(400, "invalid_template_pack");
+    return result.data;
+  }
+  const importLanguage = (req: FastifyRequest) =>
+    parse(z.strictObject({ locale: language }), req.query).locale;
+  const confirmations = z
+    .array(z.string().regex(/^[0-9a-f]{64}$/))
+    .min(1)
+    .max(50);
   api.post(root + "import", { bodyLimit: 8 * 1024 * 1024 }, async (req) => {
-    const a = admin(req);
-    const input = z
-      .object({
-        version: z.literal(1),
-        templates: z.array(definition).min(1).max(50),
-      })
-      .strict()
-      .parse(req.body);
-    const rows: Row[] = [];
-    for (const def of input.templates)
-      rows.push(fresh(a.id, "draft", await prepare(def)));
-    await transact(db, async (tx) => {
-      await tx.insertInto("local_templates").values(rows).execute();
+    const actor = admin(req);
+    return applyPack(
+      db,
+      actor,
+      parse(packSchema, req.body),
+      [],
+      importLanguage(req),
+    );
+  });
+  api.post(
+    root + "import/confirm",
+    { bodyLimit: 8 * 1024 * 1024 + 4096 },
+    async (req) => {
+      const actor = admin(req);
+      const { pack, approved } = parse(
+        z.strictObject({ pack: packSchema, approved: confirmations }),
+        req.body,
+      );
+      if (Buffer.byteLength(JSON.stringify(pack)) > 8 * 1024 * 1024)
+        fail(413, "invalid_template_content");
+      return applyPack(db, actor, pack, approved, importLanguage(req));
+    },
+  );
+  api.post(root + "link", async (req) => {
+    const actor = admin(req);
+    const { ref, id, locale } = parse(
+      z.strictObject({ ref: version, id: sourceId, locale: language }),
+      req.body,
+    );
+    return transact(db, async (tx) => {
+      await checkAdmin(tx, actor);
+      const row = await access(tx, actor, ref);
+      if (row.state === "personal" || row.state === "submission")
+        fail(400, "invalid_template_target");
+      if (
+        await tx
+          .selectFrom("local_templates")
+          .select("id")
+          .where("id", "=", id)
+          .executeTakeFirst()
+      )
+        fail(409, "template_changed");
+      const known = (await knownTemplates(tx)).get(id);
+      if (known && known.locale !== locale)
+        fail(400, "template_language_mismatch");
+      if (known?.format && known.format !== row.format)
+        fail(400, "invalid_template_target");
+      const result = await tx
+        .insertInto("template_sources")
+        .values({
+          source_id: id,
+          locale,
+          template_id: row.id,
+          edition: 0,
+          digest: null,
+        })
+        .onConflict((c) => c.doNothing())
+        .executeTakeFirst();
+      if (!result.numInsertedOrUpdatedRows) fail(409, "template_changed");
+      return { ok: true };
     });
-    return { count: rows.length };
+  });
+  api.post(root + "official/status", async (req) => {
+    admin(req);
+    const { force, locale } = parse(
+      z.strictObject({ force: z.boolean(), locale: language }),
+      req.body,
+    );
+    return official.status(locale, force);
+  });
+  api.post(root + "official/download", async (req) => {
+    const actor = admin(req);
+    const { approved, locale } = parse(
+      z.strictObject({ approved: confirmations.optional(), locale: language }),
+      req.body,
+    );
+    return applyPack(
+      db,
+      actor,
+      await official.download(locale),
+      approved ?? [],
+      locale,
+    );
   });
   api.post(root + "action", async (req) => {
     const a = authenticated(req);

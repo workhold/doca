@@ -148,17 +148,24 @@ it("isolates personal templates and freezes each reviewed revision before public
     ).toBe("revise");
     const templates = TEMPLATE_FORMATS.map((format) => ({
       ...def,
+      id: crypto.randomUUID(),
+      edition: 1,
       format,
       content: blankTemplateContent(format),
     }));
-    await cmd("import", { version: 1, templates }, member, 403);
+    await cmd("import?locale=zh", { version: 1, templates }, member, 403);
     await cmd(
-      "import",
+      "import?locale=zh",
       {
-        version: 1,
+        version: 2,
         templates: [
-          def,
-          { ...def, content: "![bad](00000000-0000-0000-0000-000000000000)" },
+          { ...def, id: crypto.randomUUID(), edition: 1 },
+          {
+            ...def,
+            id: crypto.randomUUID(),
+            edition: 1,
+            content: "![bad](00000000-0000-0000-0000-000000000000)",
+          },
         ],
       },
       admin,
@@ -167,7 +174,8 @@ it("isolates personal templates and freezes each reviewed revision before public
     expect((await cmd("list", { scope: "system" }, admin)).items).toHaveLength(
       1,
     );
-    await cmd("import", { version: 1, templates }, admin);
+    await cmd("import?locale=zh", { version: 1, templates }, admin, 400);
+    await cmd("import?locale=zh", { version: 2, templates }, admin);
     for (const format of TEMPLATE_FORMATS) {
       const items = (await cmd("list", { scope: "system", format }, admin))
         .items;

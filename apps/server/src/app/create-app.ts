@@ -130,6 +130,7 @@ export interface CreateAppOptions {
   webhookResolve?: WebhookResolve;
   webhookPost?: WebhookPost;
   releaseCheck?: ReleaseCheckOptions;
+  templateCheck?: { fetch?: typeof fetch };
 }
 
 export async function createApp(db: DB, options: CreateAppOptions) {
@@ -567,7 +568,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
   });
   registerPageState(api, db, authenticated);
   registerDocumentPdf(api, db, actor);
-  registerTemplateLibrary(api, db, authenticated, admin);
+  registerTemplateLibrary(api, db, authenticated, admin, options.templateCheck);
   const pluginComposition = await composeServerPlugins({
     api,
     db,

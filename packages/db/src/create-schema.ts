@@ -62,6 +62,8 @@ const schemaStatements = (targetDriver: "sqlite" | "postgres") => [
   `CREATE TABLE "local_templates" ("id" varchar(36) primary key, "owner_id" varchar(36) not null references "users" ("id"), "state" varchar(16) not null, "format" varchar(24) not null, "title" varchar(160) not null, "category" varchar(60) not null, "summary" text not null, "content" text not null, "preview" text not null, "revision" integer not null, "updated_at" varchar(32) not null);`,
   `CREATE INDEX "local_templates_scope" on "local_templates" ("state","format","updated_at");`,
   `CREATE INDEX "local_templates_owner" on "local_templates" ("owner_id","state","updated_at");`,
+  `CREATE TABLE "template_sources" ("source_id" varchar(36) primary key, "template_id" varchar(36) not null unique references "local_templates" ("id"), "edition" integer not null, "digest" varchar(64), "locale" varchar(16));`,
+  `CREATE TABLE "template_checks" ("id" varchar(16) primary key, "checked_at" varchar(32) not null, "manifest" text, "failed" integer not null);`,
   `CREATE TABLE "template_reviews" ("id" varchar(36) primary key, "template_id" varchar(36) not null references "local_templates" ("id"), "revision" integer not null, "state" varchar(16) not null, "reason" text not null, "reviewer_id" varchar(36) references "users" ("id"), "submitted_at" varchar(32) not null, "reviewed_at" varchar(32));`,
   `CREATE INDEX "template_reviews_source" on "template_reviews" ("template_id","revision");`,
   `CREATE TABLE IF NOT EXISTS "document_templates" ("id" varchar(36) primary key, "format" varchar(24) not null, "title" varchar(160) not null, "content" text not null, "preview" text default '' not null, "created_by" varchar(36) not null references "users" ("id"), "created_at" varchar(32) not null, "updated_at" varchar(32) not null);`,
@@ -477,6 +479,8 @@ export const schemaEvolution = {
   newTables: [
     "local_templates",
     "template_reviews",
+    "template_sources",
+    "template_checks",
     "comment_reactions",
     "desktop_auth_flows",
     "desktop_sessions",
@@ -489,6 +493,7 @@ export const schemaEvolution = {
     ...bookPayloadTables,
   ],
   newColumns: [
+    "template_sources.locale",
     "resources.purged_at",
     "settings.site_logo",
     "settings.history_sampling",

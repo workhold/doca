@@ -2,6 +2,14 @@
 
 **English** · [简体中文](database-schema-evolution.zh-CN.md) · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## Versioned template packs after 0.3.38
+
+Approved for this generation in the current DDL and `schemaEvolution`. Both new tables start empty. `template_sources` maps one source UUID to one system template with edition and last imported content digest. An explicit first association inserts only a mapping with edition zero and a null digest. First replacement requires confirmation. `template_checks` stores official manifest and check state. No backfill, automatic matching or changes to existing rows. Loss of installed tables requires review.
+
+This generation also approves nullable `template_sources.locale` (varchar(16), no default) in the current DDL and `schemaEvolution`. Keep existing NULLs and the old `official` check row. Resolve known UUIDs from published manifests on read. Leave unknown languages unset. Imports and manual links supply an explicit language. Store checks under separate `official:<locale>` keys. A missing previously installed column stops startup for review. See [language verification](../specs/104-template-locales/validation.md).
+
+Back up databases and files, stop old writers and upgrade Web and servers together. Only v2 imports are accepted. The v1.0.0 download remains for Doca 0.3.38. Failed reconciliation rolls back. Preserve all subsequent writes and review recovery separately before downgrade. See [verification](../specs/103-template-sync/validation.md).
+
 ## Local template library
 
 The approved change after 0.3.37 adds empty local_templates and template_reviews tables and their indexes using createCurrentStructure and schemaEvolution in the current generation. Preserve document_templates and all existing rows without migration or runtime access. Back up database and file storage before coordinated upgrade. Startup failure rolls back. Preserve later writes and review recovery separately before downgrade. See [validation scope](../specs/101-template-library/validation.md).

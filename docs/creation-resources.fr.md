@@ -14,9 +14,11 @@ Le Web inclut les modèles personnels et publiés. Les ressources et éléments 
 
 ## Importer les modèles officiels
 
-Téléchargez le JSON et sa somme de contrôle depuis la [version officielle](https://github.com/workhold/doca-templates/releases/tag/v1.0.0). Dans Gestion des modèles, importez le JSON parmi les modèles système en tant qu’administrateur. Vérifiez et publiez chaque brouillon. Les membres peuvent créer des documents depuis la bibliothèque. Chaque import ajoute des copies sans synchronisation automatique. Le retrait préserve les documents existants.
+Dans les modèles système, associez une seule fois les anciennes copies à leur UUID officiel depuis l’aperçu. Téléchargez les modèles ou importez le JSON vérifié. Après installation, le serveur vérifie le manifeste toutes les six heures. Appliquez les mises à jour manuellement. Seules les éditions supérieures de même UUID remplacent le contenu et conservent le statut de publication. Les nouveaux modèles sont des brouillons. Les modifications locales nécessitent une confirmation. Les documents existants sont préservés.
 
-Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.json.sha256` · [GitHub](https://github.com/workhold/doca-templates)
+Doca 0.3.39 présélectionne la langue de l’interface. Changez de langue pour installer plusieurs bibliothèques côte à côte. Chaque langue a ses propres versions et UUID. Avant un import hors ligne, sélectionnez la langue du fichier.
+
+[fr-v2.1.0](https://github.com/workhold/doca-templates/releases/tag/fr-v2.1.0) · `doca-templates.fr.json` · `sha256sum -c doca-templates.fr.json.sha256` · [Doca 0.3.38 → v1.0.0](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)
 
 <a id="services-and-public-boundary"></a>
 

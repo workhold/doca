@@ -14,9 +14,11 @@ Web 內建個人範本和已發佈的系統範本。素材與外掛文件元素�
 
 ## 匯入官方範本
 
-從[官方版本](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)下載 JSON 檔與校驗檔。管理員在「範本管理 → 系統範本」匯入 JSON，預覽並逐一發佈。成員可從範本庫建立文件。重複匯入會新增草稿，系統不會自動同步。下架舊範本不影響已建立的文件。
+在管理端「系統範本」先從預覽將舊範本一次關聯到官方 UUID，再下載官方範本或匯入核對過的 JSON。後端每 6 小時檢查一次，手動套用更新。兩種方式均依 UUID 比對，僅以較高版本原地更新並保持發佈狀態。新項目存為草稿，本機修改需先確認，既有文件不變。
 
-Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.json.sha256` · [GitHub](https://github.com/workhold/doca-templates)
+Doca 0.3.39預設選取介面語言。管理員可切換語言，逐一安裝多個範本庫。各語言的版本與 UUID 相互獨立，離線匯入前請選取與檔案相同的語言。
+
+[zh-Hant-v2.1.0](https://github.com/workhold/doca-templates/releases/tag/zh-Hant-v2.1.0) · `doca-templates.zh-Hant.json` · `sha256sum -c doca-templates.zh-Hant.json.sha256` · [Doca 0.3.38 → v1.0.0](https://github.com/workhold/doca-templates/releases/tag/v1.0.0)
 
 <a id="服务与公共边界"></a>
 
