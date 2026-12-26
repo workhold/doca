@@ -1,6 +1,6 @@
 // Run after pnpm build. Chromium and the API only see a disposable SQLite site.
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -69,7 +69,72 @@ try {
       },
     });
   }
+  const note = {
+    format: "markdown",
+    title: "成员提交的项目复盘",
+    category: "项目",
+    summary: "",
+    content: "# 复盘",
+  };
+  const submission = await post("template-library/save", {
+    scope: "personal",
+    template: note,
+  });
+  await post("template-library/action", {
+    ref: { id: submission.id, revision: 1 },
+    action: "submit",
+  });
+  // A full page of imports must not hide older site drafts.
+  await post("template-library/import?locale=zh", {
+    version: 2,
+    templates: Array.from({ length: 13 }, (_, i) => ({
+      ...note,
+      title: "导入模板 " + i,
+      id: randomUUID(),
+      edition: 1,
+    })),
+  });
   await page.goto(origin + "/#/admin?tab=templates");
+  const rows = page.locator(".tl-rows article");
+  const tabs = page.locator(".tl-switch");
+  const tab = (name: string) => tabs.getByText(name, { exact: true }).click();
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), TEMPLATE_FORMATS.length);
+  await tab("模板审核");
+  await rows.getByText("待审核").waitFor();
+  await rows.locator(".tl-open").click();
+  await page.locator(".tl-dialog footer").getByText("通过并发布").click();
+  await rows.getByText("已通过").waitFor();
+  await tab("站点模板");
+  await rows.filter({ hasText: note.title }).getByText("已发布").waitFor();
+  await tab("模板库");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 12);
+  const controls = await page
+    .locator(".tl-update-actions > button, .tl-language select")
+    .evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { y, height } = node.getBoundingClientRect();
+        return [y, height];
+      }),
+    );
+  assert.ok(controls.length >= 3);
+  for (const rect of controls) assert.deepEqual(rect, controls[0]);
+  await page.locator(".tl-pager button").last().click();
+  await page.locator(".tl-pager button").last().waitFor({ state: "visible" });
+  await page.waitForFunction(
+    () => document.querySelectorAll(".tl-rows article").length === 1,
+  );
+  const copied = await rows.locator("strong").innerText();
+  await rows.getByRole("button", { name: "复制", exact: true }).click();
+  await tabs
+    .locator("[aria-pressed=true]")
+    .filter({ hasText: "站点模板" })
+    .waitFor();
+  await rows.filter({ hasText: copied }).getByText("草稿").waitFor();
+  console.log(
+    "Verified approval, site drafts, aligned library controls, pagination and copy",
+  );
   const dialog = page.locator(".tl-author");
   const edit = (name: string) =>
     page

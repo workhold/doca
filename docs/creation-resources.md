@@ -18,6 +18,8 @@ Creation and editing use the document editors and formatting toolbars. Save expl
 
 ## Install official templates
 
+The updated admin screen opens **Site templates** with admin drafts, copies, published results of approvals and older templates without a source link. **Review submissions** keeps the original submissions. **Template library** manages downloaded, imported and manually linked entries. Copy an entry to customize it independently. To link an older template, choose the language and UUID in its site preview. It then appears in the library. Doca 0.3.39 groups both lists under **System templates**.
+
 Released Doca 0.3.38 uses [v1.0.0](https://github.com/workhold/doca-templates/releases/tag/v1.0.0). The steps below require Doca 0.3.39 with multilingual v2 support. Follow the [upgrade policy](database-schema-evolution.md) before upgrading Web and servers together. The new importer rejects v1.
 
 1. Open **Content → Template management → System templates** as an administrator. The library defaults to your UI language. Select the desired language first. Each language has a separate release and distinct UUIDs, including translations of the same example. In preview, link any existing v1 copies to their official IDs before installing. Choose the matching format or enter the source UUID. Check carefully, each association is permanent. Unlinked rows are left alone even when titles match.

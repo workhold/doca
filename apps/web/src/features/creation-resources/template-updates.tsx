@@ -121,20 +121,22 @@ export function TemplateUpdates({
   return (
     <>
       <section className="tl-updates" aria-busy={busy}>
-        <div aria-live="polite">
-          <strong>{t("templates.official")}</strong>
-          {info?.tag && (
-            <a
-              href={
-                "https://github.com/workhold/doca-templates/releases/tag/" +
-                info.tag
-              }
-              target="_blank"
-              rel="noreferrer"
-            >
-              {info.tag}
-            </a>
-          )}
+        <div className="tl-update-status" aria-live="polite">
+          <div>
+            <strong>{t("templates.official")}</strong>
+            {info?.tag && (
+              <a
+                href={
+                  "https://github.com/workhold/doca-templates/releases/tag/" +
+                  info.tag
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                {info.tag}
+              </a>
+            )}
+          </div>
           <small>
             {busy
               ? t("common.loading")
@@ -154,63 +156,65 @@ export function TemplateUpdates({
             <small>{new Date(info.checkedAt).toLocaleString(locale)}</small>
           )}
         </div>
-        <label className="tl-language">
-          {t("templates.language")}
-          <select
-            value={language}
-            disabled={busy || !!confirm}
-            onChange={(e) => choose(e.target.value as Locale)}
-          >
-            {locales.map((code) => (
-              <option key={code} value={code}>
-                {localeNames[code]}
-                {info?.languages.includes(code) ? " ✓" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              setInfo(await status(language, true));
-            })
-          }
-        >
-          <RefreshCw size={15} />
-          {t("templates.check")}
-        </button>
-        {(!info?.installed || info.available.length > 0 || failed) && (
+        <div className="tl-update-actions">
+          <label className="tl-language">
+            {t("templates.language")}
+            <select
+              value={language}
+              disabled={busy || !!confirm}
+              onChange={(e) => choose(e.target.value as Locale)}
+            >
+              {locales.map((code) => (
+                <option key={code} value={code}>
+                  {localeNames[code]}
+                  {info?.languages.includes(code) ? " ✓" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
-            className="primary"
             disabled={busy}
-            onClick={() => void run(() => install())}
-          >
-            <Download size={15} />
-            {t(info?.installed ? "templates.update" : "templates.download")}
-          </button>
-        )}
-        <input
-          type="file"
-          hidden
-          ref={upload}
-          accept=".json"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file)
+            onClick={() =>
               void run(async () => {
-                if (file.size > 8 * 1024 * 1024) throw Error();
-                const pack = JSON.parse(await file.text());
-                if (pack?.version !== 2) throw Error();
-                await install(pack);
-              });
-          }}
-        />
-        <button disabled={busy} onClick={() => upload.current?.click()}>
-          <Upload size={15} />
-          {t("templates.import")}
-        </button>
+                setInfo(await status(language, true));
+              })
+            }
+          >
+            <RefreshCw size={15} />
+            {t("templates.check")}
+          </button>
+          {(!info?.installed || info.available.length > 0 || failed) && (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => void run(() => install())}
+            >
+              <Download size={15} />
+              {t(info?.installed ? "templates.update" : "templates.download")}
+            </button>
+          )}
+          <input
+            type="file"
+            hidden
+            ref={upload}
+            accept=".json"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file)
+                void run(async () => {
+                  if (file.size > 8 * 1024 * 1024) throw Error();
+                  const pack = JSON.parse(await file.text());
+                  if (pack?.version !== 2) throw Error();
+                  await install(pack);
+                });
+            }}
+          />
+          <button disabled={busy} onClick={() => upload.current?.click()}>
+            <Upload size={15} />
+            {t("templates.import")}
+          </button>
+        </div>
         {info && info.languages.length > 0 && (
           <div className="tl-installed">
             {t("templates.installed")}
@@ -275,35 +279,54 @@ export function LinkTemplate({
 }: {
   language: Locale;
   format: string;
-  link: (id: string) => void;
+  link: (id: string, locale: Locale) => void;
   busy: boolean;
 }) {
   const { t } = useI18n();
-  const [choices, setChoices] = useState<Entry[]>();
+  const [selected, setSelected] = useState(language);
+  const [active, setActive] = useState(false);
+  const [choices, setChoices] = useState<Entry[]>([]);
   const [id, setId] = useState("");
+  useEffect(() => {
+    if (!active) return;
+    const ac = new AbortController();
+    void status(selected, true, ac.signal)
+      .then((info) => {
+        if (!ac.signal.aborted)
+          setChoices(info.unlinked.filter((item) => item.format === format));
+      })
+      .catch(() => {
+        // Offline admins can still enter the UUID from the downloaded pack.
+      });
+    return () => ac.abort();
+  }, [active, selected, format]);
 
-  if (!choices)
+  if (!active)
     return (
-      <button
-        disabled={busy}
-        onClick={async () => {
-          setChoices([]);
-          try {
-            setChoices(
-              (await status(language, true)).unlinked.filter(
-                (i) => i.format === format,
-              ),
-            );
-          } catch {
-            setChoices([]);
-          }
-        }}
-      >
-        {t("templates.link")} · {localeNames[language]}
+      <button disabled={busy} onClick={() => setActive(true)}>
+        {t("templates.link")}
       </button>
     );
   return (
     <>
+      <label>
+        {t("templates.language")}
+        <select
+          value={selected}
+          disabled={busy}
+          onChange={(e) => {
+            setId("");
+            setChoices([]);
+            setSelected(e.target.value as Locale);
+          }}
+        >
+          {locales.map((code) => (
+            <option key={code} value={code}>
+              {localeNames[code]}
+            </option>
+          ))}
+        </select>
+      </label>
       <label>
         {t("templates.linkHint")}
         {choices.length > 0 && (
@@ -329,7 +352,7 @@ export function LinkTemplate({
             id,
           )
         }
-        onClick={() => link(id)}
+        onClick={() => link(id, selected)}
       >
         {t("common.confirm")}
       </button>

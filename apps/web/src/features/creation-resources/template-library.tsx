@@ -48,6 +48,7 @@ const formats = {
   markdown: [FileCode2, "shell.type.markdown"],
 } as const;
 type Scope = "personal" | "system" | "reviews";
+type AdminTab = "site" | "library" | "reviews";
 type Definition = {
   format: TemplateFormat;
   title: string;
@@ -343,11 +344,11 @@ function TemplateDialog({
                         language={language}
                         busy={busy}
                         format={format}
-                        link={(id) =>
+                        link={(id, locale) =>
                           void run(() =>
                             call("link", {
                               id,
-                              locale: language,
+                              locale,
                               ref: ref(row),
                             }),
                           )
@@ -454,8 +455,13 @@ export function TemplateManager({
   const { t, locale } = useI18n();
   const [selected, setSelected] = useState<Locale>();
   const language = selected ?? locale;
-  const [scope, setScope] = useState<Scope>(admin ? "system" : "personal"),
-    [format, setFormat] = useState<TemplateFormat | undefined>(fixed);
+  const [tab, setTab] = useState<AdminTab>("site");
+  const scope: Scope = !admin
+    ? "personal"
+    : tab === "reviews"
+      ? "reviews"
+      : "system";
+  const [format, setFormat] = useState<TemplateFormat | undefined>(fixed);
   const [query, setQuery] = useState(""),
     [offset, setOffset] = useState(0),
     [version, setVersion] = useState(0),
@@ -464,17 +470,55 @@ export function TemplateManager({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [newType, setNewType] = useState(false);
+  function switchTab(next: AdminTab) {
+    setTab(next);
+    setOffset(0);
+    setFormat(fixed);
+    setQuery("");
+    if (tab !== next) setPage(undefined);
+  }
+  const results = useRef({
+    key: "",
+    offset: 0,
+    more: true,
+    site: [] as Item[],
+    library: [] as Item[],
+  });
   useEffect(() => {
     const ac = new AbortController();
     setPage(undefined);
     setError("");
-    const timer = setTimeout(
-      () =>
+    async function readPage() {
+      const list = (start: number) =>
         call<{ items: Item[]; more: boolean }>(
           "list",
-          { scope, query, format, offset },
+          { scope, query, format, offset: start },
           ac.signal,
-        )
+        );
+      if (scope !== "system" || tab === "reviews") return list(offset);
+      // Filter the server's ordered results before slicing a visible page.
+      // Retain the scan cursor when paging within the same search.
+      const key = JSON.stringify([query, format, version]);
+      if (results.current.key !== key)
+        results.current = { key, offset: 0, more: true, site: [], library: [] };
+      const cursor = results.current;
+      const items = cursor[tab];
+      while (cursor.more && items.length <= offset + 12) {
+        const batch = await list(cursor.offset);
+        ac.signal.throwIfAborted();
+        cursor.offset += batch.items.length;
+        cursor.more = batch.more && batch.items.length > 0;
+        for (const row of batch.items)
+          cursor[row.source ? "library" : "site"].push(row);
+      }
+      return {
+        items: items.slice(offset, offset + 12),
+        more: items.length > offset + 12,
+      };
+    }
+    const timer = setTimeout(
+      () =>
+        readPage()
           .then((v) => {
             if (!ac.signal.aborted) {
               if (!v.items.length && offset) setOffset(offset - 12);
@@ -490,7 +534,7 @@ export function TemplateManager({
       clearTimeout(timer);
       ac.abort();
     };
-  }, [scope, format, query, offset, version]);
+  }, [scope, tab, format, query, offset, version]);
   function refresh() {
     setVersion((v) => v + 1);
     setTarget(undefined);
@@ -512,7 +556,10 @@ export function TemplateManager({
     }
   }
   function action(row: Item, action: string) {
-    void execute(() => call("action", { ref: ref(row), action }));
+    void execute(async () => {
+      await call("action", { ref: ref(row), action });
+      if (admin && action === "copy") switchTab("site");
+    });
   }
   const dialog = target ? (
     <TemplateDialog
@@ -520,7 +567,10 @@ export function TemplateManager({
       scope={scope}
       target={target}
       close={() => setTarget(undefined)}
-      done={refresh}
+      done={() => {
+        if (admin && target.mode === "new") switchTab("site");
+        refresh();
+      }}
       use={use}
     />
   ) : newType ? (
@@ -550,16 +600,16 @@ export function TemplateManager({
     <div className="tl-list">
       <div className="tl-bar">
         {admin ? (
-          <div className="tl-switch">
-            {(["system", "reviews"] as const).map((key) => (
+          <div
+            className="tl-switch"
+            role="group"
+            aria-label={t("templates.manage")}
+          >
+            {(["site", "library", "reviews"] as const).map((key) => (
               <button
                 key={key}
-                aria-pressed={scope === key}
-                onClick={() => {
-                  setScope(key);
-                  setOffset(0);
-                  setQuery("");
-                }}
+                aria-pressed={tab === key}
+                onClick={() => switchTab(key)}
               >
                 {t(`templates.${key}`)}
               </button>
@@ -584,7 +634,7 @@ export function TemplateManager({
             }}
           />
         </label>
-        {scope !== "reviews" && (
+        {(!admin || tab === "site") && (
           <button
             className="primary"
             onClick={() =>
@@ -596,7 +646,12 @@ export function TemplateManager({
           </button>
         )}
       </div>
-      {scope === "system" && (
+      {admin && tab !== "library" && (
+        <p className="tl-scope-hint">
+          {t(tab === "site" ? "templates.siteHint" : "templates.reviewHint")}
+        </p>
+      )}
+      {admin && tab === "library" && (
         <TemplateUpdates
           key={language}
           language={language}
@@ -623,9 +678,20 @@ export function TemplateManager({
       )}
       {error && <Feedback tone="error" message={error} />}
       {!page && !error && <p>{t("resources.loading")}</p>}
-      {page && !page.items.length && (
-        <p className="tl-empty">{t("templates.empty")}</p>
-      )}
+      {page &&
+        !page.items.length &&
+        (admin && tab === "site" && !query && !format ? (
+          <div className="tl-empty tl-site-empty">
+            <LayoutGrid size={30} />
+            <strong>{t("templates.siteEmpty")}</strong>
+            <span>{t("templates.siteStart")}</span>
+            <button onClick={() => switchTab("library")}>
+              {t("templates.openLibrary")} <ChevronRight size={14} />
+            </button>
+          </div>
+        ) : (
+          <p className="tl-empty">{t("templates.empty")}</p>
+        ))}
       <div className={admin ? "tl-rows" : "tl-cards"}>
         {page?.items.map((row) => {
           const review = row.review;

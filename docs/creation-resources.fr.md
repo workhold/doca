@@ -14,6 +14,8 @@ Le Web inclut les modèles personnels et publiés. Les ressources et éléments 
 
 ## Importer les modèles officiels
 
+Dans la nouvelle interface, **Modèles du site** regroupe les créations des administrateurs, les copies, les modèles approuvés et les anciens modèles sans source liée. **Validation des modèles** conserve les soumissions. **Bibliothèque de modèles** regroupe les téléchargements, les imports et les modèles liés manuellement. Pour associer un modèle, choisissez la langue et l’UUID dans son aperçu. Les étapes suivantes concernent Doca 0.3.39.
+
 Dans les modèles système, associez une seule fois les anciennes copies à leur UUID officiel depuis l’aperçu. Téléchargez les modèles ou importez le JSON vérifié. Après installation, le serveur vérifie le manifeste toutes les six heures. Appliquez les mises à jour manuellement. Seules les éditions supérieures de même UUID remplacent le contenu et conservent le statut de publication. Les nouveaux modèles sont des brouillons. Les modifications locales nécessitent une confirmation. Les documents existants sont préservés.
 
 Doca 0.3.39 présélectionne la langue de l’interface. Changez de langue pour installer plusieurs bibliothèques côte à côte. Chaque langue a ses propres versions et UUID. Avant un import hors ligne, sélectionnez la langue du fichier.

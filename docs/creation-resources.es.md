@@ -14,6 +14,8 @@ La web incluye plantillas personales y publicadas. Los materiales y los elemento
 
 ## Importar plantillas oficiales
 
+En la nueva interfaz, **Plantillas del sitio** incluye las creaciones de los administradores, las copias, las plantillas aprobadas y las antiguas sin vincular. **Revisar plantillas** conserva los envíos. **Biblioteca de plantillas** reúne las plantillas descargadas, importadas o vinculadas manualmente. Selecciona el idioma y el UUID en la vista previa para vincular una plantilla. Los pasos siguientes corresponden a Doca 0.3.39.
+
 En las plantillas del sistema, vincula cada copia anterior a su UUID oficial una sola vez desde la vista previa. Descarga las plantillas o importa el JSON verificado. Tras la instalación, el servidor comprueba el manifiesto cada seis horas. Aplica las actualizaciones manualmente. Solo una edición superior con el mismo UUID sustituye el contenido y mantiene el estado de publicación. Los elementos nuevos son borradores. Las modificaciones locales requieren confirmación. Se conservan los documentos existentes.
 
 Doca 0.3.39 selecciona inicialmente el idioma de la interfaz. Cambia de idioma para instalar varias bibliotecas en el mismo sitio. Cada idioma tiene sus propias versiones y UUID. Antes de importar sin conexión, selecciona el idioma del archivo.

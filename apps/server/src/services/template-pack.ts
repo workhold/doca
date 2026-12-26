@@ -34,7 +34,7 @@ export async function prepare(def: z.infer<typeof definition>) {
   return {
     ...def,
     content,
-    preview: templatePreview(def.format, def.title, def.content),
+    preview: templatePreview(def.format, def.title, def.content, def.category),
   };
 }
 export function fresh(

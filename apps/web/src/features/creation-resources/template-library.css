@@ -460,11 +460,40 @@
   border-radius: 10px;
   background: var(--tl-bg);
 }
-.tl-updates > div {
-  display: grid;
-  gap: 4px;
+.tl-update-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
   flex: 1 1 220px;
   font-size: 14px;
+}
+.tl-update-status > div {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  flex-basis: 100%;
+}
+.tl-update-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+.tl-update-actions > button,
+.tl-update-actions .tl-language select {
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  line-height: 20px;
+}
+.tl-update-actions > button {
+  justify-content: center;
+  white-space: nowrap;
 }
 .tl-updates small,
 .tl-meta small {
@@ -504,9 +533,12 @@
     overflow-y: auto;
   }
 }
-.tl-language {
-  display: grid;
-  gap: 4px;
+.tl-updates .tl-language {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 8px;
   color: var(--tl-muted);
   font-size: 12px;
 }
@@ -529,6 +561,7 @@
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
+  gap: 5px;
   align-items: center;
   padding-top: 8px;
   border-top: 1px solid var(--tl-line);
@@ -542,4 +575,61 @@
 .tl-installed button[aria-pressed="true"] {
   background: var(--tl-soft);
   color: var(--tl-accent);
+}
+
+@container template-admin (max-width: 840px) {
+  .tl-update-actions {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}
+@container template-admin (max-width: 510px) {
+  .tl-updates .tl-language {
+    width: 100%;
+  }
+  .tl-language select {
+    flex: 1;
+  }
+  .tl-update-actions > button {
+    flex: 1 0 auto;
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+  }
+}
+.tl-admin .tl-scope-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--tl-muted);
+}
+.tl-site-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 56px 16px;
+  background: var(--tl-bg);
+  border: 1px solid var(--tl-line);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.tl-site-empty strong {
+  font-size: 16px;
+  color: light-dark(#263048, #e8ecfa);
+}
+.tl-site-empty svg {
+  color: var(--tl-accent);
+}
+.tl-site-empty button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  padding: 7px 12px;
+  color: var(--tl-accent);
+  background: var(--tl-soft);
+  border: 0;
+}
+.tl-admin .tl-rows:empty {
+  display: none;
 }
