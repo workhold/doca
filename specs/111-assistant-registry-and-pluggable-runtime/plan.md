@@ -5,23 +5,24 @@
 
 ## Summary
 
-Prove internal substitution in one milestone. Ship the host boundary first, demonstrate a genuinely different loop in a fixture, then verify routing across restarts. These are proposed PRs. The current PR contains documentation only.
+Deliver one admin action that switches new team conversations between Mastra and read-only Codex on an already prepared site. A isolates host responsibilities. B integrates Codex in a controlled instance. C adds durable routing, the administrator control and member-facing behavior together. These are proposed PRs.
 
 ```text
-chat request -> Doca admission and job creation -> existing queue and lease
-           -> instance registry -> one executor -> outcome
-           -> Doca revalidation, delivery, events and recovery
+admin -> validate installed assistants -> commit site default and revision
+new chat -> bind assistant at session creation -> admit job under that session
+existing chat -> use session binding -> immutable job binding -> queue and lease
+             -> Mastra or hosted Codex -> Doca revalidation, delivery and events
 
 user's local agent -> existing MCP service and grant -> independent MCP job
 ```
 
 ## Technical context and constitution check
 
-The [source findings](research.md) cover Doca 0.3.39 at `143a0c11`, private `@doca/ai-runtime` and `@doca/ai-host` 0.1.0, internal contract `"1"`, Mastra core 1.66.0 and patched memory 1.29.0. Use [package.json](../../package.json) and the [lockfile](../../pnpm-lock.yaml) for exact dependencies. No new framework or storage backend is needed.
+The [source findings](research.md) cover Doca 0.3.39 at `143a0c11`, private `@doca/ai-runtime` and `@doca/ai-host` 0.1.0, internal contract `"1"`, Mastra core 1.66.0 and patched memory 1.29.0. Use [package.json](../../package.json) and the [lockfile](../../pnpm-lock.yaml) for exact dependencies. B requires a separately provisioned, pinned Codex executable. Mastra-only installations must continue to start without it.
 
 This full SDD assigns security and durable state to Doca. The server controls trusted composition, identity, ACLs, provider access, usage facts, approvals, audit and delivery. The runtime plans and executes a single turn. [Plugin services](../../docs/plugin-development.md#public-services) keep their existing roles. In-process code remains trusted. Narrow interfaces do not provide process isolation.
 
-A and B leave database and wire formats unchanged. C is conditional on [separate agreement](data-model.md#approval-and-recovery). Stop any earlier slice that would need a compatibility decision and present that decision first. There are no editor interactions, public exports for business plugins or localization changes in this design PR. Keep test data isolated and preserve existing data and credentials.
+A and B leave shared database formats and existing client protocols unchanged. C is conditional on [separate agreement](data-model.md#approval-and-recovery). Stop any earlier slice that would need a compatibility decision and present that decision first. There are no editor interactions, public exports for business plugins or localization changes in this design PR. Keep test data isolated and preserve existing data and credentials.
 
 ## PR A · Default assistant under one host lifecycle
 
@@ -52,7 +53,7 @@ Before runtime-specific planning, the host ensures the submitted user message ex
 1. Preserve the existing claim order, same-session serialization, concurrency and retry budgets. Claim conditionally, renew only a live matching lease and stop on cancellation, idle timeout, lost authority or browser revocation. Check authority even on paths with no resources. Scope every progress flush to the current attempt.
 2. Use host pause operations for approval and continuation checkpoints. Preserve the current wait projection, wake deduplication and attempt accounting. A paused turn must release its lease. A stop request invalidates authority before signaling the executor. On close, stop taking work, await outstanding claims and reconciliation, drain active work, and release factories and storage last.
 3. Before inference, tool use, resume and final delivery, recheck active identity, operation permissions, current session and entry boundary, model eligibility where relevant and execution authority. Track resources actually supplied, including dynamic hits, separately from grants. Recheck sources and targets before publication. Retain committed artifacts and charges on revocation.
-4. Keep `meteredModel` and `beginCall`/`settleCall` around each real model attempt. Use existing call and attempt IDs, reservations and rate snapshots. No extra turn charge. Recover uncertain attempts through existing pending reconciliation. A retry of delivery cannot initiate another model call.
+4. Keep `meteredModel` for Mastra. Enforce `beginCall`/`settleCall` for each actual attempt from either runtime through the host. Use existing call and attempt IDs, reservations and rate snapshots. No extra turn charge. Recover uncertain attempts through existing pending reconciliation. A retry of delivery cannot initiate another model call.
 5. Under the existing user lock and conditional job update, recheck cancellation, live lease, resource and image scope. Use the deterministic `<jobId>-answer` identity and existing message format. A completion must correspond to one matching answer. Reconcile a prior save by identity and ownership before any repeated write. An ambiguous save stops further generation. Prove that an uncommitted answer is absent from visible history, future model context and compaction. If that requires changing stored semantics, stop for compatibility review.
 6. Publish existing session events after commit with stable event IDs. If notification fails, recover from the committed job and message, deduplicate events and never re-execute the turn. Verify both failed-memory and failed-transaction orderings. A memory call inside the DB callback does not establish cross-store atomicity.
 
@@ -62,26 +63,57 @@ Before runtime-specific planning, the host ensures the submitted user message ex
 
 | Caller | Policy |
 | --- | --- |
-| Default chat | Retain existing chat approval choices, including eligible user-configured skips. Preserve browser target constraints. Revalidate the approved operation and arguments before mutation. |
+| Mastra chat | Retain existing chat approval choices, including eligible user-configured skips. Preserve browser target constraints. Revalidate the approved operation and arguments before mutation. |
 | Contributed tool | Use the current contribution host and `ToolPipeline`. Check real guard and approval wiring. Never infer grant from a schema, skill or registration alone. |
 | Existing MCP | Keep service identity, grants, ACL, catalog filtering, independent job, lease, audit and close behavior. No chat dispatch, extra task or new server. |
-| Read-only fixture in B | Allow only the two built-ins below. A hidden, guessed or contributed tool is denied even with approval skips. |
+| Read-only Codex | Allow only the two built-ins below. A hidden, guessed or contributed tool is denied even with approval skips. |
 
 A establishes policy ownership. Keep existing tool closures where possible. B extracts only the handlers it consumes. Update [runtime ownership and implemented contract](../../docs/ai-runtime-contract.md) in A and preserve [SDK section 8](../../docs/plugin-sdk-contract.md#8-ai-tools-skills-and-usage).
 
-## PR B · Independent knowledge assistant
+## PR B · Codex as the read-only second runtime
 
-Register a pure TypeScript executor only by explicit composition in an isolated test application. Select it for ordinary chat in that application alone. Use a fresh isolated queue with one fixed selection for its lifetime. Do not expose it by request field, environment switch, browser path or public plugin API. A and B cannot establish durable routing.
+Implement a Codex adapter behind the same single-turn contract. In B, select it only through server composition in an isolated installation with a dedicated empty queue and synthetic documents. Fix that selection for the installation's lifetime. No shared production queue or member switch until C. Retain the existing Mastra control. Only protocol doubles belong in tests.
 
-1. Send through `POST /api/v1/ai/sessions/:id/messages`. Bind the fixture scope to the current document and explicit authorized document references for that turn. Intersect with current permissions. Keep `allowedResources: []` when empty, `exactResources: true` and `writable: false`. Never expand from a prior session, a library or a tool result.
-2. Require `ai.rag` for the fixture at admission, on direct calls to **both** tools, before evidence reuse and at delivery. Keep default Mastra access rules unchanged. Share `knowledge_search` input validation, `ai.rag`, intent checks, `searchKnowledge` and source recording. Use its database keyword path for this assistant. Decline file, hybrid and unsupported requests before reaching media cleanup. Keep Mastra's current injected search path intact.
-3. Share `document_read` scope, `readAIDocument`, `documentReadPayload`, paging and source recording. Return only necessary document metadata, bounded text and reference identifiers. Omit editing instructions, unrelated history, raw native payloads and credentials. Bypass contributed intent routing, workflows and acceptance callbacks for this fixture to prevent effects outside the tool list. Limit pages and prompt size to configured budgets. Report insufficient evidence when needed.
-4. Synthesize from those reads with the host model and stream progress. Resolve citations against the host's actual reads and recheck access. Reject forged citations and refuse writes. Cancel through the host. A test provider can supply deterministic content behind the real metering boundary.
-5. Compare user content, revisions, files and grants before and after the whole request. Account separately for existing first-read initialization, source tracking, memory, events and usage. Fail tests on any Mastra Agent or delivery-workflow factory invocation for this path. Host-owned Mastra Memory may still serve history. Check a control Mastra turn separately. Record the verification-only boundary in the runtime document.
+### First prove the integration
 
-## PR C · Durable routing
+Use the [protocol comparison](research.md#codex-integration-evidence) before committing to one transport. Start with a narrow integration experiment. Verify a real upstream call and a forced retry against the existing ledger before building out the adapter. No general-purpose model proxy is planned. Codex must decide when to call the two allowed tools and synthesize an answer. Feeding it a summary already planned by Mastra or by a second Doca planning loop fails this test.
 
-Implement the [proposed format and recovery matrix](data-model.md) only after agreement. Cover both writers and all readers. Apply the same validated routing decision on claim, retry, user decision, wake, expiry and shutdown. Isolate decode failures per row. A bad row must never force another job through recovery or prevent the next claim. Record the actual binding, checkpoint and upgrade rules in the runtime contract, [database evolution contract](../../docs/database-schema-evolution.md), applicable [deployment guidance](../../docs/deployment.md) and release notes in C.
+- **Model and accounting.** Start with one real, administrator-configured Responses-compatible model. Verify that a restricted per-job provider route can enforce actor, active lease, allowed model, destination, `ai.call` policy, reservations and host usage recording for each upstream attempt, including retries. Doca holds the provider key. Bind a short-lived capability to the process and job. Deny arbitrary upstreams, model overrides and direct provider egress. Reuse host inference and usage services. A configurable provider URL alone does not establish this capability.
+- **Feasibility decision.** A direct CLI call bypasses `meteredModel`. Never manufacture a model ID, count an entire CLI run as one inference or treat self-reported totals as host settlement. If this approach cannot enforce the contract, record the blocker and revisit model admission and usage explicitly before team rollout. Do not substitute another test assistant.
+- **Isolation.** Use a fresh process, private working directory and home per attempt. Supply only necessary environment and configuration. Exclude existing user logins, repositories, shell, unrestricted filesystem reads, web tools, other MCP services, skills and hooks. Enforce restrictions outside prompts. Test the effective tools and data paths under concurrent members. If the deployment cannot isolate members, keep Codex unavailable for team selection.
+- **Lifecycle.** Bind every callback to the current actor, session, job, live lease and allowed tool. On cancel, timeout, disable or lease loss, revoke the callback and inference capabilities first, interrupt the turn, terminate remaining children and remove temporary state. Discard late events. Keep uncertain usage pending. Use redacted diagnostics.
+
+### Read-only turn
+
+1. Send through `POST /api/v1/ai/sessions/:id/messages`. Check `ai.create` and `ai.rag`. Offer only the member's question and explicitly selected, authorized document references for this turn. Exclude unrelated history, observations, notes, attachments and inherited plugin context. An empty selection prompts the member to select documents without external inference.
+2. Bind `ToolContext` to `allowedResources: selectedResourceIds`, `exactResources: true` and `writable: false`. Preserve an empty list as deny-all. Enforce retrieval permission on **both** tool calls, evidence reuse, each model request and delivery. The default chat scope `all` and `sessionSources` cannot widen the selection.
+3. Share `knowledge_search` validation, intent handling, source recording and `searchKnowledge`. Use the database document keyword path. Reject file and hybrid requests before media cleanup. Share `document_read`, `readAIDocument` and `documentReadPayload` with bounded pages. Return only required document metadata, text and references. Exclude edit instructions and contributed intents, workflows and acceptance callbacks.
+4. Check selected sources before returning each result. Codex can request more pages within configured limits. Relay genuine progress and validate citations against actual reads. Reject invented citations, decline edits and distinguish no evidence from failed retrieval. Publish through the host and keep owner-scoped history.
+5. Compare content, revisions, files and grants before and after the entire request, separately accounting for existing first-open initialization and host records. Trap Mastra Agent and delivery-workflow factories on the Codex path. Reuse of host Mastra Memory is allowed. Require real Codex evidence as well as deterministic protocol tests.
+
+## PR C · Team default and durable recovery
+
+Implement the [proposed persistence and recovery rules](data-model.md) only after separate agreement. Complete the binding and recovery work before exposing the admin control within C.
+
+### Administrator experience
+
+Extend the existing AI administration screen and server admin checks. List prepared assistants with readiness, effective model, data destination and capabilities. Before a switch to Codex explicitly warn that new conversations lose editing and other unsupported actions. Check worker readiness, executable version, effective isolation, model configuration and metering without sending team documents. A failed save leaves the previous policy intact. Keep a working path back to Mastra.
+
+Use a version-checked, audited site setting. A successful change takes effect for subsequent new ordinary conversations across instances without restart. Installing binaries, provisioning credentials and upgrading workers are separate operational steps. A request can never install code. An unavailable target after activation pauses admission with an actionable message until an operator restores it or deliberately changes the default.
+
+| Action | New conversation | Existing conversation and in-flight jobs |
+| --- | --- | --- |
+| Change default, including switching back | Use the new committed choice | Stay on the original assistant, including empty sessions, approval waits, retries and queued turns |
+| Disable an assistant | Reject that choice. Require an eligible replacement in the same action if it is the default, or suspend new chat | Fence the disabled runtime across instances, block calls, cancel active work and withhold late results. Retain history and receipts. Re-enabling cannot replay stopped work. |
+| Member loses access | Re-evaluate at admission | Recheck on every operation. Stop only affected work and never transfer it to another actor or assistant. |
+
+### Member experience
+
+Show the assistant in the existing chat header and new-conversation screen. For Codex, show read-only limits, the model, destination and selected documents before sending. Hide unsupported actions and reject equivalent direct requests. A new chat picks up the site choice. Members neither supply credentials nor choose a different assistant. Existing model preferences cannot override the admitted Codex model.
+
+Bind even an empty session at creation. Read the current policy transactionally. Reject stale or missing evidence of a required destination notice, preserving the draft for review. Cover Web pending entries, mobile and desktop Web surfaces, plugin launches including `autoSend` and older clients. Keep browser-restricted jobs on Mastra and the original independent MCP service untouched.
+
+Update [runtime](../../docs/ai-runtime-contract.md), [AI guidance](../../docs/ai-efficiency.md), [database evolution](../../docs/database-schema-evolution.md), [deployment](../../docs/deployment.md) and release notes with the actual behavior in the implementing PRs. Keep public plugin APIs unchanged.
 
 ## Acceptance mapping
 
@@ -91,14 +123,18 @@ Implement the [proposed format and recovery matrix](data-model.md) only after ag
 | AC-002 | A · runner and core execution | Claim, heartbeat, cancel and close races |
 | AC-003 | A · runner, memory, history and events | Default parity and injected failures |
 | AC-004 | A · chat policies, MCP and contribution host | Paired chat and MCP calls, browser checks |
-| AC-005 | B · test executor and shared handlers | End-to-end queued answer and factory traps |
+| AC-005 | B · real Codex adapter and shared handlers | End-to-end queued answer and factory traps |
 | AC-006 | B and C · gateway and source checks | Direct invocation, revoked reads, resume and no content mutation |
 | AC-007 | A and B · model and usage | Compare provider attempts to host facts |
 | AC-008 | C · ordinary and browser routes | Duplicates, retries and field injection |
 | AC-009 | C · scheduler, approvals and continuations | Restart against retained data |
 | AC-010 | C · stored-job readers | Corruption mixed with healthy jobs |
 | AC-011 | C · format admission and rollout | Old-version fixtures and recovery rehearsal |
+| AC-012 | C · admin UI, policy storage and audit | Admin denial, readiness, racing saves and rollback |
+| AC-013 | C · session creation, job admission and workers | Two instances, two switch directions and emergency stop |
+| AC-014 | C · options, client sends and drafts | Stale, offline and automatic sends under changed destinations |
+| AC-015 | B and C · process and provider boundaries | Two users, denied capabilities, interruption and cleanup |
 
 ## Validation and recovery
 
-Use the [validation matrix](validation.md) and [ordered tasks](tasks.md). Each PR must pass its own checks before the next depends on it. For A or B, stop the isolated application and remove its fixture registration on failure. Keep production on the default and preserve data. C requires its own tested [upgrade and recovery procedure](data-model.md#approval-and-recovery).
+Use the [validation matrix](validation.md) and [ordered tasks](tasks.md). Each PR must pass its own checks before the next depends on it. On A or B failure, stop the isolated application, revoke job capabilities and remove temporary state. Keep production on the default and preserve data. C requires its own tested [upgrade and recovery procedure](data-model.md#approval-and-recovery).
