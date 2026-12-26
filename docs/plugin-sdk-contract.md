@@ -146,6 +146,8 @@ The current source Web SDK exports `PluginWebHost.ai.open` for personal-assistan
 
 A plugin may register tools, skills, intents, workflows, result renderers, and checkers. A tool has a namespaced id, input and output schemas, an executor, and a permission requirement. A skill is versioned content in the package. It is not a way around tool authorization.
 
+The host's assistant runtime boundary is documented in the [Assistant Runtime Contract](ai-runtime-contract.md). The current public `ai.v2` SDK registers domain contributions and does not replace the default assistant runtime, model meter, job ledger, ACL or approval path.
+
 A plugin tool receives the authorized user profile and the AI call context: session, turn, job, tool call, model id, parameters, cancel signal, and allowed material references. Arbitrary history and every prompt are not the default tool context. Chat and MCP share authorization and tool execution.
 
 MCP now exposes installed tools declaring `mcp` exposure through this same executor and current user/admission checks. Official, installed-plugin and enabled personal SKILLs are filtered by the service grant and effective user. Personal and company service configuration is host-owned, without a new SDK export or plugin source-path access. See [MCP services](mcp.md).

@@ -1,58 +1,10 @@
-import { Memory } from "@mastra/memory";
-import { LibSQLStore } from "@mastra/libsql";
-import { PostgresStore } from "@mastra/pg";
-import { dirname, resolve } from "node:path";
-import { mkdir } from "node:fs/promises";
 import type { AIReference } from "@core/workflows/ai-documents.js";
+import {
+  createAssistantMemory,
+  type AssistantMemoryClient,
+} from "./runtime/facade.js";
 
-export async function createAIMemory(config?: {
-  driver: "sqlite" | "postgres";
-  url: string;
-}) {
-  const driver =
-    config?.driver ??
-    (process.env.DOCA_DATABASE === "postgres" ? "postgres" : "sqlite");
-  let url =
-    config?.url ??
-    (driver === "postgres"
-      ? process.env.DOCA_DATABASE_URL!
-      : (process.env.DOCA_AI_SQLITE_PATH ??
-        resolve(
-          dirname(process.env.DOCA_SQLITE_PATH ?? "data/v1/doca.db"),
-          "ai.db",
-        )));
-  if (driver === "sqlite" && url !== ":memory:" && !url.startsWith("file:")) {
-    await mkdir(dirname(resolve(url)), { recursive: true });
-    url = "file:" + resolve(url);
-  }
-  const storage =
-    driver === "postgres"
-      ? new PostgresStore({
-          id: "doca-ai",
-          connectionString: url,
-          schemaName: "doca_ai",
-        })
-      : new LibSQLStore({ id: "doca-ai", url });
-  const memory = new Memory({
-    storage,
-    options: {
-      lastMessages: 0,
-      generateTitle: false,
-      semanticRecall: false,
-      workingMemory: { enabled: false },
-      observationalMemory: false,
-    },
-  });
-  await storage.init();
-  return {
-    memory,
-    storage,
-    close: async () => {
-      await memory.settled();
-      await storage.close();
-    },
-  };
-}
+export const createAIMemory = createAssistantMemory;
 export type AIMemory = Awaited<ReturnType<typeof createAIMemory>>;
 export const memoryOwner = (userId: string) => "doca-user:" + userId;
 export function messageText(message: any): string {
@@ -105,7 +57,7 @@ export function explorerTargets(value: unknown): ExplorerMessageTarget[] {
 }
 
 export async function saveChatMessage(
-  memory: Memory,
+  memory: AssistantMemoryClient,
   userId: string,
   sessionId: string,
   id: string,

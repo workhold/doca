@@ -33,12 +33,14 @@ pnpm dev
 
 ## Рендеринг PDF для разработки источников
 
-Экспорт PDF с богатым текстом и Markdown использует WeasyPrint 70.0 в одноразовом процессе на Python. Установите Python 3.10+ и Pango, а также фиксированные зависимости:
+Экспорт PDF с богатым текстом и Markdown использует WeasyPrint 70.0 в одноразовом процессе на Python. Установите Python 3.11+ и Pango, а также фиксированные зависимости:
 
 ```sh
 python3 -m venv .local/pdf-renderer
 .local/pdf-renderer/bin/pip install -r docker/pdf-requirements.txt
 export DOCA_PDF_PYTHON="$PWD/.local/pdf-renderer/bin/python"
+"$DOCA_PDF_PYTHON" -c 'import weasyprint; print(weasyprint.__version__)'
+pnpm exec vitest run tests/document-pdf.test.ts
 ```
 
 На macOS установите Pango следующим образом: `brew install pango`Если для обнаружения библиотек это необходимо, установите. `DYLD_FALLBACK_LIBRARY_PATH` для `$(brew --prefix)/lib`Debian/Ubuntu требуют `python3-venv`, `libpango-1.0-0`, `libpangoft2-1.0-0` и `libharfbuzz-subset0`Dockerfile устанавливает эти зависимости. `DOCA_PDF_CHROMIUM` Это устарело и явно отклонено; удалите его перед запуском. Не существует альтернативного браузера.

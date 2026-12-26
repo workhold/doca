@@ -1,4 +1,4 @@
-import { Agent } from "@mastra/core/agent";
+import { createAssistantAgent } from "./runtime/facade.js";
 import { z } from "zod";
 import type { DB } from "@db/index.js";
 import type { AIModel } from "@core/modules/ai/config.js";
@@ -35,7 +35,7 @@ export async function imageTaskRoute(
     if (digest(await imageTaskOriginalInput(db, ctx, taskJobId)) !== binding)
       fail(409, "图片任务正式输入已改变，未提交生图或导出");
   };
-  const agent = new Agent({
+  const agent = createAssistantAgent({
     id: "image-task-route", name: "图片交付范围核对",
     model: await meteredModel(db, ctx.userId, options.model.id, ctx.currentJobId,
       options.fetch, verify, undefined, prompt => ({ prompt, protectedPrefix: prompt.length })),

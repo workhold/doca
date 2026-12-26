@@ -1,8 +1,8 @@
-import { isValidationError } from "@mastra/core/tools";
+import { isAssistantValidationError } from "./runtime/facade.js";
 
 /** Explain the current SDK's array error without its misleading string-length hint. */
 export function editToolModelOutput(output: any) {
-  if (isValidationError(output)) {
+  if (isAssistantValidationError(output)) {
     const fields = output.validationErrors as {
       fields?: Record<string, { errors?: string[] }>;
     };

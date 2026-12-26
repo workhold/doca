@@ -34,12 +34,14 @@ pnpm dev
 
 ## 原始碼環境的 PDF 渲染
 
-富文字和 Markdown 的 PDF 匯出使用獨立 Python 程序中的 WeasyPrint 70.0。安裝 Python 3.10+、Pango 和固定依賴：
+富文字和 Markdown 的 PDF 匯出使用獨立 Python 程序中的 WeasyPrint 70.0。安裝 Python 3.11+、Pango 和固定依賴：
 
 ```sh
 python3 -m venv .local/pdf-renderer
 .local/pdf-renderer/bin/pip install -r docker/pdf-requirements.txt
 export DOCA_PDF_PYTHON="$PWD/.local/pdf-renderer/bin/python"
+"$DOCA_PDF_PYTHON" -c 'import weasyprint; print(weasyprint.__version__)'
+pnpm exec vitest run tests/document-pdf.test.ts
 ```
 
 macOS 用 `brew install pango` 安裝系統庫；若無法找到動態庫，可將 `DYLD_FALLBACK_LIBRARY_PATH` 設為 `$(brew --prefix)/lib`。Debian/Ubuntu 需要 `python3-venv`、`libpango-1.0-0`、`libpangoft2-1.0-0`、`libharfbuzz-subset0`；Dockerfile 已安裝這些依賴。舊 `DOCA_PDF_CHROMIUM` 會被明確拒絕，啟動前刪除該配置，不回退瀏覽器。

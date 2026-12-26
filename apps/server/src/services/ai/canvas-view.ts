@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import sharp from "sharp";
-import { createTool } from "@mastra/core/tools";
+import { createAssistantTool } from "./runtime/facade.js";
 import type { DB } from "@db/index.js";
 import { fail } from "@core/shared/errors.js";
 import {
@@ -169,7 +169,7 @@ export function createCanvasView(options: {
   const inspections = new Map<string, any>();
   const viewed = new Map<string, string>();
   let frameBytes = 0;
-  const tool = createTool({
+  const tool = createAssistantTool({
     id: "canvas_view",
     ...withCallExamples(
       "canvas_view",

@@ -1,4 +1,4 @@
-import { isValidationError } from "@mastra/core/tools";
+import { isAssistantValidationError } from "./runtime/facade.js";
 
 const validationMessageLimit = 4000;
 const instruction =
@@ -49,7 +49,7 @@ export function currentToolModelOutputError(
       message: fields.message.value,
       validationErrors,
     };
-    if (!isValidationError(error)) return undefined;
+    if (!isAssistantValidationError(error)) return undefined;
     return {
       type: "text",
       value: JSON.stringify({

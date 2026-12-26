@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +19,25 @@ import {
   type AIProgress,
 } from "@core/modules/ai/progress.js";
 import { mockAI } from "./ai-mock.js";
+
+it("routes runner lifecycle calls through the current runtime methods", async () => {
+  const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
+  const runner = createAIRunner(db);
+  const pump = vi.spyOn(runner.runtime, "pump");
+  const cancel = vi.spyOn(runner.runtime, "cancel");
+  const close = vi.spyOn(runner.runtime, "close");
+  try {
+    await runner.pump();
+    runner.cancel("job", "shutdown");
+  } finally {
+    await runner.close();
+    await db.destroy();
+  }
+  expect(pump).toHaveBeenCalled();
+  expect(cancel).toHaveBeenCalledWith("job", "shutdown");
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
 it("replays chronological events by offset without duplicating earlier steps", () => {
   const start: AIProgress = {
     phase: "thinking",
@@ -217,10 +236,12 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
       }) as typeof fetch,
     });
     try {
+      const execute = vi.spyOn(runner.runtime, "execute");
       await runner.pump();
       for (let i = 0; i < 200 && !waiting; i++)
         await new Promise((r) => setTimeout(r, 20));
       expect(waiting).toBe(true);
+      expect(execute).toHaveBeenCalledTimes(1);
       const job = await db
         .selectFrom("ai_jobs")
         .selectAll()
@@ -266,6 +287,7 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
           reasoning: "继续核对结果。",
         }),
       });
+      const resume = vi.spyOn(runner.runtime, "resume");
       await runner.pump();
       let final;
       for (let i = 0; i < 200; i++) {
@@ -278,6 +300,7 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
         await new Promise((r) => setTimeout(r, 20));
       }
       expect(final?.status, final?.error).toBe("completed");
+      expect(resume).toHaveBeenCalledTimes(1);
       expect(
         resumed[0].messages.filter((m: any) => m.role === "tool"),
       ).toHaveLength(2);

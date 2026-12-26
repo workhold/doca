@@ -1,4 +1,4 @@
-import { Agent } from "@mastra/core/agent";
+import { createAssistantAgent } from "./runtime/facade.js";
 import { z } from "zod";
 import sharp from "sharp";
 import { createHash } from "node:crypto";
@@ -894,7 +894,7 @@ export async function reviewImageDelivery(
       .toBuffer();
   }
   const approvedGlobalJPEGPreviews = new Set<string>();
-  const agent = new Agent({
+  const agent = createAssistantAgent({
     id: "image-delivery-verifier",
     name: "独立图片验收",
     model: await meteredModel(
@@ -1186,7 +1186,7 @@ export async function reviewImageDelivery(
   }
   let inspectedTiles = 0;
   if (reports.every((report) => report.verdict === "pass") && detailPlan) {
-    const detailAgent = new Agent({
+    const detailAgent = createAssistantAgent({
       id: "image-delivery-detail-verifier",
       name: "独立图片原生细节核对",
       model: await meteredModel(

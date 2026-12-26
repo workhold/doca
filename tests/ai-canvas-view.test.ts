@@ -1,5 +1,4 @@
-import { afterEach, beforeAll, beforeEach, expect, it } from "vitest";
-import { build } from "vite";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { randomBytes, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { openTestDatabase } from "./database.js";
@@ -36,6 +35,7 @@ import {
 import { objectKey } from "@server/services/storage-policy.js";
 import type { Schema } from "@db/index.js";
 import { createAIRunner } from "@server/services/ai/runner.js";
+import { ensureCanvasRendererBuilt } from "./canvas-render-build.js";
 
 it("distinguishes requested automatic routing from native persisted drawing fields", () => {
   expect(canvasRoutingAudit([
@@ -53,10 +53,7 @@ it("distinguishes requested automatic routing from native persisted drawing fiel
 });
 
 beforeAll(async () => {
-  await build({
-    configFile: "apps/server/canvas-render.vite.config.ts",
-    logLevel: "silent",
-  });
+  await ensureCanvasRendererBuilt();
 }, 30_000);
 let db: Awaited<ReturnType<typeof openTestDatabase>>,
   ctx: any,
@@ -526,7 +523,9 @@ it("inspects a host-accepted PNG over native IO's 10MiB limit without changing i
     expect((await sharp(Buffer.from(result.png, "base64")).metadata()).width).toBe(result.width);
   }
   expect(await read()).toEqual(before);
-  expect(await createStorage(runtime).read(storageConfigForProfile(runtime, profile), key, data.length)).toEqual(data);
+  const stored = await createStorage(runtime).read(storageConfigForProfile(runtime, profile), key, data.length);
+  // Compare every byte without enumerating 10+ million properties in the matcher.
+  expect(data.equals(stored)).toBe(true);
 }, 30_000);
 
 it("exports the current canvas to one authorized downloadable PNG without image generation or canvas writes", async () => {
@@ -538,7 +537,10 @@ it("exports the current canvas to one authorized downloadable PNG without image 
   const runtime = storageRuntime();
   const runner = createAIRunner(db, { storage: runtime, fetch: async () => { throw new Error("Export must not call a model"); } });
   try {
-    const tools = await runner.externalTools(job, new AbortController().signal, { actor: ctx.actor, allowsTool: id => id === "canvas_export", allowsSkill: () => true, authorize: async () => {} });
+    const externalTools = vi.spyOn(runner.runtime, "externalTools");
+    const signal = new AbortController().signal;
+    const tools = await runner.externalTools(job, signal, { actor: ctx.actor, allowsTool: id => id === "canvas_export", allowsSkill: () => true, authorize: async () => {} });
+    expect(externalTools).toHaveBeenCalledWith(expect.objectContaining({ job }), signal);
     expect(tools.tools.find(tool => tool.id === "canvas_export")?.inputSchema).toMatchObject({ type: "object" });
     const before = await read(), requestId = randomUUID();
     const args = { resourceId, name: "current-canvas.png" };

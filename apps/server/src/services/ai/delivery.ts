@@ -1,4 +1,4 @@
-import { createStep, createWorkflow } from "@mastra/core/workflows";
+import { createAssistantDeliveryWorkflow } from "./runtime/facade.js";
 import { z } from "zod";
 
 export const reviewSchema = z.object({
@@ -83,35 +83,10 @@ export function deliveryWorkflow(callbacks: {
   review: (round: number) => Promise<DeliveryReview | null>;
   rejected: (review: DeliveryReview) => never;
 }) {
-  const state = z.object({
-    round: z.number(),
-    done: z.boolean(),
-    feedback: reviewSchema.optional(),
+  return createAssistantDeliveryWorkflow({
+    reviewSchema,
+    ...callbacks,
   });
-  const attempt = createStep({
-    id: "execute-and-accept",
-    inputSchema: state,
-    outputSchema: state,
-    execute: async ({ inputData }) => {
-      await callbacks.execute(inputData.feedback, inputData.round);
-      const review = await callbacks.review(inputData.round);
-      if (
-        !review ||
-        review.verdict === "pass" ||
-        review.verdict === "needs_user"
-      )
-        return { round: inputData.round, done: true };
-      if (inputData.round >= 2) callbacks.rejected(review);
-      return { round: inputData.round + 1, done: false, feedback: review };
-    },
-  });
-  return createWorkflow({
-    id: "doca-delivery",
-    inputSchema: state,
-    outputSchema: state,
-  })
-    .dountil(attempt, async ({ inputData }) => inputData.done)
-    .commit();
 }
 
 // Recent user turns decide whether document persistence is in scope at all.

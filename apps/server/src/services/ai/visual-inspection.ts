@@ -1,4 +1,4 @@
-import { Agent } from "@mastra/core/agent";
+import { createAssistantAgent } from "./runtime/facade.js";
 import type { DB } from "@db/index.js";
 import type { AIModel } from "@core/modules/ai/config.js";
 import { fail } from "@core/shared/errors.js";
@@ -37,7 +37,7 @@ export async function inspectVisualImages(
     })),
   );
   let pixelsRead = false;
-  const agent = new Agent({
+  const agent = createAssistantAgent({
     id: "visual-inspector",
     name: "图片查看助手",
     model: await meteredModel(
