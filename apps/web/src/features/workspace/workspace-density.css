@@ -552,6 +552,12 @@
     justify-content: space-between;
     gap: 6px 8px;
     margin-inline-start: 0;
+    @media (max-width: 540px) {
+      &:has(.editor-panel-toggle) {
+        column-gap: 4px;
+        .editor-panel-toggle { padding-inline: 4px; gap: 3px; }
+      }
+    }
   }
   /* Where the tabs, the title with its marks and the tools would not leave the title a
    * fair share of the row, the title takes the row below the tabs. */

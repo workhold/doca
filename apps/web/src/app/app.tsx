@@ -1464,7 +1464,8 @@ function WorkspaceApp() {
   const format = currentDetail?.resource.format;
   const commentInToolbar = compactWorkspace && documentHeader && format === "markdown" && !documentMode.readOnly;
   const commentInHeader = compactWorkspace && documentHeader &&
-    (format === "spreadsheet" || (format === "markdown" && documentMode.readOnly));
+    (format === "spreadsheet" || (format === "markdown" && documentMode.readOnly)
+      || (dsh && !mobileShell && format === "rich_text"));
   const openCreateMenu = createMenu?.route === hash && createMenu.userId === user?.id ? createMenu : null;
   const showSidebar = (user || currentLibraryId) && !sharedPersonalView && !personalDocumentPage && !mobileShell
     && (!compactWorkspace || (!!currentLibraryId && compactTreeOpen));
