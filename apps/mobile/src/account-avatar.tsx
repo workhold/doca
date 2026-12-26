@@ -26,7 +26,7 @@ export type Profile = {
     sort_order: string;
     version: number;
   };
-  user: { public_id?: string; display_name: string };
+  user: { id: string; public_id?: string; display_name: string };
 };
 
 export function useAccountProfile() {

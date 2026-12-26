@@ -22,6 +22,7 @@ import {
 } from "../services/ai/providers.js";
 import { aiProviders } from "@core/modules/ai/providers.js";
 import { usageOf } from "../services/ai/model.js";
+import { suggestDocumentText } from "../services/ai/document-suggestion.js";
 import { testAIEmbeddingModel } from "../services/ai/embeddings.js";
 import { testAIImageModel } from "../services/ai/images.js";
 import { assertImageRetriesResolved, imageRetryChain } from "../services/ai/image-retry-guard.js";
@@ -127,6 +128,16 @@ export async function registerAI(
   api.get("/api/v1/ai/upload-policy", async (req) =>
     userUploadLimits(db, auth(req).id),
   );
+  api.post("/api/v1/ai/document-suggestion", { bodyLimit: 256 * 1024 }, async (req, reply) => {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    reply.raw.once("close", abort);
+    try {
+      return await suggestDocumentText(db, auth(req), req.body, controller.signal, options.fetch);
+    } finally {
+      reply.raw.removeListener("close", abort);
+    }
+  });
   api.get<{ Params: { id: string } }>(
     "/api/v1/ai/images/:id/status",
     async (req) =>

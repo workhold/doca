@@ -165,7 +165,7 @@ export default function SheetDocument({
   const menus = useMemo<SpreadsheetMenuExtension[]>(
     () => [
       ...elements.menus,
-      { id: "doca-ai", title: t("editor.citeAi"), ariaLabel: t("editor.citeAi"), path: "ribbon.others.others", order: 998, icon: <Sparkles size={18} />, requiresEditPermission: false, enabled: context => !!context.selection && !!aiRef.current?.userId, action: () => aiRef.current?.add() },
+      ...(ai?.hideDocumentActions ? [] : [{ id: "doca-ai", title: t("editor.citeAi"), ariaLabel: t("editor.citeAi"), path: "ribbon.others.others", order: 998, icon: <Sparkles size={18} />, requiresEditPermission: false, enabled: context => !!context.selection && !!aiRef.current?.userId, action: () => aiRef.current?.add() } satisfies SpreadsheetMenuExtension]),
       {
         id: "doca-region-comment",
         title: t("editor.comment"),
@@ -180,7 +180,7 @@ export default function SheetDocument({
         action: () => createComment.current(),
       },
     ],
-    [elements.menus, rank, sync.connected, sync.blocked, t],
+    [elements.menus, rank, sync.connected, sync.blocked, t, ai?.hideDocumentActions],
   );
   const publish = useCallback(
     (selection: SpreadsheetCellSelection | null) => {

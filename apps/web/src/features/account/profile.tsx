@@ -6,6 +6,8 @@ import {
 } from "@web/shared/components/feedback.js";
 import { Select } from "@web/shared/components/select.js";
 import { useRef, useState } from "react";
+import { Switch } from "antd";
+import { setPhoneBeta, usePhoneBetas } from "@web/features/settings/phone-betas.js";
 import { Pencil, Camera } from "lucide-react";
 import {
   api,
@@ -295,6 +297,36 @@ const appearanceLabels = {
   dark: ["settings.theme.dark", "settings.theme.darkHint"],
 } as const;
 
+function PhoneExperiments({ userId }: { userId: string }) {
+  const { t } = useI18n();
+  const flags = usePhoneBetas(userId);
+  const [failed, setFailed] = useState(false);
+  const options = [
+    ["editor", t("settings.phoneEditor"), t("settings.phoneEditorHint")],
+    ["ai", t("settings.phoneAI"), t("settings.phoneAIHint")],
+  ] as const;
+  return (
+    <section className="settings-card" style={{ display: "grid" }}>
+      <h2>{t("settings.phoneExperiments")}</h2>
+      {options.map(([name, label, hint]) => (
+        <div className="inline" key={name} style={{ justifyContent: "space-between" }}>
+          <div className="grow">
+            <strong>{label}</strong>
+            <div className="subtle" id={`phone-${name}-hint`}>{hint}</div>
+          </div>
+          <Switch
+            aria-label={label}
+            aria-describedby={`phone-${name}-hint`}
+            checked={flags[name]}
+            onChange={(value) => setFailed(!setPhoneBeta(userId, name, value))}
+          />
+        </div>
+      ))}
+      {failed && <Feedback message={t("settings.phoneStorageError")} tone="error" />}
+    </section>
+  );
+}
+
 export function PersonalSettings({
   me,
   saved,
@@ -427,6 +459,7 @@ export function PersonalSettings({
         </label>
         <Feedback message={message} tone={tone} />
       </section>
+      <PhoneExperiments userId={me.user.id} />
     </section>
   );
 }

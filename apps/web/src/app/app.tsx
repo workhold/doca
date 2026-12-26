@@ -18,6 +18,7 @@ import { LibrarySidebarResize } from "@web/features/workspace/library-sidebar-re
 import { OfflineWorkspace } from "@web/features/workspace/offline-workspace.js";
 
 import {
+  nextDshSource, readDshSource, rememberDshSource,
   compactFlagTransition,
   compactMenuNavigation,
   compactWorkspaceQuery,
@@ -136,6 +137,8 @@ import "@web/features/workspace/workspace-density.css";
 import "@web/features/documents/document-tree.css";
 import { createRichSnapshotState, RichSnapshotContext } from "@web/features/documents/rich-snapshot.js";
 import { DocumentModeContext, DocumentModeSwitch, openingDocumentMode, useDocumentModeState } from "@web/features/documents/document-mode.js";
+import { usePhoneBetas } from "@web/features/settings/phone-betas.js";
+import { phonePresentation } from "@web/features/documents/phone-document.js";
 import { isTouchScreen } from "@web/features/documents/touch-screen.js";
 import "@web/features/workspace/navigation-collapse.css";
 import { useDesktopNavigation, useNavigationCollapse } from "@web/features/workspace/navigation-collapse.js";
@@ -291,6 +294,12 @@ function WorkspaceApp() {
     setRefresh((n) => n + 1);
     setDirectoryRevision((n) => n + 1);
   }, []);
+  const [previousDsh, setPreviousDsh] = useState(readDshSource);
+  const dsh = nextDshSource(hash, location.search, previousDsh);
+  useEffect(() => {
+    rememberDshSource(dsh);
+    setPreviousDsh(dsh);
+  }, [dsh]);
   const [compactChoice, setCompactChoice] = useState(readCompactTabChoice);
   const compactViewport = useSyncExternalStore(subscribeCompactViewport, isCompactViewport, () => false);
   const compactSticky = isCompactTab(compactChoice, compactViewport);
@@ -525,11 +534,19 @@ function WorkspaceApp() {
   const documentHeader = !!resourceId && currentDetail?.resource.kind !== "library";
   // The device does not change under an open page; a document reads it once as it opens.
   const [touchScreen] = useState(isTouchScreen);
+  const phoneBetas = usePhoneBetas(bootstrap?.user?.id);
+  const phone = phonePresentation({
+    embedded: mobileShell, touch: touchScreen, narrow: compactViewport, dsh,
+  }, phoneBetas);
+  const phoneRich = phone.phone && currentDetail?.resource.format === "rich_text";
+  const phoneEditor = phoneRich && phone.editor;
+  const phoneAI = phoneRich && phone.ai;
+  const [phoneActions, setPhoneActions] = useState<HTMLSpanElement | null>(null);
   const richSnapshot = useMemo(createRichSnapshotState, [resourceId, bootstrap?.user?.id]);
   const documentMode = useDocumentModeState(
-    `${resourceId ?? ""}:${bootstrap?.user?.id ?? "anonymous"}`,
+    `${resourceId ?? ""}:${bootstrap?.user?.id ?? "anonymous"}:${phoneEditor ? "phone" : "standard"}`,
     !!bootstrap?.user && !!currentDetail && roleRank(currentDetail.resource.role) >= 3,
-    openingDocumentMode(currentDetail?.resource.format, touchScreen),
+    phoneEditor ? "read" : openingDocumentMode(currentDetail?.resource.format, touchScreen),
   );
   useEffect(() => { setReadingTools(false); }, [resourceId, documentMode.readOnly]);
   const libraryTitle =
@@ -1437,7 +1454,7 @@ function WorkspaceApp() {
   // page states, so a compact tab keeps its shell on those routes too instead of
   // flashing the ordinary layout while plugin discovery settles.
   const compactWorkspace = compactMode;
-  const compactReading = compactWorkspace && currentDetail?.resource.kind === "document" && documentMode.readOnly;
+  const compactReading = compactWorkspace && currentDetail?.resource.kind === "document" && (documentMode.readOnly || phoneEditor);
   const format = currentDetail?.resource.format;
   const commentInToolbar = compactWorkspace && documentHeader && format === "markdown" && !documentMode.readOnly;
   const commentInHeader = compactWorkspace && documentHeader &&
@@ -1558,9 +1575,11 @@ function WorkspaceApp() {
     <RichSnapshotContext.Provider value={richSnapshot}>
     <DocumentModeContext.Provider value={documentMode}>
     <FitPaneContext.Provider value={compactWorkspace}>
-    <AIProvider userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={refreshResources}>
+    <AIProvider hideDocumentActions={dsh} userId={user?.id} resource={assistantResource} hash={hash} contextLoading={!!bookContextId && !assistantResource} onResourcesChanged={refreshResources}>
     <div
       className={`app-shell ${mobileShell ? "mobile-editor-shell" : ""} ${(!user && !currentLibraryId) || sharedPersonalView ? "public-view" : ""} ${personalDocumentPage ? "personal-document-view" : ""} ${resourceId ? "document-view" : ""} ${["spreadsheet", "canvas", "presentation"].includes(detail?.resource.format ?? "") ? "spreadsheet-view surface-view" : ""} ${navigationOpen ? "navigation-expanded" : ""} ${navigationCollapsed ? "navigation-collapsed" : ""} ${resizeLibrarySidebar ? "library-split-view" : ""}`}
+      data-phone-rich={phoneRich ? "" : undefined}
+      data-phone-editor={phoneEditor ? "" : undefined}
       data-workspace-layout={compactWorkspace ? "compact" : undefined}
     >
       {showSidebar && (
@@ -1815,6 +1834,7 @@ function WorkspaceApp() {
                     <LastEdited key={resourceId} detail={detail} currentUserId={user?.id} />
                   )}
                 <span id="document-save-status" />
+                {!mobileShell && (phoneAI || phoneEditor) && <span className="phone-doc-actions" ref={setPhoneActions} />}
                 {compactReading && (
                   <button type="button" className="icon compact-reading-toggle"
                     title={t("home.compact.navigation")} aria-label={t("home.compact.navigation")}
@@ -1898,7 +1918,7 @@ function WorkspaceApp() {
         </header>
         <CommentToggleSlot.Provider value={commentToggle}>
         <AIDocumentLayout
-          disabled={false}
+          disabled={phoneAI || (dsh && documentHeader)}
           format={detail?.resource.kind === "document" ? detail.resource.format : undefined}
           surface={
             scope === "knowledge-books" ? "knowledge" : !resourceId && user && (scope === "files" || (scope === "shared-files" && !!sharedFolderId))
@@ -1978,6 +1998,8 @@ function WorkspaceApp() {
                       <DocumentEditor
                         detail={currentDetail}
                         embedded={mobileShell}
+                        phone={phone}
+                        phoneActions={phoneActions}
                         targetComment={targetComment}
                         loadMoreComments={loadMoreComments}
                         user={user}

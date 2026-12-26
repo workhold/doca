@@ -56,6 +56,12 @@ The embedded canvas fits the drawing after the SDK and a measured drawing area a
 
 Native document lists show the server-projected `access_state`. The shield in the document header opens the current user's role and effective visibility. Shared folder entries in Files use the role and publication state supplied by the shared-folders endpoint. The folder details show the server-authorized member list for top-level shares.
 
+For rich text, Doca uses Slate 0.4.44 selection bounds and ranges to offer a short selection menu and a scrollable comment sheet on phones. Narrow panes keep comments separate from formatting. Doca sets the compact editor attribute when the package floating bar would not fit. The top formatting toolbar remains available in ordinary edit mode. The separate format painter from the package floating bar has no public command in this package and is unavailable in compact selection mode.
+
+Two independent device preferences start off. Phone editing opens in reading mode and places groups of existing commands above the keyboard while editing. The App supplies its own preferences to the embedded route and reserves the Android keyboard overlap. The AI option opens a document suggestion panel. A rewrite needs an explicit confirmation and a current, unambiguous Slate find match for an eligible text range. The editor handles replacement, undo and ordinary collaboration. Disabling the option leaves the existing general assistant in place.
+
+A tab opened with `from=dsh&layout=compact` uses the compact desktop workspace. It omits Doca's document assistant actions across the five formats, even on a narrow touch display. It does not receive the phone keyboard toolbar. This changes no DSH service or access policy. [Phone document acceptance](../specs/105-phone-documents/validation.md)
+
 ## References, resources, and find
 
 Internal references retain stable UUIDs and relative `#/r/{id}` locations. Mentions retain user UUIDs and obey current directory policy. Forward/reverse references recheck reading permission; references grant no access.

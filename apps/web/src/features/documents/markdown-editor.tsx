@@ -648,13 +648,13 @@ export default function MarkdownDocument({
               mode={canEdit ? "edit" : "readonly"}
               selectionToolbar
               selectionActions={[
-                {
+                ...(ai?.hideDocumentActions ? [] : [{
                   id: "doca.ai",
                   title: t("editor.citeAi"),
                   icon: <Sparkles size={17} />,
                   disabled: !user,
                   onClick: () => ai?.add(),
-                },
+                }]),
                 {
                   id: "doca.comment",
                   title: t("editor.commentSelection"),

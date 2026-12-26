@@ -59,7 +59,7 @@ import {
   encodeStateAsUpdate,
   createYjsAdapter,
 } from "@smartdoca/slate/yjs";
-import { MessageSquare, PanelRightClose, X } from "lucide-react";
+import { Check, Pencil, Sparkles, MessageSquare, PanelRightClose, X } from "lucide-react";
 import {
   api,
   assetUrl,
@@ -89,6 +89,9 @@ import "@smartdoca/slate/style.css";
 import "@web/features/documents/editor.css";
 import "@web/features/documents/document-page-width.css";
 import { officeKey } from "./office-shortcuts.js";
+import { selectedMatch, type PhonePresentation } from "./phone-document.js";
+import { PhoneAssistant, useSheetViewport, type WritingTarget } from "./phone-assistant.js";
+import "./phone-document.css";
 import { EditorToolbar } from "@web/features/documents/editor-toolbar.js";
 import { documentUploadProblem, uploadDocumentResource } from "./document-upload.js";
 import { OutlineDrawer } from "@web/features/documents/outline-drawer.js";
@@ -109,6 +112,7 @@ const documentPlugins = [mentionPlugin, documentLinkPlugin, pluginElementPlugin]
 type Anchor = RichAnchor;
 export function DocumentEditor({
   detail,
+  phone, phoneActions,
   embedded = false,
   user,
   changed,
@@ -117,6 +121,8 @@ export function DocumentEditor({
   discussion,
 }: {
   detail: Detail;
+  phone: PhonePresentation;
+  phoneActions: HTMLSpanElement | null;
   embedded?: boolean;
   user: User | null;
   changed: () => void;
@@ -191,6 +197,7 @@ export function DocumentEditor({
     );
   return (
     <RichDocument
+      phone={phone} phoneActions={phoneActions}
       key={`${r.id}:${user?.id ?? "anonymous"}`}
       detail={detail}
       user={user}
@@ -203,6 +210,7 @@ export function DocumentEditor({
 }
 function RichDocument({
   detail,
+  phone, phoneActions,
   user,
   changed,
   targetComment,
@@ -210,6 +218,8 @@ function RichDocument({
   discussion,
 }: {
   detail: Detail;
+  phone: PhonePresentation;
+  phoneActions: HTMLSpanElement | null;
   user: User | null;
   changed: () => void;
   targetComment?: string | null;
@@ -234,6 +244,8 @@ function RichDocument({
   const [playbackError, setPlaybackError] = useState<{ name: string; code: number; src: string } | null>(null);
   const [toolbarHandle, setToolbarHandle] =
     useState<RichTextEditorHandle | null>(null);
+  const openLinkRef = useRef<(() => void) | null>(null);
+  const [writing, setWriting] = useState<WritingTarget | null>(null);
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
   const [pasteNoticeSlot, setPasteNoticeSlot] = useState<HTMLElement | null>(null);
   const unsaved = useRef(false);
@@ -342,10 +354,13 @@ function RichDocument({
   const outlineWanted = mobileEditor ? false : !outlineCollapsed;
   const laidOut = documentPageLayout(availableWidth, mobileEditor ? "fluid" : pageWidth, outlineWanted);
   const compact = !laidOut.commentsInline;
-  const commentsOpen = commentsChoice ?? (!compact && availableWidth > 0);
+  const commentsOpen = commentsChoice ?? (!phone.phone && !compact && availableWidth > 0);
+  const compactSelection = phone.phone || (availableWidth > 0 && availableWidth < 530);
+  const assistantOpen = !!writing && phone.ai && !presenting;
   // Beside the page the comments area is a column. A narrow pane without sideways
   // scrolling shows it as a sheet over the lower part of the page instead.
-  const commentsSheet = fitPane && commentsOpen && compact && availableWidth > 0 && availableWidth < 720;
+  const commentsSheet = commentsOpen && (phone.phone || (fitPane && compact && availableWidth > 0 && availableWidth < 720));
+  const commentViewport = useSheetViewport(phone.phone && commentsOpen);
   const commentsColumn = commentsOpen && !commentsSheet ? (compact ? Math.min(360, Math.max(240, availableWidth * 0.42)) : 280) : 0;
   // The outline column and the comments column take from the same width, each with the
   // 16px grid gap before it — the same arithmetic documentPageLayout applies to its
@@ -363,9 +378,10 @@ function RichDocument({
   // Determine the initial responsive state once. Later AI/viewport changes
   // resize the existing sidebar rather than unmounting an in-progress draft.
   useLayoutEffect(() => {
-    if (availableWidth > 0 && commentsChoice === null) setCommentsChoice(!compact);
-  }, [availableWidth, commentsChoice, compact]);
+    if (availableWidth > 0 && commentsChoice === null) setCommentsChoice(!phone.phone && !compact);
+  }, [availableWidth, commentsChoice, compact, phone.phone]);
   const setCommentsOpen = (open: boolean) => {
+    if (open) setWriting(null);
     setCommentsChoice(open);
     if (!open) highlightComment(null);
   };
@@ -475,6 +491,7 @@ function RichDocument({
     const unsubscribe = realtime.subscribe((m) => {
       if (m.type === "connected") join();
       if (m.type === "disconnected") {
+        setWriting(previous => previous && { ...previous, invalid: true });
         joined = false;
         outbox.pause();
         setConnected(false);
@@ -541,6 +558,9 @@ function RichDocument({
           joined = false;
         } else if (m.type === "presence") setPeers(m.users);
         else if (m.type === "document.changed") {
+          // A new comment or access change may not have a Yjs revision.
+          // Block a pending replacement before the async detail refresh.
+          setWriting(previous => previous && { ...previous, invalid: true });
           changeRef.current();
           if (joined)
             realtime.send({
@@ -612,7 +632,7 @@ function RichDocument({
       session.doc.destroy();
     };
   }, [id, session, user?.id]);
-  const { readOnly: reading, showRemoteSelections } = useDocumentEditorMode(
+  const { readOnly: reading, showRemoteSelections, setMode } = useDocumentEditorMode(
     serverRank === null ? undefined : rank >= 3,
   );
   const editable =
@@ -697,6 +717,48 @@ function RichDocument({
     } catch (e) {
       const message = (e as Error).message;
       setError(message === "comment_need_selection" ? t("comment.needSelection") : message);
+    }
+  }
+  useEffect(() => {
+    if (!phone.ai || presenting) {
+      setWriting(null);
+      return;
+    }
+    const open = () => {
+      setCommentsChoice(false);
+      setWriting(previous => previous ? null : { revision });
+    };
+    if (!mobileEditor) return;
+    window.addEventListener("doca:phone-ai", open);
+    return () => window.removeEventListener("doca:phone-ai", open);
+  }, [mobileEditor, phone.ai, revision, presenting]);
+  function commentAnchors() {
+    return detail.comments.flatMap(c => c.anchor && !c.deleted_at ? [c.anchor] : []);
+  }
+  function askSelection() {
+    try {
+      const anchor = captureAISelection();
+      const matches = handle.current?.find(anchor.quote, { caseSensitive: true, includeCode: false }) ?? [];
+      const match = selectedMatch(session.runtime, anchor, matches, commentAnchors());
+      setWriting({ anchor, match, revision });
+      setCommentsChoice(false);
+      setError("");
+      handle.current?.commands.blur();
+    } catch {
+      setError(t("phone.changed"));
+    }
+  }
+  const canSend = ready && connected && !blocked && !composing && !unsaved.current;
+  function applySuggestion(text: string) {
+    const current = handle.current;
+    if (!current || !phone.ai || !editable || !canSend || !writing?.anchor || writing.invalid || !writing.match ||
+        writing.revision !== revision || epoch.current !== writing.anchor.epochId ||
+        !selectedMatch(session.runtime, writing.anchor, [writing.match], commentAnchors())) return false;
+    session.runtime.undoManager.stopCapturing();
+    try {
+      return current.replace(writing.match, text);
+    } finally {
+      session.runtime.undoManager.stopCapturing();
     }
   }
   const [aiHighlightedAnchor, setAIHighlightedAnchor] = useState<unknown>(null);
@@ -803,10 +865,30 @@ function RichDocument({
       }}
     />
   );
+  const phoneControls = <>
+    {phone.ai && !mobileEditor && (
+      <button type="button" className="icon phone-ask" aria-label={t("nav.assistant")}
+        aria-expanded={assistantOpen} onClick={() => {
+          setCommentsChoice(false);
+          setWriting(assistantOpen ? null : { revision });
+        }}><Sparkles size={20} /></button>
+    )}
+    {phone.editor && rank >= 3 && (
+      <button type="button" className="icon phone-mode" disabled={!ready || blocked}
+        aria-label={t(reading ? "doc.mode.edit" : "phone.done")}
+        onClick={() => {
+          if (!reading) handle.current?.commands.blur();
+          setMode?.(reading ? "edit" : "read");
+        }}>
+        {reading ? <Pencil size={19} /> : <Check size={20} />}
+      </button>
+    )}
+  </>;
   return (
     <RichPluginElements documentId={id} handle={toolbarHandle} editable={editable}>{elementInsert => <section
       ref={shell}
       data-page-width={shownPageWidth}
+      data-phone-editing={phone.editor && !reading ? "" : undefined}
       style={{ "--document-paper-width": `${pageLayout.paper}px` } as React.CSSProperties}
       className={`document-editor-shell ${compact ? "compact-document" : ""}`}
       onKeyDownCapture={(e) => {
@@ -820,18 +902,7 @@ function RichDocument({
             e.stopPropagation();
             if (e.repeat) return;
             if (align) handle.current.commands.alignParagraph(align);
-            else {
-              const link = toolbarSlot?.querySelector<HTMLDetailsElement>(".toolbar-link-menu");
-              const overflow = link?.closest<HTMLDetailsElement>(".toolbar-overflow");
-              if (overflow) overflow.open = true;
-              if (!link?.open) link?.querySelector("summary")?.click();
-              const input = link?.querySelector("input");
-              if (input && link?.open) {
-                // Release Slate before a pending selection update can refocus the editor.
-                handle.current.commands.blur();
-                input.focus();
-              }
-            }
+            else openLinkRef.current?.();
             return;
           }
         }
@@ -938,12 +1009,21 @@ function RichDocument({
           },
         }]}
       />
+      {!presenting && phoneActions && createPortal(phoneControls, phoneActions)}
+      {assistantOpen && writing && (
+        <PhoneAssistant key={writing.anchor?.start ?? "document"} id={id} title={detail.resource.title}
+          target={writing} stale={revision !== writing.revision} synced={canSend}
+          editable={editable} close={() => setWriting(null)} replace={applySuggestion} />
+      )}
       {!presenting &&
+        (!phone.editor || (!reading && !commentsOpen && !assistantOpen)) &&
         rank >= 3 &&
         !(error && !ready) &&
         toolbarSlot &&
         createPortal(
           <EditorToolbar
+            phone={phone.editor}
+            openLinkRef={openLinkRef}
             handle={toolbarHandle}
             disabled={!editable}
             selectionRevision={selectionRevision}
@@ -973,7 +1053,9 @@ function RichDocument({
           liveInfo,
         )}
       {!commentsOpen && (
-        <div className="comment-toggle-anchor">
+        <div className={mobileEditor && phone.editor
+          ? "comment-toggle-anchor phone-doc-actions embedded-mode" : "comment-toggle-anchor"}>
+          {!presenting && mobileEditor && phone.editor && phoneControls}
           <button
             className="icon comment-control editor-panel-toggle"
             aria-label={t("comment.openRegion")}
@@ -1080,6 +1162,11 @@ function RichDocument({
         />}
         <div
           className="editor-content"
+          data-compact-editor={compactSelection ? "" : undefined}
+          onDoubleClick={phone.editor && reading && rank >= 3 && ready && !blocked
+            ? event => {
+                if (!(event.target as HTMLElement).closest("a,button,input,textarea,video,img,.discussion")) setMode?.("edit");
+              } : undefined}
           style={{ maxWidth: mobileEditor ? "none" : pageLayout.paper || "none" }}
           ref={contentHost}
           onDragOverCapture={(event) => {
@@ -1218,19 +1305,22 @@ function RichDocument({
           )}
           {ready && (
             <>
-              <SelectionCommentAction
+              {!assistantOpen && !(phone.phone && commentsOpen) && <SelectionCommentAction
                 host={contentHost}
                 handle={handle}
                 editable={connected && editable}
                 canComment={connected && rank >= 2 && !presenting}
+                compact={compactSelection}
+                suppressAI={mobileEditor && !phone.ai}
+                onAsk={phone.ai ? askSelection : undefined}
                 create={selectComment}
-              />
+              />}
               <CommentHighlights
                 host={contentHost}
                 handle={handle}
                 runtime={session.runtime}
                 comments={roots}
-                transientAnchor={aiHighlightedAnchor}
+                transientAnchor={assistantOpen ? writing?.anchor : aiHighlightedAnchor}
                 active={commentsOpen ? highlightedComment : null}
                 select={(threadId) => {
                   setActiveThread(threadId);
@@ -1257,7 +1347,7 @@ function RichDocument({
           {discussion}
         </div>
         {commentsOpen && (
-          <aside className={`content-comments ${compact ? "document-comments-drawer" : ""}`} aria-label={compact ? t("comment.drawer") : t("comment.region")}>
+          <aside style={commentViewport} className={`content-comments ${compact ? "document-comments-drawer" : ""}`} aria-label={compact ? t("comment.drawer") : t("comment.region")}>
             <header>
               <h3>{t("comment.region")}<small>{roots.length}</small>
               </h3>
@@ -1284,9 +1374,10 @@ function RichDocument({
               <CommentPublicationStatus publication={publication} comments={detail.comments} />
             </header>
             {!roots.length && !anchor && (
-              <p className="subtle">{t("comment.selectionHint")}</p>
+              <p className="subtle">{t(phone.phone || phone.dsh ? "comment.compactHint" : "comment.selectionHint")}</p>
             )}
             <CommentCards
+              stacked={phone.phone}
               handle={handle}
               contentHost={contentHost}
               runtime={session.runtime}

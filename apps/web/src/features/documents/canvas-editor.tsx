@@ -157,14 +157,14 @@ export default function CanvasDocument({
   const createComment = useRef<() => void>(() => {});
   const selectionActions = useMemo(
     () => [
-      {
+      ...(ai?.hideDocumentActions ? [] : [{
         id: "doca.ai",
         label: t("editor.citeAi"),
         icon: <Sparkles size={20} />,
         allowInReadOnly: true,
         tooltip: t("editor.citeAi"),
         onClick: () => aiRef.current?.add(),
-      },
+      }]),
       {
         id: "doca.comment",
         label: t("editor.commentSelection"),
@@ -176,7 +176,7 @@ export default function CanvasDocument({
         onClick: () => createComment.current(),
       },
     ],
-    [rank, sync.connected, sync.blocked, t],
+    [rank, sync.connected, sync.blocked, t, ai?.hideDocumentActions],
   );
   const ref = useRef<CanvasEditorRef>(null),
     commentHost = useRef<HTMLElement>(null),

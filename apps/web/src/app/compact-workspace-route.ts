@@ -166,3 +166,28 @@ export function compactMenuNavigation(layout: ResolvedNavigation) {
   tools.layout.placements = tools.layout.placements.filter((placement) => !listed.has(placement.entryId));
   return { pages, tools };
 }
+
+// Compactness is a display choice. Only a link from DSH identifies a DSH tab.
+// Internal links and the sign-in round trip can drop the source marker.
+export function nextDshSource(hash: string, search: string, previous: boolean) {
+  const { path } = splitHash(hash);
+  if (isCompactWorkspaceTransientRoute(hash)) return previous;
+  if (!isCompactWorkspaceWorkspaceRoute(hash) || isRegularDisplayRoute(hash, search)) return false;
+  const params = displayParams(hash, search);
+  if (params.has("from")) return params.get("from") === "dsh" && params.get("layout") === "compact";
+  return previous;
+}
+
+const sourceKey = "doca.source.dsh";
+
+export function readDshSource() {
+  try { return sessionStorage.getItem(sourceKey) === "1"; }
+  catch { return false; }
+}
+
+export function rememberDshSource(active: boolean) {
+  try {
+    if (active) sessionStorage.setItem(sourceKey, "1");
+    else sessionStorage.removeItem(sourceKey);
+  } catch { /* React state is sufficient for navigation within the page. */ }
+}
