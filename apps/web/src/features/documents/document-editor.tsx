@@ -1157,6 +1157,7 @@ function RichDocument({
         container={shell}
         headings={headings}
         always={outlineCollapsed}
+        compactLauncher={phone.dsh && availableWidth < 640}
         inlineAvailable={pageLayout.outlineInline}
         restore={() => setOutlineCollapsed(false)}
         hidden={presenting || mobileEditor}

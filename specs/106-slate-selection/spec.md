@@ -3,11 +3,13 @@
 **Level**: full
 **Status**: accepted
 **Created**: 2026-12-26
-**Decision**: 用户同意在两个仓库分别实现第一阶段并提交 PR。仅联调候选包，正式接入依赖上游 npm 发布。
+**Decision**: 用户同意两仓分阶段合入。先合入 Slate 并发布 0.4.45，Doca 固定正式 npm 依赖后复验手机 Web、App 和 DSH。三端和 CI 通过后合入 Doca，暂不部署。
 
 ## Scope
 
 在 [#310](https://github.com/workhold/doca/pull/310) 的基础上，第一阶段调整两个仓库间的公开编辑器接口及协作选区写入路径，按 full 记录。范围限于富文本选区操作、表格触控和精确替换。格式工具栏、格式刷、AI 服务、设置和宿主导航不迁移。
+
+复验 AC-004 时发现 DSH 侧栏滚动后标题与目录按钮相交。该按钮由 Doca 的 `OutlineDrawer` 固定在工作区，宿主负责将其限制在窄窗左侧留白内。按钮不遮挡标题或正文，仍能打开目录。编辑器正文宽度与其他宿主的目录布局保持不变。
 
 ## Acceptance
 
@@ -18,6 +20,6 @@
 
 ## Ownership and compatibility
 
-核对安装的 @smartdoca/slate 0.4.44、README、类型导出、FloatingToolbar、search、表格实现及对应测试。原版没有选文操作插槽，find 按不重叠匹配前进。Android 上编辑单元格长按触发菜单且选区为空。Slate 负责手势、选择、匹配和编辑命令。Doca 从 DocumentEditor 传入操作与遮挡边界，校验评论锚点、权限和实验设置。仅接入新 SDK，不引入旧 API 适配、数据迁移或协议变化。[Slate PR #35](https://github.com/smartdoca/slate/pull/35) 提供候选包。等待正式包发布后再更新固定依赖与锁文件。
+核对安装的 @smartdoca/slate 0.4.44、README、类型导出、FloatingToolbar、search、表格实现及对应测试。原版没有选文操作插槽，find 按不重叠匹配前进。Android 上编辑单元格长按触发菜单且选区为空。Slate 负责手势、选择、匹配和编辑命令。Doca 从 DocumentEditor 传入操作与遮挡边界，校验评论锚点、权限和实验设置。仅接入新 SDK，不引入旧 API 适配、数据迁移或协议变化。[Slate PR #35](https://github.com/smartdoca/slate/pull/35) 已合入 [5fe06f0](https://github.com/smartdoca/slate/commit/5fe06f05b8c5694bd75135e23154b910faff643f)。正式接入须同步更新根项目、`@doca/editor-conversion` 和锁文件。
 
 [设计](plan.md) · [任务](tasks.md) · [验收](validation.md) · [编辑器集成](../../docs/editor-integration.md)

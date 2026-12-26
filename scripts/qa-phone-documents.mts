@@ -201,6 +201,7 @@ try {
   };
   await open();
   assert.equal(await loc(".phone-doc-actions,.phone-toolbar").count(), 0);
+  const outsideTable = page.getByText("Agenda 讨论要点", { exact: true }).first();
   for (const width of [320, 375, 390, 430]) {
     await page.setViewportSize({ width, height: width * 2 });
     await choose("Review 重点");
@@ -211,8 +212,14 @@ try {
     const menu = await loc(".compact-selection").boundingBox();
     assert.ok(menu && menu.x >= 0 && menu.x + menu.width <= width && menu.height === 44);
     await shot("table-" + width);
-    await page.evaluate(() => getSelection()?.removeAllRanges());
+    // Slate React throttles selection changes for 100 ms. Keep the selection,
+    // tap and next viewport's selection in separate gestures on WebKit.
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => getSelection()?.toString()), "Review");
+    await outsideTable.tap();
     await loc(".compact-selection").waitFor({ state: "hidden" });
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => getSelection()?.isCollapsed), true);
   }
   await choose("Review 重点");
   await loc(".compact-selection .doca-comment-trigger").tap();
@@ -294,6 +301,17 @@ try {
   await page.goto(origin + "/#/documents?from=dsh&layout=compact");
   await loc(".document-table-row").first().waitFor();
   await open();
+  // A fixed outline button must clear the text even when scrolling aligns
+  // the first line with the button.
+  const outline = loc(".outline-floating-toggle");
+  const launcher = await outline.boundingBox();
+  const heading = await loc(".editor-content").getByText("会议纪要", { exact: true }).first().boundingBox();
+  assert.ok(launcher && heading && launcher.width >= 24 && launcher.x >= 0);
+  assert.ok(launcher.x + launcher.width <= heading.x, "Outline overlaps the DSH text column");
+  await outline.tap();
+  await loc(".outline-drawer-panel").waitFor();
+  await page.keyboard.press("Escape");
+  await loc(".outline-drawer-panel").waitFor({ state: "hidden" });
   await choose("Agenda 讨论要点");
   assert.equal(
     await loc(

@@ -11,6 +11,7 @@ export function OutlineDrawer({
   navigate,
   hidden,
   always = false,
+  compactLauncher = false,
   keepOpenOnNavigate = false,
   restore,
   inlineAvailable,
@@ -21,6 +22,7 @@ export function OutlineDrawer({
   navigate: (id: string) => void;
   hidden: boolean;
   always?: boolean;
+  compactLauncher?: boolean;
   keepOpenOnNavigate?: boolean;
   restore?: () => void;
   inlineAvailable?: boolean;
@@ -83,6 +85,7 @@ export function OutlineDrawer({
     >
       <button
         className="outline-floating-toggle"
+        data-compact={compactLauncher || undefined}
         aria-label="展开文档导航"
         title="文档导航"
         aria-haspopup="dialog"
