@@ -7,13 +7,18 @@
 - 方案状态：备用方案
 - 当前产品接入：无
 - 当前正式 Logo：未修改
-- GitHub 仓库头像：使用 `canonical/doca-github.png`，需要在 GitHub 仓库设置中上传
+- GitHub 组织头像：已使用 `canonical/doca-github.png` 更新 `workhold` 组织头像
+- GitHub Social preview：已配置 `canonical/doca-social-preview.png`，用于仓库分享链接预览
+
+GitHub 的仓库设置页在上传完成回调中出现前端报错，页面可能仍显示上传入口。服务器端的 `og:image` 已指向 GitHub 的仓库存储图，并与本地 PNG 的 SHA-256 一致。
 
 ## 文件
 
 - `canonical/doca-mark.svg`：唯一矢量源文件
 - `canonical/doca-mark-1024.png`、`2048`、`4096`：高清导出
 - `canonical/doca-github.png`：512×512 GitHub 头像
+- `canonical/doca-social-preview.png`：1280×640 GitHub Social preview 横幅
+- `canonical/doca-social-preview.svg`：Social preview 矢量源文件
 - `web/favicon.svg`
 - `docs/doca-logo.svg`、`docs/doca-mark.svg`、`docs/doca-github.png`
 - `browser-extension/icon.svg`、`icon.png`
