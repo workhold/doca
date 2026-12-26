@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="pb-title pb-desc">
+  <title id="pb-title">Doca</title>
+  <desc id="pb-desc">A clean symmetrical open book with a flush mint-aqua spine on a deep indigo-to-violet gradient.</desc>
+  <defs>
+    <clipPath id="pb-tile-clip">
+      <path d="M 256 16 C 376 16 426 16 461 51 C 496 86 496 136 496 256 C 496 376 496 426 461 461 C 426 496 376 496 256 496 C 136 496 86 496 51 461 C 16 426 16 376 16 256 C 16 136 16 86 51 51 C 86 16 136 16 256 16 Z"/>
+    </clipPath>
+    <linearGradient id="pb-bg" x1="48" y1="24" x2="464" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131E54"/>
+      <stop offset="48%" stop-color="#3548D6"/>
+      <stop offset="100%" stop-color="#792BE8"/>
+    </linearGradient>
+    <radialGradient id="pb-sky" cx="22%" cy="16%" r="62%" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#60A5FA" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#131E54" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pb-violet" cx="86%" cy="88%" r="58%" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.26"/>
+      <stop offset="58%" stop-color="#792BE8" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#792BE8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pb-rim" x1="256" y1="18" x2="256" y2="494" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20"/>
+      <stop offset="46%" stop-color="#E0E7FF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="pb-spine" x1="256" y1="160" x2="256" y2="375" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#66F2D9"/>
+      <stop offset="52%" stop-color="#4FE3CA"/>
+      <stop offset="100%" stop-color="#38D4C5"/>
+    </linearGradient>
+    <linearGradient id="pb-page-left" x1="104" y1="142" x2="245" y2="366" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="76%" stop-color="#FAFBFD"/>
+      <stop offset="100%" stop-color="#F2F6FF"/>
+    </linearGradient>
+    <linearGradient id="pb-page-right" x1="267" y1="142" x2="408" y2="366" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2F6FF"/>
+      <stop offset="68%" stop-color="#E8EEFC"/>
+      <stop offset="100%" stop-color="#DCE6FF"/>
+    </linearGradient>
+    <linearGradient id="pb-gutter-left" x1="227" y1="256" x2="245" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="pb-gutter-right" x1="267" y1="256" x2="287" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="pb-left-clip">
+      <path d="M 104 166 Q 104 148 122 144 C 166 134 212 140 245 160 L 245 366 C 212 342 166 340 122 352 Q 104 356 104 338 Z"/>
+    </clipPath>
+    <clipPath id="pb-right-clip">
+      <path d="M 408 166 Q 408 148 390 144 C 346 134 300 140 267 160 L 267 366 C 300 342 346 340 390 352 Q 408 356 408 338 Z"/>
+    </clipPath>
+    <filter id="pb-shadow" x="-28%" y="-28%" width="156%" height="168%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14" result="blur"/>
+      <feOffset dx="0" dy="14" in="blur" result="off"/>
+      <feFlood flood-color="#0B123A" flood-opacity="0.22" result="col"/>
+      <feComposite in="col" in2="off" operator="in" result="sh"/>
+      <feMerge>
+        <feMergeNode in="sh"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#pb-tile-clip)">
+    <rect x="16" y="16" width="480" height="480" fill="url(#pb-bg)"/>
+    <rect x="16" y="16" width="480" height="480" fill="url(#pb-sky)"/>
+    <rect x="16" y="16" width="480" height="480" fill="url(#pb-violet)"/>
+    <g>
+      <!-- Unified single cast shadow underneath the whole book silhouette -->
+      <path d="M 104 166 Q 104 148 122 144 C 166 134 212 140 245 160 L 256 169 L 267 160 C 300 140 346 134 390 144 Q 408 148 408 166 L 408 338 Q 408 356 390 352 C 346 340 300 342 267 366 C 262 372 258.5 374.5 256 374.5 C 253.5 374.5 250 372 245 366 C 212 342 166 340 122 352 Q 104 356 104 338 Z" fill="#FFFFFF" filter="url(#pb-shadow)"/>
+
+      <!-- Flush mint-aqua spine with 1.5px under-page overlap for zero AA hairline seams -->
+      <path d="M 243 160 C 248 162 252 166 256 170 C 260 166 264 162 269 160 L 269 364 C 269 368 266 371 262 374 C 258 377 254 377 250 374 C 246 371 243 368 243 364 Z" fill="url(#pb-spine)"/>
+      <rect x="250.5" y="170" width="4" height="196" rx="2" fill="#ECFEFF" fill-opacity="0.34"/>
+
+      <!-- Left page -->
+      <path d="M 104 166 Q 104 148 122 144 C 166 134 212 140 245 160 L 245 366 C 212 342 166 340 122 352 Q 104 356 104 338 Z" fill="url(#pb-page-left)"/>
+      <g clip-path="url(#pb-left-clip)">
+        <rect x="227" y="136" width="19" height="236" fill="url(#pb-gutter-left)"/>
+        <path d="M 104 166 Q 104 148 122 144 C 166 134 212 140 245 160" fill="none" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="2.4"/>
+      </g>
+
+      <!-- Right page (exact mirror around x=256) -->
+      <path d="M 408 166 Q 408 148 390 144 C 346 134 300 140 267 160 L 267 366 C 300 342 346 340 390 352 Q 408 356 408 338 Z" fill="url(#pb-page-right)"/>
+      <g clip-path="url(#pb-right-clip)">
+        <rect x="266" y="136" width="21" height="236" fill="url(#pb-gutter-right)"/>
+        <path d="M 408 166 Q 408 148 390 144 C 346 134 300 140 267 160" fill="none" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="2"/>
+      </g>
+    </g>
+  </g>
+  <path d="M 256 18 C 374 18 424 18 459 53 C 494 88 494 138 494 256 C 494 374 494 424 459 459 C 424 494 374 494 256 494 C 138 494 88 494 53 459 C 18 424 18 374 18 256 C 18 138 18 88 53 53 C 88 18 138 18 256 18 Z" fill="none" stroke="url(#pb-rim)" stroke-width="2.5"/>
+</svg>
