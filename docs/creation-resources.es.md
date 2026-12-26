@@ -20,6 +20,8 @@ Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.j
 
 <a id="services-and-public-boundary"></a>
 
+En los ajustes del sitio, los administradores pueden revisar un archivo de Office, comprobar la compatibilidad y publicarlo con el complemento de recursos oficial 0.1.6. Si está disponible, pueden elegirlo como predeterminado. Un conflicto conserva la plantilla publicada. Para importar por lotes, usa el [comando del servidor](../apps/server/src/bootstrap/office-templates/README.md).
+
 ## Servicios y límites públicos
 
 Importación `templatesServiceToken` (`templates.v1`), `materialsServiceToken` (`materials.v2`), y tipos de proveedor/consumidor de `@smartdoca/plugin-sdk/creation-resources`. Declarar un rango mínimo actual de SDK, como `^0.1.9` y inyectar a través de `injections.required`. Los contratos ligeros se encuentran en plugin-contracts; los servicios host se encuentran en el módulo creation-resources del core.

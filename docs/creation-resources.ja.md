@@ -20,6 +20,8 @@ Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.j
 
 <a id="services-and-public-boundary"></a>
 
+サイト設定から管理者が Office ファイルをプレビューし、互換性を確認して公式リソースプラグイン 0.1.6 に公開できます。対応サイトでは既定にも設定できます。設定が競合しても公開済みのテンプレートは残ります。一括処理は[サーバーコマンド](../apps/server/src/bootstrap/office-templates/README.md)を参照してください。
+
 ## サービスと公共境界
 
 輸入 `templatesServiceToken` (`templates.v1`), `materialsServiceToken` (`materials.v2`）、およびプロバイダ/消費者タイプ `@smartdoca/plugin-sdk/creation-resources`。現在の最小SDK範囲を宣言する、例えば `^0.1.9` そして、注入する `injections.required`軽量コントラクトはプラグインコントラクトに存在し、ホストサービスはコアの創造リソースモジュールに存在する。

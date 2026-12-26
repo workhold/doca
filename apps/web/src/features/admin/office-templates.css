@@ -1,0 +1,181 @@
+.office-import .office-heading,
+.office-preview-bar,
+.office-success,
+.office-checks h4,
+.office-success h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.office-heading,
+.office-preview-bar {
+  justify-content: space-between;
+}
+.office-import h3,
+.office-checks h4 {
+  margin: 0;
+  font-size: 16px;
+}
+.office-heading p {
+  margin: 6px 0 0;
+}
+.office-heading button,
+.office-preview-bar button {
+  flex: none;
+}
+.office-drop,
+.office-success {
+  margin-top: 22px;
+  padding: 46px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: light-dark(#f8faff, #202632);
+  border: 1px dashed light-dark(#c3d2f0, #405478);
+  border-radius: 10px;
+  gap: 12px;
+}
+.office-drop {
+  flex-direction: column;
+  text-align: center;
+}
+.office-drop svg,
+.office-success svg {
+  color: var(--brand);
+}
+.office-drop button {
+  margin-top: 6px;
+}
+.office-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(238px, 30%);
+  gap: 22px;
+  align-items: start;
+  margin-top: 22px;
+}
+.office-document {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  min-width: 0;
+}
+.office-preview-bar {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.office-preview-bar strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.office-preview-bar button {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+}
+.office-surface {
+  height: clamp(380px, 56vh, 620px);
+  overflow: auto;
+  position: relative;
+  isolation: isolate;
+}
+.office-surface > .template-surface,
+.office-surface > .history-editor-preview {
+  height: 100%;
+  min-width: 0;
+}
+.office-surface > .history-editor-preview {
+  overflow: auto;
+}
+.office-surface > img {
+  display: block;
+  width: 100%;
+}
+.office-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.office-checks p,
+.office-checks ul,
+.office-import .office-default {
+  margin: 0;
+}
+.office-checks ul {
+  padding-left: 21px;
+  max-height: 240px;
+  overflow: auto;
+}
+.office-checks li + li {
+  margin-top: 9px;
+}
+.office-checks li::marker {
+  color: light-dark(#a96606, #efbd73);
+}
+.office-import .office-warning {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: light-dark(#fff6e7, #453723);
+  color: light-dark(#874904, #ffd392);
+}
+.office-import .office-default {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.office-import .office-default input {
+  flex: none;
+  margin: 4px 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
+}
+.office-default small {
+  display: block;
+  margin-top: 4px;
+}
+.office-import .office-success {
+  border-style: solid;
+  padding: 22px;
+  gap: 24px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.office-success img {
+  width: min(210px, 100%);
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.office-success div {
+  min-width: min(220px, 100%);
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.office-review.is-expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+.office-review.is-expanded .office-surface {
+  height: 72vh;
+}
+@media (max-width: 1080px) {
+  .office-review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .office-import .office-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .office-surface {
+    height: 400px;
+  }
+  .office-import {
+    padding: 14px;
+  }
+}

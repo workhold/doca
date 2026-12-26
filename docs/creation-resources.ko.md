@@ -20,6 +20,8 @@ Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.j
 
 <a id="services-and-public-boundary"></a>
 
+관리자는 사이트 설정에서 Office 파일을 미리 보고 호환성을 확인한 다음 공식 리소스 플러그인 0.1.6에 게시할 수 있습니다. 지원되는 경우 기본값으로 설정할 수 있으며 충돌 시 게시된 서식 파일은 유지됩니다. 일괄 처리는 [서버 명령](../apps/server/src/bootstrap/office-templates/README.md)을 참조하세요.
+
 ## 서비스 및 공공 경계
 
 수입 `templatesServiceToken` (`templates.v1`), `materialsServiceToken` (`materials.v2`), 그리고 공급자/소비자 유형 `@smartdoca/plugin-sdk/creation-resources`현재의 최소 SDK 범위를 명시하세요. `^0.1.9` 그리고 주입하여 `injections.required`경량 계약은 플러그인-계약에 존재하며, 호스팅 서비스는 코어의 생성-리소스 모듈에 존재합니다.

@@ -25,6 +25,8 @@ An administrator can import a downloaded JSON release or a local file. The versi
 
 For custom packs follow the [contributor guide](https://github.com/workhold/doca-templates/blob/main/CONTRIBUTING.md). Check the v1 envelope, limits and native content if a file is rejected. Each serialized body is limited to 760 KiB and Markdown text to 512 KiB.
 
+In **Site and services → Enterprise templates**, administrators can review one PPTX, DOCX or XLSX (up to 30 MiB), inspect compatibility warnings and explicitly publish to the official resources plugin 0.1.6 system library. Cancelling before publication creates no templates or materials. If site defaults are supported, administrators can opt in to set the published revision as default. A configuration conflict leaves the template published. See the [server command](../apps/server/src/bootstrap/office-templates/README.md) for batch imports.
+
 ## Services and public boundary
 
 Import `templatesServiceToken` (`templates.v1`), `materialsServiceToken` (`materials.v2`), and provider/consumer types from `@smartdoca/plugin-sdk/creation-resources`. Declare a current minimum SDK range such as `^0.1.9` and inject through `injections.required`. Lightweight contracts live in plugin-contracts; host services live in core's creation-resources module.

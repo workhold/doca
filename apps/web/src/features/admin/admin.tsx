@@ -10,6 +10,7 @@ import {
 } from "@web/shared/utils/system-labels.js";
 import { defaultLocale, htmlLang, localeLabel, locales } from "@doca/i18n";
 import { AIAdmin } from "@web/features/ai/ai-admin.js";
+import { OfficeTemplates } from "./office-templates.js";
 import { UploadSettings } from "./upload-settings.js";
 import { TemplateManager } from "../creation-resources/template-library.js";
 import { RegistrationReviews } from "@web/features/admin/registration-reviews.js";
@@ -190,6 +191,7 @@ const sectionGroups: {
 const sections = sectionGroups.flatMap((g) => g.items);
 const platformSections: [string, MessageKey][] = [
   ["general", "admin.siteInfo"],
+  ["templates", "office.templates"],
   ["cards", "admin.experience"],
   ["storage", "admin.files"],
   ["search", "admin.search"],
@@ -947,6 +949,7 @@ export function Admin({
                 </form>
                 </>
               )}
+              {platformTab === "templates" && <OfficeTemplates />}
               {platformTab === "cards" && <UserCardSettings />}
               {platformTab === "storage" && <StorageSettings />}
               {platformTab === "search" && <SearchSettings />}

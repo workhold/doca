@@ -79,12 +79,14 @@ const canvasResources: CanvasEditorResources = {
 export function TemplateSurface({
   format,
   content,
+  resolveAssetUrl,
   readOnly = false,
   onContent,
 }: {
   format: Resource["format"];
   content: unknown;
   readOnly?: boolean;
+  resolveAssetUrl?: (id: string) => string;
   onContent?: (read: () => Promise<unknown>) => void;
 }) {
   if (format === "markdown")
@@ -98,6 +100,7 @@ export function TemplateSurface({
   if (format === "rich_text")
     return (
       <RichSurface
+        resolveAssetUrl={resolveAssetUrl}
         content={
           Array.isArray(content)
             ? (content as EditorValue)
@@ -124,7 +127,7 @@ export function TemplateSurface({
       />
     );
   return (
-    <SlideSurface content={content} readOnly={readOnly} onContent={onContent} />
+    <SlideSurface resolveAssetUrl={resolveAssetUrl} content={content} readOnly={readOnly} onContent={onContent} />
   );
 }
 
@@ -156,11 +159,13 @@ function MarkdownSurface({
 
 function RichSurface({
   content,
+  resolveAssetUrl,
   readOnly,
   onContent,
 }: {
   content: EditorValue;
   readOnly: boolean;
+  resolveAssetUrl?: (id: string) => string;
   onContent?: (read: () => Promise<unknown>) => void;
 }) {
   const { locale } = useI18n();
@@ -169,7 +174,7 @@ function RichSurface({
   useEffect(() => {
     onContent?.(() => Promise.resolve(handle.current?.getValue() ?? content));
   }, [onContent, content]);
-  if (readOnly) return <VersionPreview value={content} />;
+  if (readOnly) return <VersionPreview value={content} resolveAssetUrl={resolveAssetUrl} />;
   return (
     <div className="template-rich">
       <RichTextEditor colorMode={colorMode}
@@ -341,11 +346,13 @@ function CanvasSurface({
 
 function SlideSurface({
   content,
+  resolveAssetUrl,
   readOnly,
   onContent,
 }: {
   content: unknown;
   readOnly: boolean;
+  resolveAssetUrl?: (id: string) => string;
   onContent?: (read: () => Promise<unknown>) => void;
 }) {
   const { locale } = useI18n();
@@ -377,7 +384,7 @@ function SlideSurface({
           chrome="embedded"
           readOnly={readOnly}
           resources={{
-            resolveUrl: () => "",
+            resolveUrl: resolveAssetUrl ?? (() => ""),
             uploadImage: denyUpload,
           }}
         />

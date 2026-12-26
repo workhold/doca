@@ -43,6 +43,7 @@ import {
 } from "../routes/admin-users.js";
 import { registerAccounts } from "../routes/accounts.js";
 import { registerResourceHandover } from "../routes/resource-handover.js";
+import { registerOfficeReview } from "../routes/office-review.js";
 import { registerAdminDocumentView } from "../routes/admin-document-view.js";
 import { type MessagingRuntime } from "../adapters/messaging.js";
 import {
@@ -599,6 +600,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
   const search = pluginComposition.search;
   registerProfiles(api, db, authenticated);
   registerAssets(api, db, authenticated, actor, admin, runtime.storage, limit);
+  registerOfficeReview(api, admin);
   registerAdminDocumentView(api, db, admin, runtime.storage);
   registerSiteBranding(api, db, admin);
   registerBrowserClipper(api, db, authenticated, origin.origin, runtime.storage, realtime.documentChanged, limit);

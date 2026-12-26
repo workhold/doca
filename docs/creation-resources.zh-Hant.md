@@ -20,6 +20,8 @@ Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.j
 
 <a id="服务与公共边界"></a>
 
+管理員可在「網站與服務 → 企業範本」預覽 PPTX、DOCX 或 XLSX，檢查相容性後發佈至官方資源外掛 0.1.6 的系統庫。若支援預設範本，可勾選設為預設。設定衝突時保留已發佈的範本。批次匯入見[伺服器命令](../apps/server/src/bootstrap/office-templates/README.md)。
+
 ## 服務與公共邊界
 
 从 `@smartdoca/plugin-sdk/creation-resources` 匯入 `templatesServiceToken` (`templates.v1`)、`materialsServiceToken` (`materials.v2`) 及提供者/消費者型別。在 manifest 宣告包含當前修訂的最低 SDK 版本 `^0.1.9`，透過 `injections.required` 注入。輕量資料契約在 plugin-contracts；宿主業務服務在 core 的 creation-resources 模組。

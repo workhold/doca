@@ -20,6 +20,8 @@ Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.j
 
 <a id="services-and-public-boundary"></a>
 
+Dans les paramètres du site, les administrateurs peuvent prévisualiser un fichier Office, vérifier sa compatibilité et publier le modèle via le module officiel de ressources 0.1.6. Si disponible, le réglage par défaut est facultatif. Un conflit conserve le modèle publié. Pour les lots, utilisez la [commande serveur](../apps/server/src/bootstrap/office-templates/README.md).
+
 ## Services et frontières publiques
 
 Importation `templatesServiceToken` (`templates.v1`), `materialsServiceToken` (`materials.v2`), et les types fournisseur/consommateur `@smartdoca/plugin-sdk/creation-resources`Déclarer une plage actuelle minimale de SDK, par exemple `^0.1.9` et injecter par le biais de `injections.required`. Les contrats légers se trouvent dans plugin-contracts ; les services hôtes se trouvent dans le module creation-resources du core.

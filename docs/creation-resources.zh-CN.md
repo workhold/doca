@@ -25,6 +25,8 @@ Web 登录后使用 /api/v1/template-library/ 下的 POST 接口。list 按 pers
 
 自行补充模板请参阅[制作与投稿指南](https://github.com/workhold/doca-templates/blob/main/CONTRIBUTING.md)。导入失败时请检查包版本、条数、体积、素材引用和原生正文格式。单项正文序列化后上限为 760 KiB，Markdown 文本上限为 512 KiB。
 
+管理员在“站点与服务 → 企业模板”选择 PPTX、DOCX 或 XLSX（每次一份，最大 30 MiB）。检查只读预览和兼容性提示，确认后发布到官方资源插件 0.1.6 的系统库。发布前取消不会写入模板或素材。站点支持默认模板设置时，可勾选同时设为默认。若设置发生冲突，已发布的模板会保留，请在站点信息中核对当前配置。批量导入见[服务端导入命令](../apps/server/src/bootstrap/office-templates/README.md)。
+
 ## 服务与公共边界
 
 从 `@smartdoca/plugin-sdk/creation-resources` 导入 `templatesServiceToken` (`templates.v1`)、`materialsServiceToken` (`materials.v2`) 及提供者/消费者类型。在 manifest 声明包含当前修订的最低 SDK 版本 `^0.1.9`，通过 `injections.required` 注入。轻量数据契约在 plugin-contracts；宿主业务服务在 core 的 creation-resources 模块。

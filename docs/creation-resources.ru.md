@@ -20,6 +20,8 @@ Doca 0.3.38 · v1.0.0 · `doca-templates.json` · `sha256sum -c doca-templates.j
 
 <a id="services-and-public-boundary"></a>
 
+В настройках сайта администратор может просмотреть файл Office, проверить совместимость и опубликовать шаблон через официальный плагин ресурсов 0.1.6. Если поддерживается, шаблон можно выбрать по умолчанию. При конфликте публикация сохраняется. Для пакетного импорта используйте [серверную команду](../apps/server/src/bootstrap/office-templates/README.md).
+
 ## Службы и общественные границы
 
 Импорт `templatesServiceToken` (`templates.v1`), `materialsServiceToken` (`materials.v2`, а также типы поставщиков/потребителей `@smartdoca/plugin-sdk/creation-resources`Объявить текущий минимальный диапазон SDK, например `^0.1.9` и вводить через `injections.required`Легкие контракты находятся в плагин-контрактах; сервисы хостинга находятся в модуле creation-resources ядра.
