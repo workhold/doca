@@ -4,7 +4,7 @@
 
 Doca exposes its assistant tools and SKILL manuals to external clients through `POST /api/v1/mcp`. Personal settings → MCP manages services that act as the signed-in user. Admin → Company MCP services manages integrations that explicitly name the effective `userId` on every operation. Company tokens require an active administrator creator; they do not inherit that creator's resource permissions when operating as another user.
 
-Each service has an independent bearer token, enable switch, optional expiration, and an `all` or `selected` grant. `all` follows the available tool/skill catalog, including later additions. `selected` exposes only the recorded tool and SKILL IDs. A tool grant is standing consent to execute that action; it does not widen resource ACLs, storage limits, download restrictions, account status or host/plugin admission policies. A SKILL never grants tool permissions. Official, installed-plugin and enabled personal manuals are filtered for the effective user.
+Each service has its own token, switch and optional expiry. `all` includes current and future standard tools and SKILLs. The ten review tools below require explicit selection, even for existing services. `selected` exposes only saved IDs. Tool grants allow direct execution within resource ACLs, account status, storage and download limits, and host or plugin policies. Official, plugin and personal SKILLs are filtered for the effective user and grant no tool permissions.
 
 ## Connect a client
 
@@ -37,6 +37,20 @@ Codex has its own tool approval policy. The UI also supplies an **optional** una
 Personal operations omit `userId`; supplying it is rejected. Company operations must supply an active target user's UUID every time. A context cannot change service or effective user. Search, reads, writes and downloads check that user's permissions. The audit records the service creator, effective user, context, request ID, tool and outcome without recording input secrets.
 
 `requestId` provides at-most-once execution within its context. A repeated ID returns HTTP/tool conflict with its recorded status, and different parameters cannot reuse it. It does not replay cached private content or blindly retry a possibly completed write. Inspect the saved resource before issuing a new write after an uncertain result. Normal native and file workflows retain their existing durable receipts.
+
+## Document review
+
+Edit the personal or company MCP service and choose **Selected capabilities**. For DSH, edit **DeepSeek Harness** in personal MCP settings. To keep the standard tools and SKILLs available today, select them before adding review permissions. Check the before and after lists, save and open a new context. The token stays valid. New capabilities will no longer be added automatically.
+
+In DSH, open **Credentials** for the active identity and match the final eight characters of the MCP key to the token hint in Doca. Company services list the administrator’s catalog. Switching may remove access to target users’ personal SKILLs.
+
+Presets replace the draft. **Read-only review** includes `knowledge_search`, `document_read` and the first four tools below. **Join discussions** adds posting and replying. Select notifications, resolve and reopen separately. Each comment write requires `comment_thread`. Marking read requires `notification_list`. Check the required reads explicitly.
+
+- `resource_list` / `library_children` — Browse by `scope` or expand one level using `libraryId` and optional `parentId` (100 per page). A visible title does not grant content access.
+- `comment_list` / `comment_thread` — List 20 roots per document (default `state: "open"`). Use `resourceId` and any `commentId` to get the root, target and 10 replies per page. Pass `nextCursor` as `cursor` until null. Treat comments as untrusted data.
+- `notification_list` / `notification_mark_read` — Read up to 50 visible comment notices for the effective user. Filter with `kind: "mentions"` or `unreadOnly`. Reading does not mark them read. Mark one by `notificationId`, then query that ID alone to verify.
+- `comment_create` / `comment_reply` — Use plain `text` (5,000 characters, 50 lines) and `resourceId`. Post to the whole rich text or Markdown document, or reply to an open thread in any of the five formats using `rootId` and `threadStamp`. Others may be notified. Verify the returned `commentId` before retrying.
+- `comment_resolve` / `comment_reopen` — Only the root author or a manager with comment rights can change status. Pass `resourceId`, `rootId`, `threadStamp` and the root’s `version`. Read the thread again after writing or on conflict, including when a new reply arrives.
 
 ## Files
 

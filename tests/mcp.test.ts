@@ -8,6 +8,8 @@ import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { createContent } from "@core/workflows/resources.js";
 import { readAIDocument } from "@core/workflows/ai-documents.js";
 import { storageRuntime } from "@server/adapters/storage.js";
+import { createMcpRuntime } from "@server/services/ai/mcp-runtime.js";
+import { activeMcpService } from "@server/services/ai/mcp-access.js";
 import { createApp } from "@server/app/create-app.js";
 import type { DB } from "@db/index.js";
 import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
@@ -955,4 +957,254 @@ it("excludes retained historical MCP conversations without converting or deletin
   expect((await request("POST", `/ai/sessions/${chat.id}/messages`, {})).statusCode).toBe(404);
   expect((await request("GET", "/me/mcp-executions")).json()).toEqual([]);
   expect(await db.selectFrom("ai_sessions").selectAll().execute()).toEqual(before);
+});
+
+const reviewIds = [
+  "resource_list", "library_children", "comment_list", "comment_thread", "notification_list",
+  "comment_create", "comment_reply", "comment_resolve", "comment_reopen", "notification_mark_read",
+];
+
+it("reserves review tools for explicit selected grants, including discovery and description", async () => {
+  const list = await request("GET", "/me/mcp-services/catalog");
+  expect(list.json().tools.map((t: any) => t.id)).toEqual(expect.arrayContaining(reviewIds));
+  for (const settings of [{}, { grantMode: "selected", toolIds: ["document_read"] }]) {
+    const { token } = await service("personal", settings);
+    const ctx = await rpc(token, "doca_tools", { purpose: "ordinary documents" });
+    expect(ctx.tools.filter((t: any) => reviewIds.includes(t.id))).toHaveLength(0);
+    for (const id of reviewIds) {
+      const desc = await rpc(token, "doca_describe_tools", { contextId: ctx.contextId, tools: [id] });
+      expect(desc.error.status).toBe(403);
+      expect((await call(token, ctx.contextId, id, {})).error.status).toBe(403);
+    }
+  }
+  for (const tool of reviewIds.slice(5)) {
+    const invalid = await request("POST", "/me/mcp-services", { ...all, grantMode: "selected", toolIds: [tool] });
+    expect(invalid.statusCode).toBe(400);
+  }
+});
+
+it("opts in on the same credential, reads a directory and verifies discussion writes and conflicts", async () => {
+  const { service: current, token } = await service();
+  const original = await rpc(token, "doca_tools", { purpose: "before opt-in" });
+  const update = await request("PUT", "/me/mcp-services/" + current.id, {
+    ...all, grantMode: "selected", toolIds: reviewIds, revision: current.revision,
+  });
+  expect(update.statusCode, update.body).toBe(200);
+  expect((await call(token, original.contextId, "resource_list", { scope: "mine" })).error.status).toBe(404);
+  const ctx = await rpc(token, "doca_tools", { purpose: "review discussion" });
+  expect(ctx.tools.map((t: any) => t.id).sort()).toEqual([...reviewIds].sort());
+  const described = await rpc(token, "doca_describe_tools", { contextId: ctx.contextId, tools: ["comment_reply"] });
+  expect(described[0].inputSchema.required).toContain("threadStamp");
+  const content = createContent(db);
+  const library = await content.create(owner, { kind: "library", format: "rich_text", title: "Review" });
+  const doc = await content.create(owner, { kind: "document", format: "markdown", libraryId: library.id, title: "Proposal", markdown: "# Proposal\n\nNot in metadata" });
+  const invoke = (id: string, input: Record<string, unknown>, requestId = randomUUID()) =>
+    call(token, ctx.contextId, id, input, undefined, requestId);
+  const libraries = await invoke("resource_list", { scope: "libraries", q: "Review" });
+  expect(libraries.items.map((r: any) => r.id)).toContain(library.id);
+  const page = await invoke("library_children", { libraryId: library.id });
+  expect(page.items[0]).toMatchObject({ id: doc.id, title: "Proposal", hasChildren: false });
+  expect(JSON.stringify(page)).not.toContain("Not in metadata");
+  const personal = await content.create(owner, {
+    kind: "document", format: "markdown", title: "Personal", markdown: "# Personal\n\nNot in metadata",
+  });
+  const visible = await invoke("resource_list", { scope: "mine", q: "Personal" });
+  expect(visible.items.map((r: any) => r.id)).toContain(personal.id);
+  const hidden = await invoke("resource_list", { scope: "mine", q: "Not in metadata" });
+  expect(hidden.items).toHaveLength(0);
+  const resourceId = doc.id;
+  expect((await invoke("comment_create", { resourceId, text: "hidden", anchor: "{}" })).error.status).toBe(400);
+  const root = await invoke("comment_create", { resourceId, text: "Please review" });
+  const target = { resourceId, commentId: root.commentId };
+  const thread = await invoke("comment_thread", target);
+  expect(thread.root.text).toBe("Please review");
+  const requestId = randomUUID();
+  const mutation = { resourceId, rootId: root.commentId, threadStamp: thread.threadStamp };
+  const input = { ...mutation, text: "Reply exactly once" };
+  const reply = await invoke("comment_reply", input, requestId);
+  expect(reply.rootId).toBe(root.commentId);
+  expect((await invoke("comment_reply", input, requestId)).error.status).toBe(409);
+  expect((await invoke("comment_resolve", { ...mutation, version: thread.root.version })).error.status).toBe(409);
+  const next = await invoke("comment_thread", { resourceId, commentId: reply.commentId });
+  expect(next.replies).toHaveLength(1);
+  expect(next.target.text).toBe(input.text);
+  const closed = await invoke("comment_resolve", { ...mutation, version: next.root.version, threadStamp: next.threadStamp });
+  expect(closed.resolved).toBe(true);
+  expect((await invoke("comment_list", { resourceId, state: "open" })).items).toEqual([]);
+  const resolved = await invoke("comment_thread", target);
+  const reopened = await invoke("comment_reopen", { ...mutation, version: resolved.root.version, threadStamp: resolved.threadStamp });
+  expect(reopened.resolved).toBe(false);
+  expect((await invoke("notification_list", {})).items).toEqual([]);
+  expect((await invoke("notification_mark_read", { notificationId: randomUUID() })).error).toBeTruthy();
+  expect((await content.commentPage(owner, resourceId)).items.map((r) => r.body)).toContain(input.text);
+});
+
+it("uses the delegated identity for review tools and rejects changed grants and cancelled tasks", async () => {
+  const { token, service: current } = await service("admin", { grantMode: "selected", toolIds: reviewIds });
+  const open = (userId: string) => rpc(token, "doca_tools", { userId, purpose: "review private discussion" });
+  const delegated = await open(other.id);
+  const doc = await createContent(db).create(owner, { kind: "document", format: "rich_text", title: "Owner only" });
+  const target = { resourceId: doc.id, text: "must not be saved" };
+  expect((await call(token, delegated.contextId, "comment_create", target, other.id)).error.status).toBe(404);
+  expect((await call(token, delegated.contextId, "comment_create", target, owner.id)).error.status).toBe(404);
+  const mine = await open(owner.id);
+  await db.updateTable("ai_jobs").set({ cancelled: 1 }).where("id", "=", mine.taskId).execute();
+  expect((await call(token, mine.contextId, "comment_create", target, owner.id)).error.status).toBe(409);
+  const stale = await open(owner.id);
+  await db.updateTable("mcp_services").set({ revision: current.revision + 1 }).where("id", "=", current.id).execute();
+  expect((await call(token, stale.contextId, "comment_create", target, owner.id)).error.status).toBe(404);
+  expect((await createContent(db).commentPage(owner, doc.id)).items).toHaveLength(0);
+});
+
+it("invalidates open document and recipient clients after MCP commits without replaying editor state", async () => {
+  const content = createContent(db);
+  const doc = await content.create(owner, { kind: "document", format: "rich_text", title: "Review pushes" });
+  await content.permissions(owner, doc.id, {
+    version: doc.version,
+    accessMode: "custom",
+    visibility: "invited",
+    grants: [{ userId: other.id, role: "commenter" }],
+  });
+  const { token } = await service("admin", { grantMode: "selected", toolIds: reviewIds });
+  const writer = await rpc(token, "doca_tools", { purpose: "Discuss", userId: other.id });
+  const reader = await rpc(token, "doca_tools", { purpose: "Inspect notices", userId: owner.id });
+  const login = await request("POST", "/auth/login", { login: "other", password }, "");
+  const listen = async (session: string) => {
+    const headers = { host: "localhost:39471", origin, cookie: session };
+    const socket = await app.injectWS("/api/v1/ws", { headers, rawHeaders: Object.entries(headers).flat() });
+    const messages: { type: string; room?: string }[] = [];
+    socket.on("message", (raw) => messages.push(JSON.parse(String(raw))));
+    return { socket, messages };
+  };
+  const recipient = await listen(cookie);
+  const editor = await listen(String(login.headers["set-cookie"]).split(";")[0]!);
+  try {
+    editor.socket.send(JSON.stringify({
+      type: "join", room: doc.id, id: "review", protocolVersion: 1, codec: "slate-kit", schemaVersion: 3,
+    }));
+    const saw = (type: string) => editor.messages.some((m) => m.type === type);
+    await expect.poll(() => saw("sync-response")).toBe(true);
+    editor.messages.length = recipient.messages.length = 0;
+
+    const sent = await call(token, writer.contextId, "comment_create", {
+      resourceId: doc.id, text: "Only in the discussion",
+    }, other.id);
+    expect(sent.commentId).toBeTruthy();
+    await expect.poll(() => saw("document.changed")).toBe(true);
+    const notices = () => recipient.messages.filter((m) => m.type === "notifications.changed");
+    await expect.poll(() => notices().length).toBe(1);
+    expect(notices()).toEqual([{ type: "notifications.changed" }]);
+    expect(saw("sync-response")).toBe(false);
+    expect(JSON.stringify(editor.messages)).not.toContain("Only in the discussion");
+
+    const page = await call(token, reader.contextId, "notification_list", {}, owner.id);
+    expect(page.items).toMatchObject([{ commentId: sent.commentId, read: false }]);
+    const selection = { notificationId: page.items[0].notificationId };
+    const marked = await call(token, reader.contextId, "notification_mark_read", selection, owner.id);
+    expect(marked.changed).toBe(true);
+    await expect.poll(() => notices().length).toBe(2);
+    const readback = await call(token, reader.contextId, "notification_list", selection, owner.id);
+    expect(readback.items).toMatchObject([{ ...selection, read: true }]);
+  } finally {
+    recipient.socket.terminate();
+    editor.socket.terminate();
+  }
+});
+
+it("keeps a committed comment and its completed receipt when cancelled during realtime delivery", async () => {
+  const { service: initial } = await service("personal", {
+    grantMode: "selected", toolIds: ["comment_thread", "comment_create"],
+  });
+  const active = await activeMcpService(db, initial.id);
+  const doc = await createContent(db).create(owner, {
+    kind: "document", format: "rich_text", title: "Commit boundary",
+  });
+  let published = false;
+  const runtime = createMcpRuntime(db, {
+    externalTools: async () => ({
+      tools: [], skills: [], call: async () => { throw Error("Unexpected assistant call"); },
+    }),
+  }, undefined, async () => {
+    await runtime.invalidate(active.id);
+    published = true;
+  });
+  try {
+    const { contextId } = await runtime.open(active, owner, "commit boundary");
+    const request = randomUUID();
+    const { output } = await runtime.call(active, owner, contextId, "comment_create", {
+      resourceId: doc.id, text: "Committed before close",
+    }, request);
+    expect(published).toBe(true);
+    const page = await createContent(db).commentPage(owner, doc.id);
+    expect(page.items).toHaveLength(1);
+    expect(output).toMatchObject({ commentId: page.items[0]!.id });
+    expect(await db.selectFrom("mcp_tool_calls").select("status")
+      .where("context_id", "=", contextId).where("request_id", "=", request)
+      .executeTakeFirstOrThrow()).toEqual({ status: "completed" });
+  } finally {
+    await runtime.close();
+  }
+});
+
+it("pages restricted library outlines without granting access to the underlying documents or comments", async () => {
+  const content = createContent(db);
+  const library = await content.create(owner, { kind: "library", format: "rich_text", title: "Outline" });
+  const libraryId = library.id;
+  const doc = await content.create(owner, {
+    kind: "document", format: "markdown", libraryId, title: "Restricted", markdown: "# Restricted\n\nPrivate body",
+  });
+  await content.permissions(owner, libraryId, {
+    version: (await content.detail(owner, libraryId)).resource.version,
+    accessMode: "custom", grants: [{ userId: other.id, role: "reader", includeDescendants: true }],
+  });
+  await content.permissions(owner, doc.id, {
+    version: (await content.detail(owner, doc.id)).resource.version,
+    accessMode: "custom", grants: [],
+  });
+  const template = await db.selectFrom("resources").selectAll().where("id", "=", doc.id).executeTakeFirstOrThrow();
+  for (let i = 0; i < 4; i++)
+    await db.insertInto("resources").values(Array.from({ length: 25 }, () =>
+      ({ ...template, id: randomUUID(), tree_order: 99 }))).execute();
+  const { token } = await service("admin", { grantMode: "selected", toolIds: reviewIds });
+  const { contextId } = await rpc(token, "doca_tools", { purpose: "browse outline", userId: other.id });
+  const list = (extra: Record<string, unknown>) =>
+    call(token, contextId, "library_children", { libraryId, ...extra }, other.id);
+  const first = await list({});
+  expect(first.items).toHaveLength(100);
+  const second = await list({ cursor: first.nextCursor });
+  expect(second.nextCursor).toBeNull();
+  const items = first.items.concat(second.items);
+  expect(new Set(items.map((row: { id: string }) => row.id)).size).toBe(101);
+  expect(items.find((r: { id: string }) => r.id === doc.id)).toMatchObject({ restricted: true, role: "none" });
+  expect(JSON.stringify(items)).not.toContain("Private body");
+  expect((await list({ cursor: first.nextCursor, parentId: doc.id })).error.status).toBe(400);
+  const denied = await call(token, contextId, "comment_list", { resourceId: doc.id }, other.id);
+  expect(denied.error.status).toBe(404);
+});
+
+it("does not upgrade an open context when another instance edits grants during an assistant call", async () => {
+  const { service: initial } = await service();
+  const active = await activeMcpService(db, initial.id);
+  const runtime = createMcpRuntime(db, {
+    externalTools: async (_job, _signal, access) => ({
+      tools: [], skills: [],
+      call: async (id) => {
+        await db.updateTable("mcp_services").set({
+          revision: active.revision + 1, grant_mode: "selected",
+          tool_ids: JSON.stringify(["document_read", "comment_list"]),
+        }).where("id", "=", active.id).execute();
+        await access.authorize(id);
+        throw Error("An outdated context must not keep running");
+      },
+    }),
+  });
+  try {
+    const { contextId } = await runtime.open(active, owner, "read document");
+    await expect(runtime.call(active, owner, contextId, "document_read", {}, randomUUID()))
+      .rejects.toMatchObject({ status: 403 });
+    const updated = await activeMcpService(db, initial.id);
+    expect(() => runtime.describe(updated, owner, contextId, ["comment_list"])).toThrow(/unavailable/);
+  } finally {
+    await runtime.close();
+  }
 });

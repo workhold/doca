@@ -1,5 +1,5 @@
 import { htmlLang } from "@doca/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Copy, Plus, Plug, RefreshCw, ShieldCheck } from "lucide-react";
 import { Switch } from "antd";
 import { api } from "@web/shared/api.js";
@@ -8,6 +8,8 @@ import { Feedback } from "@web/shared/components/feedback.js";
 import { Select } from "@web/shared/components/select.js";
 import { Dialog } from "@web/features/documents/dialogs.js";
 import { mcpExamples } from "./mcp-examples.js";
+import { McpGrantPicker, type McpCatalog } from "./mcp-grant-picker.js";
+import { missingReviewReads } from "./mcp-grants.js";
 import "./mcp.css";
 
 type Service = {
@@ -23,10 +25,6 @@ type Service = {
   expires_at: string | null;
   revoked_at: string | null;
   revision: number;
-};
-type Catalog = {
-  tools: { id: string; description: string }[];
-  skills: { id: string; name: string; description: string }[];
 };
 type Execution = {
   id: string; purpose: string; service_name: string; status: string;
@@ -53,7 +51,7 @@ export function McpSettings({ admin = false }: { admin?: boolean }) {
   const [services, setServices] = useState<Service[]>([]),
     [endpoint, setEndpoint] = useState("");
   const [settings, setSettings] = useState({ enabled: false, revision: 0 });
-  const [catalog, setCatalog] = useState<Catalog>({ tools: [], skills: [] });
+  const [catalog, setCatalog] = useState<McpCatalog>({ tools: [], skills: [] });
   const [history, setHistory] = useState(false),
     [executions, setExecutions] = useState<Execution[] | null>(null),
     [detail, setDetail] = useState<ExecutionDetail | null>(null);
@@ -73,7 +71,7 @@ export function McpSettings({ admin = false }: { admin?: boolean }) {
   async function load() {
     const [data, capabilities, personal] = await Promise.all([
       api<{ endpoint: string; services: Service[] }>(base),
-      api<Catalog>(`${base}/catalog`),
+      api<McpCatalog>(`${base}/catalog`),
       admin ? Promise.resolve(null) : api<typeof settings>("/me/mcp"),
     ]);
     setServices(data.services);
@@ -230,6 +228,8 @@ export function McpSettings({ admin = false }: { admin?: boolean }) {
       </div>
     );
   }
+  const formId = useId();
+  const missing = form?.grantMode === "selected" ? missingReviewReads(form.toolIds) : [];
   const pending = services.filter((service) => !service.revoked_at);
   return (
     <section className="mcp-settings admin-card">
@@ -412,9 +412,11 @@ export function McpSettings({ admin = false }: { admin?: boolean }) {
           className="mcp-dialog"
         >
           <form
+            id={formId}
             className="mcp-form"
             onSubmit={(event) => {
               event.preventDefault();
+              if (missing.length) return;
               void act(async () => {
                 const { id, revision, ...draft } = form;
                 const body = {
@@ -462,6 +464,7 @@ export function McpSettings({ admin = false }: { admin?: boolean }) {
               {t("mcp.scope")}
               <Select
                 aria-label={t("mcp.scope")}
+                disabled={busy}
                 value={form.grantMode}
                 onChange={(event) =>
                   setForm({
@@ -478,42 +481,13 @@ export function McpSettings({ admin = false }: { admin?: boolean }) {
               {t(form.grantMode === "all" ? "mcp.allHelp" : "mcp.selectedHelp")}
             </p>
             {form.grantMode === "selected" && (
-              <div className="mcp-grants">
-                {(["tools", "skills"] as const).map((group) => {
-                  const key = group === "tools" ? "toolIds" : "skillIds";
-                  return (
-                    <fieldset key={group}>
-                      <legend>
-                        {t(group === "tools" ? "mcp.tools" : "mcp.skills")}
-                      </legend>
-                      <div>
-                        {catalog[group].map((item) => (
-                          <label className="mcp-grant" key={item.id}>
-                            <input
-                              type="checkbox"
-                              checked={form[key].includes(item.id)}
-                              onChange={(event) =>
-                                setForm({
-                                  ...form,
-                                  [key]: event.target.checked
-                                    ? [...form[key], item.id]
-                                    : form[key].filter((id) => id !== item.id),
-                                })
-                              }
-                            />
-                            <span>
-                              <strong>
-                                {"name" in item ? item.name : item.id}
-                              </strong>
-                              <small>{item.description}</small>
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                  );
-                })}
-              </div>
+              <McpGrantPicker
+                catalog={catalog}
+                previous={services.find((service) => service.id === form.id)}
+                value={form}
+                onChange={(next) => setForm({ ...form, ...next })}
+                disabled={busy}
+              />
             )}
             <label>
               {t("mcp.expiresOptional")}
@@ -525,28 +499,36 @@ export function McpSettings({ admin = false }: { admin?: boolean }) {
                 }
               />
             </label>
-            <div className="mcp-form-actions">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setForm(null)}
-              >
-                {t("common.cancel")}
-              </button>
-              <button
-                className="primary"
-                disabled={
-                  busy ||
-                  !form.name.trim() ||
-                  (form.grantMode === "selected" &&
-                    !form.toolIds.length &&
-                    !form.skillIds.length)
-                }
-              >
-                {t("mcp.save")}
-              </button>
-            </div>
           </form>
+          <footer className="mcp-form-actions">
+            {missing.length > 0 && (
+              <small role="alert" className="mcp-danger">
+                {t("mcp.review.required", { ids: missing.join(", ") })}
+              </small>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setForm(null)}
+            >
+              {t("common.cancel")}
+            </button>
+            <button
+              form={formId}
+              type="submit"
+              className="primary"
+              disabled={
+                busy ||
+                !form.name.trim() ||
+                missing.length > 0 ||
+                (form.grantMode === "selected" &&
+                  !form.toolIds.length &&
+                  !form.skillIds.length)
+              }
+            >
+              {t("mcp.save")}
+            </button>
+          </footer>
         </Dialog>
       )}
       {credential && (

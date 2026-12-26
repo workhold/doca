@@ -25,6 +25,8 @@ export type ResourceQuery = {
   scope?: string;
   kind?: string;
   q?: string;
+  /** Limit metadata-only listings to title matches, including libraries. */
+  titleOnly?: boolean;
   libraryId?: string;
   libraryIds?: string[];
   ownerIds?: string[];
@@ -376,14 +378,15 @@ async function queryResourcePageUnchecked(
       );
     const text = input.q?.trim().toLowerCase();
     if (text) {
-      if (input.scope !== "discover" && input.scope !== "collected")
+      const titles = input.titleOnly || input.scope === "discover" || input.scope === "collected";
+      if (!titles)
         query = query.where("r.kind", "=", "document");
       const pattern =
         "%" +
         text.replaceAll("!", "!!").replaceAll("%", "!%").replaceAll("_", "!_") +
         "%";
       query = query.where(
-        input.scope === "discover" || input.scope === "collected"
+        titles
           ? sql<boolean>`lower(r.title) like ${pattern} escape '!'`
           : sql<boolean>`(lower(r.title) like ${pattern} escape '!' or exists(select 1 from document_states s where s.resource_id = r.id and lower(s.text) like ${pattern} escape '!'))`,
       );

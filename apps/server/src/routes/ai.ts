@@ -59,7 +59,7 @@ import {
   listSecrets,
   writeSecret,
 } from "../services/ai/secrets.js";
-import { registerAIMcp } from "./ai-mcp.js";
+import { registerAIMcp, type AIMcpOptions } from "./ai-mcp.js";
 import { registerBrowserAssistant } from "./browser-assistant.js";
 import { searchWeb } from "../services/ai/web-search.js";
 import {
@@ -103,7 +103,7 @@ export async function registerAI(
   db: DB,
   auth: (req: FastifyRequest) => Actor,
   admin: (req: FastifyRequest) => Actor,
-  options: Parameters<typeof createAIRunner>[1] = {},
+  options: AIMcpOptions = {},
 ) {
   const segmentationProfile = options.segmentationProfile ?? await resolveSegmentationProfile();
   const runner = createAIRunner(db, { ...options, segmentationProfile, logger: api.log });

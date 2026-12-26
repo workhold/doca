@@ -852,6 +852,28 @@ export async function registerRealtime(
     await Promise.all([...clients].map((c) => c.queue));
   });
   return {
+    // MCP has no resource path or browser session for the HTTP response hook.
+    // Publish only invalidations after commit. Comments never require a Yjs sync.
+    async reviewChanged(actorId: string, resourceId?: string, commentId?: string) {
+      if (!resourceId)
+        return clusterEvent({ type: "notifications.changed", userIds: [actorId] });
+      const recipients = new Set([actorId]);
+      if (commentId) {
+        const notices = await db
+          .selectFrom("notifications")
+          .select("user_id")
+          .where("resource_id", "=", resourceId)
+          .where("comment_id", "=", commentId)
+          .where("type", "in", ["comment.created", "comment.mentioned"])
+          .execute();
+        for (const notice of notices) recipients.add(notice.user_id);
+      }
+      await clusterEvent({
+        type: "rooms.changed",
+        rooms: [resourceId],
+        userIds: [...recipients],
+      });
+    },
     async notificationsChanged(userId: string) {
       await clusterEvent({
         type: "notifications.changed",

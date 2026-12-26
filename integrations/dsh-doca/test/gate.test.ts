@@ -18,6 +18,24 @@ const EXPECTED: Record<OperationClass, Record<ConfirmationMode, ConfirmationRequ
 }
 
 describe('confirmation decision table', () => {
+  it.each([
+    ['resource_list', 'read'],
+    ['library_children', 'read'],
+    ['comment_list', 'read'],
+    ['comment_thread', 'read'],
+    ['notification_list', 'read'],
+    ['comment_create', 'create'],
+    ['comment_reply', 'create'],
+    ['comment_resolve', 'modify'],
+    ['comment_reopen', 'modify'],
+    ['notification_mark_read', 'modify'],
+    ['comment_future', 'unknown'],
+  ] as const)('applies the %s policy in every confirmation mode', (tool, cls) => {
+    for (const mode of MODES) {
+      expect(evaluateCall({ tool, input: {} }, mode), mode).toBe(EXPECTED[cls][mode])
+    }
+  })
+
   for (const cls of Object.keys(EXPECTED) as OperationClass[]) {
     for (const mode of MODES) {
       it(`${cls} × ${mode} → ${EXPECTED[cls][mode] ?? 'pass'}`, () => {
@@ -28,6 +46,28 @@ describe('confirmation decision table', () => {
 })
 
 describe('card copy', () => {
+  it.each([
+    ['comment_create', 'create', 'comment', '评论', 'resourceId'],
+    ['comment_reply', 'create', 'reply', '回复', 'rootId'],
+    ['comment_resolve', 'modify', 'resolve', '解决', 'rootId'],
+    ['comment_reopen', 'modify', 'reopen', '重新打开', 'rootId'],
+    ['notification_mark_read', 'modify', 'read', '已读', 'notificationId'],
+  ] as const)('identifies %s without copying private text to the approval card', (tool, requirement, en, zh, key) => {
+    const id = '76b24629-7ed2-499d-9169-f48e7cb3b5ac'
+    const card = describeCard(requirement, { tool, input: { [key]: id, text: 'private comment', threadStamp: 'private stamp' } })
+    expect(card.reason).toBe(card.displayReason.en)
+    expect(card.displayReason.en).toContain(en)
+    expect(card.displayReason.zh).toContain(zh)
+    for (const line of Object.values(card.displayReason)) {
+      expect(line).toContain(id)
+      expect(line).not.toContain('private')
+    }
+    if (requirement === 'create') {
+      expect(card.displayReason.en).toContain('notify')
+      expect(card.displayReason.zh).toContain('通知')
+    }
+  })
+
   it('delete: counts files in both languages', () => {
     const d = describeCard('delete', { tool: 'file_manage', input: { action: 'delete', fileIds: ['a', 'b', 'c'] } })
     expect(d.displayReason.zh).toBe('Doca 要删除3 个文件')

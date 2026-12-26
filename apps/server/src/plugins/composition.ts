@@ -290,6 +290,7 @@ function aiPlugin(files: FilesServiceV1) {
             ...runtime.options.ai,
             publicOrigin: runtime.origin.origin,
             mcpRateLimit: runtime.consumeRateLimit,
+            reviewChanged: runtime.realtime.reviewChanged,
             storage: runtime.runtime.storage,
             files,
             notify: runtime.realtime.documentChanged,

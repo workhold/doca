@@ -486,6 +486,24 @@ describe('transfer tool wiring', () => {
 })
 
 describe('pipeline riders', () => {
+  it('asks before a reply and records only its document, without the discussion text', async () => {
+    const { ctx, listeners, backend } = fakeContext()
+    const dispose = apply(ctx, {})
+    try {
+      const input = { resourceId: 'doc', rootId: 'root', text: 'private reply', threadStamp: 'private stamp' }
+      const execution = { name: 'mcp__doca__doca_call', arguments: { tool: 'comment_reply', input }, callId: 'c1', agent: { id: 's1' } }
+      const decision = await listeners['tools/pre-execute'][0]!(execution, async () => ({ kind: 'allow' }))
+      expect(decision).toMatchObject({ kind: 'ask', displayReason: { zh: expect.stringContaining('回复') } })
+      listeners['tools/result'][0]!(execution, { isError: false, value: { structuredContent: { result: { resourceId: 'doc', commentId: 'reply' } } } })
+      const entries = backend().ledger.entries('s1')
+      expect(entries).toHaveLength(1)
+      expect(entries[0]).toMatchObject({ tool: 'comment_reply', status: 'succeeded', target: 'document', class: 'create', resourceId: 'doc' })
+      expect(JSON.stringify(entries)).not.toContain('private')
+    } finally {
+      await dispose()
+    }
+  })
+
   it('parses both transfer tools and the MCP meta-tool call', () => {
     expect(parseDocaCall({ callId: 'c1', name: 'doca_get_file', arguments: { fileId: 'f1', path: 'a.md' } }, 'doca')).toEqual({ tool: 'doca_get_file', input: { fileId: 'f1', path: 'a.md' } })
     expect(parseDocaCall({ callId: 'c1', name: 'doca_put_files', arguments: { paths: ['a'] } }, 'doca')).toEqual({ tool: 'doca_put_files', input: { paths: ['a'] } })

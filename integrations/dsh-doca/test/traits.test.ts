@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { reviewToolIds } from '../../../packages/core/src/shared/mcp-review.js'
 import { classifyCall, classifiedDocaTools } from '../src/traits/classification.js'
 
-// The table must cover every tool recorded from real catalogs:
-// the 0.2.45 snapshot (63 tools) and the live 0.2.46 catalog (72; nine new
-// image tools). Unknown-to-the-table tools classify as `unknown` and
-// therefore confirm by default — the contract test fails when a catalog
-// grows a tool this table does not know.
+// The original live fixture is immutable. New opt-in IDs are checked against
+// the host catalog at test time only. The packaged plugin stays independent.
 describe('classification table', () => {
   const live = JSON.parse(readFileSync(new URL('./fixtures/live-catalog-0.2.46.json', import.meta.url), 'utf8'))
 
-  it('knows exactly 72 Doca tools (0.2.45 snapshot + live 0.2.46 additions)', () => {
-    expect(classifiedDocaTools()).toHaveLength(72)
+  it('covers the recorded tools and every opt-in review grant', () => {
+    expect(classifiedDocaTools()).toEqual([...live.toolIds, ...reviewToolIds].sort())
   })
 
   it('classifies every recorded catalog tool away from unknown', () => {
