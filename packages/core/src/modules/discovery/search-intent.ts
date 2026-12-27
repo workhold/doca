@@ -36,22 +36,52 @@ export function titleMatchTier(title: string, topic: string) {
 }
 
 const containPattern = /含有|包含|带有|带了|里面有|里边有|里头有|内含|里的|内的/u;
-const mediaPattern = /图片|照片|图像|截图|images?|photos?|pictures?/iu;
-const documentKindPattern = /在线文档|文档|知识库|documents?/iu;
-const fileAskPattern = /的?(图片|照片|图像|截图|文件|images?|photos?|pictures?|files?)们?$/iu;
+// Match complete English keywords, including next to Han text ("预算Excel表格").
+// JS \b splits accented Latin words. Extensions already start with a separator.
+const wordPart = String.raw`[\p{Script=Latin}\p{M}\p{N}_]`;
+const wordEnd = `(?!${wordPart})`;
+const keyword = (terms: string) => `(?<!${wordPart})(?:${terms})${wordEnd}`;
+const extension = (terms: string) => `\\.(?:${terms})${wordEnd}`;
+
+const mediaPattern = new RegExp(
+  `图片|照片|图像|截图|${keyword("images?|photos?|pictures?")}`,
+  "iu",
+);
+const documentKindPattern = new RegExp(
+  `在线文档|文档|知识库|${keyword("documents?")}`,
+  "iu",
+);
+const fileAskPattern = new RegExp(
+  `的?(?:${mediaPattern.source}|文件|${keyword("files?")})们?$`,
+  "iu",
+);
 const formatPatterns: Array<{ format: DocumentFormat; match: RegExp }> = [
   {
     format: "spreadsheet",
-    match:
-      /在线表格|在线电子表格|excel表格|excel|xlsx|\bxls\b|spreadsheet|电子表格|表格/iu,
+    match: new RegExp(
+      `在线表格|在线电子表格|${keyword("excel")}(?:表格)?|${extension("xlsx?")}|${keyword("xlsx?|spreadsheets?")}|电子表格|表格`,
+      "iu",
+    ),
   },
   {
     format: "presentation",
-    match: /在线演示文稿|在线演示|pptx?|powerpoint|幻灯片|演示文稿|演示/iu,
+    match: new RegExp(
+      `在线演示文稿|在线演示|${extension("pptx?")}|${keyword("pptx?|powerpoint")}|幻灯片|演示文稿|演示`,
+      "iu",
+    ),
   },
-  { format: "markdown", match: /markdown|\.md\b/iu },
-  { format: "canvas", match: /在线画板|画板|白板|\bcanvas\b/iu },
-  { format: "rich_text", match: /word|\.docx?|\bdocs?\b|富文本/iu },
+  {
+    format: "markdown",
+    match: new RegExp(`${keyword("markdown")}|${extension("md")}`, "iu"),
+  },
+  {
+    format: "canvas",
+    match: new RegExp(`在线画板|画板|白板|${keyword("canvas")}`, "iu"),
+  },
+  {
+    format: "rich_text",
+    match: new RegExp(`${keyword("word|docs?")}|${extension("docx?")}|富文本`, "iu"),
+  },
 ];
 
 function detectedFormat(text: string): DocumentFormat | undefined {

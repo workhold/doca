@@ -152,6 +152,32 @@ afterEach(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
+it("returns the same literal keyword hits over the document API and MCP", async () => {
+  const docs = [
+    ["Customer profile", "profile"],
+    ["Password reset policy", "password"],
+    ["Excellent feedback", "excellent"],
+  ] as const;
+  const content = createContent(db);
+  for (const [title] of docs)
+    await content.create(owner, { kind: "document", format: "markdown", title });
+  // These match only the fragments left by incorrectly stripping Word or Excel.
+  await content.create(owner, { kind: "document", format: "rich_text", title: "Boarding pass" });
+  await content.create(owner, { kind: "document", format: "spreadsheet", title: "Lent budget" });
+  const { token } = await service();
+  const { contextId } = await rpc(token, "doca_tools", { purpose: "Keyword search" });
+  const titles = (items: { title: string }[]) => items.map((item) => item.title);
+  for (const [title, query] of docs) {
+    const page = await request("GET", "/search/documents?mode=keyword&q=" + query);
+    expect(page.statusCode, page.body).toBe(200);
+    expect(titles(page.json().items)).toEqual([title]);
+    const result = await call(token, contextId, "knowledge_search", { query });
+    expect(result.error).toBeUndefined();
+    expect(titles(result.items)).toEqual([title]);
+  }
+  await rpc(token, "doca_context_close", { contextId });
+});
+
 it("shares native assistant tools and edits all five formats without a Doca language model", async () => {
   const key = await service();
   const opened = await rpc(key.token, "doca_tools", {

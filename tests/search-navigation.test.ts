@@ -71,12 +71,12 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-async function search() {
+async function search(initialQuery = "早上") {
   const close = vi.fn();
   function Harness() {
     const [open, setOpen] = useState(true);
     return open ? createElement(GlobalSearch, {
-      initialQuery: "早上",
+      initialQuery,
       close: () => { close(); setOpen(false); },
     }) : null;
   }
@@ -84,6 +84,16 @@ async function search() {
   await act(() => vi.advanceTimersByTimeAsync(180));
   return close;
 }
+
+it.each(["profile", "password", "excellent"])("searches all document formats for %s on the All tab", async (query) => {
+  await search(query);
+  const urls = api.mock.calls.map(([path]) => new URL(path, location.origin));
+  const documents = urls.find((url) => url.pathname === "/search/documents");
+  const files = urls.find((url) => url.pathname === "/files/search");
+  expect(documents?.searchParams.get("q")).toBe(query);
+  expect(documents?.searchParams.has("format")).toBe(false);
+  expect(files?.searchParams.get("q")).toBe(query);
+});
 
 it.each([".search-file-result", ".search-file-locations button"])(
   "closes search and notifies navigation when %s opens a file in the current document",

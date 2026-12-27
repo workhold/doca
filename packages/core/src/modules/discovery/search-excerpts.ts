@@ -54,7 +54,8 @@ const topicParticles = new Set([
 const normalizeTerm = (value: string) =>
   value
     .toLowerCase()
-    .replace(/(.)\1+/gu, "$1")
+    // Only fold repeated Han characters (猫猫 → 猫). Keep "book" intact.
+    .replace(/(\p{Script=Han})\1+/gu, "$1")
     .trim();
 /** Concrete topic tokens used as hard filters, including single Han characters like 猫/狗. */
 export function topicMatchTerms(topic: string) {

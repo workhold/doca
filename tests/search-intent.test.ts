@@ -9,6 +9,56 @@ import {
 } from "@core/modules/discovery/search-intent.js";
 import { textMentionsTopic } from "@core/modules/discovery/search-excerpts.js";
 
+it.each([
+  "profile", "customer profiles", "Password vault", "keywords", "excellent",
+  "documentation", "Photoshop", "photography", "afterimages", "picturesque",
+  "spreadsheeting", "myPPTX", "PowerPointer", "markdownlint", "xlsxwriter",
+  "docsify", "canvasboard", "sales_xls", "word2vec", "préWord", "cafe\u0301file",
+  "notebook.docstring", "notes.docxbackup", "chapter.mdx", "release.pptxbackup",
+  "dev.image003", "budget.xlsxwriter", "user_profile", "WordPress",
+])("keeps an embedded English search term literal in %s", (query) => {
+  const intent = searchIntent(query);
+  expect(intent).toEqual({ focus: "mixed", topic: query, requireEvidence: false });
+  expect(searchResultLayout(intent, "all")).toMatchObject({
+    showDocuments: true, showFileHits: true, format: undefined,
+  });
+});
+
+it.each([
+  ["Password Word", "Password", "rich_text"],
+  ["excellent Excel", "excellent", "spreadsheet"],
+  ["预算Excel表格", "预算", "spreadsheet"],
+  ["预算XLSX", "预算", "spreadsheet"],
+  ["budget.xlsx", "budget", "spreadsheet"],
+  ["budget spreadsheets", "budget", "spreadsheet"],
+  ["预算PPTX", "预算", "presentation"],
+  ["pitch.pptx", "pitch", "presentation"],
+  ["PowerPoint 预算", "预算", "presentation"],
+  ["文案Markdown", "文案", "markdown"],
+  ["notes.md", "notes", "markdown"],
+  ["draft.docx", "draft", "rich_text"],
+  ["设计Canvas", "设计", "canvas"],
+])("recognizes an explicit format in %s", (query, topic, format) => {
+  expect(searchIntent(query)).toEqual({
+    focus: "document", topic, format, requireEvidence: false,
+  });
+});
+
+it("distinguishes file and media requests from words that contain them", () => {
+  expect(searchIntent("team files").focus).toBe("file");
+  for (const kind of ["photos", "pictures", "images"]) {
+    expect(searchIntent("team " + kind)).toMatchObject({
+      focus: "file", topic: "team", media: "image",
+    });
+  }
+  expect(searchIntent("Photoshop documents")).toEqual({
+    focus: "document", topic: "Photoshop", requireEvidence: false,
+  });
+  expect(searchIntent("包含Photoshop的文档")).toEqual({
+    focus: "document", topic: "Photoshop", requireEvidence: false,
+  });
+});
+
 it("extracts a requested document title from conversational Chinese", () => {
   for (const query of [
     "帮我找一下doca问题记录文档",
