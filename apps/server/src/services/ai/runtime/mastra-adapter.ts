@@ -1,12 +1,15 @@
+import { ASSISTANT_RUNTIME_CONTRACT_VERSION, ASSISTANT_RUNTIME_CAPABILITIES } from "@doca/ai-runtime";
 import type {
   AssistantAgent,
   AssistantAgentOptions,
-  AssistantExternalToolsRequest,
+  AssistantOutcome,
+  AssistantTurnResult,
   AssistantGenerationResult,
   AssistantRuntime,
   AssistantRuntimeDescriptor,
   AssistantSkill,
   AssistantStreamChunk,
+  AssistantStreamOptions,
   AssistantTool,
   AssistantWorkflowHandle,
   AssistantWorkflowOutcome,
@@ -41,16 +44,9 @@ export const defaultAssistantRuntimeDescriptor: AssistantRuntimeDescriptor =
     assistantId: "default.doca-assistant",
     packageVersion: HOST_VERSION,
     runtimeKind: "mastra",
-    contractVersion: "1",
-    capabilities: [
-      "job-execute",
-      "queue-pump",
-      "checkpoint-resume",
-      "session-events",
-      "mcp-tools",
-      "memory",
-      "workflow",
-    ],
+    contractVersion: ASSISTANT_RUNTIME_CONTRACT_VERSION,
+    modelSource: "host_managed",
+    capabilities: ASSISTANT_RUNTIME_CAPABILITIES,
   });
 
 type MastraStorageInstance =
@@ -141,15 +137,20 @@ function normalizeStep(step: any) {
   };
 }
 
-function adaptAgentOptions(options: unknown): any {
-  if (!options || typeof options !== "object") return options;
-  const input = options as Record<string, unknown>;
-  if (typeof input.onStepFinish !== "function") return options;
-  return {
-    ...input,
-    onStepFinish: async (step: unknown) =>
-      (input.onStepFinish as (step: unknown) => unknown)(normalizeStep(step)),
-  };
+function adaptAgentOptions(options?: AssistantStreamOptions, exited?: () => boolean) {
+  if (!options) return options;
+  const { stopWhen, onStepFinish } = options;
+  const adapted = { ...options };
+  // Mastra supplies its own step cap if neither option is set. Preserve it.
+  if (exited && (stopWhen || options.maxSteps))
+    adapted.stopWhen = (input) => exited() || !!stopWhen?.(input);
+  if (onStepFinish)
+    adapted.onStepFinish = async (step: unknown) => {
+      // A rejected tool result belongs to the host's failure path. A late
+      // callback must not checkpoint it or publish a successful step end.
+      if (!exited?.()) await onStepFinish(normalizeStep(step));
+    };
+  return adapted;
 }
 
 function wrapMemoryStore(raw: any): any {
@@ -174,15 +175,24 @@ export function createMastraAgent(options: AssistantAgentOptions): AssistantAgen
   } as never);
   const facade: AssistantAgent = {
     stream: async (prompt, streamOptions) => {
+      let consumerExited = false;
       const stream = await raw.stream(
         prompt as never,
-        adaptAgentOptions(streamOptions) as never,
+        adaptAgentOptions(streamOptions, () => consumerExited) as never,
       );
       return {
         fullStream: {
           async *[Symbol.asyncIterator]() {
-            for await (const chunk of stream.fullStream)
-              yield normalizeStreamChunk(chunk);
+            try {
+              for await (const chunk of stream.fullStream)
+                yield normalizeStreamChunk(chunk);
+            } finally {
+              consumerExited = true;
+              // Leaving fullStream only detaches the subscriber. Join Mastra's
+              // existing reader so settlement and step callbacks finish before
+              // the host releases this attempt, even on a rejected progress write.
+              await stream.consumeStream();
+            }
           },
         },
         getFullOutput: async () =>
@@ -431,24 +441,21 @@ export async function runMastraDeliveryWorkflow(input: {
   return workflowOutcome(await run.start({ inputData: input.inputData }));
 }
 
-type MastraRunnerLike<Job, Result, ExternalOptions, ExternalResult> = {
-  execute(job: Job, signal: AbortSignal, external?: ExternalOptions): Promise<Result>;
-  externalTools(job: Job, signal: AbortSignal, external: ExternalOptions): Promise<ExternalResult>;
-  pump(): Promise<void>;
-  cancel(id: string): void;
-  close(): Promise<void>;
-};
-
-export function createMastraAssistantRuntime<Job, Result, ExternalOptions, ExternalResult>(
-  runner: MastraRunnerLike<Job, Result, ExternalOptions, ExternalResult>,
-): AssistantRuntime<Job, Result, AssistantExternalToolsRequest<Job, ExternalOptions>, ExternalResult> {
+/** The trusted Mastra turn retains its review, image and workflow state machine. */
+export function createMastraAssistantRuntime<Request, Host, State, Evidence>(
+  turn: (request: Request, host: Host, signal: AbortSignal, state?: State) => Promise<AssistantTurnResult<Evidence>>,
+): AssistantRuntime<Request, Host, State, Evidence> {
+  async function run(request: Request, host: Host, signal: AbortSignal, state?: State): Promise<AssistantOutcome<Evidence>> {
+    try {
+      signal.throwIfAborted();
+      return await turn(request, host, signal, state);
+    } catch (error) {
+      // Keep the original error for retry classification, including first-review failures.
+      return { status: signal.aborted ? "interrupted" : "failed", error };
+    }
+  }
   return {
-    descriptor: defaultAssistantRuntimeDescriptor,
-    execute: (job, signal) => runner.execute(job, signal),
-    resume: (job, signal) => runner.execute(job, signal),
-    pump: () => runner.pump(),
-    externalTools: (request, signal) => runner.externalTools(request.job, signal, request.options),
-    cancel: (id) => runner.cancel(id),
-    close: () => runner.close(),
+    execute: (request, host, signal) => run(request, host, signal),
+    resume: (request, state, host, signal) => run(request, host, signal, state),
   };
 }

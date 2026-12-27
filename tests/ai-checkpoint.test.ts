@@ -12,6 +12,8 @@ import {
   saveAIConfig,
 } from "@core/modules/ai/config.js";
 import { createAIRunner } from "../apps/server/src/services/ai/runner.js";
+import { createAssistantRegistry } from "@server/services/ai/runtime/registry.js";
+import { createAssistantRuntime, defaultAssistantRuntimeDescriptor } from "@server/services/ai/runtime/facade.js";
 import { completeExchanges } from "../apps/server/src/services/ai/checkpoint.js";
 import {
   applyProgressPatch,
@@ -20,12 +22,12 @@ import {
 } from "@core/modules/ai/progress.js";
 import { mockAI } from "./ai-mock.js";
 
-it("routes runner lifecycle calls through the current runtime methods", async () => {
+it("routes runner lifecycle calls through the application host", async () => {
   const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
   const runner = createAIRunner(db);
-  const pump = vi.spyOn(runner.runtime, "pump");
-  const cancel = vi.spyOn(runner.runtime, "cancel");
-  const close = vi.spyOn(runner.runtime, "close");
+  const pump = vi.spyOn(runner.host, "pump");
+  const cancel = vi.spyOn(runner.host, "cancel");
+  const close = vi.spyOn(runner.host, "close");
   try {
     await runner.pump();
     runner.cancel("job", "shutdown");
@@ -218,6 +220,28 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
     const memory = { driver: "sqlite" as const, url: join(root, "memory.db") };
     const fixture = mockAI({ reasoning: "我先读取文档，再逐段写入。" });
     let waiting = false;
+    const execute = vi.fn(), resume = vi.fn();
+    const instrumented = () => {
+      const registry = createAssistantRegistry();
+      registry.register({
+        descriptor: defaultAssistantRuntimeDescriptor,
+        enabled: true,
+        create(turn) {
+          const runtime = createAssistantRuntime(turn);
+          return {
+            execute(...args) {
+              execute(args[0].runId);
+              return runtime.execute(...args);
+            },
+            resume(...args) {
+              resume(args[0].runId, args[1].checkpoint?.modelId);
+              return runtime.resume(...args);
+            },
+          };
+        },
+      });
+      return registry;
+    };
     let runner = createAIRunner(db, {
       memory,
       fetch: (async (url, init) => {
@@ -234,14 +258,22 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
         }
         return fixture(url, init);
       }) as typeof fetch,
-    });
+    }, instrumented());
     try {
-      const execute = vi.spyOn(runner.runtime, "execute");
+      const originalQuestion = async () => {
+        const store = await (await runner.memory()).storage.getStore("memory");
+        const result = await store!.listMessagesById({ messageIds: [id] });
+        return result.messages[0]!.content.metadata?.promptContext;
+      };
       await runner.pump();
       for (let i = 0; i < 200 && !waiting; i++)
         await new Promise((r) => setTimeout(r, 20));
       expect(waiting).toBe(true);
       expect(execute).toHaveBeenCalledTimes(1);
+      expect(execute).toHaveBeenCalledWith(id);
+      expect(resume).not.toHaveBeenCalled();
+      const initialContext = await originalQuestion();
+      expect(initialContext).toBeTruthy();
       const job = await db
         .selectFrom("ai_jobs")
         .selectAll()
@@ -286,8 +318,7 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
           record: (r) => resumed.push(r),
           reasoning: "继续核对结果。",
         }),
-      });
-      const resume = vi.spyOn(runner.runtime, "resume");
+      }, instrumented());
       await runner.pump();
       let final;
       for (let i = 0; i < 200; i++) {
@@ -301,6 +332,9 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
       }
       expect(final?.status, final?.error).toBe("completed");
       expect(resume).toHaveBeenCalledTimes(1);
+      expect(resume).toHaveBeenCalledWith(id, job.model_id);
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(await originalQuestion()).toEqual(initialContext);
       expect(
         resumed[0].messages.filter((m: any) => m.role === "tool"),
       ).toHaveLength(2);

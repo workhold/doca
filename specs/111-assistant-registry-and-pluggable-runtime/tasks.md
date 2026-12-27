@@ -2,26 +2,26 @@
 
 **Spec**: [SDD 111](spec.md) · [Plan](plan.md) · [Validation](validation.md)
 
-This document records work for later authorization. The added T025–T031 retain the original task numbers and appear in dependency order. All checkboxes below are implementation or release-readiness tasks. Paths for new tests and helpers are proposed. Server paths starting with `routes/`, `plugins/` or `services/` are relative to `apps/server/src/`.
+The owner authorized T001–T011 for PR A. The remaining tasks require later authorization. The added T025–T031 retain the original task numbers and appear in dependency order. All checkboxes below are implementation or release-readiness tasks. Paths for new tests and helpers are proposed. Server paths starting with `routes/`, `plugins/` or `services/` are relative to `apps/server/src/`.
 
 ## Preparation
 
-- [ ] T001 Recheck the target revision, runtime versions, [source findings](research.md), `docs/ai-runtime-contract.md` and `docs/plugin-sdk-contract.md`. Record the authorized slice, any changed ownership and any required prior compatibility agreement in [validation.md](validation.md). AC-001, AC-004, AC-011, AC-012, AC-014.
-- [ ] T002 Reproduce the default baseline from [validation.md](validation.md) with isolated fixtures. Capture the ordinary and browser send, replay, approval, refusal, wake, delivery and metering invariants before moving code. AC-002, AC-003, AC-004, AC-007.
+- [x] T001 Recheck the target revision, runtime versions, [source findings](research.md), `docs/ai-runtime-contract.md` and `docs/plugin-sdk-contract.md`. Record the authorized slice, any changed ownership and any required prior compatibility agreement in [validation.md](validation.md). AC-001, AC-004, AC-011, AC-012, AC-014.
+- [x] T002 Reproduce the default baseline from [validation.md](validation.md) with isolated fixtures. Capture the ordinary and browser send, replay, approval, refusal, wake, delivery and metering invariants before moving code. AC-002, AC-003, AC-004, AC-007.
 
 ## PR A · US1 · Default assistant
 
 Exit when the default path passes parity and fault tests with the host in control. No routing fields or site selector ship.
 
-- [ ] T003 [P] [US1] Add descriptor, duplicate registration, invalid capability, disposal and two-instance tests in `tests/ai-runtime-contract.test.ts` and `tests/ai-runtime-facade.test.ts`. AC-001.
-- [ ] T004 [P] [US1] Add claim, drain, revocation, memory/commit failure and usage replay tests in `tests/ai-runtime-lifecycle.test.ts` using the real job and memory stores. AC-002, AC-003, AC-007.
-- [ ] T005 [P] [US1] Pair chat and MCP operations in `tests/mcp.test.ts`, exercise plugin approval wiring in `tests/ai-host-tools.test.ts` and cover browser target limits in `tests/browser-assistant.test.ts`. AC-004.
-- [ ] T006 [US1] Revise the private single-job contract in `packages/ai-runtime/src/index.ts`, including model source, typed outcomes and host capabilities. Register the default factory through `packages/ai-host/src/registry.ts` at `plugins/composition.ts`. AC-001, AC-007.
-- [ ] T007 [US1] Move scheduler, active work, heartbeats, stop/drain and host pause operations out of `services/ai/runner.ts`. Wire `routes/ai.ts` and `services/ai/continuations.ts` to the host. Preserve attempt accounting. AC-002, AC-003.
-- [ ] T008 [US1] Adapt `services/ai/runtime/facade.ts` and `services/ai/runtime/mastra-adapter.ts`. Return single-turn outcomes while retaining Mastra review, image and delivery orchestration. Exercise `tests/ai-delivery.test.ts` and `tests/ai-continuation-runner.test.ts`. AC-003.
-- [ ] T009 [US1] Centralize host delivery and event handling around `services/ai/memory.ts`, `history.ts`, `conversation.ts` and `runner.ts`. Prove idempotence and verify `services/ai/model.ts` against `packages/core/src/modules/ai/usage.ts`. AC-002, AC-003, AC-007.
-- [ ] T010 [US1] Separate chat and MCP policy in `services/ai/runner.ts` and `external-tools.ts`. Keep `mcp-runtime.ts` independent of assistant registration and preserve `packages/ai-host/src/tools.ts` guard, audit and receipt behavior. AC-004.
-- [ ] T011 [US1] Run the A matrix and current regression suites. Update ownership and exports in `docs/ai-runtime-contract.md` and record actual results in [validation.md](validation.md). AC-001, AC-002, AC-003, AC-004, AC-007.
+- [x] T003 [P] [US1] Add descriptor, duplicate registration, invalid capability, disposal and two-instance tests in `tests/ai-runtime-contract.test.ts` and `tests/ai-runtime-facade.test.ts`. AC-001.
+- [x] T004 [P] [US1] Add claim, drain, revocation, memory/commit failure and usage replay tests in `tests/ai-runtime-lifecycle.test.ts`, `tests/ai-runtime-scheduler.test.ts` and `tests/ai-runtime-memory.test.ts` using the real job and memory stores. AC-002, AC-003, AC-007.
+- [x] T005 [P] [US1] Pair chat and MCP operations in `tests/mcp.test.ts`, exercise plugin approval wiring in `tests/ai-host-tools.test.ts` and cover browser target limits in `tests/browser-assistant.test.ts`. AC-004.
+- [x] T006 [US1] Revise the private single-job contract in `packages/ai-runtime/src/index.ts`, including model source, typed outcomes and host capabilities. Register the default factory through `packages/ai-host/src/registry.ts` at `plugins/composition.ts`. AC-001, AC-007.
+- [x] T007 [US1] Move scheduler, active work, heartbeats, stop/drain and host pause operations out of `services/ai/runner.ts`. Wire `routes/ai.ts` and `services/ai/continuations.ts` to the host. Preserve attempt accounting. AC-002, AC-003.
+- [x] T008 [US1] Adapt `services/ai/runtime/facade.ts` and `services/ai/runtime/mastra-adapter.ts`. Return single-turn outcomes while retaining Mastra review, image and delivery orchestration. Exercise `tests/ai-delivery.test.ts` and `tests/ai-continuation-runner.test.ts`. AC-003.
+- [x] T009 [US1] Centralize host delivery and event handling around `services/ai/memory.ts`, `history.ts`, `conversation.ts` and `runner.ts`. Prove idempotence and verify `services/ai/model.ts` against `packages/core/src/modules/ai/usage.ts`. AC-002, AC-003, AC-007.
+- [x] T010 [US1] Separate chat and MCP policy in `services/ai/runner.ts` and `external-tools.ts`. Keep `mcp-runtime.ts` independent of assistant registration and preserve `packages/ai-host/src/tools.ts` guard, audit and receipt behavior. AC-004.
+- [x] T011 [US1] Run the A matrix and current regression suites. Update ownership and exports in `docs/ai-runtime-contract.md` and record actual results in [validation.md](validation.md). AC-001, AC-002, AC-003, AC-004, AC-007.
 
 ## PR B · US2 · Real Codex for selected documents
 

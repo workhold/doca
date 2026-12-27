@@ -537,7 +537,7 @@ it("exports the current canvas to one authorized downloadable PNG without image 
   const runtime = storageRuntime();
   const runner = createAIRunner(db, { storage: runtime, fetch: async () => { throw new Error("Export must not call a model"); } });
   try {
-    const externalTools = vi.spyOn(runner.runtime, "externalTools");
+    const externalTools = vi.spyOn(runner.host, "externalTools");
     const signal = new AbortController().signal;
     const tools = await runner.externalTools(job, signal, { actor: ctx.actor, allowsTool: id => id === "canvas_export", allowsSkill: () => true, authorize: async () => {} });
     expect(externalTools).toHaveBeenCalledWith(expect.objectContaining({ job }), signal);

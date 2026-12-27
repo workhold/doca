@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createToolPolicy } from "@server/services/ai/external-tools.js";
 import {
+  AIContributionHost,
   createToolCall,
   createToolPipeline,
   createToolRegistry,
@@ -8,6 +10,49 @@ import {
   type JsonObject,
   type ToolResult,
 } from "../packages/ai-host/src/index.js";
+
+describe("Doca tool policy", () => {
+  it("keeps standing MCP consent separate from chat skips and access requests", () => {
+    const chat = createToolPolicy(undefined, { modify: true });
+    const mcp = createToolPolicy({
+      actor: { id: "user", display_name: "User", admin: 0 },
+      allowsTool: () => true,
+      allowsSkill: () => false,
+      authorize: async () => {},
+    });
+    expect(chat.channel).toBe("chat");
+    expect(mcp.channel).toBe("mcp");
+    const actions = ["create", "move", "delete", "access", "permission_request"] as const;
+    expect(actions.filter(chat.skipsApproval)).toEqual(["move"]);
+    expect(actions.filter(createToolPolicy(undefined, { create: true, delete: true }).skipsApproval))
+      .toEqual(["create", "delete"]);
+    expect(actions.filter(mcp.skipsApproval)).toEqual(["create", "move", "delete"]);
+  });
+
+  it("requires an explicit approver for a contributed chat tool even with all built-in skips", async () => {
+    const policy = createToolPolicy(undefined, { create: true, modify: true, delete: true });
+    const host = new AIContributionHost();
+    let executions = 0;
+    host.tools.register({
+      id: "example.write",
+      approval: "always",
+      execute: () => ++executions,
+    });
+    const call = createToolCall({ turnId: "turn", toolId: "example.write", ordinal: 0, input: {} });
+    const request = { turnId: "turn", call, signal: new AbortController().signal };
+    const guards = [policy.contributionGuard];
+    const missing = host.createToolPipeline(undefined, { guards });
+    expect((await missing.execute(request)).outcome).toMatchObject({ status: "denied" });
+    expect(executions).toBe(0);
+    const approved = host.createToolPipeline(undefined, {
+      guards,
+      approve: (execution, state) => ({
+        approved: execution.call.id === call.id && state.effect === "require-approval",
+      }),
+    });
+    expect((await approved.execute(request)).outcome).toEqual({ status: "success", value: 1 });
+  });
+});
 
 function request<Context>(
   call: ReturnType<typeof createToolCall>,

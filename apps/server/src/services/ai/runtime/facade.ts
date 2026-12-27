@@ -4,8 +4,6 @@ import type {
   AssistantAgent,
   AssistantAgentOptions,
   AssistantMemoryScope,
-  AssistantRuntime,
-  AssistantExternalToolsRequest,
   AssistantSkill,
   AssistantTool,
   AssistantWorkflowHandle,
@@ -14,7 +12,6 @@ import type {
 import type { ZodType, ZodTypeAny, infer as ZodInfer } from "zod";
 import {
   createMastraAgent,
-  createMastraAssistantRuntime,
   createMastraDeliveryWorkflow,
   createMastraMemoryHandle,
   createMastraObservationalMemory,
@@ -25,19 +22,10 @@ import {
   runMastraDeliveryWorkflow,
 } from "./mastra-adapter.js";
 
-export { defaultAssistantRuntimeDescriptor } from "./mastra-adapter.js";
-
-export function createAssistantRuntime<Job, Result, ExternalOptions, ExternalResult>(
-  runner: {
-    execute(job: Job, signal: AbortSignal, external?: ExternalOptions): Promise<Result>;
-    externalTools(job: Job, signal: AbortSignal, external: ExternalOptions): Promise<ExternalResult>;
-    pump(): Promise<void>;
-    cancel(id: string): void;
-    close(): Promise<void>;
-  },
-): AssistantRuntime<Job, Result, AssistantExternalToolsRequest<Job, ExternalOptions>, ExternalResult> {
-  return createMastraAssistantRuntime<Job, Result, ExternalOptions, ExternalResult>(runner);
-}
+export {
+  defaultAssistantRuntimeDescriptor,
+  createMastraAssistantRuntime as createAssistantRuntime,
+} from "./mastra-adapter.js";
 
 export interface AssistantToolExecutionContext {
   readonly agent?: { readonly toolCallId?: string };

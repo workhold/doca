@@ -5,7 +5,7 @@
 
 ## Summary
 
-Deliver one admin action that switches new team conversations between Mastra and read-only Codex on an already prepared site. A isolates host responsibilities. B integrates Codex in a controlled instance. C adds durable routing, the administrator control and member-facing behavior together. These are proposed PRs.
+Deliver one admin action that switches new team conversations between Mastra and read-only Codex on an already prepared site. A isolates host responsibilities. B integrates Codex in a controlled instance. C adds durable routing, the administrator control and member-facing behavior together. PR A has [local verification](validation.md#pr-a-observations). B and C remain proposed.
 
 ```text
 admin -> validate installed assistants -> commit site default and revision
@@ -26,7 +26,7 @@ A and B leave shared database formats and existing client protocols unchanged. C
 
 ## PR A · Default assistant under one host lifecycle
 
-### Composition and proposed internal contract
+### Composition and internal contract
 
 At `apps/server/src/plugins/composition.ts` and `routes/ai.ts`, compose one `EffectRegistry` per mounted application alongside `AIContributionHost`. Register a factory with its descriptor under `id === assistantId`. Validate nonblank identity, package and contract versions, supported capabilities, model source and enabled state. Freeze a defensive copy including nested capabilities. Keep execution state per job. Reject duplicates and dispose registrations on failed startup or close. No process-global selector, dynamic plugin loading or mutable shared assistant instance.
 
@@ -55,7 +55,7 @@ Before runtime-specific planning, the host ensures the submitted user message ex
 3. Before inference, tool use, resume and final delivery, recheck active identity, operation permissions, current session and entry boundary, model eligibility where relevant and execution authority. Track resources actually supplied, including dynamic hits, separately from grants. Recheck sources and targets before publication. Retain committed artifacts and charges on revocation.
 4. Keep `meteredModel` for Mastra. Enforce `beginCall`/`settleCall` for each actual attempt from either runtime through the host. Use existing call and attempt IDs, reservations and rate snapshots. No extra turn charge. Recover uncertain attempts through existing pending reconciliation. A retry of delivery cannot initiate another model call.
 5. Under the existing user lock and conditional job update, recheck cancellation, live lease, resource and image scope. Use the deterministic `<jobId>-answer` identity and existing message format. A completion must correspond to one matching answer. Reconcile a prior save by identity and ownership before any repeated write. An ambiguous save stops further generation. Prove that an uncommitted answer is absent from visible history, future model context and compaction. If that requires changing stored semantics, stop for compatibility review.
-6. Publish existing session events after commit with stable event IDs. If notification fails, recover from the committed job and message, deduplicate events and never re-execute the turn. Verify both failed-memory and failed-transaction orderings. A memory call inside the DB callback does not establish cross-store atomicity.
+6. Make successful delivery events visible on commit with stable event IDs. PR A writes these existing records in the job transaction. Project the committed assistant event to memory after commit, using the original answer ID. Reconcile missing projections on authorized reads and before compaction. A projection failure cannot requeue generation. Keep existing historical messages, including the failed turns covered by `ai-error-history`. Verify both failed-memory and failed-transaction orderings. A memory call inside the DB callback does not establish cross-store atomicity.
 
 ### Tool policy
 

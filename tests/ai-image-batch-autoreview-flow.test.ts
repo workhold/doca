@@ -9,6 +9,7 @@ import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { aiConfig, aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
 import { digest, type ToolContext } from "@core/workflows/ai-documents.js";
 import { openTestDatabase } from "./database.js";
+import { createAISessionEventStore } from "@db/index.js";
 import { completionResponse } from "./ai-mock.js";
 import { createApp } from "../apps/server/src/app/create-app.js";
 import * as storage from "../apps/server/src/adapters/storage.js";
@@ -3140,6 +3141,9 @@ it("keeps three identical missing-review error returns terminal without any revi
   expect(result.providerCalls).toBe(0);
   expect(result.batch.reviews).toEqual(originalReviews);
   expect(result.current.error).toContain("连续三次以相同参数失败");
+  const lastStep = (await createAISessionEventStore(db).read(sessionId))
+    .findLast((event) => event.type === "step/end");
+  expect(lastStep?.data).toMatchObject({ jobId: result.id, status: "failed" });
 });
 
 it.each(["clarify", "unknown-paid"] as const)(

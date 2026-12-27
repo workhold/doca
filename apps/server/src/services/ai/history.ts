@@ -1,13 +1,14 @@
+import type { DB } from "@db/index.js";
 import {
   createAssistantObservationalMemory,
   type AssistantMemoryMessage,
 } from "./runtime/facade.js";
-import type { AIMemory } from "./memory.js";
-import { memoryOwner, messageText } from "./memory.js";
+import { type AIMemory, ensureCommittedAnswers, memoryOwner, messageText } from "./memory.js";
 import { contextParts } from "./prompt-context.js";
 import { fail } from "@core/shared/errors.js";
 
 type HistoryOptions = {
+  db?: DB;
   memory: AIMemory;
   model: unknown;
   maxInput: number;
@@ -61,6 +62,10 @@ export async function conversationHistory(options: HistoryOptions) {
     resourceId: owner,
   });
   if (!thread || thread.resourceId !== owner) fail(404, "会话不存在");
+  if (options.db)
+    await ensureCommittedAnswers(
+      options.db, options.memory, options.userId, options.sessionId, options.allowedJobIds,
+    );
   const store = await options.memory.storage.getStore("memory");
   if (!store) throw Error("AI history storage unavailable");
   const historyBudget = Math.max(1024, Math.floor(options.maxInput * 0.7));
