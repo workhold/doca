@@ -113,6 +113,8 @@ The host now commits successful job status and final events in one transaction. 
 
 An approval fixture reused the same provider tool ID on resume. The old finalizer could lose the remaining feed on a digest collision. The regression now checks both tool results, one answer, one final event and one operation. Shutdown and expired-lease replay also verify that retry instructions do not overwrite the saved user's original prompt context.
 
+The compatibility re-audit reproduced an old worker writing `<jobId>-answer` before its SQL delivery transaction committed. PR A now checks for that answer before resuming a checkpoint. It preserves the existing memory message, records an explicit failed task and emits no second provider request or assistant answer event. The cross-version regression and the eight-file lifecycle, memory, registry, scheduler, MCP and browser run passed after this fix. The remaining historical projection and plugin approval behavior changes are documented below and are not silently treated as unchanged.
+
 The plugin tests exercise the existing guard pipeline. A tool declared `approval: "always"` without an approver and a contribution withdrawn from the MCP channel are denied on invocation. Chat approval choices and independent MCP grants still apply to their original channels. No new plugin approval UI is included.
 
 ### Structural checks
@@ -125,4 +127,4 @@ Record later runs by exact revision, dependency and database versions, commands,
 
 ## Contracts and compatibility
 
-The [runtime contract](../../docs/ai-runtime-contract.md) documents private v2 exports and application ownership in PR A. No compatibility adapter for private v1 is installed. Database structure, stored JSON and public SDK signatures remain unchanged. No separate compatibility agreement is recorded. The review caught the independent browser digest and read-time media cleanup before implementation. Investigation time and documentation cost were not measured.
+The [runtime contract](../../docs/ai-runtime-contract.md) documents private v2 exports and application ownership in PR A. No compatibility adapter for private v1 is installed. Database structure, stored JSON and public SDK signatures remain unchanged. A resumed checkpoint with an existing same-job answer now fails closed to avoid diverging history and event content. Reads may still repair a missing answer for an older completed task, and a public plugin declaring `approval: "always"` is denied when no approver is wired. Those are observable compatibility changes that remain outside the private v1 decision. The review caught the independent browser digest and read-time media cleanup before implementation. Investigation time and documentation cost were not measured.

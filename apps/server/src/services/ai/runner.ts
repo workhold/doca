@@ -510,6 +510,20 @@ export function createAIRunner(
       const saved = await store.listMessagesById({ messageIds: [job.id] });
       if (saved.messages.some(message => message.role !== "user" || message.threadId !== session.id ||
           message.resourceId !== memoryOwner(actor.id))) fail(409, "AI question owner mismatch");
+      if (job.result) {
+        const priorAnswer = await store.listMessagesById({ messageIds: [job.id + "-answer"] });
+        if (priorAnswer.messages.length) {
+          const message = priorAnswer.messages[0]!;
+          if (message.role !== "assistant" || message.threadId !== session.id ||
+              message.resourceId !== memoryOwner(actor.id))
+            fail(409, "AI answer owner mismatch");
+          // An older worker could have written this answer before its SQL
+          // delivery transaction committed. The answer is now ambiguous with
+          // the checkpoint, so preserve it and stop instead of generating a
+          // second answer that would disagree with the history projection.
+          fail(409, "检测到未确认的历史回答，已停止自动恢复，请人工核对后处理");
+        }
+      }
       hasOriginalContext = typeof saved.messages[0]?.content.metadata?.promptContext === "string";
       if (!saved.messages.length) {
         const attachments = input.attachments?.length
