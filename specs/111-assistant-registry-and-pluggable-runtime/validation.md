@@ -168,6 +168,21 @@ stopped. See `pr318-stream-red.log`, `pr318-stream-green.log`,
 `pr318-stream-focused.log` and `pr318-stream-postgres.log` under the PR A
 artifacts directory.
 
+The wider regression run on `70241071` then caught 19 image tests across
+four suites where waiting for the reader let another step run after the host
+had rejected the tool result. An event assertion reproduced a late
+`step/end` marked completed for the terminal tool error. The adapter now
+combines the executor's stop condition with consumer exit and skips late
+step callbacks. A callback already in progress can finish. Mastra retains
+its built-in limit when neither a stop condition nor a step limit is supplied.
+
+The four image suites plus `ai-runtime-facade` and `ai-runtime-lifecycle`
+passed all 197 tests with the correction. The PostgreSQL 16.15 suite rerun
+passed all 32 tests and all four revocation repeats. The original failing run
+and the follow-up checks are in `pr318-head-full.log`,
+`pr318-image-event-red.log`, `pr318-boundary-images.log` and
+`pr318-boundary-postgres.log`.
+
 ### Structural checks
 
 `pnpm sdd:check`, `pnpm test:sdd` (13 tests), `pnpm docs:check`, `pnpm test:docs` (6 tests), `pnpm docs:build` and `git diff --check` passed locally. Only `mastra-adapter.ts` imports `@mastra/*` in the application and workspace packages. No published SDK or production deployment was tested.

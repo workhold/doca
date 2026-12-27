@@ -9,6 +9,7 @@ import type {
   AssistantRuntimeDescriptor,
   AssistantSkill,
   AssistantStreamChunk,
+  AssistantStreamOptions,
   AssistantTool,
   AssistantWorkflowHandle,
   AssistantWorkflowOutcome,
@@ -136,15 +137,20 @@ function normalizeStep(step: any) {
   };
 }
 
-function adaptAgentOptions(options: unknown): any {
-  if (!options || typeof options !== "object") return options;
-  const input = options as Record<string, unknown>;
-  if (typeof input.onStepFinish !== "function") return options;
-  return {
-    ...input,
-    onStepFinish: async (step: unknown) =>
-      (input.onStepFinish as (step: unknown) => unknown)(normalizeStep(step)),
-  };
+function adaptAgentOptions(options?: AssistantStreamOptions, exited?: () => boolean) {
+  if (!options) return options;
+  const { stopWhen, onStepFinish } = options;
+  const adapted = { ...options };
+  // Mastra supplies its own step cap if neither option is set. Preserve it.
+  if (exited && (stopWhen || options.maxSteps))
+    adapted.stopWhen = (input) => exited() || !!stopWhen?.(input);
+  if (onStepFinish)
+    adapted.onStepFinish = async (step: unknown) => {
+      // A rejected tool result belongs to the host's failure path. A late
+      // callback must not checkpoint it or publish a successful step end.
+      if (!exited?.()) await onStepFinish(normalizeStep(step));
+    };
+  return adapted;
 }
 
 function wrapMemoryStore(raw: any): any {
@@ -169,9 +175,10 @@ export function createMastraAgent(options: AssistantAgentOptions): AssistantAgen
   } as never);
   const facade: AssistantAgent = {
     stream: async (prompt, streamOptions) => {
+      let consumerExited = false;
       const stream = await raw.stream(
         prompt as never,
-        adaptAgentOptions(streamOptions) as never,
+        adaptAgentOptions(streamOptions, () => consumerExited) as never,
       );
       return {
         fullStream: {
@@ -180,6 +187,7 @@ export function createMastraAgent(options: AssistantAgentOptions): AssistantAgen
               for await (const chunk of stream.fullStream)
                 yield normalizeStreamChunk(chunk);
             } finally {
+              consumerExited = true;
               // Leaving fullStream only detaches the subscriber. Join Mastra's
               // existing reader so settlement and step callbacks finish before
               // the host releases this attempt, even on a rejected progress write.

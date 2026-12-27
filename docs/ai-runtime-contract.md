@@ -57,7 +57,9 @@ tool failures and errors. Other implementation events become a payload-free
 updates on every iteration. Completed steps retain the response messages and
 their provider metadata for checkpoint processing. If the host stops reading
 stream events early, the Mastra adapter waits for the active reader to finish
-usage settlement and step callbacks before returning control to the scheduler.
+usage settlement and any step callbacks already in progress. After the host
+rejects a tool result, the adapter stops the executor at the step boundary
+and suppresses late success callbacks. The host records the failed step.
 
 ## Application and turn lifecycle
 
