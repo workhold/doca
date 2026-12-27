@@ -20,9 +20,10 @@ import { meteredModel } from "../model.js";
 import { deliverAnswer, type DeliveryScope, type ReviewedEvidence } from "./delivery.js";
 import type { AssistantRegistry } from "./registry.js";
 import { defaultAssistantRuntimeDescriptor, guardAssistantToolInput } from "./facade.js";
+import { parseChatState, type ChatState } from "./state.js";
 
 export type ChatRequest = AssistantExecutionRequest<AIInput>;
-export type ChatState = { checkpoint?: AICheckpoint; progress?: AIProgress };
+export type { ChatState } from "./state.js";
 export type ChatResult = AssistantTurnResult<ReviewedEvidence>;
 export type ChatRuntime = AssistantRuntime<ChatRequest, ChatHost, ChatState, ReviewedEvidence>;
 export type ChatTurn = (
@@ -226,7 +227,7 @@ export async function dispatchChat(
   const host = createChatHost(db, request, attempt, memory, signal, options.fetch, options.allowedJobIds);
   await host.check();
   const entry = registry.resolve(defaultAssistantRuntimeDescriptor.assistantId);
-  const state: ChatState = job.result ? JSON.parse(job.result) : {};
+  const state = parseChatState(job.result);
   if (state.checkpoint && !entry.descriptor.capabilities.includes("checkpoint-resume"))
     fail(409, "Assistant cannot resume this checkpoint");
   const runtime = entry.create(async (_request, _host, _signal, saved) =>

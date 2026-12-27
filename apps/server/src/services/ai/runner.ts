@@ -183,6 +183,7 @@ import { createAssistantRegistry, registerDefaultAssistant, type AssistantRegist
 import { createAttempt, dispatchChat, type ChatHost, type ChatState, type ChatResult } from "./runtime/lifecycle.js";
 import type { DeliveryScope } from "./runtime/delivery.js";
 import { createAssistantScheduler } from "./runtime/scheduler.js";
+import { parseChatState } from "./runtime/state.js";
 import { imageTaskRoute } from "./image-task-route.js";
 import { modelImage } from "./model-image.js";
 import { completeExchanges, checkpointMessages, type AICheckpoint } from "./checkpoint.js";
@@ -295,6 +296,33 @@ export interface AIContributionExecutionContext {
 // Original exception identity only: an incomplete first judge must not be
 // silently replayed by the worker's generic transient-provider retry policy.
 const nonRetryableInitialReviewFailures = new WeakSet<Error>();
+/**
+ * Mastra may wrap a host-authored review failure before it reaches the
+ * scheduler. Preserve the original retry classification across that cause
+ * chain, while treating malformed or cyclic error objects as non-matches.
+ */
+export function hasNonRetryableInitialReviewFailure(
+  error: unknown,
+  marked = nonRetryableInitialReviewFailures,
+) {
+  const seen = new Set<object>();
+  let current: unknown = error;
+  for (let depth = 0; depth < 64; depth++) {
+    if (current === null || (typeof current !== "object" && typeof current !== "function")) return false;
+    const value = current as object;
+    if (seen.has(value)) return false;
+    seen.add(value);
+    if (marked.has(value as Error)) return true;
+    let cause: unknown;
+    try {
+      cause = (value as { readonly cause?: unknown }).cause;
+    } catch {
+      return false;
+    }
+    current = cause;
+  }
+  return false;
+}
 const operationId = (jobId: string, input: unknown) => {
   const h = digest({ jobId, input });
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -507,25 +535,23 @@ export function createAIRunner(
       const m = await ensureThread(session);
       const store = await m.storage.getStore("memory");
       if (!store) throw new Error("AI memory store is unavailable");
-      const saved = await store.listMessagesById({ messageIds: [job.id] });
-      if (saved.messages.some(message => message.role !== "user" || message.threadId !== session.id ||
-          message.resourceId !== memoryOwner(actor.id))) fail(409, "AI question owner mismatch");
-      if (job.result) {
-        const priorAnswer = await store.listMessagesById({ messageIds: [job.id + "-answer"] });
-        if (priorAnswer.messages.length) {
-          const message = priorAnswer.messages[0]!;
-          if (message.role !== "assistant" || message.threadId !== session.id ||
-              message.resourceId !== memoryOwner(actor.id))
-            fail(409, "AI answer owner mismatch");
-          // An older worker could have written this answer before its SQL
-          // delivery transaction committed. The answer is now ambiguous with
-          // the checkpoint, so preserve it and stop instead of generating a
-          // second answer that would disagree with the history projection.
-          fail(409, "检测到未确认的历史回答，已停止自动恢复，请人工核对后处理");
-        }
+      const saved = await store.listMessagesById({ messageIds: [job.id, job.id + "-answer"] });
+      const question = saved.messages.find(message => message.id === job.id);
+      const priorAnswer = saved.messages.find(message => message.id === job.id + "-answer");
+      if (question && (question.role !== "user" || question.threadId !== session.id ||
+          question.resourceId !== memoryOwner(actor.id))) fail(409, "AI question owner mismatch");
+      if (priorAnswer) {
+        if (priorAnswer.role !== "assistant" || priorAnswer.threadId !== session.id ||
+            priorAnswer.resourceId !== memoryOwner(actor.id))
+          fail(409, "AI answer owner mismatch");
+        // An older worker could have written this answer before its SQL
+        // delivery transaction committed. The answer is now ambiguous with
+        // the checkpoint, so preserve it and stop instead of generating a
+        // second answer that would disagree with the history projection.
+        fail(409, "检测到未确认的历史回答，已停止自动恢复，请人工核对后处理");
       }
-      hasOriginalContext = typeof saved.messages[0]?.content.metadata?.promptContext === "string";
-      if (!saved.messages.length) {
+      hasOriginalContext = typeof question?.content.metadata?.promptContext === "string";
+      if (!question) {
         const attachments = input.attachments?.length
           ? await db.selectFrom("assets")
               .select(["id", "filename", "mime", "size"])
@@ -7302,7 +7328,7 @@ export function createAIRunner(
     maxConcurrentJobs: options.maxConcurrentJobs,
     logger: options.logger,
     run: dispatch,
-    nonRetryable: error => error instanceof Error && nonRetryableInitialReviewFailures.has(error),
+    nonRetryable: error => hasNonRetryableInitialReviewFailure(error),
     dispose: async () => {
       disposeDefault?.();
       unregisterBookContinuation();
@@ -7313,7 +7339,7 @@ export function createAIRunner(
     ...scheduler,
     async externalTools({ job, options }: { job: Schema["ai_jobs"]; options: ExternalToolOptions }, signal: AbortSignal) {
       const prepared = await prepare(job, signal, options);
-      const tools = await runWithTools(prepared, job.result ? JSON.parse(job.result) : {}, { external: options });
+      const tools = await runWithTools(prepared, parseChatState(job.result), { external: options });
       if (!("tools" in tools)) throw new Error("External tool runtime was not created");
       return tools;
     },

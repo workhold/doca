@@ -11,15 +11,41 @@ import { createAISessionEventStore, type Schema } from "@db/index.js";
 import { readAIConversation } from "@server/services/ai/conversation.js";
 import { memoryOwner, saveChatMessage } from "@server/services/ai/memory.js";
 import { createAttempt, createChatHost } from "@server/services/ai/runtime/lifecycle.js";
-import { createAssistantRegistry } from "@server/services/ai/runtime/registry.js";
+import { createAssistantRegistry, registerDefaultAssistant } from "@server/services/ai/runtime/registry.js";
 import { createContent } from "@core/workflows/resources.js";
 import {
   createAssistantRuntime,
   defaultAssistantRuntimeDescriptor,
 } from "@server/services/ai/runtime/facade.js";
-import { createAIRunner } from "@server/services/ai/runner.js";
+import {
+  createAIRunner,
+  hasNonRetryableInitialReviewFailure,
+} from "@server/services/ai/runner.js";
 import { mockAI } from "./ai-mock.js";
 import { openTestDatabase } from "./database.js";
+
+it("keeps initial review failures non-retryable through wrapped and malformed causes", () => {
+  const marked = new WeakSet<Error>();
+  const original = new Error("initial review failed");
+  marked.add(original);
+  const wrapped = new Error("Mastra workflow failed", {
+    cause: new Error("step failed", { cause: original }),
+  });
+  expect(hasNonRetryableInitialReviewFailure(wrapped, marked)).toBe(true);
+
+  const first = new Error("first");
+  const second = new Error("second", { cause: first });
+  Object.assign(first, { cause: second });
+  expect(hasNonRetryableInitialReviewFailure(first, marked)).toBe(false);
+
+  const hostile = new Error("hostile");
+  Object.defineProperty(hostile, "cause", {
+    get() {
+      throw new Error("cause getter failed");
+    },
+  });
+  expect(hasNonRetryableInitialReviewFailure(hostile, marked)).toBe(false);
+});
 
 async function fixture(
   revokeDuringInference = false,
@@ -182,33 +208,58 @@ async function fixture(
   };
 }
 
-it("stops cross-version recovery when an answer was saved before the old SQL commit", async () => {
-  const registry = createAssistantRegistry();
-  const { id, userId, session, memory, run, request, view, events } = await fixture(false, registry);
-  const oldAnswer = "旧 worker 已写入但尚未完成事务的回答";
-  await saveChatMessage(memory.memory, userId, session.id, id + "-answer", "assistant", oldAnswer);
+it.each(["checkpoint", "empty result"])(
+  "stops cross-version recovery when an answer was saved before the old SQL commit (%s)",
+  async (snapshot) => {
+    const registry = createAssistantRegistry();
+    onTestFinished(registerDefaultAssistant(registry));
+    const { id, userId, session, memory, run, request, view, events, calls } = await fixture(false, registry);
+    const oldAnswer = "旧 worker 已写入但尚未完成事务的回答";
+    await saveChatMessage(memory.memory, userId, session.id, id + "-answer", "assistant", oldAnswer);
+    const result = snapshot === "checkpoint"
+      ? JSON.stringify({
+          progress: { phase: "completed", text: oldAnswer, events: [] },
+          checkpoint: { modelId: "chat", stage: "review" },
+        })
+      : "";
 
-  const row = await run(
-    id,
-    undefined,
-    JSON.stringify({
-      progress: { phase: "completed", text: oldAnswer, events: [] },
-      checkpoint: { modelId: "chat", stage: "review" },
-    }),
-  );
+    const row = await run(id, undefined, result);
 
-  expect(row.status).toBe("failed");
-  expect(row.error).toContain("历史回答");
-  expect(request).not.toHaveBeenCalled();
-  expect((await view()).messages).toEqual(expect.arrayContaining([
-    expect.objectContaining({ id: id + "-answer", role: "assistant", text: oldAnswer }),
-  ]));
-  const stored = await events();
-  expect(stored.filter((event) => event.type === "assistant/message")).toEqual([]);
-  expect(stored.filter((event) => event.type === "turn/end")).toMatchObject([
-    { data: { jobId: id, status: "failed" } },
-  ]);
-});
+    expect(row.status).toBe("failed");
+    expect(row.error).toContain("历史回答");
+    expect(row.result).toBe(result);
+    expect(request).not.toHaveBeenCalled();
+    expect(await calls()).toEqual([]);
+    expect((await view()).messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: id + "-answer", role: "assistant", text: oldAnswer }),
+    ]));
+    await vi.waitFor(async () => {
+      const stored = await events();
+      expect(stored.filter((event) => event.type === "assistant/message")).toEqual([]);
+      expect(stored.filter((event) => event.type === "turn/end")).toMatchObject([
+        { data: { jobId: id, status: "failed" } },
+      ]);
+    });
+  },
+);
+
+it.each(["{", "null", "[]", "\"text\""])(
+  "fails a queued chat with an invalid persisted state and preserves the record %s",
+  async (result) => {
+    const registry = createAssistantRegistry();
+    onTestFinished(registerDefaultAssistant(registry));
+    const { id, run, request, events, calls } = await fixture(false, registry);
+
+    const row = await run(id, undefined, result);
+
+    expect(row.status).toBe("failed");
+    expect(row.error).toContain("任务结果损坏");
+    expect(request).not.toHaveBeenCalled();
+    expect(row.result).toBe(result);
+    expect(await calls()).toEqual([]);
+    expect((await events()).filter((event) => event.type === "assistant/message")).toEqual([]);
+  },
+);
 
 it.each(["job status", "assistant/message", "turn/end"])(
   "rolls back completion and memory when committing %s fails",

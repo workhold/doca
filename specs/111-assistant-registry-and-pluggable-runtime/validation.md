@@ -117,6 +117,37 @@ The compatibility re-audit reproduced an old worker writing `<jobId>-answer` bef
 
 The plugin tests exercise the existing guard pipeline. A tool declared `approval: "always"` without an approver and a contribution withdrawn from the MCP channel are denied on invocation. Chat approval choices and independent MCP grants still apply to their original channels. No new plugin approval UI is included.
 
+### PR 318 recovery review
+
+The follow-up to `5badfe55` covers AC-002, AC-003 and AC-007 without changing
+the stored job or memory formats. The retry classifier looks for a marked
+initial image-review error through nested causes. A cycle, a throwing getter
+or the 64-object limit ends the search safely. With the default assistant
+registered, the recovery tests preserve an existing answer and the job result
+with either a checkpoint or an empty result. Neither case starts a provider
+call, creates a usage record or emits a new answer.
+
+Chat dispatch, external tool preparation and the expiry scan share the same
+top-level result parser. A malformed or non-object result raises an internal
+409 error. Queued tasks fail with the original bytes intact. Expiry handling
+still interrupts the affected task and continues the scan. Nested checkpoint
+validation and history display remain part of AC-010.
+
+The initial local repair run with
+`DOCA_PDF_PYTHON="$PWD/.local/pdf-renderer/python" pnpm test --maxWorkers=2`
+passed 4,016 tests in 396 files with 11 conditional skips. After the expiry
+scan adopted the parser and the recovery fixtures registered the default
+assistant, the focused SQLite run passed 98 tests in nine suites. Both initial
+connection failure cases in `ai-image-batch-autoreview-flow` passed separately.
+TypeScript, SDD and documentation checks passed. Logs include
+`after-fixes-full.log` and `pr318-recovery-focused.log`.
+
+A separate PostgreSQL 16.15 run of the state, scheduler and lifecycle suites
+passed 31 of 32 tests, including all new cases. The in-flight account revocation
+case sometimes observed a reserved call before settlement. One of four isolated
+repeats reproduced the ordering. See `pr318-recovery-postgres.log` and
+`pr318-pg-revocation-repeat.log`. Redis was not rerun for these repairs.
+
 ### Structural checks
 
 `pnpm sdd:check`, `pnpm test:sdd` (13 tests), `pnpm docs:check`, `pnpm test:docs` (6 tests), `pnpm docs:build` and `git diff --check` passed locally. Only `mastra-adapter.ts` imports `@mastra/*` in the application and workspace packages. No published SDK or production deployment was tested.

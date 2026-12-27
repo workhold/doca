@@ -10,6 +10,7 @@ import { encodeSystemError } from "@doca/i18n";
 import { wakeAIContinuations } from "../continuations.js";
 import { aiJobIsIdle } from "../job-activity.js";
 import { transientModelFailure } from "../providers.js";
+import { parseChatState } from "./state.js";
 
 interface SchedulerOptions {
   maxConcurrentJobs?: number;
@@ -26,7 +27,7 @@ const nextExpiry = () => new Date(Date.now() + 90_000).toISOString();
 // Preserve the current checkpoint rule. A broken result cannot abort a queue scan.
 function hasCheckpoint(result: string) {
   try {
-    return !!(result && JSON.parse(result)?.checkpoint);
+    return !!parseChatState(result).checkpoint;
   } catch {
     return false;
   }
