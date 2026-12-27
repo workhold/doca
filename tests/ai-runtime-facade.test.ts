@@ -89,7 +89,7 @@ describe("Doca assistant facade", () => {
     expect(writes).toEqual(["allowed"]);
   });
 
-  it("delegates agent generate and stream through the Doca result facade", async () => {
+  function fixtureAgent() {
     const model = createAIModel(
       {
         id: "facade-agent-model",
@@ -125,13 +125,40 @@ describe("Doca assistant facade", () => {
         );
       },
     );
-    const agent = createAssistantAgent({
+    return createAssistantAgent({
       id: "facade_agent",
       name: "Facade agent",
       model,
       instructions: "test",
     });
+  }
 
+  it("waits for the pending step on early stream exit and preserves the consumer error", async () => {
+    let startStep!: () => void;
+    const started = new Promise<void>((resolve) => { startStep = resolve; });
+    let finished = false;
+    const stream = await fixtureAgent().stream("answer", {
+      maxSteps: 1,
+      modelSettings: { maxRetries: 0 },
+      async onStepFinish() {
+        startStep();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        finished = true;
+      },
+    });
+    const denied = new Error("host rejected progress");
+    const consume = async () => {
+      for await (const _chunk of stream.fullStream) {
+        await started;
+        throw denied;
+      }
+    };
+    await expect(consume()).rejects.toBe(denied);
+    expect(finished).toBe(true);
+  });
+
+  it("delegates agent generate and stream through the Doca result facade", async () => {
+    const agent = fixtureAgent();
     const generated = await agent.generate("answer", {
       modelSettings: { maxRetries: 0 },
     });

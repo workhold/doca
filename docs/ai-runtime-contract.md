@@ -55,7 +55,9 @@ The stream exposes step starts, text and reasoning deltas, tool calls, results,
 tool failures and errors. Other implementation events become a payload-free
 `progress` event so the runner still checks cancellation and publishes pending
 updates on every iteration. Completed steps retain the response messages and
-their provider metadata for checkpoint processing.
+their provider metadata for checkpoint processing. If the host stops reading
+stream events early, the Mastra adapter waits for the active reader to finish
+usage settlement and step callbacks before returning control to the scheduler.
 
 ## Application and turn lifecycle
 

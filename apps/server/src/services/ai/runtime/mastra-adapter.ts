@@ -176,8 +176,15 @@ export function createMastraAgent(options: AssistantAgentOptions): AssistantAgen
       return {
         fullStream: {
           async *[Symbol.asyncIterator]() {
-            for await (const chunk of stream.fullStream)
-              yield normalizeStreamChunk(chunk);
+            try {
+              for await (const chunk of stream.fullStream)
+                yield normalizeStreamChunk(chunk);
+            } finally {
+              // Leaving fullStream only detaches the subscriber. Join Mastra's
+              // existing reader so settlement and step callbacks finish before
+              // the host releases this attempt, even on a rejected progress write.
+              await stream.consumeStream();
+            }
           },
         },
         getFullOutput: async () =>

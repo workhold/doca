@@ -109,7 +109,12 @@ async function fixture(
   const id = randomUUID();
   const request = vi.fn();
   const diagnostics: unknown[] = [];
-  const provider = mockAI({ record: request, reasoning: "test reasoning" });
+  const provider = mockAI({
+    record: request,
+    reasoning: "test reasoning",
+    // Exercise revocation before the final stream frame carries provider usage.
+    chunkDelay: revokeDuringInference ? 10 : 0,
+  });
   const create = () =>
     createAIRunner(
       db,
@@ -387,6 +392,7 @@ it("withholds an answer when the user is disabled in flight, even without docume
       .status,
   ).toBe("disabled");
   expect(["failed", "cancelled"]).toContain(row.status);
+  expect(await calls()).toMatchObject([{ state: "confirmed", input_tokens: 100000, output_tokens: 40000 }]);
   expect(row.result).not.toContain("模拟 AI 的回答");
   expect(row.result).not.toContain("test reasoning");
   expect((await recall()).map((m) => m.id)).toEqual([id]);

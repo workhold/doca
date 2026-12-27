@@ -148,6 +148,26 @@ case sometimes observed a reserved call before settlement. One of four isolated
 repeats reproduced the ordering. See `pr318-recovery-postgres.log` and
 `pr318-pg-revocation-repeat.log`. Redis was not rerun for these repairs.
 
+### Early stream exit (AC-002, AC-007)
+
+Two SQLite checks reproduced the race on `abec6f92`. With delayed provider
+frames the disabled user's task ended before usage was confirmed. With a
+pending step callback the stream consumer returned before that callback.
+Mastra 1.66 detaches the event subscriber on early exit while the underlying
+reader continues. The adapter now waits for that same reader. The original
+consumer error, cancellation signal and authorization checks are preserved.
+No stored formats or retry policy changed.
+
+Both checks passed after the fix. The revocation test asserts a single
+confirmed call with the expected input and output tokens and no answer or
+late content. The SQLite runtime, checkpoint, source, stream, host tool, MCP
+and browser run passed 120 tests across 13 suites. The state, scheduler and
+lifecycle suites passed all 32 tests on a new PostgreSQL 16.15 cluster.
+Four additional runs of the revocation case passed there. The cluster was
+stopped. See `pr318-stream-red.log`, `pr318-stream-green.log`,
+`pr318-stream-focused.log` and `pr318-stream-postgres.log` under the PR A
+artifacts directory.
+
 ### Structural checks
 
 `pnpm sdd:check`, `pnpm test:sdd` (13 tests), `pnpm docs:check`, `pnpm test:docs` (6 tests), `pnpm docs:build` and `git diff --check` passed locally. Only `mastra-adapter.ts` imports `@mastra/*` in the application and workspace packages. No published SDK or production deployment was tested.
