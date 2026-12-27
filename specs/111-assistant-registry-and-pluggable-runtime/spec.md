@@ -5,6 +5,8 @@
 **Created**: 2026-12-27
 **Decision**: The owner proposed using real Codex for the second runtime and prioritizing an administrator's choice for the whole team. This updates the planning baseline from [PR 316](https://github.com/workhold/doca/pull/316). Acceptance concerns direction only. Implementation, compatibility, external processing and rollout remain separate decisions.
 
+**Implementation decision (after PR 317)**: The owner authorized PR A only, covering the default assistant, host lifecycle, registry and parity tests. PR B, PR C and compatibility decisions remain open.
+
 ## Scope
 
 A site administrator can change which assistant handles **new team conversations** without restarting Doca or asking each member to configure an agent. A member sees the active assistant, its limits and where their question and selected material will go. Their own account and resource permissions always apply.

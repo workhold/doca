@@ -25,7 +25,7 @@ let db: DB,
   connectionId: string,
   profile: any,
   requests: any[],
-  action: "read" | "capture" | "forbidden" | "delay" | "plain";
+  action: "read" | "capture" | "forbidden" | "delay" | "plain" | { type: "create"; libraryId?: string };
 let materialId: string, forbiddenId: string;
 const origin = "http://localhost:39473",
   host = "localhost:39473",
@@ -137,14 +137,12 @@ beforeEach(async () => {
     const toolResults = body.messages.filter(
       (message: any) => message.role === "tool",
     );
-    const name =
-      !toolResults.length && action !== "plain"
-        ? action === "read"
-          ? "browser_material_read"
-          : action === "capture"
-            ? "browser_capture"
-          : "document_read"
-        : null;
+    const tool = typeof action === "object"
+      ? { name: "document_create", input: { title: "浏览器报告", libraryId: action.libraryId } }
+      : action === "read" || action === "capture"
+        ? { name: action === "read" ? "browser_material_read" : "browser_capture", input: { requestId: materialId, offset: 0 } }
+        : { name: "document_read", input: { resourceId: forbiddenId } };
+    const name = !toolResults.length && action !== "plain" ? tool.name : null;
     const message = name
       ? {
           role: "assistant",
@@ -155,11 +153,7 @@ beforeEach(async () => {
               type: "function",
               function: {
                 name,
-                arguments: JSON.stringify(
-                  action === "read" || action === "capture"
-                    ? { requestId: materialId, offset: 0 }
-                    : { resourceId: forbiddenId },
-                ),
+                arguments: JSON.stringify(tool.input),
               },
             },
           ],
@@ -241,7 +235,7 @@ async function send(id: string, captureRequestId: string | null = null) {
     result = await ai("POST", `/sessions/${id}/messages`, {
       id: jobId,
       modelId: "test",
-      text: "只在对话中总结材料，不创建文件。",
+      text: typeof action === "object" ? "请创建浏览器报告。" : "只在对话中总结材料，不创建文件。",
       captureRequestId,
     });
   expect(result.statusCode, result.body).toBe(200);
@@ -657,6 +651,23 @@ it("runs the same personal assistant with paged explicit browser materials and a
       .where("job_id", "=", job.id)
       .execute(),
   ).not.toHaveLength(0);
+});
+it("binds create approval to the browser profile and rejects a different writable library before approval", async () => {
+  const other = await createContent(db).create(actor, {
+    kind: "library", format: "rich_text", title: "Other writable library",
+  });
+  action = { type: "create", libraryId: other.id };
+  const denied = await settle(await send(await session()));
+  expect(JSON.stringify(requests) + denied.result).toContain("clipper_scope_denied");
+  expect(JSON.parse(denied.result).progress?.approvals ?? []).toEqual([]);
+  action = { type: "create" };
+  const pending = await settle(await send(await session()));
+  expect(pending.status, pending.error).toBe("awaiting_approval");
+  expect(JSON.parse(pending.result).progress.approvals).toMatchObject([
+    { state: "pending", action: "create", data: { title: "浏览器报告", path: "故障资料" } },
+  ]);
+  expect(await db.selectFrom("ai_operations").select("id").execute()).toEqual([]);
+  expect(await db.selectFrom("resources").select("id").where("title", "=", "浏览器报告").execute()).toEqual([]);
 });
 it("denies document tools outside the selected profile even when the Doca account itself can read the document", async () => {
   action = "forbidden";

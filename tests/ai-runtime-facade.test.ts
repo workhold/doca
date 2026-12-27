@@ -259,35 +259,28 @@ describe("Doca assistant facade", () => {
     expect(calls[2]?.[2]).toEqual({ verdict: "revise", summary: "again" });
   });
 
-  it("delegates host lifecycle calls through the runtime facade", async () => {
-    const calls: string[] = [];
-    const runtime = createAssistantRuntime({
-      execute: async (job: { id: string }) => {
-        calls.push(`execute:${job.id}`);
-        return job.id;
-      },
-      externalTools: async (job: { id: string }, _signal, options: { catalogOnly: boolean }) => ({
-        job: job.id,
-        catalogOnly: options.catalogOnly,
-      }),
-      pump: async () => {
-        calls.push("pump");
-      },
-      cancel: (id) => calls.push(`cancel:${id}`),
-      close: async () => {
-        calls.push("close");
-      },
-    });
+  it("executes one turn and resumes only with explicit state", async () => {
+    const request = { runId: "j", sessionId: "s", actorId: "u", modelId: "m", input: "hello" };
     const signal = new AbortController().signal;
-
-    expect(await runtime.execute({ id: "job" }, signal)).toBe("job");
-    expect(await runtime.externalTools({ job: { id: "job" }, options: { catalogOnly: true } }, signal)).toEqual({
-      job: "job",
-      catalogOnly: true,
+    const host = { scope: "bound" };
+    const runtime = createAssistantRuntime(async (
+      input: typeof request, capabilities: typeof host, current: AbortSignal, state?: string,
+    ) => {
+      expect(input).toBe(request);
+      expect(capabilities).toBe(host);
+      expect(current).toBe(signal);
+      return { status: "completed", answer: state ?? input.input, evidence: [] };
     });
-    await runtime.pump();
-    runtime.cancel("job");
-    await runtime.close();
-    expect(calls).toEqual(["execute:job", "pump", "cancel:job", "close"]);
+    expect(await runtime.execute(request, host, signal)).toMatchObject({ status: "completed", answer: "hello" });
+    expect(await runtime.resume(request, "saved", host, signal)).toMatchObject({ status: "completed", answer: "saved" });
+    for (const key of ["pump", "cancel", "close", "externalTools"])
+      expect(runtime).not.toHaveProperty(key);
+    const failure = new Error("first review");
+    const broken = createAssistantRuntime(async () => { throw failure; });
+    const outcome = await broken.execute(request, host, signal);
+    expect(outcome.status).toBe("failed");
+    if (outcome.status === "failed") expect(outcome.error).toBe(failure);
+    const aborted = AbortSignal.abort();
+    expect(await broken.execute(request, host, aborted)).toMatchObject({ status: "interrupted" });
   });
 });

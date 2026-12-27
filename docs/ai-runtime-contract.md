@@ -1,6 +1,6 @@
 # Assistant Runtime Contract
 
-**Status**: implemented in Doca 0.3.39 as an internal contract and Mastra adapter
+**Status**: private contract v2 implemented in the [SDD 111 PR A](../specs/111-assistant-registry-and-pluggable-runtime/validation.md) source tree. Deployment remains unverified.
 
 This document describes the current Doca-owned boundary for assistant runtimes. It records implemented exports separately from future application-store work. It does not grant a plugin permission to replace the host assistant loop.
 
@@ -16,11 +16,11 @@ Mastra supplies the current implementation of Agent, Tool, Workflow, Step, Skill
 
 `@doca/ai-runtime` exports the following internal contract from `packages/ai-runtime/src/index.ts`.
 
-- `ASSISTANT_RUNTIME_CONTRACT_VERSION`
+- `ASSISTANT_RUNTIME_CONTRACT_VERSION`, `ASSISTANT_RUNTIME_CAPABILITIES`
 - `AssistantRuntimeDescriptor`
 - `AssistantRuntime`
-- `AssistantRuntimeContract`
-- `AssistantExecutionRequest`, `AssistantExternalToolsRequest`
+- `AssistantExecutionRequest`, `AssistantHost`
+- `AssistantTurnResult`, `AssistantWait`, `AssistantOutcome`
 - `AssistantAgent`, `AssistantAgentOptions`
 - `AssistantMessage`, `AssistantStream`, `AssistantStreamChunk`
 - `AssistantGenerationResult`
@@ -57,13 +57,27 @@ tool failures and errors. Other implementation events become a payload-free
 updates on every iteration. Completed steps retain the response messages and
 their provider metadata for checkpoint processing.
 
-The server selects `default.doca-assistant` with runtime kind `mastra` and contract version `1`. The host scheduler claims jobs and routes new jobs to `execute` and jobs with saved results to `resume`. Both delegate to the same runner, which decides whether a checkpoint can be used. MCP catalog and execution requests go through `externalTools`. The host still owns queue pumping, lease renewal, cancellation and shutdown.
+## Application and turn lifecycle
 
-The current default implementation continues to use `meteredModel`. Model calls, usage facts, tool execution, job results, approvals, MCP contexts and audit records remain host-owned.
+Each application owns a separate `EffectRegistry` in [AI composition](../apps/server/src/plugins/composition.ts). The [registry](../apps/server/src/services/ai/runtime/registry.ts) validates the identifier, package version, runtime kind, enabled state, capability set and contract version. It stores a frozen descriptor and a factory. The only production entry is `default.doca-assistant` with kind `mastra` and `modelSource: "host_managed"`. A runtime-managed model is inadmissible in this phase. There is no selector or plugin registration API.
+
+The [scheduler](../apps/server/src/services/ai/runtime/scheduler.ts) claims work under the user lock, serializes jobs in a conversation and owns the worker limit, heartbeats, cancellation, retry budget and continuation reconciliation. A conditional update must win before an expired attempt can change reserved calls. Shutdown stops claims, waits for the active pump and reconciliation, signals and drains work, then releases memory and registrations. Mount rollback uses the same cleanup hooks.
+
+The host saves the submitted question before planning. A resumed attempt keeps the original question and prompt context. [Turn dispatch](../apps/server/src/services/ai/runtime/lifecycle.ts) resolves the default factory for each claim. `execute(request, host, signal)` handles a fresh job. A saved checkpoint enters `resume(request, state, host, signal)` and remains subject to Mastra's model and checkpoint rules. Progress alone does not imply a checkpoint. The request names the actor, session, job and admitted model. No database connection, secret or lease is passed in that request.
+
+Host operations bind progress, pauses, scoped history, metered inference and tool guards to the current attempt. The trusted Mastra turn retains the existing reviewer, image batches and delivery workflow. It returns an answer and review evidence, an existing host pause receipt or a failure. The scheduler owns retry decisions, including the original incomplete first-review exception. A wait releases the lease once and preserves the attempt budget. `meteredModel` retains `beginCall` and `settleCall` for actual model attempts. History repair has no inference path.
+
+### Tools and MCP
+
+[Tool policy](../apps/server/src/services/ai/external-tools.ts) selects the channel from the entry point. Chat retains user approval choices and browser profile restrictions. The host `externalTools` operation works even with an empty chat registry. The existing MCP service owns its grants, independent execution, receipts and audit. It does not start a chat turn. Both paths use the existing handlers and contribution pipeline. The live contribution must still expose the caller's channel. An explicit `approval: "always"` requires an approver and fails closed when none is wired. This phase supplies no new plugin approval UI.
 
 ## Memory and workflow boundary
 
 The contract names memory scopes, thread creation, message append, recall, compaction and deletion. It does not expose a framework storage object to a plugin. The current server facade returns method wrappers for memory, storage and observational memory, while the installed Mastra objects remain captured inside adapter closures. The implementation continues to use the installed Mastra memory package, its Doca patch and existing owner-scoped history checks.
+
+[Successful delivery](../apps/server/src/services/ai/runtime/delivery.ts) rechecks actor, session, model, lease, cancellation, image scope and resource access under the user lock. The completed job and final tool, answer, acceptance and turn events commit together. A provider can reuse a tool call ID after approval. The first event keeps its ID and later occurrences add a deterministic ordinal to the event ID. The provider call ID remains unchanged.
+
+The separate memory store receives `<jobId>-answer` after commit. A read or compaction can repair a missing answer from the matching completed job and `assistant/message` event. Repair checks owner, session and message identity and respects the browser job allowlist. It does not synthesize answers from draft progress or remove historical messages. A failed SQL transaction leaves no new answer in memory. A lost memory acknowledgement cannot trigger a new provider call.
 
 The generic `AssistantMemory` and `AssistantWorkflow` interfaces describe operations for future implementations. The current server uses the memory methods above and delivery-specific workflow handles. Both `createRun().start()` and `runAssistantDeliveryWorkflow` expose the outcome status, any error and the tripwire reason. Doca job, lease and continuation records govern suspension and recovery.
 
@@ -81,4 +95,4 @@ This phase does not change database structure or persisted JSON. Existing `ai_jo
 
 [SDD 111](../specs/111-assistant-registry-and-pluggable-runtime/spec.md) proposes that a site administrator can switch the default for new team conversations between Mastra and read-only Codex without restarting a prepared installation. Existing conversations and running jobs keep their original assistant. Disabling an assistant stops its execution without rerouting the work.
 
-The [plan](../specs/111-assistant-registry-and-pluggable-runtime/plan.md) separates the host lifecycle, a real Codex integration for questions about selected documents, and live team selection with durable recovery. These are proposed changes. Mastra remains the current implementation. Members can continue using their own agents through [MCP](mcp.md). Personal assistant settings are [deferred pending team demand](../specs/111-assistant-registry-and-pluggable-runtime/research.md#later-milestones-outside-p1).
+The [plan](../specs/111-assistant-registry-and-pluggable-runtime/plan.md) reserves real Codex integration for PR B and live team selection with durable recovery for PR C. Mastra remains the only implemented assistant. Members can continue using their own agents through [MCP](mcp.md). Personal assistant settings are [deferred pending team demand](../specs/111-assistant-registry-and-pluggable-runtime/research.md#later-milestones-outside-p1).

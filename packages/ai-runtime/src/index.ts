@@ -6,7 +6,7 @@
  * remains authoritative for jobs, permissions, approval, usage and audit.
  */
 
-export const ASSISTANT_RUNTIME_CONTRACT_VERSION = "1" as const;
+export const ASSISTANT_RUNTIME_CONTRACT_VERSION = "2" as const;
 
 export type AssistantRuntimeKind =
   | "mastra"
@@ -14,19 +14,15 @@ export type AssistantRuntimeKind =
   | "external"
   | (string & {});
 
-export type AssistantRuntimeCapability =
-  | "job-execute"
-  | "queue-pump"
-  | "checkpoint-resume"
-  | "session-events"
-  | "mcp-tools"
-  | "memory"
-  | "workflow"
-  | (string & {});
+export const ASSISTANT_RUNTIME_CAPABILITIES = Object.freeze([
+  "job-execute", "checkpoint-resume", "memory", "workflow",
+] as const);
+export type AssistantRuntimeCapability = typeof ASSISTANT_RUNTIME_CAPABILITIES[number];
 
 export interface AssistantRuntimeDescriptor {
   readonly assistantId: string;
   readonly packageVersion: string;
+  readonly modelSource: "host_managed" | "runtime_managed";
   readonly runtimeKind: AssistantRuntimeKind;
   readonly contractVersion: typeof ASSISTANT_RUNTIME_CONTRACT_VERSION;
   readonly capabilities: readonly AssistantRuntimeCapability[];
@@ -148,53 +144,36 @@ export interface AssistantWorkflowRun {
 export interface AssistantExecutionRequest<Input = unknown> {
   readonly runId: string;
   readonly actorId: string;
-  readonly sessionId?: string;
+  readonly sessionId: string;
+  readonly modelId: string;
   readonly input: Input;
 }
 
-export interface AssistantExternalToolsRequest<Job, Options> {
-  readonly job: Job;
-  readonly options: Options;
+export type AssistantWait = {
+  readonly status: "waiting";
+  readonly reason: "approval" | "dependency";
+};
+
+export type AssistantTurnResult<Evidence> =
+  | { readonly status: "completed"; readonly answer: string; readonly evidence: Evidence }
+  | AssistantWait;
+
+export type AssistantOutcome<Evidence> =
+  | AssistantTurnResult<Evidence>
+  | { readonly status: "failed" | "interrupted"; readonly error: unknown };
+
+/** Operations bound to the current attempt. The runtime cannot choose a lease or job. */
+export interface AssistantHost<Progress, Checkpoint> {
+  check(): Promise<void>;
+  publish(progress: Progress, checkpoint?: Checkpoint, force?: boolean): Promise<void>;
+  pause(reason: AssistantWait["reason"], progress: Progress, checkpoint?: Checkpoint): Promise<AssistantWait>;
 }
 
-export interface AssistantRuntime<
-  ExecutionRequest,
-  ExecutionResult,
-  ExternalRequest = never,
-  ExternalResult = unknown,
-> {
-  readonly descriptor: AssistantRuntimeDescriptor;
-  execute(
-    request: ExecutionRequest,
-    signal: AbortSignal,
-  ): Promise<ExecutionResult>;
-  /** Re-run the same host job with its persisted checkpoint semantics. */
-  resume(
-    request: ExecutionRequest,
-    signal: AbortSignal,
-  ): Promise<ExecutionResult>;
-  /** Let the host scheduler claim and process queued jobs. */
-  pump(): Promise<void>;
-  externalTools(
-    request: ExternalRequest,
-    signal: AbortSignal,
-  ): Promise<ExternalResult>;
-  cancel(runId: string, reason?: string): void;
-  close(): Promise<void>;
+/** One executor per turn. Queue, final delivery, shutdown and MCP belong to Doca. */
+export interface AssistantRuntime<Request, Host, State, Evidence> {
+  execute(request: Request, host: Host, signal: AbortSignal): Promise<AssistantOutcome<Evidence>>;
+  resume(request: Request, state: State, host: Host, signal: AbortSignal): Promise<AssistantOutcome<Evidence>>;
 }
-
-/** Named export for callers that want to refer to the boundary explicitly. */
-export type AssistantRuntimeContract<
-  ExecutionRequest,
-  ExecutionResult,
-  ExternalRequest = never,
-  ExternalResult = unknown,
-> = AssistantRuntime<
-  ExecutionRequest,
-  ExecutionResult,
-  ExternalRequest,
-  ExternalResult
->;
 
 export type AssistantMemoryScope =
   | { readonly kind: "user"; readonly userId: string }
@@ -234,7 +213,8 @@ export interface AssistantPackageManifest {
   readonly packageVersion: string;
   readonly runtimeType: AssistantRuntimeKind;
   readonly supportedDocaSdkRange: string;
-  readonly capabilities: readonly AssistantRuntimeCapability[];
+  /** Manifest shape is open. Only the registry admits supported runtime capabilities. */
+  readonly capabilities: readonly string[];
   readonly modelRequirements: readonly string[];
   readonly toolNamespaces: readonly string[];
   readonly requiredPermissions: readonly string[];

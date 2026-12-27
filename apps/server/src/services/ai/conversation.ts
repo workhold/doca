@@ -2,6 +2,7 @@ import type { DB, Schema } from "@db/index.js";
 import type { AIRunner } from "./runner.js";
 import { sessionResourceHistory } from "@core/modules/ai/session-resources.js";
 import {
+  ensureCommittedAnswers,
   explorerTargets,
   memoryOwner,
   messageText,
@@ -23,6 +24,7 @@ export async function readAIConversation(
 ) {
   const allowed = allowedJobIds === undefined ? null : new Set(allowedJobIds);
   const m = await runner.ensureThread(s);
+  await ensureCommittedAnswers(db, m, userId, s.id, allowedJobIds);
   const history = await m.memory.recall({
     threadId: s.id,
     resourceId: memoryOwner(userId),

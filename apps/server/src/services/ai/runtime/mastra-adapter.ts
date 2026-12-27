@@ -1,7 +1,9 @@
+import { ASSISTANT_RUNTIME_CONTRACT_VERSION, ASSISTANT_RUNTIME_CAPABILITIES } from "@doca/ai-runtime";
 import type {
   AssistantAgent,
   AssistantAgentOptions,
-  AssistantExternalToolsRequest,
+  AssistantOutcome,
+  AssistantTurnResult,
   AssistantGenerationResult,
   AssistantRuntime,
   AssistantRuntimeDescriptor,
@@ -41,16 +43,9 @@ export const defaultAssistantRuntimeDescriptor: AssistantRuntimeDescriptor =
     assistantId: "default.doca-assistant",
     packageVersion: HOST_VERSION,
     runtimeKind: "mastra",
-    contractVersion: "1",
-    capabilities: [
-      "job-execute",
-      "queue-pump",
-      "checkpoint-resume",
-      "session-events",
-      "mcp-tools",
-      "memory",
-      "workflow",
-    ],
+    contractVersion: ASSISTANT_RUNTIME_CONTRACT_VERSION,
+    modelSource: "host_managed",
+    capabilities: ASSISTANT_RUNTIME_CAPABILITIES,
   });
 
 type MastraStorageInstance =
@@ -431,24 +426,21 @@ export async function runMastraDeliveryWorkflow(input: {
   return workflowOutcome(await run.start({ inputData: input.inputData }));
 }
 
-type MastraRunnerLike<Job, Result, ExternalOptions, ExternalResult> = {
-  execute(job: Job, signal: AbortSignal, external?: ExternalOptions): Promise<Result>;
-  externalTools(job: Job, signal: AbortSignal, external: ExternalOptions): Promise<ExternalResult>;
-  pump(): Promise<void>;
-  cancel(id: string): void;
-  close(): Promise<void>;
-};
-
-export function createMastraAssistantRuntime<Job, Result, ExternalOptions, ExternalResult>(
-  runner: MastraRunnerLike<Job, Result, ExternalOptions, ExternalResult>,
-): AssistantRuntime<Job, Result, AssistantExternalToolsRequest<Job, ExternalOptions>, ExternalResult> {
+/** The trusted Mastra turn retains its review, image and workflow state machine. */
+export function createMastraAssistantRuntime<Request, Host, State, Evidence>(
+  turn: (request: Request, host: Host, signal: AbortSignal, state?: State) => Promise<AssistantTurnResult<Evidence>>,
+): AssistantRuntime<Request, Host, State, Evidence> {
+  async function run(request: Request, host: Host, signal: AbortSignal, state?: State): Promise<AssistantOutcome<Evidence>> {
+    try {
+      signal.throwIfAborted();
+      return await turn(request, host, signal, state);
+    } catch (error) {
+      // Keep the original error for retry classification, including first-review failures.
+      return { status: signal.aborted ? "interrupted" : "failed", error };
+    }
+  }
   return {
-    descriptor: defaultAssistantRuntimeDescriptor,
-    execute: (job, signal) => runner.execute(job, signal),
-    resume: (job, signal) => runner.execute(job, signal),
-    pump: () => runner.pump(),
-    externalTools: (request, signal) => runner.externalTools(request.job, signal, request.options),
-    cancel: (id) => runner.cancel(id),
-    close: () => runner.close(),
+    execute: (request, host, signal) => run(request, host, signal),
+    resume: (request, state, host, signal) => run(request, host, signal, state),
   };
 }

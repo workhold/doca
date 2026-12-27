@@ -1,12 +1,12 @@
-import { executionJobIds, recordExecutionResource, requireConversationJob } from "@core/modules/ai/execution.js";
+import { executionJobIds, recordExecutionResource, requireConversationJob, type ConversationJob } from "@core/modules/ai/execution.js";
 import { currentAssistantSkills } from "./skill-catalog.js";
-import type { ExternalToolOptions, AssistantToolRuntime } from "./external-tools.js";
+import { createToolPolicy, type SkipApprovals, type ExternalToolOptions, type AssistantToolRuntime } from "./external-tools.js";
 import { canvasTableSummary } from "@smartdoca/canvas/model";
 import { createCanvasView, canvasViewSchema, renderCanvasSnapshot, type CanvasViewSnapshot } from "./canvas-view.js";
 import { inspectVisualImages } from "./visual-inspection.js";
 import { canvasRoutingAudit } from "./canvas-command-audit.js";
 import {knowledgeBookRuntime} from "./knowledge-book-runtime.js";
-import { continuationStateSchema, newContinuationState, readContinuationSnapshot, registerContinuationWait, refreshContinuations, wakeAIContinuations } from "./continuations.js";
+import { continuationStateSchema, newContinuationState, readContinuationSnapshot, registerContinuationWait, refreshContinuations } from "./continuations.js";
 import { bookContinuationInput, registerKnowledgeBookContinuation, persistBookRunAction } from "./knowledge-book-continuation.js";
 import type { AIContinuationInput, AIContinuationReceipt } from "@smartdoca/plugin-sdk/ai";
 import { createCreationResourceQueryTools } from "./creation-resource-tools.js";
@@ -27,7 +27,6 @@ import { workflowFailureDiagnostic } from "./workflow-failure-diagnostic.js";
 import { currentToolModelOutputError } from "./current-tool-model-output.js";
 import { recognizeStoredFile } from "./file-recognition.js";
 import { recoveredDocumentArtifacts } from "./checkpoint.js";
-import { aiJobIsIdle } from "./job-activity.js";
 
 
 import { pluginServices } from "@core/shared/plugin-services.js";
@@ -51,13 +50,12 @@ import { readBookForAssistant, readRunForAssistant, readReleaseForAssistant, rea
 import { listBookHumanTasks, resolveBookHumanTask } from "@core/modules/knowledge-books/human-tasks.js";
 import { shouldSkipWebSearch } from "@core/modules/ai/search-policy.js";
 import { collectEditOperations } from "@core/modules/ai/edit-normalize.js";
-import { conversationHistory } from "./history.js";
 import { contextParts, stablePromptCatalog } from "./prompt-context.js";
 import { createDocumentSkillContext } from "./document-skills.js";
 import { editToolModelOutput } from "./edit-tool-output.js";
 import { fitPromptToModelInput, taskStateHint } from "./context-budget.js";
 import { inspectionFrameDigests, type TransmittedToolImage } from "./tool-media.js";
-import { markPromptCacheBoundary, transientModelFailure } from "./providers.js";
+import { markPromptCacheBoundary } from "./providers.js";
 import {
   searchIntent,
   searchRetrieval,
@@ -114,7 +112,6 @@ import {
   createAssistantAgent,
   createAssistantTool,
   guardAssistantToolInput,
-  createAssistantRuntime,
   runAssistantDeliveryWorkflow,
 } from "./runtime/facade.js";
 import {
@@ -146,15 +143,14 @@ import {
 import type { FilesServiceV1 } from "@smartdoca/files-capability";
 import { z } from "zod";
 import { createHash, randomUUID } from "node:crypto";
-import { sql } from "kysely";
 import {
   createAISessionEventStore,
   type DB,
   type Schema
 } from "@db/index.js";
 import { transact } from "@db/transactions.js";
-import { AppError, fail, systemErrorReason, systemErrorText } from "@core/shared/errors.js";
-import { encodeSystemError, locales } from "@doca/i18n";
+import { AppError, fail, systemErrorReason } from "@core/shared/errors.js";
+import { locales } from "@doca/i18n";
 
 import { clearPageState, readPageState, writePageState, } from "../page-state.js";
 import { enqueueProjection } from "@core/modules/automation/jobs.js";
@@ -183,7 +179,10 @@ import {
   type ToolContext,
   type AIReference,
 } from "@core/workflows/ai-documents.js";
-import { meteredModel } from "./model.js";
+import { createAssistantRegistry, registerDefaultAssistant, type AssistantRegistry } from "./runtime/registry.js";
+import { createAttempt, dispatchChat, type ChatHost, type ChatState, type ChatResult } from "./runtime/lifecycle.js";
+import type { DeliveryScope } from "./runtime/delivery.js";
+import { createAssistantScheduler } from "./runtime/scheduler.js";
 import { imageTaskRoute } from "./image-task-route.js";
 import { modelImage } from "./model-image.js";
 import { completeExchanges, checkpointMessages, type AICheckpoint } from "./checkpoint.js";
@@ -266,11 +265,7 @@ import {
   type AIMemory,
 } from "./memory.js";
 
-export type SkipApprovals = {
-  create?: boolean;
-  delete?: boolean;
-  modify?: boolean;
-};
+export type { SkipApprovals } from "./external-tools.js";
 export type AIInput = {
   text: string;
   attachments?: string[];
@@ -421,24 +416,15 @@ export function createAIRunner(
       error: (obj: unknown, message?: string) => void;
     };
   } = {},
+  registry?: AssistantRegistry,
 ) {
   const sessionEvents = createAISessionEventStore(db);
-  const concurrency = Math.max(
-    1,
-    Math.min(256, options.maxConcurrentJobs ?? 32),
-  );
-  let memoryPromise: Promise<AIMemory> | undefined,
-    stopping = false,
-    pumping = false;
-  let pumpingDone: Promise<void> = Promise.resolve();
-  const active = new Map<
-    string,
-    { controller: AbortController; done: Promise<void> }
-  >();
+  const assistants = registry ?? createAssistantRegistry();
+  const disposeDefault = registry ? undefined : registerDefaultAssistant(assistants);
+  let memoryPromise: Promise<AIMemory> | undefined;
   const memory = () => (memoryPromise ??= createAIMemory(options.memory));
   const content = createContent(db);
   const unregisterBookContinuation = registerKnowledgeBookContinuation(db);
-  let reconcilingContinuations: Promise<unknown> | undefined, lastContinuationCheck = 0;
   async function ensureThread(session: Schema["ai_sessions"]) {
     const m = await memory();
     if (
@@ -486,7 +472,7 @@ export function createAIRunner(
           .execute();
     });
   }
-  async function execute(job: Schema["ai_jobs"], signal: AbortSignal, external?: ExternalToolOptions): Promise<AssistantToolRuntime | void> {
+  async function prepare(job: Schema["ai_jobs"], signal: AbortSignal, external?: ExternalToolOptions) {
     if (!external) requireConversationJob(job);
     const storedSession = external ? undefined : await db
       .selectFrom("ai_sessions")
@@ -504,13 +490,17 @@ export function createAIRunner(
       mentioned_resource_ids: JSON.stringify(parseIdList(storedSession.mentioned_resource_ids).filter(id => browserBoundary.ids.includes(id))),
       approved_resource_ids: JSON.stringify(parseIdList(storedSession.approved_resource_ids).filter(id => browserBoundary.ids.includes(id))),
     } : storedSession;
-    const emit = async (event: Omit<Parameters<typeof sessionEvents.append>[0], "sessionId">) => {
-      if (job.session_id) await sessionEvents.append({ ...event, sessionId: job.session_id });
-    };
-    const recordSource = (id: string) => recordSourceForJob(job.session_id, job.user_id, id, job.id);
     const actor = external?.actor ?? await sessionSources(db, job.user_id, session!, goneIds),
       input = JSON.parse(job.input) as AIInput;
+    const attempt = createAttempt(db, job, actor, signal, external?.catalogOnly);
+    let hasOriginalContext = false;
+    const emit = async (event: Omit<Parameters<typeof sessionEvents.append>[0], "sessionId">) => {
+      if (!job.session_id) return;
+      await attempt.check();
+      await sessionEvents.append({ ...event, sessionId: job.session_id });
+    };
     if (!external && session) {
+      await attempt.check();
       // Keep the submitted turn visible even if file validation, intent routing,
       // model setup or attachment recognition fails before beforeCompact runs.
       // A resumed attempt must retain its existing context and original message.
@@ -518,6 +508,9 @@ export function createAIRunner(
       const store = await m.storage.getStore("memory");
       if (!store) throw new Error("AI memory store is unavailable");
       const saved = await store.listMessagesById({ messageIds: [job.id] });
+      if (saved.messages.some(message => message.role !== "user" || message.threadId !== session.id ||
+          message.resourceId !== memoryOwner(actor.id))) fail(409, "AI question owner mismatch");
+      hasOriginalContext = typeof saved.messages[0]?.content.metadata?.promptContext === "string";
       if (!saved.messages.length) {
         const attachments = input.attachments?.length
           ? await db.selectFrom("assets")
@@ -541,21 +534,48 @@ export function createAIRunner(
     }
     if (input.files?.length) await verifyAIInputFileSnapshot(db, actor, input.files, input.fileInputSnapshot);
     if (!external) {
-    await emit({
-      id: `${job.id}:turn:start`,
-      type: "turn/start",
-      data: { jobId: job.id, modelId: job.model_id },
-    });
-    await emit({
-      id: `${job.id}:user:message`,
-      type: "user/message",
-      data: {
-        jobId: job.id,
-        text: input.text,
-        scope: input.scope,
-      },
-    });
+      await emit({
+        id: `${job.id}:turn:start`,
+        type: "turn/start",
+        data: { jobId: job.id, modelId: job.model_id },
+      });
+      await emit({
+        id: `${job.id}:user:message`,
+        type: "user/message",
+        data: {
+          jobId: job.id,
+          text: input.text,
+          scope: input.scope,
+        },
+      });
     }
+    const scope: DeliveryScope = {
+      ctx: { actor, jobId: job.id, lease: job.lease!, writable: false },
+      resources: new Set(),
+    };
+    if (session && job.result) {
+      const previous = await db.selectFrom("ai_task_resources").select("resource_id")
+        .where("job_id", "=", job.id).where("kind", "in", ["document", "library"]).execute();
+      for (const row of previous) scope.resources.add(row.resource_id);
+    }
+    return { job, actor, session, signal, input, browserBoundary, browserJobIds,
+      goneIds, emit, scope, attempt, hasOriginalContext };
+  }
+
+  // The two trusted entry points share tool construction. Only a chat executor
+  // proceeds to the Mastra agent and its private delivery workflow below.
+  async function runWithTools(
+    prepared: Awaited<ReturnType<typeof prepare>>,
+    savedResult: ChatState,
+    entry: { chat: ChatHost; external?: never } | { external: ExternalToolOptions; chat?: never },
+  ): Promise<AssistantToolRuntime | ChatResult> {
+    const { job, actor, session, signal, input, browserBoundary, browserJobIds, goneIds, emit, scope } = prepared;
+    const { chat, external } = entry;
+    const attempt = chat ?? prepared.attempt;
+    const recordSource = async (id: string) => {
+      await recordSourceForJob(job.session_id, job.user_id, id, job.id);
+      scope.resources.add(id);
+    };
     let requestContinuation: ((input: AIContinuationInput) => Promise<AIContinuationReceipt>) | undefined;
     const contributionContext: AIContributionExecutionContext = {
       db,
@@ -583,16 +603,16 @@ export function createAIRunner(
       selectedIntent.intentId,
     );
     if (!external) {
-    await emit({
-      id: `${job.id}:intent:selected`,
-      type: "intent/selected",
-      data: {
-        jobId: job.id,
-        intentId: selectedIntent.intentId,
-        confidence: selectedIntent.confidence,
-        priority: selectedIntent.priority,
-      },
-    });
+      await emit({
+        id: `${job.id}:intent:selected`,
+        type: "intent/selected",
+        data: {
+          jobId: job.id,
+          intentId: selectedIntent.intentId,
+          confidence: selectedIntent.confidence,
+          priority: selectedIntent.priority,
+        },
+      });
     }
     let workflowState: JsonValue = {
       text: input.text,
@@ -656,7 +676,6 @@ export function createAIRunner(
     const mediaModel = config.mediaModel
       ? config.models.find((item) => item.id === config.mediaModel)
       : undefined;
-    const savedResult = job.result ? JSON.parse(job.result) : {};
     let checkpoint: AICheckpoint | undefined = savedResult.checkpoint;
     if (checkpoint?.continuations && checkpoint.modelId !== job.model_id) fail(409, "Continuation checkpoint model changed; retry with the original model");
     if (checkpoint?.modelId !== job.model_id) checkpoint = undefined;
@@ -724,56 +743,15 @@ export function createAIRunner(
         randomUUID(),
         "success",
       );
-    let lastProgress = 0;
-    const publish = async (force = false) => {
-      signal.throwIfAborted();
-      if (external?.catalogOnly) return;
-      if (!force && Date.now() - lastProgress < 200) return;
-      lastProgress = Date.now();
-      if (
-        progress.events!.length > 3000 ||
-        progress.events!.reduce(
-          (n, event) =>
-            n +
-            (event.kind === "text" || event.kind === "reasoning"
-              ? event.text.length
-              : JSON.stringify(event.data ?? {}).length),
-          0,
-        ) > 1000000
-      )
-        fail(413, "执行记录已达到单次任务上限，已保存成果保留，请分段继续");
-      await db
-        .updateTable("ai_jobs")
-        .set({
-          result: JSON.stringify({ progress, checkpoint }),
-          updated_at: new Date().toISOString(),
-        })
-        .where("id", "=", job.id)
-        .where("lease", "=", job.lease)
-        .where("status", "=", "running")
-        .execute();
-    };
-    const parkForApproval = async () => {
+    const publish = (force = false) => attempt.publish(progress, checkpoint, force);
+    const parkForApproval = () => {
       progress.phase = "waiting_approval";
       progress.phaseData = undefined;
       if (checkpoint) checkpoint.stage = "execute";
-      await publish(true);
-      await db
-        .updateTable("ai_jobs")
-        .set({
-          status: "awaiting_approval",
-          lease: null,
-          lease_until: null,
-          attempts: Math.max(0, job.attempts - 1),
-        })
-        .where("id", "=", job.id)
-        .where("lease", "=", job.lease)
-        .where("status", "=", "running")
-        .execute();
+      return attempt.pause("approval", progress, checkpoint);
     };
     if (progress.approvals?.some((a) => a.state === "pending")) {
-      await parkForApproval();
-      return;
+      return parkForApproval();
     }
     await publish(true);
     const visibleIds = async (ids: Array<string | undefined>) => {
@@ -1423,17 +1401,7 @@ export function createAIRunner(
     let awaitingApproval = false;
     let awaitingChoice = !!progress.questions?.length && !continuationOutcomes;
     let batchBoundaryChanged = false;
-    const skipApprovals = input.skipApprovals ?? {};
-    const skippedApproval = (
-      action: "create" | "move" | "delete" | "access" | "permission_request",
-    ) =>
-      action === "create"
-        ? !!skipApprovals.create
-        : action === "delete"
-          ? !!skipApprovals.delete
-          : action === "move"
-            ? !!skipApprovals.modify
-            : false;
+    const policy = createToolPolicy(external, input.skipApprovals);
     const approveOperation = async (
       action: "create" | "move" | "delete" | "access" | "permission_request",
       args: unknown,
@@ -1442,9 +1410,7 @@ export function createAIRunner(
       preview?: string,
       resourceId?: string,
     ) => {
-      // A configured MCP tool grant is standing consent for this operation, never an ACL grant.
-      if (external && ["create", "move", "delete"].includes(action)) return true;
-      if (skippedApproval(action)) return true;
+      if (policy.skipsApproval(action)) return true;
       const id = operationId(rootJobId, { action, args });
       const previous = progress.approvals?.find((a) => a.id === id);
       if (previous?.state === "approved") return true;
@@ -5710,6 +5676,7 @@ export function createAIRunner(
     const contributedToolPipeline = options.contributions?.createToolPipeline(
       contributionContext,
       {
+        guards: [policy.contributionGuard],
         onResult: async (result) => {
           await emit({
             id: result.id,
@@ -5725,14 +5692,14 @@ export function createAIRunner(
     );
     const unwrapToolOutcome = (outcome: ToolOutcome) => {
       if (outcome.status === "success") return outcome.value;
-      if (outcome.status === "denied") throw new Error(outcome.reason);
+      if (outcome.status === "denied") fail(403, outcome.reason);
       if (outcome.status === "cancelled")
         throw new DOMException(outcome.reason, "AbortError");
       throw new Error(outcome.error.message);
     };
     const contributedTools = Object.fromEntries(
       (options.contributions?.snapshot().tools ?? [])
-        .filter((tool) => !tool.exposure || tool.exposure.includes(external ? "mcp" : "chat"))
+        .filter((tool) => !tool.exposure || tool.exposure.includes(policy.channel))
         .map((tool) => [
           tool.id,
           createAssistantTool({
@@ -5827,7 +5794,7 @@ export function createAIRunner(
             .orderBy("r.id").offset(offset).limit(51).execute();
           const items = [];
           for (const row of rows.slice(0, 50)) {
-            try { await checkScope(db, ctx, row.id); items.push(row); } catch (error) { if (!(error instanceof AppError) || ![403, 404].includes(error.status)) throw error; }
+            try { await checkScope(db, ctx, row.id); scope.resources.add(row.id); items.push(row); } catch (error) { if (!(error instanceof AppError) || ![403, 404].includes(error.status)) throw error; }
           }
           return { items, nextOffset: rows.length > 50 ? offset + 50 : null };
         } });
@@ -5849,6 +5816,7 @@ export function createAIRunner(
         });
       }
     }
+    chat?.guardTools(tools);
     const privateSkills = await db
       .selectFrom("ai_skills")
       .selectAll()
@@ -5923,7 +5891,7 @@ export function createAIRunner(
           skillLibrary = (await currentAssistantSkills(db, actor.id)).filter(skill => external.allowsSkill(skill.id));
           documentSkillContext = createDocumentSkillContext(skillLibrary, []);
           const tool = exposed[toolId];
-          if (!tool || !external.allowsTool(toolId)) fail(403, "MCP tool is not granted");
+          if (!Object.hasOwn(exposed, toolId) || !tool || !external.allowsTool(toolId)) fail(403, "MCP tool is not granted");
           rootJobId = operationId(job.id, { requestId });
           // Sequential MCP requests are distinct reasoning rounds. Visual proof is
           // acknowledged only after the complete response has left the server.
@@ -5944,7 +5912,7 @@ export function createAIRunner(
         },
       } satisfies AssistantToolRuntime;
     }
-    if (!session) fail(409, "Conversation execution is unavailable");
+    if (!session || !chat) fail(409, "Conversation execution is unavailable");
     requireConversationJob(job);
     const prefs = await aiUser(db, actor.id), m = await ensureThread(session);
     const personal =
@@ -6040,37 +6008,18 @@ export function createAIRunner(
         !!currentKnowledgeLibrary ||
         /知识库|知识体系|整理指引|knowledge\s*base/i.test(input.text)
       );
-    // Validate and freeze the current input's complete context before historical
-    // compaction. The one user-message write also survives a compaction failure.
+    // Freeze the submitted context before compaction. Rebuild retry-only
+    // instructions in memory without replacing that original snapshot.
     let recentUserTexts: string[] = [];
     let promptContext = "";
     let compressionEvent: ReturnType<typeof addSystemEvent> | undefined;
-    const history = await conversationHistory({
-      memory: m,
-      model: await meteredModel(
-        db,
-        actor.id,
-        model.id,
-        job.id,
-        (url, init) =>
-          (options.fetch ?? fetch)(url, {
-            ...init,
-            signal: init?.signal
-              ? AbortSignal.any([signal, init.signal])
-              : signal,
-          }),
-        async () => {
-          await sessionSources(db, actor.id, session);
-        },
-        session.id,
-      ),
+    const history = await chat.history({
+      model: await chat.model(async () => {
+        await sessionSources(db, actor.id, session);
+      }),
       maxInput: model.maxInput,
       maxOutput: model.maxOutput,
       keepRecentRounds: config.historyRounds,
-      userId: actor.id,
-      sessionId: session.id,
-      excludeId: job.id,
-      allowedJobIds: browserJobIds,
       beforeCompact: async ({ messages: unobserved }) => {
         recentUserTexts = [input.text, ...unobserved.filter(message => message.role === "user")
           .map(message => messageText(message)).reverse()].filter(Boolean).slice(0, 6);
@@ -6149,6 +6098,9 @@ export function createAIRunner(
               ]
             : []),
         ].join("\n");
+        // Retry instructions belong to this attempt, not the original question.
+        if (prepared.hasOriginalContext) return;
+        await chat.check();
         await saveChatMessage(
           m.memory,
           actor.id,
@@ -6182,12 +6134,7 @@ export function createAIRunner(
     const agent = createAssistantAgent({
       id: "executor",
       name: "Doca 执行助手",
-      model: await meteredModel(
-        db,
-        actor.id,
-        model.id,
-        job.id,
-        options.fetch,
+      model: await chat.model(
         async () => {
           const current = await db
             .selectFrom("ai_sessions")
@@ -6213,7 +6160,6 @@ export function createAIRunner(
           imageToolRound++;
           imageBatchClosedForRequest = !!imageBatch && imageBatchStatus(imageBatch).complete;
         },
-        session.id,
         prompt => {
           const activeReferences = imageBatch ? new Set(activeImageBatchReferences(prompt, imageBatch)) : undefined;
           const scoped = imageBatchPrompt(prompt, imageBatch, {
@@ -6485,15 +6431,9 @@ export function createAIRunner(
               };
               await publish(true);
             }
-            await db
-              .updateTable("ai_jobs")
-              .set({ updated_at: new Date().toISOString() })
-              .where("id", "=", job.id)
-              .where("lease", "=", job.lease)
-              .execute();
+            await attempt.touch();
             if (finishedStepId) {
-              await sessionEvents.append({
-                sessionId: session.id,
+              await emit({
                 id: `${finishedStepId}:end`,
                 type: "step/end",
                 data: {
@@ -6512,8 +6452,7 @@ export function createAIRunner(
           signal.throwIfAborted();
           if (chunk.type === "step-start") {
             activeStepId = `${job.id}:step:${executionId}:${currentRound}:${stepOrdinal++}`;
-            await sessionEvents.append({
-              sessionId: session.id,
+            await emit({
               id: `${activeStepId}:start`,
               type: "step/start",
               data: {
@@ -6673,9 +6612,8 @@ export function createAIRunner(
       } catch (error) {
         const failedStepId = activeStepId;
         activeStepId = undefined;
-        if (failedStepId)
-          await sessionEvents.append({
-            sessionId: session.id,
+        if (failedStepId && !signal.aborted)
+          await emit({
             id: `${failedStepId}:end`,
             type: "step/end",
             data: {
@@ -6763,12 +6701,7 @@ export function createAIRunner(
     const reviewer = createAssistantAgent({
       id: "reviewer",
       name: "Doca 验收助手",
-      model: await meteredModel(
-        db,
-        actor.id,
-        model.id,
-        job.id,
-        options.fetch,
+      model: await chat.model(
         async () => {
           const current = await db
             .selectFrom("ai_sessions")
@@ -6779,7 +6712,6 @@ export function createAIRunner(
           for (const id of reviewSnapshots.keys())
             await checkScope(db, { ...ctx, writable: false }, id);
         },
-        session.id,
         undefined,
         undefined,
         (prompt, frames) => reviewCanvasView.observe(frames, prompt),
@@ -7270,8 +7202,7 @@ export function createAIRunner(
       );
     }
     if (awaitingApproval) {
-      await parkForApproval();
-      return;
+      return parkForApproval();
     }
     if (continuations.waits.length) {
       if (awaitingDependency && !continuationCheckpointReady) fail(409, "Background wait did not reach a complete tool checkpoint");
@@ -7280,10 +7211,7 @@ export function createAIRunner(
       progress.phase = "waiting_dependency";
       progress.phaseData = { count: continuations.waits.length };
       addSystemEvent("status", "continuation_waiting", { count: continuations.waits.length }, randomUUID(), "success");
-      await publish(true);
-      await db.updateTable("ai_jobs").set({ status: "awaiting_approval", lease: null, lease_until: null, attempts: Math.max(0, job.attempts - 1) })
-        .where("id", "=", job.id).where("lease", "=", job.lease).where("status", "=", "running").where("cancelled", "=", 0).execute();
-      return;
+      return attempt.pause("dependency", progress, checkpoint);
     }
     progress.phase = awaitingChoice
       ? "waiting_choice"
@@ -7331,377 +7259,60 @@ export function createAIRunner(
           `任务验收未通过：${acceptanceId}`,
         );
     }
-    await transact(db, async (tx) => {
-      await lockAIUser(tx, actor.id);
-      const current = await tx
-        .selectFrom("ai_jobs")
-        .selectAll()
-        .where("id", "=", job.id)
-        .executeTakeFirstOrThrow();
-      if (
-        current.cancelled ||
-        current.status !== "running" ||
-        current.lease !== job.lease
-      )
-        throw new DOMException("Aborted", "AbortError");
-      if(imageBatch)await verifyImageBatchAttemptScope(tx,ctx,imageBatch);
-      // Later collaborator edits do not invalidate this completed review snapshot.
-      // Access revocation still takes effect before publishing the final delivery.
-      for (const id of new Set([...written, ...liveResourceIds]))
-        await checkScope(tx, { ...ctx, writable: false }, id);
-      await saveChatMessage(
-        m.memory,
-        actor.id,
-        session.id,
-        job.id + "-answer",
-        "assistant",
-        finalAnswer,
-        [],
-        [],
-        progress.reasoning,
-      );
-      await tx
-        .updateTable("ai_jobs")
-        .set({
-          status: "completed",
-          result: JSON.stringify({ messageId: job.id + "-answer", progress, checkpoint }),
-          lease: null,
-          lease_until: null,
-          updated_at: new Date().toISOString(),
-        })
-        .where("id", "=", job.id)
-        .where("lease", "=", job.lease)
-        .execute();
-    });
-    for (const event of progress.events ?? []) {
-      if (event.kind !== "tool") continue;
-      await sessionEvents.append({
-        sessionId: session.id,
-        id: `${job.id}:tool:${event.id}:call`,
-        type: "tool/call",
-        data: {
-          jobId: job.id,
-          callId: event.id,
-          code: event.code,
-          params: event.data,
-        },
-      });
-      await sessionEvents.append({
-        sessionId: session.id,
-        id: `${job.id}:tool:${event.id}:result`,
-        type: "tool/result",
-        data: {
-          jobId: job.id,
-          callId: event.id,
-          status: event.status,
-          code: event.code,
-          params: event.data,
-        },
-      });
-    }
-    await sessionEvents.append({
-      sessionId: session.id,
-      id: `${job.id}:assistant:message`,
-      type: "assistant/message",
-      data: { jobId: job.id, messageId: `${job.id}-answer`, text: finalAnswer },
-    });
-    if (acceptanceResults.length) {
-      for (const result of acceptanceResults)
-        await sessionEvents.append({
-          sessionId: session.id,
-          id: `${job.id}:acceptance:${result.acceptanceId}`,
-          type: "acceptance/result",
-          data: {
-            jobId: job.id,
-            acceptanceId: result.acceptanceId,
-            verdict: result.verdict,
-            ...(result.evidence === undefined
-              ? {}
-              : { evidence: result.evidence }),
-          },
-        });
-    } else
-      await sessionEvents.append({
-        sessionId: session.id,
-        id: `${job.id}:acceptance:result`,
-        type: "acceptance/result",
-        data: { jobId: job.id, accepted: true },
-      });
-    await sessionEvents.append({
-      sessionId: session.id,
-      id: `${job.id}:turn:end`,
-      type: "turn/end",
-      data: { jobId: job.id, status: "completed" },
+    scope.ctx = ctx;
+    scope.imageBatch = imageBatch;
+    for (const id of [...written, ...liveResourceIds, ...reviewSnapshots.keys()]) scope.resources.add(id);
+    return { status: "completed", answer: finalAnswer, evidence: { progress, checkpoint, acceptanceResults } };
+  }
+
+  async function dispatch(job: ConversationJob, signal: AbortSignal) {
+    const prepared = await prepare(job, signal);
+    await dispatchChat(db, assistants, job, {
+      signal,
+      input: prepared.input,
+      attempt: prepared.attempt,
+      scope: prepared.scope,
+      memory: await memory(),
+      fetch: options.fetch,
+      logger: options.logger,
+      allowedJobIds: prepared.browserJobIds,
+      async mastraTurn(chat, state) {
+        const result = await runWithTools(prepared, state, { chat });
+        if (!("status" in result)) throw new Error("Expected a chat outcome");
+        return result;
+      },
     });
   }
-  async function pump() {
-    if (!stopping && !reconcilingContinuations && Date.now() - lastContinuationCheck >= 2000) {
-      lastContinuationCheck = Date.now();
-      reconcilingContinuations = wakeAIContinuations(db).catch(error => options.logger?.error({ error: String(error) }, "AI continuation reconciliation failed"))
-        .finally(() => { reconcilingContinuations = undefined; });
-    }
-    if (stopping || pumping || active.size >= concurrency) return;
-    pumping = true;
-    let finishPump!: () => void;
-    pumpingDone = new Promise<void>((resolve) => { finishPump = resolve; });
-    try {
-      // An expired invocation may have reached a provider; never replay it blindly.
-      const recoverable = await db
-        .selectFrom("ai_jobs")
-        .selectAll()
-        .where("status", "=", "running")
-        .where("lease_until", "<", new Date().toISOString())
-        .where("attempts", "<", 4)
-        .execute();
-      for (const row of recoverable) {
-        if (!row.result || !JSON.parse(row.result).checkpoint) continue;
-        await db
-          .updateTable("ai_jobs")
-          .set({
-            status: "queued",
-            error: "",
-            lease: null,
-            lease_until: null,
-          })
-          .where("id", "=", row.id)
-          .where("lease", "=", row.lease)
-          .where("status", "=", "running")
-          .execute();
-        await db
-          .updateTable("ai_calls")
-          .set({ state: "pending" })
-          .where("job_id", "=", row.id)
-          .where("state", "=", "reserved")
-          .execute();
-      }
-      const interrupted = await db
-        .updateTable("ai_jobs")
-        .set({
-          status: "interrupted",
-          error: encodeSystemError({ code: "ai_worker_interrupted" }),
-          lease: null,
-          lease_until: null,
-        })
-        .where("status", "=", "running")
-        .where("lease_until", "<", new Date().toISOString())
-        .returning("id")
-        .execute();
-      if (interrupted.length)
-        await db
-          .updateTable("ai_calls")
-          .set({ state: "pending" })
-          .where("state", "=", "reserved")
-          .where(
-            "job_id",
-            "in",
-            interrupted.map((j) => j.id),
-          )
-          .execute();
-      const queued = await db
-        .selectFrom("ai_jobs")
-        .selectAll()
-        .where("status", "=", "queued")
-        .where("session_id", "is not", null)
-        .where("model_id", "is not", null)
-        .orderBy("created_at")
-        .limit(concurrency * 2)
-        .execute();
-      for (const row of queued) {
-        requireConversationJob(row);
-        if (active.size >= concurrency) break;
-        const lease = randomUUID();
-        const job = await transact(db, async (tx) => {
-          await lockAIUser(tx, row.user_id);
-          const other = await tx
-            .selectFrom("ai_jobs")
-            .select("id")
-            .where("session_id", "=", row.session_id)
-            .where("status", "=", "running")
-            .executeTakeFirst();
-          if (other) return;
-          const r = await tx
-            .updateTable("ai_jobs")
-            .set({
-              status: "running",
-              lease,
-              updated_at: new Date().toISOString(),
-              lease_until: new Date(Date.now() + 90000).toISOString(),
-              attempts: sql`attempts + 1`,
-            })
-            .where("id", "=", row.id)
-            .where("status", "=", "queued")
-            .where("cancelled", "=", 0)
-            .returningAll()
-            .executeTakeFirst();
-          return r;
-        });
-        if (!job) continue;
-        requireConversationJob(job);
-        const controller = new AbortController();
-        const heartbeat = setInterval(() => {
-          void (async () => {
-            const r = await db
-              .selectFrom("ai_jobs")
-              .selectAll()
-              .where("id", "=", job.id)
-              .executeTakeFirst();
-            if (
-              !r || r.cancelled || r.lease !== lease ||
-              await aiJobIsIdle(db, r)
-            ) {
-              controller.abort();
-              return;
-            }
-            await browserAssistantBoundary(db, job.session_id, job.id);
-            await db
-              .updateTable("ai_jobs")
-              .set({ lease_until: new Date(Date.now() + 90000).toISOString() })
-              .where("id", "=", job.id)
-              .where("lease", "=", lease)
-              .execute();
-          })().catch(() => controller.abort());
-        }, 10000);
-        heartbeat.unref();
-        // New jobs have an empty result. Only the existing execution path
-        // decodes persisted state and decides whether a checkpoint can be used.
-        const done = (job.result
-          ? runtime.resume(job, controller.signal)
-          : runtime.execute(job, controller.signal))
-          .then(() => undefined)
-          .catch(async (e) => {
-            const errorMessage =
-              e instanceof AppError ? e.message : "后台 AI 工作流执行异常";
-            const displayError = e instanceof AppError
-              ? systemErrorText(e)
-              : encodeSystemError({ code: "ai_worker_failed" });
-            options.logger?.error(
-              {
-                jobId: job.id,
-                sessionId: job.session_id,
-                attempt: job.attempts,
-                status: e?.status,
-                error: errorMessage,
-                cause: String(e instanceof Error ? e.stack || e.message : e),
-              },
-              "AI job failed",
-            );
-            const current = await db
-              .selectFrom("ai_jobs")
-              .select(["cancelled", "result", "attempts"])
-              .where("id", "=", job.id)
-              .executeTakeFirst();
-            const checkpointReady = (() => {
-              try {
-                return !!(current?.result && JSON.parse(current.result).checkpoint);
-              } catch {
-                return false;
-              }
-            })();
-            const recoverable =
-              stopping && !current?.cancelled && checkpointReady;
-            // A 504 during review or generation can resume from the saved
-            // checkpoint. Cap it with the existing attempt budget.
-            const retryProvider =
-              !recoverable &&
-              !current?.cancelled &&
-              !controller.signal.aborted &&
-              checkpointReady &&
-              (current?.attempts ?? job.attempts) < 4 &&
-              !(e instanceof Error && nonRetryableInitialReviewFailures.has(e)) &&
-              transientModelFailure(e);
-            const terminalStatus = recoverable || retryProvider
-              ? "queued"
-              : current?.cancelled || controller.signal.aborted
-                ? "cancelled"
-                : "failed";
-            await db
-              .updateTable("ai_jobs")
-              .set({
-                status: terminalStatus,
-                error: recoverable || retryProvider
-                  ? ""
-                  : current?.cancelled
-                    ? encodeSystemError({ code: "ai_task_stopped" })
-                    : controller.signal.aborted
-                      ? encodeSystemError({ code: "ai_task_interrupted" })
-                      : e?.status
-                        ? e instanceof AppError ? displayError : e.message
-                        : encodeSystemError({ code: "ai_task_failed" }),
-                lease: null,
-                lease_until: null,
-                // Planned restarts do not spend the abnormal worker-recovery allowance.
-                attempts: recoverable
-                  ? Math.max(0, (current?.attempts ?? 1) - 1)
-                  : (current?.attempts ?? job.attempts),
-                updated_at: new Date().toISOString(),
-              })
-              .where("id", "=", job.id)
-              .where("lease", "=", lease)
-              .execute();
-            await sessionEvents.append({
-              sessionId: job.session_id,
-              id: `${job.id}:assistant:attempt:${job.attempts}:${terminalStatus}`,
-              type: "assistant/attempt",
-              data: {
-                jobId: job.id,
-                attempt: job.attempts,
-                status: terminalStatus,
-                error: displayError,
-              },
-            });
-            if (!recoverable && !retryProvider) {
-              await sessionEvents.append({
-                sessionId: job.session_id,
-                id: `${job.id}:turn:end`,
-                type: "turn/end",
-                data: { jobId: job.id, status: terminalStatus },
-              });
-            }
-          })
-          .finally(() => {
-            clearInterval(heartbeat);
-            active.delete(job.id);
-          });
-        active.set(job.id, { controller, done });
-      }
-    } finally {
-      pumping = false;
-      finishPump();
-    }
-  }
-  const runtime = createAssistantRuntime({
-    execute,
-    externalTools: async (job: Schema["ai_jobs"], signal: AbortSignal, external: ExternalToolOptions) => {
-      const tools = await execute(job, signal, external);
-      if (!tools) throw new Error("External tool runtime was not created");
-      return tools;
-    },
-    pump,
-    cancel: (id: string) => active.get(id)?.controller.abort(),
-    close: async () => {
-      stopping = true;
-      clearInterval(timer);
-      await reconcilingContinuations;
-      // An in-flight pump can still claim a job and add it to active.
-      // Drain it before taking the shutdown snapshot or closing the database.
-      await pumpingDone;
-      for (const r of active.values()) r.controller.abort();
-      await Promise.allSettled([...active.values()].map((r) => r.done));
-      if (memoryPromise) await (await memoryPromise).close();
+
+  const scheduler = createAssistantScheduler(db, {
+    maxConcurrentJobs: options.maxConcurrentJobs,
+    logger: options.logger,
+    run: dispatch,
+    nonRetryable: error => error instanceof Error && nonRetryableInitialReviewFailures.has(error),
+    dispose: async () => {
+      disposeDefault?.();
       unregisterBookContinuation();
+      if (memoryPromise) await (await memoryPromise).close();
     },
   });
-  const timer = setInterval(() => void runtime.pump().catch(() => {}), 1000);
-  timer.unref();
+  const host = {
+    ...scheduler,
+    async externalTools({ job, options }: { job: Schema["ai_jobs"]; options: ExternalToolOptions }, signal: AbortSignal) {
+      const prepared = await prepare(job, signal, options);
+      const tools = await runWithTools(prepared, job.result ? JSON.parse(job.result) : {}, { external: options });
+      if (!("tools" in tools)) throw new Error("External tool runtime was not created");
+      return tools;
+    },
+  };
   return {
     memory,
     ensureThread,
-    runtime,
-    pump: () => runtime.pump(),
-    cancel: (...args: Parameters<typeof runtime.cancel>) => runtime.cancel(...args),
-    close: () => runtime.close(),
+    host,
+    pump: () => host.pump(),
+    cancel: (...args: Parameters<typeof host.cancel>) => host.cancel(...args),
+    close: () => host.close(),
     externalTools: (job: Schema["ai_jobs"], signal: AbortSignal, options: ExternalToolOptions) =>
-      runtime.externalTools({ job, options }, signal),
+      host.externalTools({ job, options }, signal),
   };
 }
 export type AIRunner = ReturnType<typeof createAIRunner>;

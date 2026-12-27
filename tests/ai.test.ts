@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { openTestDatabase } from "./database.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import type { DB } from "@db/index.js";
+import { createAISessionEventStore, type DB } from "@db/index.js";
 import { createContent } from "@core/workflows/resources.js";
 import {
   aiDefaults,
@@ -1682,6 +1682,13 @@ it("requires exact creation approval, rejects other users, and resumes without c
       },
       { timeout: 10000 },
     );
+    // The provider reuses mock-tool-0 after the approval. Both stages and
+    // the final answer must survive without colliding in the event store.
+    const events = await createAISessionEventStore(db).read(sid);
+    expect(events.filter(event => event.type === "tool/result").map(event => event.data))
+      .toMatchObject([{ code: "approval_requested" }, { code: "tool_call" }]);
+    expect(events.filter(event => event.type === "assistant/message")).toHaveLength(1);
+    expect(events.filter(event => event.type === "turn/end")).toMatchObject([{ data: { status: "completed" } }]);
     expect(
       (await req("POST", `/ai/jobs/${jid}/approval`, decision)).statusCode,
     ).toBe(200);

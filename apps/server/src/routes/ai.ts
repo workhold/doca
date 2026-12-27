@@ -50,6 +50,7 @@ import {
   readAIDocument,
   previewAIDocument,
 } from "@core/workflows/ai-documents.js";
+import type { AssistantRegistry } from "../services/ai/runtime/registry.js";
 import { createAIRunner, sessionSources } from "../services/ai/runner.js";
 import { resolveSegmentationProfile } from "../services/ai/segmentation-profile.js";
 import { memoryOwner } from "../services/ai/memory.js";
@@ -104,10 +105,11 @@ export async function registerAI(
   auth: (req: FastifyRequest) => Actor,
   admin: (req: FastifyRequest) => Actor,
   options: AIMcpOptions = {},
+  assistants?: AssistantRegistry,
 ) {
   const segmentationProfile = options.segmentationProfile ?? await resolveSegmentationProfile();
-  const runner = createAIRunner(db, { ...options, segmentationProfile, logger: api.log });
-  const runtime = runner.runtime;
+  const runner = createAIRunner(db, { ...options, segmentationProfile, logger: api.log }, assistants);
+  api.addHook("preClose", () => runner.close());
   const sessionEvents = createAISessionEventStore(db);
   api.get("/api/v1/admin/ai/upload-policy", async (req) => {
     admin(req);
@@ -195,7 +197,6 @@ export async function registerAI(
       });
     return result;
   });
-  api.addHook("preClose", async () => runtime.close());
   const session = async (
     user: Actor,
     sessionId: string,
@@ -1379,7 +1380,7 @@ export async function registerAI(
           .execute();
         return row;
       });
-      void runtime.pump().catch(() => {});
+      void runner.pump().catch(() => {});
       return { id: job.id, status: continuationJobStatus(job) };
     },
   );
@@ -1469,7 +1470,7 @@ export async function registerAI(
           .execute();
         return { ...current, status };
       });
-      if (job.status === "queued") void runtime.pump().catch(() => {});
+      if (job.status === "queued") void runner.pump().catch(() => {});
       return { id: job.id, status: continuationJobStatus(job) };
     },
   );
@@ -1489,7 +1490,7 @@ export async function registerAI(
             .executeTakeFirst();
         });
       if (r) {
-        runtime.cancel(r.id);
+        runner.cancel(r.id);
         if (["queued", "awaiting_approval"].includes(r.status))
           await db
             .updateTable("ai_jobs")

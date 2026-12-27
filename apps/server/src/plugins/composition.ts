@@ -43,6 +43,7 @@ import {
   type SearchRegistrationService,
   type ServerRuntimeService,
 } from "./contracts.js";
+import { createAssistantRegistry, registerDefaultAssistant } from "../services/ai/runtime/registry.js";
 import { mountFastifyAdapter } from "./fastify-adapter.js";
 import { createServerFilesCapability } from "./files-capability-adapter.js";
 import { createServerDocumentsCapability } from "./documents-capability-adapter.js";
@@ -270,6 +271,7 @@ function documentsPlugin(
 }
 
 function aiPlugin(files: FilesServiceV1) {
+  const assistants = createAssistantRegistry();
   const contributions =
     new AIContributionHost<AIContributionExecutionContext>();
   return definePlugin({
@@ -285,8 +287,11 @@ function aiPlugin(files: FilesServiceV1) {
       const runtime = context.inject(serverRuntimeToken);
       const search = context.inject(searchRegistrationToken).require();
       await context.effectAsync(async () => {
-        const mounted = await mountFastifyAdapter(runtime.api, (api) =>
-          registerAI(api, runtime.db, runtime.auth, runtime.admin, {
+        const mounted = await mountFastifyAdapter(runtime.api, (api) => {
+          const dispose = registerDefaultAssistant(assistants);
+          // Adapter cleanup runs in reverse order, including failed mounts.
+          api.addHook("preClose", async () => dispose());
+          return registerAI(api, runtime.db, runtime.auth, runtime.admin, {
             ...runtime.options.ai,
             publicOrigin: runtime.origin.origin,
             mcpRateLimit: runtime.consumeRateLimit,
@@ -298,8 +303,8 @@ function aiPlugin(files: FilesServiceV1) {
 
             fileSearch: search.searchFiles,
             contributions,
-          }),
-        );
+          }, assistants);
+        });
         return mounted.dispose;
       });
     },

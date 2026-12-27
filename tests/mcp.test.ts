@@ -1,14 +1,21 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { openTestDatabase } from "./database.js";
+import { mockAI } from "./ai-mock.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { createContent } from "@core/workflows/resources.js";
 import { readAIDocument } from "@core/workflows/ai-documents.js";
 import { storageRuntime } from "@server/adapters/storage.js";
 import { createMcpRuntime } from "@server/services/ai/mcp-runtime.js";
+import { createAIRunner, type AIContributionExecutionContext } from "@server/services/ai/runner.js";
+import { createAssistantRegistry } from "@server/services/ai/runtime/registry.js";
+import { AIContributionHost } from "@doca/ai-host";
+import { provideAI } from "@server/plugins/ai-capability.js";
+import { Context, ContributionStore, PluginContext } from "@smartdoca/plugin-sdk";
+import { aiServiceToken } from "@smartdoca/plugin-sdk/ai";
 import { activeMcpService } from "@server/services/ai/mcp-access.js";
 import { createApp } from "@server/app/create-app.js";
 import type { DB } from "@db/index.js";
@@ -21,7 +28,7 @@ let db: DB,
   owner: Actor,
   other: Actor,
   cookie: string;
-let imageFetch: typeof fetch;
+let imageFetch: typeof fetch, chatFetch: typeof fetch;
 const origin = "http://localhost:39471",
   password = "isolated-mcp-password";
 const all = {
@@ -94,6 +101,9 @@ const call = (
     ...(userId ? { userId } : {}),
   });
 beforeEach(async () => {
+  chatFetch = async () => {
+    throw new Error("Unexpected chat provider request");
+  };
   imageFetch = async () => {
     throw new Error("Unexpected image provider request");
   };
@@ -120,6 +130,7 @@ beforeEach(async () => {
     storage: { ...storageRuntime(), root: join(root, "objects") },
     ai: {
       memory: { driver: "sqlite", url: ":memory:" },
+      fetch: (...args) => chatFetch(...args),
       imageFetch: (...args) => imageFetch(...args),
     },
   });
@@ -727,6 +738,126 @@ it("rechecks live ACLs, SKILL enablement, service grants and target account stat
       )
     ).error.status,
   ).toBe(403);
+});
+
+it("keeps chat approval pending when the same user's MCP grant permits the same create", async () => {
+  chatFetch = mockAI();
+  await saveAIConfig(db, {
+    ...aiDefaults,
+    defaultModel: "chat",
+    vendors: [{
+      id: "vendor", name: "Test", provider: "compatible", enabled: true,
+      baseUrl: "https://model.example.test/v1", apiKey: "test-key",
+    }],
+    models: [{
+      id: "chat", vendorId: "vendor", model: "test", alias: "Test",
+      enabled: true, maxInput: 128000, maxOutput: 1000, tools: true,
+    }],
+  }, 0);
+  const key = await service("personal", {
+    grantMode: "selected", toolIds: ["document_create"],
+  });
+  const context = await rpc(key.token, "doca_tools", { purpose: "Create a plan" });
+  const session = await request("POST", "/ai/sessions", { modelId: "chat" });
+  expect(session.statusCode, session.body).toBe(200);
+  const sid = session.json().id;
+  const chatId = randomUUID();
+  const sent = await request("POST", `/ai/sessions/${sid}/messages`, {
+    id: chatId, modelId: "chat", scope: "document", text: "创建项目计划",
+  });
+  expect(sent.statusCode, sent.body).toBe(200);
+  const chat = () => db.selectFrom("ai_jobs").selectAll().where("id", "=", chatId).executeTakeFirstOrThrow();
+  const waiting = await vi.waitFor(async () => {
+    const row = await chat();
+    expect(["queued", "running"]).not.toContain(row.status);
+    return row;
+  }, { timeout: 10000 });
+  expect(waiting.status, waiting.error).toBe("awaiting_approval");
+  const approval = JSON.parse(waiting.result).progress.approvals[0];
+  expect(approval).toMatchObject({
+    state: "pending", action: "create", data: { title: "AI 创建的项目计划", formats: "rich_text" },
+  });
+  const requestId = randomUUID();
+  const created = await call(key.token, context.contextId, "document_create",
+    { title: approval.data.title, kind: "document" }, undefined, requestId);
+  expect(created.id, JSON.stringify(created)).toBeTruthy();
+  expect(JSON.parse((await chat()).result).progress.approvals).toEqual([approval]);
+  const rejected = await request("POST", `/ai/jobs/${chatId}/approval`, {
+    approvalId: approval.id, approved: false,
+  });
+  expect(rejected.statusCode, rejected.body).toBe(200);
+  expect(JSON.parse((await chat()).result).progress.approvals).toMatchObject([
+    { id: approval.id, state: "rejected" },
+  ]);
+  await rpc(key.token, "doca_context_close", { contextId: context.contextId });
+  const jobs = await db.selectFrom("ai_jobs").select(["id", "session_id", "model_id", "status"]).execute();
+  expect(jobs).toHaveLength(2);
+  expect(jobs).toContainEqual({ id: chatId, session_id: sid, model_id: "chat", status: "cancelled" });
+  expect(jobs).toContainEqual({ id: context.taskId, session_id: null, model_id: null, status: "completed" });
+  expect(await db.selectFrom("ai_calls").select("job_id").distinct().execute()).toEqual([{ job_id: chatId }]);
+  expect(await db.selectFrom("ai_operations").select("job_id").execute()).toEqual([{ job_id: context.taskId }]);
+  expect(await db.selectFrom("resources").select("id").where("title", "=", approval.data.title).execute())
+    .toEqual([{ id: created.id }]);
+  const audit = await db.selectFrom("security_audit").select(["details", "actor_id", "user_id"])
+    .where("action", "=", "mcp.tool.completed").executeTakeFirstOrThrow();
+  expect(audit).toMatchObject({ actor_id: owner.id, user_id: owner.id });
+  expect(JSON.parse(audit.details)).toMatchObject({
+    serviceId: key.service.id, contextId: context.contextId, requestId, tool: "document_create",
+  });
+});
+
+it("runs MCP without a registered chat assistant and rechecks plugin approval and exposure at invocation", async () => {
+  const { service: initial } = await service();
+  const active = await activeMcpService(db, initial.id);
+  // Replace the app's runner with one using a controllable plugin registry.
+  await app.close();
+  const contributions = new AIContributionHost<AIContributionExecutionContext>();
+  const scope = new Context();
+  const plugin = new PluginContext(
+    scope, { schemaVersion: 1, id: "example.tool", version: "1.0.0", displayName: "Example" },
+    {}, new ContributionStore().forContext(scope, "example.tool"),
+  );
+  provideAI(plugin, db, contributions);
+  const ai = plugin.inject(aiServiceToken);
+  const id = "example.tool.echo";
+  const execute = vi.fn(async () => ({ ok: true }));
+  const tool = { id, description: "Echo", inputSchema: { type: "object", properties: {} }, execute };
+  const remove = ai.registerTool({ ...tool, approval: "policy" });
+  const registry = createAssistantRegistry();
+  const resolve = vi.spyOn(registry, "resolve");
+  const runner = createAIRunner(db, { contributions, memory: { driver: "sqlite", url: ":memory:" } }, registry);
+  const runtime = createMcpRuntime(db, runner);
+  try {
+    const { contextId, tools, taskId } = await runtime.open(active, owner, "Check tool policy");
+    expect(tools.map(tool => tool.id)).toEqual(expect.arrayContaining([id, "document_create"]));
+    const created = await runtime.call(active, owner, contextId, "document_create",
+      { title: "AI 创建的项目计划", kind: "document" }, randomUUID());
+    expect(created.output).toMatchObject({ id: expect.any(String) });
+    created.delivered();
+    const invoke = () => runtime.call(active, owner, contextId, id, {}, randomUUID());
+    const allowed = await invoke();
+    expect(allowed.output).toEqual({ ok: true });
+    allowed.delivered();
+    remove();
+    const removeRestricted = ai.registerTool({ ...tool, approval: "always" });
+    await expect(invoke()).rejects.toMatchObject({ status: 403, message: expect.stringMatching(/approval/i) });
+    removeRestricted();
+    contributions.tools.register({ id, exposure: ["chat"], approval: "never", execute });
+    await expect(invoke()).rejects.toMatchObject({ status: 403, message: expect.stringMatching(/channel/i) });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(await db.selectFrom("mcp_tool_calls").select("status").where("context_id", "=", contextId)
+      .where("tool_id", "=", id).orderBy("status").execute())
+      .toEqual([{ status: "completed" }, { status: "failed" }, { status: "failed" }]);
+    await runtime.closeContext(active, owner, contextId);
+    expect(await db.selectFrom("ai_jobs").select(["id", "session_id", "status"]).execute())
+      .toEqual([{ id: taskId, session_id: null, status: "completed" }]);
+    expect(await db.selectFrom("ai_operations").select("job_id").execute()).toEqual([{ job_id: taskId }]);
+    expect(resolve).not.toHaveBeenCalled();
+  } finally {
+    await runtime.close();
+    await runner.close();
+    await plugin.dispose();
+  }
 });
 
 it("manages standalone MCP executions without creating conversations or deleting saved documents and audit facts", async () => {
