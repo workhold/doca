@@ -41,6 +41,7 @@
 - 知识册旧投影的失败用例见 `book-projection-red.log`。重建后清理同 ID 文档的旧片段和双向自动相似关系，保留同 ID 文件、人工关系及历史反馈。使用受控 `KnowledgeIndexer` 验证删除通知和重复重建，未实连远端索引。
 - 复审后按顺序运行 `pnpm typecheck` 与 `pnpm test --maxWorkers=4`。PDF 通过 `DOCA_PDF_PYTHON` 指向隔离的 WeasyPrint 70.0。401 个测试文件通过、3 个文件跳过，4,056 项通过、16 项跳过、0 项失败。默认环境跳过的 3 个新增 PostgreSQL 并发用例均已在两个版本上单独通过。前后核对了 28 个变更源码、工作流、清单及测试文件的摘要。见 `closeout/type.log`、`closeout/full.log`、`closeout/sources.sha` 与 `closeout/sources-after.log`。复审前的基线见 `stable-full.log`（4,050 项通过、13 项跳过）。
 - 另通过 `pnpm sdd:check`、PR 分类与验收引用检查、`pnpm docs:check`、`pnpm test:docs`（6 项）及 `git diff --cached --check`。
+- 提交后 PostgreSQL 17 和 18 的 `0.2.29` 旧库回归在 `search_settings` 失败。原校验将旧行和包含新增字段的完整行直接比对。修订的 `scripts/verify-mcp-execution-decoupling.mts` 在旧版本中写入自定义搜索配置和真实片段，显式核对 4 个设置字段及 8 个片段字段的新增默认值，保留全部历史列的整行校验。隔离运行 `DOCA_QA_ISOLATED=1 pnpm exec tsx scripts/verify-mcp-execution-decoupling.mts <sqlite|postgres>`，在 SQLite、PostgreSQL 17.12 和 18.7 上均先复现再通过 138 张表、三次重复或并发启动及异常拒绝校验。见 `deploy-ci/red-*.log` 和 `deploy-ci/check-*.log`。此补充仅修改验证脚本与本记录，应用代码与上轮全量测试相同。
 - 分块沿用每来源最多 40 块。全文索引独立读取原始文本，不受该上限影响。未进入 Phase 2，未执行外部模型调用或真实 Meilisearch 新分块索引切换。
 
 ## Contracts and compatibility
