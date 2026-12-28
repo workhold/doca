@@ -46,6 +46,18 @@ Operaciones personales omitidas `userId`Se rechaza el suministro. Las operacione
 
 <a id="passage-retrieval-and-document-outlines"></a>
 
+## Filtros de búsqueda explícitos
+
+Envía el texto completo en `query`. Doca conserva los nombres de formato y usa la herramienta solicitada. Los filtros opcionales se combinan dentro del contexto y de los permisos vigentes.
+
+Para los documentos, combina los parámetros de `knowledge_search` (`format`, `scope`, `ownerIds` (hasta 10 UUID distintos), `libraryId`, `mode`, `offset`). Para los archivos, combina los parámetros de `file_search` (`group`, `folderId`, `mode`, `limit`). Al elegir un grupo se excluyen las carpetas. Los modos predeterminados siguen siendo `auto` para documentos y `ai` para archivos. Por ejemplo, `{"query":"Excel","format":"markdown"}` busca documentos Markdown que mencionan Excel.
+
+- `knowledge_search.format` — `rich_text`, `markdown`, `spreadsheet`, `presentation`, `canvas`
+- `knowledge_search.scope` — `all`, `personal`, `public`, `owned`, `shared`, `favorites`, `recent`
+- `knowledge_search.mode` — `auto`, `keyword`, `ai`
+- `file_search.group` — `image`, `pdf`, `office`, `text`, `other`
+- `file_search.mode` — `keyword`, `ai`
+
 ## Recuperación de fragmentos y esquemas de documentos
 
 Active RAG en los ajustes de búsqueda del sitio (desactivado por defecto). En cada servicio personal o de empresa, elija `selected`, conserve las funciones estándar necesarias y marque cada herramienta deseada. Guarde y abra un nuevo contexto. El modo `all` y los ajustes predefinidos de revisión excluyen estas herramientas. Doca vuelve a verificar los permisos del servicio y del usuario efectivo antes de devolver los resultados.

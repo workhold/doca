@@ -1,9 +1,19 @@
 import { expect, it } from "vitest";
 import {
+  queryCoverage,
   searchExcerpt,
   textMatches,
   textMentionsTopic,
 } from "@core/modules/discovery/search-excerpts.js";
+
+it("preserves repeated letters in keyword scores and highlights", () => {
+  expect(queryCoverage("Excellent feedback", "excellent feedback")).toBe(1);
+  expect(queryCoverage("Password reset", "password")).toBe(1);
+  expect(queryCoverage("bok", "book")).toBe(0);
+  expect(textMatches("bok book", "book")).toEqual([{ start: 4, length: 4 }]);
+  expect(queryCoverage("橘猫", "猫猫")).toBe(1);
+});
+
 it("selects a matching paragraph after a long introduction and returns exact highlight ranges", () => {
   const body =
     "这里是完全无关的介绍。".repeat(100) +

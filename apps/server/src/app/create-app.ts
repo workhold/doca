@@ -1,5 +1,6 @@
 import { pluginServices } from "@core/shared/plugin-services.js";
 import { registerGroups } from "../routes/groups.js";
+import { documentSearchScopes } from "@core/modules/discovery/search-intent.js";
 import { createUserDirectory } from "@core/modules/discovery/users.js";
 import { HOST_VERSION } from "./version.js";
 import { defaultLocale, htmlLang, locales, type Locale } from "@doca/i18n";
@@ -1168,6 +1169,17 @@ export async function createApp(db: DB, options: CreateAppOptions) {
       return { ok: true };
     },
   );
+  api.get("/api/v1/search/status", {
+    schema: {
+      tags: ["Content"],
+      summary: "当前站点的语义搜索状态",
+      security: [{ session: [] }],
+    },
+  }, async (req, reply) => {
+    authenticated(req);
+    reply.header("cache-control", "no-store");
+    return search.semanticStatus();
+  });
   api.get<{
     Querystring: {
       q?: string;
@@ -1198,7 +1210,7 @@ export async function createApp(db: DB, options: CreateAppOptions) {
           ),
           scope: optional(
             Type.Union(
-              ["all", "owned", "shared", "favorites", "recent", "discover"].map(
+              [...documentSearchScopes, "discover"].map(
                 (x) => Type.Literal(x),
               ),
             ),

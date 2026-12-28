@@ -46,6 +46,18 @@ AI를 위한 한 문장: “doca라는 Streamable HTTP MCP를 설치하세요.�
 
 <a id="passage-retrieval-and-document-outlines"></a>
 
+## 검색 필터 지정
+
+검색어 전체를 `query`로 전달하세요. 형식 이름을 그대로 유지하고 지정한 도구로 검색합니다. 선택한 조건은 현재 컨텍스트 및 권한 범위 내에서 함께 적용됩니다.
+
+문서에는 `knowledge_search` (`format`, `scope`, `ownerIds` (중복되지 않는 UUID 최대 10개), `libraryId`, `mode`, `offset`), 파일에는 `file_search` (`group`, `folderId`, `mode`, `limit`) 조건을 조합할 수 있습니다. 그룹을 지정하면 폴더를 제외합니다. 기본 모드는 문서가 `auto`, 파일이 `ai`입니다. 예를 들어 `{"query":"Excel","format":"markdown"}`는 Excel을 언급하는 Markdown 문서를 찾습니다.
+
+- `knowledge_search.format` — `rich_text`, `markdown`, `spreadsheet`, `presentation`, `canvas`
+- `knowledge_search.scope` — `all`, `personal`, `public`, `owned`, `shared`, `favorites`, `recent`
+- `knowledge_search.mode` — `auto`, `keyword`, `ai`
+- `file_search.group` — `image`, `pdf`, `office`, `text`, `other`
+- `file_search.mode` — `keyword`, `ai`
+
 ## 본문 검색과 문서 개요
 
 사이트 검색 설정에서 RAG를 켜세요(기본값은 꺼짐). 개인 또는 회사 서비스마다 `selected`를 선택하고 필요한 기본 기능을 유지한 뒤 원하는 도구를 개별 선택하세요. 저장 후 새 컨텍스트를 여세요. `all`과 검토 사전 설정에는 아래 도구가 포함되지 않습니다. Doca는 결과를 반환하기 전에 서비스와 실행 사용자의 현재 권한을 다시 확인합니다.

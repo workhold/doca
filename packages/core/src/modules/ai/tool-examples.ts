@@ -127,13 +127,16 @@ export const TOOL_EXAMPLES: Record<string, Record<string, unknown>[]> = {
       mode: "deliver",
     },
   ],
-  knowledge_search: [{ query: "项目计划", mode: "auto", offset: 0 }],
+  knowledge_search: [
+    { query: "项目计划", mode: "auto", offset: 0 },
+    { query: "预算", format: "spreadsheet", scope: "owned", mode: "keyword" },
+  ],
   rag_retrieve: [{ query: "项目计划", limit: 6, maxChunksPerSource: 2, includeNeighbors: true }],
   document_outline: [{ resourceId: SAMPLE.doc }],
   document_exists: [{ ids: [SAMPLE.doc] }],
   file_read: [{ fileId: SAMPLE.file, offset: 0, limit: 12000 }],
   file_browse: [{ folderId: "root" }, { fileId: SAMPLE.file }],
-  file_search: [{ query: "预算表格", folderId: "root", limit: 20 }],
+  file_search: [{ query: "预算", folderId: "root", group: "office", mode: "keyword", limit: 20 }],
   file_manage: [
     { action: "rename", fileId: SAMPLE.file, name: "新文件名.png" },
     { action: "move", fileIds: [SAMPLE.file], parentId: "root" },

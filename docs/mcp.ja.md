@@ -46,6 +46,18 @@ Codexには独自のツール承認ポリシーがあります。UIもそれを�
 
 <a id="passage-retrieval-and-document-outlines"></a>
 
+## 検索条件の指定
+
+検索語全体を `query` に渡します。形式名も保持され、指定したツールで検索します。任意の条件は現在のコンテキストと権限の範囲内で組み合わせます。
+
+ドキュメントでは `knowledge_search` のパラメーター (`format`, `scope`, `ownerIds` (重複しない UUID を最大 10 件), `libraryId`, `mode`, `offset`)、ファイルでは `file_search` のパラメーター (`group`, `folderId`, `mode`, `limit`) を組み合わせます。グループ指定時はフォルダーを除外します。既定のモードはドキュメントが `auto`、ファイルが `ai` です。たとえば `{"query":"Excel","format":"markdown"}` は Excel に言及する Markdown 文書を検索します。
+
+- `knowledge_search.format` — `rich_text`, `markdown`, `spreadsheet`, `presentation`, `canvas`
+- `knowledge_search.scope` — `all`, `personal`, `public`, `owned`, `shared`, `favorites`, `recent`
+- `knowledge_search.mode` — `auto`, `keyword`, `ai`
+- `file_search.group` — `image`, `pdf`, `office`, `text`, `other`
+- `file_search.mode` — `keyword`, `ai`
+
 ## 抜粋の検索とドキュメントのアウトライン
 
 サイトの検索設定で RAG を有効にします（既定はオフ）。個人・組織の各サービスで `selected` を選び、必要な標準機能を残して、使うツールを個別に選択します。保存後に新しいコンテキストを開いてください。`all` とレビュー用のプリセットには以下のツールは含まれません。Doca は結果を返す前にサービスの許可と実行ユーザーの現在の権限を再確認します。

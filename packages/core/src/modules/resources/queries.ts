@@ -41,6 +41,8 @@ export type ResourceQuery = {
   matchedIds?: string[];
   parentId?: string;
   cursor?: string;
+  /** Absolute full-text offset for callers without a cursor. */
+  offset?: number;
   includeAncestors?: boolean;
 };
 /** Personal entry intent is independent of the right to open a resource. */
@@ -470,6 +472,10 @@ async function queryResourcePageUnchecked(
         : after);
     }
     if (matches) query = query.orderBy(relevance, matches.order);
+    // Apply offsets to ranked, authorized matches only. Chunk hydration
+    // clears q and already paginates in the provider.
+    if (matches && !treeMode && !input.cursor && input.offset)
+      query = query.offset(input.offset);
     const rows = await query
       .leftJoin("users as owner", "owner.id", "r.owner_id")
       .selectAll("r")

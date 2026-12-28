@@ -30,7 +30,7 @@ import { recoveredDocumentArtifacts } from "./checkpoint.js";
 
 
 import { pluginServices } from "@core/shared/plugin-services.js";
-import { outlineForAssistant, retrieveForAssistant, searchKnowledge } from "./knowledge-search.js";
+import { knowledgeSearchInput, outlineForAssistant, retrieveForAssistant, searchKnowledge } from "./knowledge-search.js";
 import { ragEnabled } from "../rag/access.js";
 import { ragInput, type RagService } from "../rag/contract.js";
 import { ragToolIds } from "@core/shared/mcp-grants.js";
@@ -59,10 +59,7 @@ import { editToolModelOutput } from "./edit-tool-output.js";
 import { fitPromptToModelInput, taskStateHint } from "./context-budget.js";
 import { inspectionFrameDigests, type TransmittedToolImage } from "./tool-media.js";
 import { markPromptCacheBoundary } from "./providers.js";
-import {
-  searchIntent,
-  searchRetrieval,
-} from "@core/modules/discovery/search-intent.js";
+import { filePolicyGroup, fileSearchGroups } from "../search/sources.js";
 import { textMentionsTopic } from "@core/modules/discovery/search-excerpts.js";
 import {
   imageInsertSchema,
@@ -245,7 +242,6 @@ import {
   interpretFileParent,
   isCopyOnlyParent,
   isPersonalRootFolderParent,
-  isRootFolderQuery,
   parseFolderId,
   preferDisplayLocation,
   requireUuid,
@@ -4312,30 +4308,18 @@ export function createAIRunner(
         id: "knowledge_search",
         ...withCallExamples(
           "knowledge_search",
-          "按当前用户及本次授权范围检索文档。问的是文档、知识库、表格或「包含某主题的文档」时用这个，不要改去搜文件。默认 auto 优先 AI 语义检索；需完整内容时再 document_read。",
+          "按当前用户及本次授权范围检索文档。query 保留原词，不会自动识别格式或切换工具。可组合 format、scope、libraryId 和 ownerIds（至多 10 个不同的用户 UUID）。默认 auto 优先语义检索，需要原词匹配用 keyword。需完整内容时再 document_read。",
         ),
-        inputSchema: z.object({
-          query: z.string().min(1).max(500),
-          mode: z.enum(["auto", "keyword", "ai"]).default("auto"),
-          libraryId: z.string().uuid().optional(),
-          offset: z.number().int().min(0).max(100000).default(0),
-        }),
+        inputSchema: knowledgeSearchInput,
         execute: async (input) => {
           await requireCapability(db, actor.id, "ai.rag");
-          const intent = searchIntent(input.query);
-          const retrieval = searchRetrieval(intent);
-          if (retrieval.tool === "file_search")
-            return {
-              intent,
-              items: [],
-              hint: "当前问的是文件或图片，请改用 file_search，不要把文档搜索结果当成文件。",
-            };
-
           const page = await searchKnowledge(db, ctx, input, options.search);
           for (const hit of page.items)
             await recordSource(hit.id);
-          return { intent, ...page };
-
+          return {
+            intent: { focus: "mixed", topic: input.query, requireEvidence: false },
+            ...page,
+          };
         },
       }),
       document_exists: createAssistantTool({
@@ -4602,42 +4586,39 @@ export function createAIRunner(
         id: "file_search",
         ...withCallExamples(
           "file_search",
-          "按名称或描述搜索文件和文件夹，返回 id、name、path、href、folderId。命中的文件夹和文件都会显示为可点击卡片，打开地址用返回的 href（含 focus）。找文件或把已有文件发给用户时用这个工具，不要为了发卡片去 copy。「N 份相同副本」表示已经有重复文件。搜文档正文请用 knowledge_search。可按 folderId 限定范围（root / ai / shared / documents / UUID）。",
+          "按名称或描述搜索文件和文件夹，返回 id、name、path、href、folderId。命中的文件夹和文件都会显示为可点击卡片，打开地址用返回的 href（含 focus）。找文件或把已有文件发给用户时用这个工具，不要为了发卡片去 copy。「N 份相同副本」表示已经有重复文件。搜文档正文请用 knowledge_search。可组合 folderId、group 和 mode。指定 group 只返回该类文件，默认 ai 优先语义检索，不可用时回退关键词。",
         ),
         inputSchema: z.object({
-          query: z.string().min(1).max(500),
+          query: z.string().trim().min(1).max(500),
           folderId: z.string().max(80).optional(),
+          group: z.enum(["image", "pdf", "office", "text", "other"]).optional(),
+          mode: z.enum(["keyword", "ai"]).optional(),
           limit: z.number().int().min(1).max(50).default(20),
         }),
-        execute: async ({ query, folderId, limit }) => {
+        execute: async ({ query, folderId, group, mode = "ai", limit }) => {
           await requireCapability(db, actor.id, "ai.rag");
           const scope = folderId ? parseFolderId(folderId) : null;
           const aiSessionId = scope?.type === "system" ? aiSessionIdFromFolderId(scope.id) : null;
-          const knowledgeKind = scope?.type === "system" ? knowledgeFolderKind(scope.id) : null;
-          {}
           if (aiSessionId) await requireAISessionFolder(db, actor.id, scope!.id);
-          const filePolicy = await db
-            .selectFrom("file_recognition_settings")
-            .select("config")
-            .where("id", "=", "default")
-            .executeTakeFirst();
-          const indexedGroups = new Set<string>(
-            (filePolicy
-              ? JSON.parse(filePolicy.config).searchGroups
-              : null) ?? ["image", "pdf", "office", "text", "other"],
-          );
-          const groupOf = (mime: string) =>
-            mime.startsWith("image/")
-              ? "image"
-              : mime === "application/pdf"
-                ? "pdf"
-                : /officedocument|msword|ms-excel|ms-powerpoint/.test(mime)
-                  ? "office"
-                  : mime.startsWith("text/") || /json|xml|yaml/.test(mime)
-                    ? "text"
-                    : "other";
-          let q = db
+          const indexedGroups = await fileSearchGroups(db);
+          let candidates = db
             .selectFrom("file_items as f")
+            .where("f.deleted_at", "is", null);
+          if (scope)
+            candidates = candidates
+              .where("f.parent_type", "=", scope.type)
+              .where("f.parent_id", "=", aiSessionId ? "ai" : scope.id);
+          if (group) {
+            if (!indexedGroups.has(group)) return { folders: [], files: [] };
+            // Apply the shared MIME policy before the candidate limit, without copying it into SQL.
+            const types = await candidates.select("f.mime").distinct().execute();
+            const matching = types
+              .map(({ mime }) => mime)
+              .filter((mime) => filePolicyGroup(mime) === group);
+            if (!matching.length) return { folders: [], files: [] };
+            candidates = candidates.where("f.mime", "in", matching);
+          }
+          const q = candidates
             .innerJoin(
               "file_storage_objects as o",
               "o.id",
@@ -4656,13 +4637,8 @@ export function createAIRunner(
               "f.ai_description_override",
               "o.ai_description",
             ])
-            .where("f.deleted_at", "is", null)
             .orderBy("f.updated_at", "desc")
             .limit(1000);
-          if (scope)
-            q = q
-              .where("f.parent_type", "=", scope.type)
-              .where("f.parent_id", "=", aiSessionId ? "ai" : scope.id);
           const visible: Array<{
             id: string;
             storage_object_id: string;
@@ -4680,8 +4656,8 @@ export function createAIRunner(
             if (JSON.parse(row.metadata).knowledgeSessionFolder?.kind === "answer") continue;
             if (aiSessionId && readAISessionFolder(row.metadata)?.sessionId !== aiSessionId) continue;
             if (scope?.type === "system" && scope.id === "ai" && readKnowledgeSessionFolder(row.metadata)) continue;
-            {}
-            if (!indexedGroups.has(groupOf(row.mime))) continue;
+            const category = filePolicyGroup(row.mime);
+            if (!indexedGroups.has(category) || (group && category !== group)) continue;
             try {
               await aiFileAccess(row.id);
               if (
@@ -4707,11 +4683,10 @@ export function createAIRunner(
             ? await options.fileSearch(
                 query,
                 visible.map((row) => row.id),
-                "ai",
+                mode,
                 actor,
               )
             : null;
-          const topic = searchIntent(query).topic || query;
           const ordered = ranked !== null
             ? ranked
                 .map((id) => visible.find((row) => row.id === id))
@@ -4721,7 +4696,7 @@ export function createAIRunner(
                   [row.name, row.ai_description_override, row.ai_description]
                     .filter(Boolean)
                     .join("\n"),
-                  topic,
+                  query,
                 ),
               );
           const groups = new Map<string, typeof visible>();
@@ -4730,51 +4705,44 @@ export function createAIRunner(
             group.push(row);
             groups.set(row.storage_object_id, group);
           }
-          const normalized = query
-            .toLocaleLowerCase()
-            .replace(
-              /(图片|照片|图像|文件|文档|帮我|搜索|查找|找一下|找一张|找一个|一张|一只|一个|关于|相关)/g,
-              " ",
-            )
-            .replace(/(.)\1+/gu, "$1")
-            .trim();
-          const terms = [
-            ...new Set(
-              [
-                query.toLocaleLowerCase(),
-                normalized,
-                ...normalized.split(/[\s,，。！？、]+/u),
-              ].filter(Boolean),
-            ),
-          ];
-          const folderTerms = terms.filter((term) => !isRootFolderQuery(term));
-          const folderRows = await db
+          const term = query.toLowerCase();
+          const folderPageSize = 300;
+          let folderQuery = db
             .selectFrom("file_folders")
             .select(["id", "name", "parent_id"])
             .where("owner_id", "=", actor.id)
             .where("deleted_at", "is", null)
             .orderBy("name")
-            .limit(300)
-            .execute();
-          const matchedFolders = (
-            isRootFolderQuery(query)
-              ? folderRows.filter((row) =>
-                  isPersonalRootFolderParent(row.parent_id),
-                )
-              : folderRows.filter((row) =>
-                  folderTerms.some((term) =>
-                    row.name.toLocaleLowerCase().includes(term),
-                  ),
-                )
-          ).slice(0, limit);
+            .limit(folderPageSize);
+          if (scope) {
+            folderQuery = folderQuery.orderBy("id");
+            folderQuery = scope.id === "root"
+              ? folderQuery.where((eb) => eb.or([
+                  eb("parent_id", "is", null),
+                  eb("parent_id", "in", ["", "root"]),
+                ]))
+              : folderQuery.where("parent_id", "=", scope.id);
+          }
+          let page = group ? [] : await folderQuery.execute();
+          const matchedFolders: typeof page = [];
+          // Keep literal Unicode matching in JS. Only page within an explicit parent.
+          while (page.length) {
+            for (const row of page) {
+              if (row.name.toLowerCase().includes(term)) matchedFolders.push(row);
+              if (matchedFolders.length === limit) break;
+            }
+            if (!scope || matchedFolders.length === limit || page.length < folderPageSize) break;
+            const last = page.at(-1)!;
+            page = await folderQuery.where((eb) => eb.or([
+              eb("name", ">", last.name),
+              eb.and([eb("name", "=", last.name), eb("id", ">", last.id)]),
+            ])).execute();
+          }
           const folders = [];
           for (const special of systemFolders) {
+            if (group || (scope && special.parentId !== scope.id)) continue;
             if (
-              !folderTerms.some(
-                (term) =>
-                  special.name.toLocaleLowerCase().includes(term) ||
-                  special.id === term,
-              )
+              !special.name.toLowerCase().includes(term) && special.id !== term
             )
               continue;
             folders.push({

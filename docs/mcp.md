@@ -38,6 +38,18 @@ Personal operations omit `userId`; supplying it is rejected. Company operations 
 
 `requestId` provides at-most-once execution within its context. A repeated ID returns HTTP/tool conflict with its recorded status, and different parameters cannot reuse it. It does not replay cached private content or blindly retry a possibly completed write. Inspect the saved resource before issuing a new write after an uncertain result. Normal native and file workflows retain their existing durable receipts.
 
+## Explicit search filters
+
+Pass the full search text as `query`. Doca keeps format names in the text and runs the requested tool. Optional filters intersect with permissions and the current context.
+
+For documents, combine the parameters of `knowledge_search` (`format`, `scope`, `ownerIds` (up to 10 distinct UUIDs), `libraryId`, `mode`, `offset`). For files, combine the parameters of `file_search` (`group`, `folderId`, `mode`, `limit`). A group excludes folders. Omitting the mode keeps the existing defaults of `auto` for documents and `ai` for files. For example, `{"query":"Excel","format":"markdown"}` finds Markdown documents about Excel.
+
+- `knowledge_search.format` — `rich_text`, `markdown`, `spreadsheet`, `presentation`, `canvas`
+- `knowledge_search.scope` — `all`, `personal`, `public`, `owned`, `shared`, `favorites`, `recent`
+- `knowledge_search.mode` — `auto`, `keyword`, `ai`
+- `file_search.group` — `image`, `pdf`, `office`, `text`, `other`
+- `file_search.mode` — `keyword`, `ai`
+
 ## Passage retrieval and document outlines
 
 Enable RAG in the site search settings (off by default). For each personal or company service, switch to `selected`, retain the standard capabilities you need, explicitly select each desired tool and open a new context after saving. Neither `all` nor review presets include these tools. Doca checks the effective user’s current permissions and the service grant again before returning results.

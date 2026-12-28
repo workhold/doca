@@ -155,6 +155,158 @@ afterEach(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
+it("returns the same literal keyword hits over the document API and MCP", async () => {
+  const docs = [
+    ["Customer profile", "profile"],
+    ["Password reset policy", "password"],
+    ["Excellent feedback", "excellent"],
+  ] as const;
+  const content = createContent(db);
+  for (const [title] of docs)
+    await content.create(owner, { kind: "document", format: "markdown", title });
+  // These match only the fragments left by incorrectly stripping Word or Excel.
+  await content.create(owner, { kind: "document", format: "rich_text", title: "Boarding pass" });
+  await content.create(owner, { kind: "document", format: "spreadsheet", title: "Lent budget" });
+  const { token } = await service();
+  const { contextId } = await rpc(token, "doca_tools", { purpose: "Keyword search" });
+  const titles = (items: { title: string }[]) => items.map((item) => item.title);
+  for (const [title, query] of docs) {
+    const page = await request("GET", "/search/documents?mode=keyword&q=" + query);
+    expect(page.statusCode, page.body).toBe(200);
+    expect(titles(page.json().items)).toEqual([title]);
+    const result = await call(token, contextId, "knowledge_search", { query });
+    expect(result.error).toBeUndefined();
+    expect(result.intent).toEqual({ focus: "mixed", topic: query, requireEvidence: false });
+    expect(titles(result.items)).toEqual([title]);
+  }
+  await rpc(token, "doca_context_close", { contextId });
+});
+
+it("intersects explicit knowledge search filters with user permissions and the literal query", async () => {
+  const content = createContent(db);
+  const library = await content.create(owner, { kind: "library", title: "Policies", format: "rich_text" });
+  const first = await content.create(owner, {
+    kind: "document", format: "markdown", title: "Word profile", libraryId: library.id,
+  });
+  await content.create(owner, {
+    kind: "document", format: "rich_text", title: "Word profile notes", libraryId: library.id,
+  });
+  await content.create(owner, { kind: "document", format: "markdown", title: "Word profile outside" });
+  await content.create(other, { kind: "document", format: "markdown", title: "Word profile private" });
+  const { token } = await service();
+  const { contextId } = await rpc(token, "doca_tools", { purpose: "Document filters" });
+  const [tool] = await rpc(token, "doca_describe_tools", { contextId, tools: ["knowledge_search"] });
+  expect(Object.keys(tool.inputSchema.properties)).toEqual(
+    expect.arrayContaining(["format", "scope", "ownerIds", "libraryId", "offset", "mode"]),
+  );
+  const find = (filters: Record<string, unknown>) =>
+    call(token, contextId, "knowledge_search", { query: "  Word profile  ", ...filters });
+  const filters = {
+    libraryId: library.id, format: "markdown", scope: "owned", ownerIds: [owner.id], mode: "keyword", offset: 0,
+  };
+  expect(await find(filters)).toMatchObject({
+    intent: { topic: "Word profile" }, items: [{ id: first.id }],
+  });
+  expect((await find({ ...filters, scope: "personal" })).items).toMatchObject([{ id: first.id }]);
+  expect((await find({ ...filters, scope: "public" })).items).toEqual([]);
+  expect((await find({ ...filters, scope: "shared" })).items).toEqual([]);
+  expect((await find({ ...filters, ownerIds: [other.id] })).items).toEqual([]);
+  expect((await find({ ownerIds: [other.id] })).items).toEqual([]);
+  const markdown = { ...filters, libraryId: undefined };
+  const both = await find(markdown);
+  expect(both.items).toHaveLength(2);
+  const second = await find({ ...markdown, offset: 1 });
+  expect(second.items.map((item: { id: string }) => item.id)).toEqual([both.items[1].id]);
+  expect((await find({ ...filters, offset: 1 })).items).toEqual([]);
+  for (const invalid of [
+    { format: "excel" }, { scope: "trash" }, { ownerIds: [] }, { ownerIds: ["no"] },
+    { ownerIds: [owner.id, owner.id] }, { ownerIds: Array.from({ length: 11 }, () => randomUUID()) },
+  ]) expect((await find(invalid)).error.status).toBe(400);
+  await rpc(token, "doca_context_close", { contextId });
+});
+
+it("keeps file and folder terms literal and combines file group, mode, folder and limit", async () => {
+  const folder = await request("POST", "/files/folders", { name: "excellent", parentId: null });
+  expect(folder.statusCode, folder.body).toBe(200);
+  const folderId = folder.json().id;
+  const upload = async (name: string, parentId?: string, payload = Buffer.from(name)) => {
+    const params = new URLSearchParams({ filename: name });
+    if (parentId) {
+      params.set("parentType", "folder");
+      params.set("parentId", parentId);
+    }
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/files/items?" + params,
+      headers: { host: "localhost:39471", origin, cookie, "content-type": "application/octet-stream" },
+      payload,
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json().id;
+  };
+  const id = await upload("excellent.txt", folderId);
+  await upload("lent.txt", folderId);
+  await upload("excellent-outside.txt");
+  const { token } = await service();
+  const { contextId } = await rpc(token, "doca_tools", { purpose: "File filters" });
+  const [tool] = await rpc(token, "doca_describe_tools", { contextId, tools: ["file_search"] });
+  expect(Object.keys(tool.inputSchema.properties)).toEqual(
+    expect.arrayContaining(["folderId", "limit", "group", "mode"]),
+  );
+  const find = (input: Record<string, unknown>) =>
+    call(token, contextId, "file_search", { query: "excellent", ...input });
+  const filters = { folderId, group: "text", mode: "keyword", limit: 1 };
+  expect(await find(filters)).toMatchObject({ files: [{ id }], folders: [] });
+  expect(await find({ ...filters, group: "image" })).toMatchObject({ files: [], folders: [] });
+  expect((await find({ ...filters, group: "exe" })).error.status).toBe(400);
+  expect((await find({ ...filters, mode: "bogus" })).error.status).toBe(400);
+  expect((await find({})).folders).toMatchObject([{ id: folderId }]);
+  expect((await find({ query: "文件" })).folders).not.toContainEqual(expect.objectContaining({ id: folderId }));
+
+  // Newer files in another group must not crowd the text hit out of the candidate window.
+  const jpeg = await sharp({
+    create: { width: 1, height: 1, channels: 3, background: "white" },
+  }).jpeg().toBuffer();
+  const photoId = await upload("photo.jpg", folderId, jpeg);
+  const photo = await db.selectFrom("file_items").selectAll()
+    .where("id", "=", photoId).executeTakeFirstOrThrow();
+  const updated_at = new Date(Date.now() + 60_000).toISOString();
+  for (let i = 0; i < 1000; i += 100)
+    await db.insertInto("file_items")
+      .values(Array.from({ length: 100 }, (_, j) => ({
+        ...photo, id: randomUUID(), name: `photo-${i + j}.jpg`, updated_at,
+      })))
+      .execute();
+  expect(await find(filters)).toMatchObject({ files: [{ id }], folders: [] });
+  await rpc(token, "doca_context_close", { contextId });
+});
+
+it("searches only the requested parent across folder pages with literal Unicode terms", async () => {
+  const now = new Date().toISOString();
+  const folder = (name: string, parent_id: string | null) => ({
+    id: randomUUID(), owner_id: owner.id, storage_namespace: "host", name, parent_id,
+    version: 1, created_at: now, updated_at: now, deleted_at: null, delete_batch: null,
+  });
+  const parent = folder("Parent", null);
+  const target = folder("Z ÜBER_100%", parent.id);
+  const roots = [null, "", "root"].map((id, i) => folder(`Z ${i} ÜBER_100%`, id));
+  await db.insertInto("file_folders").values([
+    parent, target, ...roots, folder("Z ÜBERx1000", parent.id),
+    { ...folder("Z private ÜBER_100%", parent.id), owner_id: other.id },
+  ]).execute();
+  for (const id of [null, parent.id])
+    await db.insertInto("file_folders")
+      .values(Array.from({ length: 300 }, (_, i) => folder(`Alpha ${i}`, id)))
+      .execute();
+  const { token } = await service();
+  const { contextId } = await rpc(token, "doca_tools", { purpose: "Scoped folders" });
+  const find = (folderId: string) =>
+    call(token, contextId, "file_search", { query: "über_100%", folderId, mode: "keyword" });
+  expect((await find(parent.id)).folders).toMatchObject([{ id: target.id }]);
+  expect((await find("root")).folders).toMatchObject(roots.map(({ id }) => ({ id })));
+  await rpc(token, "doca_context_close", { contextId });
+});
+
 it("shares native assistant tools and edits all five formats without a Doca language model", async () => {
   const key = await service();
   const opened = await rpc(key.token, "doca_tools", {

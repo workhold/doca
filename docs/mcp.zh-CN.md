@@ -38,6 +38,18 @@ Codex 客户端另有工具审批策略。页面还提供**可选**无人值守�
 
 `requestId` 保证同一上下文内至多执行一次。重复 ID 返回已记录状态的冲突，参数不同也不能复用；不会重放私有正文缓存或盲目重试可能已完成的写入。结果不确定时先检查成果，再决定是否提交新写入。原生文档和文件工作流保留既有持久回执。
 
+## 显式检索条件
+
+将完整搜索词传入 `query`。工具保留其中的格式名，按调用方指定的工具检索。可选条件与当前上下文、访问权限取交集。
+
+文档检索可组合 `knowledge_search` 的参数 (`format`, `scope`, `ownerIds` (最多 10 个不同的用户 UUID), `libraryId`, `mode`, `offset`)。文件检索可组合 `file_search` 的参数 (`group`, `folderId`, `mode`, `limit`)。指定分组后不返回文件夹。省略模式时沿用文档 `auto`、文件 `ai` 的默认值。例如 `{"query":"Excel","format":"markdown"}` 查找提到 Excel 的 Markdown 文档。
+
+- `knowledge_search.format` — `rich_text`, `markdown`, `spreadsheet`, `presentation`, `canvas`
+- `knowledge_search.scope` — `all`, `personal`, `public`, `owned`, `shared`, `favorites`, `recent`
+- `knowledge_search.mode` — `auto`, `keyword`, `ai`
+- `file_search.group` — `image`, `pdf`, `office`, `text`, `other`
+- `file_search.mode` — `keyword`, `ai`
+
 ## 片段检索与文档大纲
 
 管理员先在搜索设置中开启 RAG（默认关闭）。编辑个人或公司 MCP 服务，切换到「按清单授权」`selected`，保留需要的常规能力，再逐项勾选所需工具，保存后新建上下文。即使站点已开启，`all` 和评审预设也不会授予以下工具。返回结果前，Doca 会再次检查服务授权与实际用户的当前权限。

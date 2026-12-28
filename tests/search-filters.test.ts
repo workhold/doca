@@ -148,7 +148,20 @@ it("combines owner, library, current-user visits and reactions in both Meilisear
       "ownerIds=not-a-uuid",
     ])
       expect((await search(invalid)).statusCode).toBe(400);
+    async function verifySourceScope() {
+      const personal = await search("scope=personal&format=markdown");
+      expect(personal.statusCode, personal.body).toBe(200);
+      expect(personal.json().items.map((r: { id: string }) => r.id).sort())
+        .toEqual([old.id, recent.id].sort());
+      const later = await search("scope=personal&format=markdown&offset=1");
+      expect(later.json().items).toMatchObject([{ id: personal.json().items[1].id }]);
+      const discoverable = await search("scope=public&format=markdown");
+      expect(discoverable.statusCode, discoverable.body).toBe(200);
+      expect(discoverable.json().items).toEqual([]);
+    }
+    await verifySourceScope();
     broken = true;
+    await verifySourceScope();
     const fallback = await search(combined);
     expect(fallback.json().engine).toBe("database");
     expect(fallback.json().items.map((r: any) => r.id)).toEqual([recent.id]);

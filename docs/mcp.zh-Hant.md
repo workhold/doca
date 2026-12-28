@@ -46,6 +46,18 @@ Codex 客戶端另有工具審批策略。頁面還提供**可選**無人值守�
 
 <a id="passage-retrieval-and-document-outlines"></a>
 
+## 明確指定檢索條件
+
+將完整搜尋詞傳入 `query`。工具保留其中的格式名稱，依呼叫端指定的工具檢索。選填條件與目前的情境和存取權限取交集。
+
+文件搜尋可組合 `knowledge_search` 的參數 (`format`, `scope`, `ownerIds` (最多 10 個不同的使用者 UUID), `libraryId`, `mode`, `offset`)。檔案搜尋可組合 `file_search` 的參數 (`group`, `folderId`, `mode`, `limit`)。指定群組後不傳回資料夾。省略模式時沿用文件 `auto`、檔案 `ai` 的預設值。例如 `{"query":"Excel","format":"markdown"}` 會尋找提到 Excel 的 Markdown 文件。
+
+- `knowledge_search.format` — `rich_text`, `markdown`, `spreadsheet`, `presentation`, `canvas`
+- `knowledge_search.scope` — `all`, `personal`, `public`, `owned`, `shared`, `favorites`, `recent`
+- `knowledge_search.mode` — `auto`, `keyword`, `ai`
+- `file_search.group` — `image`, `pdf`, `office`, `text`, `other`
+- `file_search.mode` — `keyword`, `ai`
+
 ## 片段檢索與文件大綱
 
 管理員先在搜尋設定中開啟 RAG（預設關閉）。編輯個人或公司 MCP 服務，切換至「按清單授權」`selected`，保留需要的一般功能，再逐一勾選所需工具，儲存後建立新的上下文。即使網站已開啟，`all` 和審閱預設組合也不會授予以下工具。回傳結果前，Doca 會再次檢查服務授權與實際使用者目前的權限。

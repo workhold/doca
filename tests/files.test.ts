@@ -696,8 +696,15 @@ it("uploads zip files and groups copied files into one searchable physical resou
 
   const aiSearch = await request("GET", "/files/search?q=猫猫图片&mode=ai");
   expect(aiSearch.statusCode, aiSearch.body).toBe(200);
-  expect(aiSearch.json().items).toHaveLength(1);
-  expect(aiSearch.json().items[0].description).toContain("橘色猫");
+  // No vector model and no literal 图片 in the description. Do not drop it.
+  expect(aiSearch.json()).toEqual({
+    mode: "keyword",
+    notice: "semantic_fallback",
+    items: [],
+  });
+  const literal = await request("GET", "/files/search?q=橘色猫&mode=ai");
+  expect(literal.json().items).toHaveLength(1);
+  expect(literal.json().items[0].description).toContain("橘色猫");
 });
 
 it("shows one physical image result with AI, document and personal locations", async () => {
@@ -778,9 +785,10 @@ it("keeps a successful empty indexed file search empty instead of listing keywor
   const response = await request("GET", "/files/search?q=doca问题记录&mode=ai");
   expect(response.statusCode, response.body).toBe(200);
   expect(search.mock.calls.some(([url])=>String(url).endsWith("/search"))).toBe(true);
-  expect(response.json().items).toEqual([]);
+  expect(response.json()).toEqual({mode:"keyword",notice:"semantic_fallback",items:[]});
   await db.updateTable("search_settings").set({ enabled: 0 }).where("id", "=", "system").execute();
   const local = await request("GET", "/files/search?q=doca问题记录&mode=ai");
+  expect(local.json()).toMatchObject({mode:"keyword",notice:"semantic_fallback"});
   expect(local.json().items.map((item: any) => item.id)).toEqual([uploaded.json().id]);
   const irrelevant = await request("GET", "/files/search?q=doca火星发射流程&mode=ai");
   expect(irrelevant.json().items).toEqual([]);

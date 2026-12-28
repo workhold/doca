@@ -61,7 +61,6 @@ import {
   requireAISessionFolder,
   readAISessionFolder,
 } from "../services/ai/session-file-folders.js";
-import { searchIntent } from "@core/modules/discovery/search-intent.js";
 import { textMentionsTopic } from "@core/modules/discovery/search-excerpts.js";
 import { fileExtractText } from "@core/modules/discovery/chunking.js";
 import { aiConfig } from "@core/modules/ai/config.js";
@@ -158,7 +157,7 @@ export function registerFiles(
     mode: "keyword" | "ai",
     fileScope: Extract<SearchQueryContext, { kind: "chunks" }>["fileScope"],
     limit: number,
-  ) => Promise<Array<ChunkFileResult & { semantic: boolean }> | null>,
+  ) => Promise<{ items: ChunkFileResult[]; mode: "ai" | "keyword" } | null>,
 ) {
   const storage = createStorage(runtime);
   const enqueueFileSearch = (tx: DB, fileId: string) =>
@@ -852,13 +851,11 @@ export function registerFiles(
     },
     async (req) => {
       const actor = auth(req);
-      const rawQuery = (req.query.q ?? "").trim();
-      if (!rawQuery) return { items: [] };
-      const intent = searchIntent(rawQuery);
-      const topic = intent.topic || rawQuery;
-      const indexed = (await indexedSearch?.(
+      const topic = (req.query.q ?? "").trim();
+      if (!topic) return { items: [], mode: "keyword" };
+      const page = await indexedSearch?.(
         actor,
-        rawQuery,
+        topic,
         req.query.mode ?? "keyword",
         {
           scope: req.query.scope,
@@ -867,13 +864,21 @@ export function registerFiles(
           libraryIds: req.query.libraryIds,
         },
         (req.query.limit ?? 30) * 3,
-      )) ?? null;
-      if (indexed && !indexed.length) return { items: [] };
+      );
+      const mode = page?.mode ?? "keyword";
+      const metadata = {
+        mode,
+        ...(mode === "keyword" && req.query.mode === "ai"
+          ? { notice: "semantic_fallback" }
+          : {}),
+      };
+      const indexed = page?.items;
+      if (indexed && !indexed.length) return { ...metadata, items: [] };
       const matched = indexed
         ? new Map(indexed.map((item) => [item.fileId, item]))
         : null;
       const matches = matched ? null : fallbackSearchMatches(db, topic);
-      if (!matched && !matches) return { items: [] };
+      if (!matched && !matches) return { ...metadata, items: [] };
       if (matches) await syncSearchFallbackIndex(db);
       const setting = await db
         .selectFrom("file_recognition_settings")
@@ -997,7 +1002,7 @@ export function registerFiles(
       const pending = new Map<string, SearchFileRow[]>();
       for (const row of visible) {
         if (
-          (matched?.get(row.id)?.semantic && !intent.requireEvidence) ||
+          mode === "ai" ||
           textMentionsTopic(fileText(row), topic)
         ) continue;
         const group = pending.get(row.storage_object_id) ?? [];
@@ -1177,7 +1182,7 @@ export function registerFiles(
         });
         if (items.length >= (req.query.limit ?? 30)) break;
       }
-      return { items };
+      return { ...metadata, items };
     },
   );
 

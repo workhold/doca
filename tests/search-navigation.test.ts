@@ -44,6 +44,7 @@ beforeEach(() => {
   contentResults = [];
   window.history.replaceState(null, "", `#/r/${documentId}`);
   api.mockImplementation(async (path: string) => {
+    if (path === "/search/status") return { status: "ready" };
     if (path === "/rag/query/status") return { enabled: false };
     if (path === "/discovery/policy") return { publicModes: {} };
     if (path.startsWith("/resources?")) return { items: [] };
@@ -72,12 +73,12 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-async function search() {
+async function search(initialQuery = "早上") {
   const close = vi.fn();
   function Harness() {
     const [open, setOpen] = useState(true);
     return open ? createElement(GlobalSearch, {
-      initialQuery: "早上",
+      initialQuery,
       close: () => { close(); setOpen(false); },
     }) : null;
   }
@@ -85,6 +86,16 @@ async function search() {
   await act(() => vi.advanceTimersByTimeAsync(180));
   return close;
 }
+
+it.each(["profile", "password", "excellent", "Word file", "帮我找包含预算的表格", "猫猫的图片"])("searches all document formats for %s on the All tab", async (query) => {
+  await search(query);
+  const urls = api.mock.calls.map(([path]) => new URL(path, location.origin));
+  const documents = urls.find((url) => url.pathname === "/search/documents");
+  const files = urls.find((url) => url.pathname === "/files/search");
+  expect(documents?.searchParams.get("q")).toBe(query);
+  expect(documents?.searchParams.has("format")).toBe(false);
+  expect(files?.searchParams.get("q")).toBe(query);
+});
 
 it.each([".search-file-result", ".search-file-locations button"])(
   "closes search and notifies navigation when %s opens a file in the current document",
@@ -490,4 +501,177 @@ it("limits a files-only summary to matched file IDs and resolves the authorized 
   await act(async () => host.querySelector<HTMLButtonElement>(".search-summary-sources button")!.click());
   expect(close).toHaveBeenCalledOnce();
   expect(window.location.hash).toContain("focus=file-1");
+});
+
+const semanticTab = () => host.querySelectorAll<HTMLButtonElement>(".search-mode-switch button")[1]!;
+const submitSearch = async () => {
+  await act(() => host.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+  await act(() => vi.advanceTimersByTimeAsync(180));
+};
+
+it.each([
+  ["disabled", "search.semanticDisabled"],
+  ["pending", "search.semanticPending"],
+  ["building", "search.semanticBuilding"],
+  ["unavailable", "search.aiDown"],
+])("keeps keyword results available and explains the %s semantic state", async (status, key) => {
+  const base = api.getMockImplementation()!;
+  api.mockImplementation(async (path: string) => path === "/search/status" ? { status } : base(path));
+  await search();
+  expect(semanticTab().disabled).toBe(true);
+  expect(document.getElementById(semanticTab().getAttribute("aria-describedby")!)?.textContent).toContain(key);
+  expect(host.querySelector(".search-file-result")).toBeTruthy();
+  await act(() => semanticTab().click());
+  await submitSearch();
+  expect(api.mock.calls.some(([path]) => path.includes("mode=ai"))).toBe(false);
+});
+
+it("refreshes readiness after a failed probe without clearing the search or assuming the site is disabled", async () => {
+  const base = api.getMockImplementation()!;
+  let failing = true;
+  api.mockImplementation(async (path: string) => {
+    if (path === "/search/status" && failing) throw new TypeError("Failed to fetch");
+    return base(path);
+  });
+  await search("profile");
+  expect(semanticTab().disabled).toBe(true);
+  expect(host.textContent).toContain("search.aiDown");
+  failing = false;
+  await act(async () => host.querySelector<HTMLButtonElement>(".search-ai-hint button")!.click());
+  expect(semanticTab().disabled).toBe(false);
+  expect(host.querySelector("input")!.value).toBe("profile");
+});
+
+it.each([
+  ["keyword", "semantic_fallback", "search.fileFallback"],
+  ["ai", undefined, "search.sortSemantic"],
+  [undefined, undefined, null],
+])("reflects actual file mode %s even when the user requested semantic search", async (mode, notice, label) => {
+  allowSummary();
+  const base = api.getMockImplementation()!;
+  api.mockImplementation(async (path: string) => {
+    if (path === "/search/status" && !mode) throw Object.assign(new Error("not found"), { status: 404 });
+    if (path.startsWith("/files/search?")) return { ...await base(path), mode, notice };
+    return base(path);
+  });
+  await search("profile");
+  await act(() => host.querySelectorAll<HTMLButtonElement>(".search-type-tabs button")[2]!.click());
+  expect(semanticTab().disabled).toBe(false);
+  await act(() => semanticTab().click());
+  await submitSearch();
+  expect(host.querySelector(".search-file-result")).toBeTruthy();
+  expect(api.mock.calls.some(([path]) => path.includes("/files/search?q=profile") && path.includes("mode=ai"))).toBe(true);
+  if (label) expect(host.textContent).toContain(label);
+  if (mode !== "ai") expect(host.textContent).not.toContain("search.sortSemantic");
+  if (mode === "keyword") {
+    apiResponse.mockResolvedValueOnce(stream({ type: "done", citations: [] }));
+    await act(async () => runSummary()!.click());
+    expect(apiResponse.mock.calls[0]![2]).toMatchObject({ mode: "keyword", documentIds: [], fileIds: ["file-1"] });
+  }
+});
+
+it("distinguishes document and file matches in a mixed response and leaves plugin matches unlabeled", async () => {
+  allowSummary();
+  const base = api.getMockImplementation()!;
+  contentResults = [{ title: "profile", ref: { sourceId: "test:source", id: "content-1" } }];
+  api.mockImplementation(async (path: string) => {
+    if (path.startsWith("/search/documents?")) return { items: [doc], total: 1, mode: "ai" };
+    if (path.startsWith("/files/search?")) return { ...await base(path), mode: "keyword", notice: "semantic_fallback" };
+    return base(path);
+  });
+  await search("profile");
+  await act(() => semanticTab().click());
+  await submitSearch();
+  expect(host.querySelector(".search-result-heading")?.textContent).not.toContain("search.sortSemantic");
+  expect(host.textContent).toContain("search.sortSemantic");
+  expect(host.textContent).toContain("search.fileFallback");
+  expect(host.textContent).not.toContain("semantic_fallback");
+  expect(host.querySelector(".search-content-result")?.textContent).toBe("profile");
+  apiResponse.mockResolvedValueOnce(stream({ type: "done", citations: [] }));
+  await act(async () => runSummary()!.click());
+  expect(apiResponse.mock.calls[0]![2]).toMatchObject({
+    mode: "auto", documentIds: [doc.id], fileIds: ["file-1"],
+  });
+});
+
+it.each([503, 403])("retains file hits while reporting document status %s accurately", async status => {
+  const base = api.getMockImplementation()!;
+  api.mockImplementation(async (path: string) => {
+    if (path.startsWith("/search/documents?") && path.includes("mode=ai"))
+      throw Object.assign(new Error("document request failed"), { status });
+    if (path.startsWith("/files/search?")) return { ...await base(path), mode: "keyword" };
+    return base(path);
+  });
+  await search("excellent");
+  await act(() => semanticTab().click());
+  await submitSearch();
+  expect(host.textContent).not.toContain("search.sortSemantic");
+  expect(host.textContent).toContain(status === 503 ? "search.aiDown" : "document request failed");
+  if (status === 403) expect(host.textContent).not.toContain("search.aiDown");
+  expect(host.querySelector(".search-file-result")).toBeTruthy();
+  if (status === 503) {
+    const button = Array.from(host.querySelectorAll("button")).find(b => b.textContent === "search.useKeyword");
+    await act(() => button!.click());
+    await act(() => vi.advanceTimersByTimeAsync(180));
+    expect(host.querySelector("input")!.value).toBe("excellent");
+    expect(host.textContent).not.toContain("search.fileFallback");
+    expect(host.querySelector(".search-file-result")).toBeTruthy();
+  }
+});
+
+it("keeps an empty file downgrade visible beside successful semantic document hits", async () => {
+  allowSummary();
+  const base = api.getMockImplementation()!;
+  api.mockImplementation(async (path: string) => {
+    if (path.startsWith("/search/documents?")) return { items: [doc], total: 1, mode: "ai" };
+    if (path.startsWith("/files/search?")) return { items: [], mode: "keyword", notice: "semantic_fallback" };
+    return base(path);
+  });
+  await search("profile");
+  await act(() => semanticTab().click());
+  await submitSearch();
+  expect(host.textContent).toContain("search.fileFallback");
+  expect(host.querySelector(".search-result-heading")?.textContent).not.toContain("search.sortSemantic");
+  expect(host.querySelector(".search-hit")).toBeTruthy();
+  apiResponse.mockResolvedValueOnce(stream({ type: "done", citations: [] }));
+  await act(async () => runSummary()!.click());
+  expect(apiResponse.mock.calls[0]![2]).toMatchObject({
+    mode: "ai", documentIds: [doc.id], fileIds: [],
+  });
+});
+
+it("uses literal text for highlighting without deleting Chinese nouns or collapsing Latin letters", async () => {
+  const base = api.getMockImplementation()!;
+  api.mockImplementation(async (path: string) => {
+    if (!path.startsWith("/files/search?")) return base(path);
+    const { items: [file] } = await base(path);
+    return { items: [{ ...file, name: "bok book 文件.pdf" }], mode: "keyword" };
+  });
+  await search("book 文件");
+  expect(Array.from(host.querySelectorAll(".search-file-result strong mark")).map(node => node.textContent)).toEqual(["book 文件"]);
+});
+
+it("uses a plugin's own search without requesting semantic results or attributing a mode to it", async () => {
+  contentResults = [{ title: "profile", ref: { sourceId: "test:source", id: "content-1" } }];
+  await search("profile");
+  await act(() => semanticTab().click());
+  await act(() => host.querySelectorAll<HTMLButtonElement>(".search-type-tabs button")[3]!.click());
+  await act(() => vi.advanceTimersByTimeAsync(180));
+  expect(host.querySelector(".search-content-result")?.textContent).toBe("profile");
+  expect(host.querySelector(".search-mode-switch")).toBeNull();
+  expect(host.textContent).not.toContain("search.sortSemantic");
+  expect(host.textContent).not.toContain("search.sortKeyword");
+});
+
+it("localizes a database fallback without relying on the server notice text", async () => {
+  const base = api.getMockImplementation()!;
+  api.mockImplementation(async (path: string) => {
+    if (path.startsWith("/search/documents?")) return {
+      items: [doc], total: 1, mode: "keyword", engine: "database", notice: "server-specific outage message",
+    };
+    return base(path);
+  });
+  await search("profile");
+  expect(host.textContent).toContain("search.databaseFallback");
+  expect(host.textContent).not.toContain("server-specific outage message");
 });

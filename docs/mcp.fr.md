@@ -46,6 +46,18 @@ Les opérations personnelles sont omises `userId`L’approvisionnement est rejet
 
 <a id="passage-retrieval-and-document-outlines"></a>
 
+## Filtres de recherche explicites
+
+Passez le texte complet dans `query`. Doca conserve les noms de formats et utilise l’outil demandé. Les filtres facultatifs se cumulent dans les limites du contexte et des droits d’accès.
+
+Pour les documents, combinez les paramètres de `knowledge_search` (`format`, `scope`, `ownerIds` (jusqu’à 10 UUID distincts), `libraryId`, `mode`, `offset`). Pour les fichiers, combinez les paramètres de `file_search` (`group`, `folderId`, `mode`, `limit`). Un groupe exclut les dossiers. Les modes par défaut restent `auto` pour les documents et `ai` pour les fichiers. Par exemple, `{"query":"Excel","format":"markdown"}` recherche des documents Markdown qui mentionnent Excel.
+
+- `knowledge_search.format` — `rich_text`, `markdown`, `spreadsheet`, `presentation`, `canvas`
+- `knowledge_search.scope` — `all`, `personal`, `public`, `owned`, `shared`, `favorites`, `recent`
+- `knowledge_search.mode` — `auto`, `keyword`, `ai`
+- `file_search.group` — `image`, `pdf`, `office`, `text`, `other`
+- `file_search.mode` — `keyword`, `ai`
+
 ## Recherche de passages et plans de documents
 
 Activez le RAG dans les paramètres de recherche du site (désactivé par défaut). Pour chaque service personnel ou d’entreprise, choisissez `selected`, conservez les fonctions standard nécessaires et cochez chaque outil souhaité. Enregistrez puis ouvrez un nouveau contexte. Le mode `all` et les préréglages de révision excluent ces outils. Doca revérifie les droits du service et de l’utilisateur effectif avant de renvoyer les résultats.

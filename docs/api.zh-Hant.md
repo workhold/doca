@@ -71,6 +71,10 @@
 
 規格 112 第二階段要求伺服器與 Web 同步升級。`GET /search/documents` 和 `GET /files/search` 逐項複核存取權限。命中區塊時，結果項目可包含 `matchedHeading` 和 `matchedAnchor`。混合檢索支援同義表達，無須字面相符。Meilisearch 無法使用或正在重建時，關鍵字搜尋會使用資料庫全文檢索。向量無法使用時，檔案搜尋會改用關鍵字，明確指定 `mode=ai` 的文件搜尋則回傳 HTTP 503。
 
+「關鍵詞」和「語意」都保留完整搜尋詞，包括 `profile`、`Word` 和 `Excel`。請透過來源標籤及 `format`、`scope` 等明確條件縮小範圍。AI 摘要是獨立操作。
+
+登入後可用 `GET /search/status` 查看本機設定與索引是否就緒。回應只含 `status`，值為 `disabled`, `pending`, `building`, `ready`, `unavailable`。兩個搜尋端點即使沒有結果也會傳回實際執行的 `mode`（`keyword` 或 `ai`）。檔案搜尋從語意退回關鍵詞時還會傳回 `notice="semantic_fallback"`。請依來源分別標示。舊服務未提供模式時不顯示比對方式。
+
 `GET /admin/search` 回傳 `capabilities` 下的 `ready`、`version` 或 `error`，以及 `indexing`、`lastError` 和 `embedding.status`。Meilisearch 須通過功能檢查。`PUT /admin/search` 儲存設定，`POST /admin/search/reindex` 重建索引，`POST /admin/search/reconcile` 核對索引，`PUT /admin/search/relevance` 調整相關性門檻。圖片辨識偏好不會啟動 OCR。
 
 `GET /admin/search/embeddings` 回傳不含金鑰的模型選項、目前的 `modelId`、`generation`、`aiRevision` 和 `minScore`。升級後須重新選擇現有模型。`PUT /admin/search/embeddings` 僅接受 `{generation, aiRevision, modelId}`，將 `modelId` 設為 `null` 可切換到純關鍵字搜尋。儲存成功後回傳新代次和所選模型，並要求重建。設定版本過期或正在重建時會回傳 HTTP 409。舊版遠端向量範本、刪除介面和工作輪詢均已停用。

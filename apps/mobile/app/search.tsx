@@ -5,31 +5,14 @@ import { Search } from "lucide-react-native";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text } from "react-native-paper";
-import { api, type Resource } from "../src/api";
+import { api, ApiError } from "../src/api";
+import { searchMobile, type Mode, type FileHit } from "../src/search-data";
+import { searchMatchLabel, semanticSearchHint } from "../../../packages/core/src/modules/discovery/search-presentation";
 import { useAuth } from "../src/auth";
 
 import { DocumentRowMetadata } from "../src/document-row-metadata";
 import { useI18n } from "../src/locale";
 import { formatMessage, ResourceIcon, splitTitleIcon } from "../src/resource-icon";
-
-type Mode = "keyword" | "ai";
-type SearchDocument = Resource & { summary?: string };
-type FileLocation = {
-  id: string;
-  name: string;
-  parentType: string;
-  parentId: string;
-  navigation?: { type?: string; id?: string; name?: string }[];
-  sharedRoot?: { id: string; name: string } | null;
-};
-type FileHit = {
-  id: string;
-  name: string;
-  mime: string;
-  description?: string | null;
-  locations: FileLocation[];
-};
-type SearchPage = { items: SearchDocument[]; notice?: string };
 
 function openFile(router: ReturnType<typeof useRouter>, file: FileHit) {
   const location = file.locations[0];
@@ -63,43 +46,53 @@ export default function SearchScreen() {
   const [keyword, setKeyword] = useState("");
   const [aiQuery, setAiQuery] = useState("");
   useLayoutEffect(() => {
-    navigation.setOptions({ title: "搜索" });
-  }, [navigation]);
+    navigation.setOptions({ title: t("search.ai") });
+  }, [navigation, t]);
   useEffect(() => {
     if (mode !== "keyword") return;
     const timer = setTimeout(() => setKeyword(draft.trim()), 280);
     return () => clearTimeout(timer);
   }, [draft, mode]);
+  const readiness = useQuery({
+    queryKey: ["search-status", session?.origin],
+    enabled: !!session,
+    refetchOnMount: "always",
+    queryFn: ({ signal }) => semanticSearchHint(() =>
+      api<{ status: string }>("/search/status", { session, signal }),
+    ),
+  });
+  const hint = readiness.isFetching ? "common.loading" : readiness.data;
   const active = mode === "keyword" ? keyword : aiQuery;
   const results = useQuery({
     queryKey: ["search", session?.origin, mode, active],
-    enabled: !!session && (mode === "keyword" || !!aiQuery),
-    queryFn: async ({ signal }) => {
-      const documents = await api<SearchPage>(
-        `/search/documents?${new URLSearchParams({
-          q: active,
-          mode,
-          scope: active ? "all" : "recent",
-        })}`, { session, signal },
-      );
-      if (!active) return { documents: documents.items, files: [] as FileHit[], notice: documents.notice };
-      const files = await api<{ items: FileHit[] }>(`/files/search?${new URLSearchParams({ q: active, limit: "30", mode })}`, { session, signal }).catch(() => ({ items: [] as FileHit[] }));
-      return { documents: documents.items, files: files.items, notice: documents.notice };
-    },
+    enabled: !!session && (mode === "keyword" || !!active),
+    queryFn: ({ signal }) => searchMobile(session, active, mode, signal),
+    retry: false,
+    refetchOnWindowFocus: false,
   });
   const data = results.data;
-  const empty = !results.isLoading && !results.isError && !!active && !data?.documents.length && !data?.files.length;
+  const failed = data?.documents.error || data?.files.error;
+  const empty = data && !results.isFetching && !failed && !!active && !data.documents.items.length && !data.files.items.length;
+  const documentLabel = active && data && searchMatchLabel(data.documents, mode === "ai", "documents");
+  const fileLabel = active && data && searchMatchLabel(data.files, mode === "ai", "files");
+  const fallback = mode === "ai" && (data?.documents.mode === "keyword" || data?.files.mode === "keyword");
+  function errorText(error: Error) {
+    if (error instanceof ApiError && mode === "ai" && error.status === 503) return t("search.aiDown");
+    return error instanceof TypeError ? t("shell.offline") : error.message || t("common.failed");
+  }
 
   function submit() {
     const text = draft.trim();
     if (!text) return;
-    if (mode === "ai") setAiQuery(text);
+    if (text === active) void results.refetch();
+    else if (mode === "ai") setAiQuery(text);
     else setKeyword(text);
   }
 
   function selectMode(next: Mode) {
     setMode(next);
     if (next === "ai") setAiQuery("");
+    else setKeyword(draft.trim());
   }
 
   return (
@@ -108,9 +101,13 @@ export default function SearchScreen() {
         <Search color={colors.muted} size={16} />
         <TextInput
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={(text) => {
+            setDraft(text);
+            if (mode === "ai") setAiQuery("");
+          }}
           onSubmitEditing={submit}
-          placeholder={mode === "ai" ? "用一句话描述，例如：猫猫的图片" : "输入关键字"}
+          accessibilityLabel={t(mode === "ai" ? "search.queryAi" : "search.query")}
+          placeholder={t(mode === "ai" ? "search.placeholderAi" : "search.placeholder")}
           placeholderTextColor={colors.muted}
           style={styles.input}
           returnKeyType="search"
@@ -118,31 +115,72 @@ export default function SearchScreen() {
           maxLength={500}
         />
         <Pressable onPress={submit} style={styles.submit}>
-          <Text style={styles.submitText}>搜索</Text>
+          <Text style={styles.submitText}>{t("search.ai")}</Text>
         </Pressable>
       </View>
       <View style={styles.modes}>
         {(
           [
-            ["keyword", "关键词"],
-            ["ai", "AI"],
+            ["keyword", t("search.keyword")],
+            ["ai", t("search.semantic")],
           ] as const
         ).map(([key, label]) => (
-          <Pressable key={key} onPress={() => selectMode(key)} style={[styles.mode, mode === key && styles.modeActive]}>
+          <Pressable
+            key={key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: key === mode, disabled: key === "ai" && !!hint }}
+            accessibilityHint={key === "ai" && hint ? t(hint) : undefined}
+            disabled={key === "ai" && !!hint}
+            onPress={() => selectMode(key)}
+            style={[styles.mode, mode === key && styles.modeActive, key === "ai" && !!hint && styles.disabled]}
+          >
             <Text style={[styles.modeText, mode === key && styles.modeTextActive]}>{label}</Text>
           </Pressable>
         ))}
       </View>
-      {mode === "ai" ? <Text style={styles.hint}>描述场景或内容即可，不必精确匹配标题。</Text> : null}
+      {hint ? (
+        <View>
+          <Text accessibilityLiveRegion="polite" style={styles.hint}>{t(hint)}</Text>
+          {hint !== "common.loading" && hint !== "search.semanticDisabled" && (
+            <Pressable accessibilityRole="button" onPress={() => void readiness.refetch()}>
+              <Text style={styles.action}>{t("shell.retry")}</Text>
+            </Pressable>
+          )}
+        </View>
+      ) : mode === "ai" ? <Text style={styles.hint}>{t("search.semanticHint")}</Text> : null}
       <ScrollView contentContainerStyle={styles.results} keyboardShouldPersistTaps="handled">
-        {results.isLoading ? <Text style={styles.hint}>正在搜索…</Text> : null}
-        {results.isError ? <Text style={styles.error}>{results.error instanceof Error ? results.error.message : "搜索失败"}</Text> : null}
-        {data?.notice ? <Text style={styles.hint}>{data.notice}</Text> : null}
-        {empty ? <Text style={styles.hint}>没有找到相关内容</Text> : null}
-        {data?.documents.length ? (
-          <Text style={styles.section}>{!active && mode === "keyword" ? "最近浏览" : "文档"}</Text>
+        {results.isFetching ? <Text style={styles.hint}>{t("search.looking")}</Text> : null}
+        {results.isError ? <Text style={styles.error}>{errorText(results.error)}</Text> : null}
+        {data?.documents.error ? (
+          <Text style={styles.error}>{t("workspace.kind.document")} · {errorText(data.documents.error)}</Text>
         ) : null}
-        {data?.documents.map((item) => {
+        {data?.files.error ? (
+          <Text style={styles.error}>{t("search.type.files")} · {errorText(data.files.error)}</Text>
+        ) : null}
+        {failed && !results.isFetching ? (
+          <Pressable accessibilityRole="button" onPress={() => void results.refetch()}>
+            <Text style={styles.action}>{t("shell.retry")}</Text>
+          </Pressable>
+        ) : null}
+        {mode === "ai" && (failed || fallback) ? (
+          <Pressable accessibilityRole="button" onPress={() => selectMode("keyword")}>
+            <Text style={styles.action}>{t("search.useKeyword")}</Text>
+          </Pressable>
+        ) : null}
+        {data?.documents.notice ? (
+          <Text style={styles.hint}>
+            {data.documents.engine === "database" ? t("search.databaseFallback") : data.documents.notice}
+          </Text>
+        ) : null}
+        {empty ? <Text style={styles.hint}>{t(mode === "ai" && !fallback ? "search.emptyAi" : "common.emptySearchHint")}</Text> : null}
+        {data?.documents.items.length || documentLabel ? (
+          <Text style={styles.section}>
+            {documentLabel === "search.documentFallback"
+              ? t(documentLabel)
+              : t(active ? "workspace.kind.document" : "search.recentHeading") + (documentLabel ? ` · ${t(documentLabel)}` : "")}
+          </Text>
+        ) : null}
+        {data?.documents.items.map((item) => {
           const { icon, text } = splitTitleIcon(item.title);
           const library = item.kind === "library";
           return (
@@ -153,7 +191,7 @@ export default function SearchScreen() {
               onPress={() =>
                 library
                   ? router.push({ pathname: "/library/[id]", params: { id: item.id, title: item.title } })
-                  : router.push({ pathname: "/document/[id]", params: { id: item.id, title: item.title, ...(mode === "keyword" && active ? { find: active } : {}) } })
+                  : router.push({ pathname: "/document/[id]", params: { id: item.id, title: item.title, ...((mode === "keyword" || data.documents.mode === "keyword") && active ? { find: active } : {}) } })
               }
             >
               <ResourceIcon resource={item} icon={icon} />
@@ -172,8 +210,14 @@ export default function SearchScreen() {
             </Pressable>
           );
         })}
-        {data?.files.length ? <Text style={styles.section}>文件</Text> : null}
-        {data?.files.map((item) => (
+        {data?.files.items.length || fileLabel ? (
+          <Text style={styles.section}>
+            {fileLabel === "search.fileFallback"
+              ? t(fileLabel)
+              : t("search.type.files") + (fileLabel ? ` · ${t(fileLabel)}` : "")}
+          </Text>
+        ) : null}
+        {data?.files.items.map((item) => (
           <Pressable key={item.id} style={styles.card} onPress={() => openFile(router, item)}>
             <Text style={styles.cardTitle}>{item.name}</Text>
             <Text style={styles.cardMeta} numberOfLines={2}>
@@ -206,7 +250,7 @@ const useStyles = createThemedStyles((colors, viewColor) => ({
   input: { flex: 1, height: 40, marginLeft: 8, color: colors.ink, fontSize: 15, paddingVertical: 0 },
   submit: { height: 40, justifyContent: "center", paddingHorizontal: 12 },
   submitText: { color: colors.accent, fontSize: 15, fontWeight: "600" },
-  modes: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10 },
+  modes: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingTop: 10 },
   mode: {
     height: 28,
     justifyContent: "center",
@@ -216,6 +260,8 @@ const useStyles = createThemedStyles((colors, viewColor) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
   },
+  action: { color: colors.accent, fontSize: 14, paddingHorizontal: 16, paddingVertical: 8 },
+  disabled: { opacity: 0.5 },
   modeActive: { backgroundColor: colors.selected, borderColor: colors.selected },
   modeText: { color: colors.secondary, fontSize: 13 },
   modeTextActive: { color: colors.accent, fontWeight: "600" },

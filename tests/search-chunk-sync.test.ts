@@ -145,6 +145,7 @@ it.each(engines)(
         lastError: "",
         chunk_index_version: "v2-keyword",
       });
+      expect(await service.semanticStatus()).toEqual({ status: "disabled" });
       expect(requests).toHaveLength(0);
       const enabled = await server.inject({
         method: "PUT",
@@ -160,6 +161,7 @@ it.each(engines)(
         lastError: "",
         chunk_index_version: expect.stringMatching(/^v2-[0-9a-f]+$/),
       });
+      expect(await service.semanticStatus()).toEqual({ status: "ready" });
       const doc = () =>
         db
           .selectFrom("knowledge_chunks")
@@ -187,6 +189,8 @@ it.each(engines)(
         url: "/api/v1/files/search?q=vehicle&mode=ai",
       });
       expect(file.statusCode, file.body).toBe(200);
+      expect(file.json().mode).toBe("ai");
+      expect(file.json().notice).toBeUndefined();
       expect(file.json().items).toMatchObject([
         {
           id: "f",
@@ -195,6 +199,10 @@ it.each(engines)(
         },
       ]);
       expect(file.body).not.toContain('"id":"g"');
+      const empty = await server.inject({
+        url: "/api/v1/files/search?q=vehicle&mode=ai&ownerIds=" + randomUUID(),
+      });
+      expect(empty.json()).toEqual({ mode: "ai", items: [] });
       const toggle = await server.inject({
         method: "PUT",
         url: path + "/rag",
