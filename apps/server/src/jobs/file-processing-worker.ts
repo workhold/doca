@@ -14,6 +14,7 @@ import {
 } from "../services/storage-policy.js";
 import { cleanupTemporaryUploads } from "../services/upload-stream.js";
 import { processFileExtract } from "../services/ai/file-extract.js";
+import { enqueueKnowledge } from "@core/modules/knowledge/service.js";
 
 const recipe = "thumbnail-v1";
 export function createFileProcessingWorker(db: DB, runtime: StorageRuntime) {
@@ -111,7 +112,27 @@ export function createFileProcessingWorker(db: DB, runtime: StorageRuntime) {
       const extracts = await processProjections(
         db,
         "file-extract",
-        (payload) => processFileExtract(db, String(payload.objectId), runtime),
+        async (payload) => {
+          const objectId = String(payload.objectId);
+          await processFileExtract(db, objectId, runtime);
+          const extract = await db
+            .selectFrom("file_extracts")
+            .select("status")
+            .where("storage_object_id", "=", objectId)
+            .executeTakeFirst();
+          if (extract?.status !== "ready") return;
+          // One storage object may be mounted at several file_item locations.
+          // Rebuild each file source after extraction so the knowledge chunk
+          // projection sees the same text as fileRecord().
+          const items = await db
+            .selectFrom("file_items")
+            .select("id")
+            .where("storage_object_id", "=", objectId)
+            .where("deleted_at", "is", null)
+            .execute();
+          for (const item of items)
+            await enqueueKnowledge(db, "file", item.id);
+        },
         2,
         5 * 60_000,
       );

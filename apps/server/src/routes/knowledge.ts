@@ -26,6 +26,8 @@ import { normalizeWebExclude, normalizeWebSites, searchWeb, type WebSearchConstr
 import { confirmKnowledgeSubscription, dismissKnowledgeSubscription, listKnowledgeSubscriptions, subscribeKnowledgeSource, updateKnowledgeSourceGroup, deleteKnowledgeSourceGroup, subscriptionKind } from "@core/modules/knowledge/subscriptions.js";
 import { createContentSubscription, updateContentSubscription } from "@core/modules/knowledge/content-subscriptions.js";
 import { detachKnowledgeSource } from "@core/modules/knowledge/source-access.js";
+import { authorizeFileFolder, authorizeFileItem } from "@core/modules/access/file-access.js";
+import { authorize } from "@core/modules/access/queries.js";
 
 export function registerKnowledge(
   api: FastifyInstance,
@@ -110,8 +112,9 @@ export function registerKnowledge(
   api.post<{Params:{id:string;subscriptionId:string}}>(`${sourceRoot}/subscriptions/:subscriptionId/detach`,{schema:{params:Type.Object({id:Type.String({format:"uuid"}),subscriptionId:Type.String({format:"uuid"})})}},req=>detachKnowledgeSource(db,auth(req),req.params.id,req.params.subscriptionId));
 
   api.get("/api/v1/knowledge/graph", async (req) => {
+    const actor = auth(req);
     if (await enqueueMissingKnowledge(db)) await processKnowledgeProjections(db, options.indexer);
-    return knowledgeGraph(db, auth(req).id);
+    return knowledgeGraph(db, actor.id);
   });
 
   api.post<{ Body: { query: string } }>(
@@ -149,6 +152,9 @@ export function registerKnowledge(
       },
     },
     async (req) => {
+      const actor = auth(req);
+      if (req.body.kind === "document") await authorize(db, actor, req.body.id);
+      else await authorizeFileItem(db, actor, req.body.id);
       await enqueueKnowledge(db, req.body.kind, req.body.id);
       return rebuildKnowledge(db, req.body.kind, req.body.id, options.indexer);
     },
@@ -171,9 +177,17 @@ export function registerKnowledge(
     },
     async (req) => {
       const actor = auth(req);
-      if (req.body.kind === "folder") await suggestFolder(db, actor.id, req.body.id);
-      else if (req.body.kind === "library") await suggestLibrary(db, actor.id, req.body.id);
-      else await rebuildKnowledge(db, req.body.kind, req.body.id, options.indexer);
+      if (req.body.kind === "folder") {
+        await authorizeFileFolder(db, actor, req.body.id);
+        await suggestFolder(db, actor.id, req.body.id);
+      } else if (req.body.kind === "library") {
+        await authorize(db, actor, req.body.id);
+        await suggestLibrary(db, actor.id, req.body.id);
+      } else {
+        if (req.body.kind === "document") await authorize(db, actor, req.body.id);
+        else await authorizeFileItem(db, actor, req.body.id);
+        await rebuildKnowledge(db, req.body.kind, req.body.id, options.indexer);
+      }
       const graph = await knowledgeGraph(db, actor.id);
       return {
         links: graph.links.filter((link) =>

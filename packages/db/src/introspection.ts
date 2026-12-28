@@ -1,10 +1,14 @@
 import { sql, type Kysely, type TableMetadata } from "kysely";
 import { databaseDriver } from "./transactions.js";
+import { isSearchFallbackObject } from "./search-fallback.js";
 /** Scope catalog reads before introspection, so unrelated schemas cannot affect validation. */
 export async function currentSchemaTables(
   db: Kysely<any>,
 ): Promise<TableMetadata[]> {
-  if (databaseDriver(db) === "sqlite") return db.introspection.getTables();
+  if (databaseDriver(db) === "sqlite")
+    return (await db.introspection.getTables()).filter(
+      (table) => !isSearchFallbackObject(table.name),
+    );
   const result = await sql<{
     table_name: string;
     schema_name: string;
@@ -26,6 +30,7 @@ export async function currentSchemaTables(
     order by c.relname, a.attnum`.execute(db);
   const tables = new Map<string, TableMetadata>();
   for (const row of result.rows) {
+    if (isSearchFallbackObject(row.table_name, row.table_name, "postgres")) continue;
     let table = tables.get(row.table_name);
     if (!table) {
       table = {

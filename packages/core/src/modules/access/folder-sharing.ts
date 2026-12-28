@@ -10,6 +10,7 @@ import { distributionPolicy } from "../deployment/policies.js";
 import { syncTicket } from "../tickets/store.js";
 import { expiry } from "./invitations.js";
 import { fail } from "../../shared/errors.js";
+import { enqueueKnowledgeForFolder } from "../knowledge/service.js";
 
 type FolderRole = "admin" | "reader";
 const acl = (role: "owner" | FolderRole | undefined): Role =>
@@ -201,7 +202,10 @@ export function createFolderSharing(db: DB) {
           created_at: now,
           updated_at: now,
         };
-        if (!needsAcceptance) await grant(tx, id, target.id, input.role);
+        if (!needsAcceptance) {
+          await grant(tx, id, target.id, input.role);
+          await enqueueKnowledgeForFolder(tx, id);
+        }
         await tx.insertInto("file_folder_invitations").values(i).execute();
         await syncInvitation(
           tx,
@@ -229,6 +233,7 @@ export function createFolderSharing(db: DB) {
           .where("folder_id", "=", id)
           .where("user_id", "=", userId)
           .execute();
+        await enqueueKnowledgeForFolder(tx, id);
         return { ok: true };
       });
     },
@@ -288,6 +293,7 @@ export function createFolderSharing(db: DB) {
                 }),
             )
             .execute();
+          await enqueueKnowledgeForFolder(tx, i.folder_id);
         }
         const state =
             action === "accept"
@@ -443,6 +449,7 @@ export function createFolderSharing(db: DB) {
             role: acl(link.role),
           };
         await grant(tx, folder.id, actor.id, link.role);
+        await enqueueKnowledgeForFolder(tx, folder.id);
         await tx
           .insertInto("file_folder_link_members")
           .values({

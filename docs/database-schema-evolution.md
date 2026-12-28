@@ -44,6 +44,16 @@ The approved user-group addition retains this contract and compatibility generat
 
 This is Doca's project-wide contract for future core database changes. Development and review must follow it; it is not limited to the shared-folder release. Read it before changing tables, fields, indexes, constraints, initialization or persisted data formats. [AGENTS.md](../AGENTS.md) requires the concrete compatibility plan to be agreed before implementation, including the meaning of historical defaults, data preservation, validation and recovery. The reconciliation mechanism below is already agreed; each new business compatibility decision still needs its own agreement.
 
+## Search fallback and deprecated embedding state
+
+The current generation preserves existing rows in `search_embedding_task` and `search_embedding_models`. Both are deprecated. Phase 1 still uses them for remote embedding. Retiring that path belongs to Phase 2. New fields in `knowledge_chunks` and `search_settings` are nullable except for `search_settings.rag_enabled`, which defaults to `0` for existing and new settings.
+
+The schema transaction also installs the derived search index and `search_fts_pending`. SQLite requires FTS5 and checks the virtual table, its five shadow tables and the source triggers. PostgreSQL checks the generated vectors, primary keys, GIN indexes and triggers in the active schema. Ordinary edits queue individual identities. A full rebuild reads canonical resources, document states, files and ready extracts only on installation or during explicit maintenance.
+
+Changing a knowledge book binding queues the affected resource and its direct attachments. SQLite refreshes all matching rows in the assigned rowid range and preserves other identities. PostgreSQL workers claim up to 128 keys with a single locking delete and process only the returned rows. A standalone refresh commits available work before waiting for outstanding claims. An explicit rebuild locks the queue before clearing the index, so schedule it when writers can tolerate a wait.
+
+Back up the database and file volumes before upgrading. Plan for the initial indexing time under the schema lock. Missing or malformed installed objects stop startup and roll back the transaction. Preserve business data and review recovery on an isolated copy. After restoring the declared structure, rebuild the derived index from canonical data and verify search and access before restarting. Keep the current compatibility generation. Upgrade the host and Web together and preserve subsequent writes for any separately reviewed rollback.
+
 ## One current target structure
 
 The latest DDL in `packages/db/src/create-schema.ts` and its structure helpers is the only target structure. Fresh creation and upgrade inspection use `createCurrentStructure`; there is no sequence of per-release SQL migrations for ordinary additive changes.

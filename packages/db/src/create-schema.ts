@@ -31,6 +31,10 @@ import { transact, databaseDriver, registerDriver } from "./transactions.js";
 import { inheritDatabaseRuntimeScope } from "./runtime-scope.js";
 import { pluginStorageDeclarationParser } from "./plugin-storage-format.js";
 import type { DB } from "./schema.js";
+import {
+  ensureSearchFallbackSchema,
+  validateSearchFallbackSchema,
+} from "./search-fallback.js";
 
 const schemaStatements = (targetDriver: "sqlite" | "postgres") => [
   `CREATE TABLE IF NOT EXISTS "plugin_webview_auth" ("id" varchar(64) primary key,"kind" varchar(16) not null,"plugin_id" varchar(100) not null,"parent_session" varchar(64) not null,"expires_at" varchar(32) not null);`,
@@ -89,7 +93,7 @@ const schemaStatements = (targetDriver: "sqlite" | "postgres") => [
   `CREATE INDEX "assets_resource" on "assets" ("resource_id", "deleted_at");`,
   `CREATE TABLE IF NOT EXISTS "document_states" ("resource_id" varchar(36) primary key references "resources" ("id"), "codec" varchar(64) not null, "checkpoint" text not null, "checkpoint_seq" integer not null, "seq" integer not null, "text" text not null, "updated_at" varchar(32) not null);`,
   `CREATE TABLE IF NOT EXISTS "document_updates" ("resource_id" varchar(36) not null references "resources" ("id"), "seq" integer not null, "data" text not null, "author_id" varchar(36) not null references "users" ("id"), "created_at" varchar(32) not null, constraint "document_updates_pk" primary key ("resource_id", "seq"));`,
-  `CREATE TABLE IF NOT EXISTS "search_settings" ("id" varchar(16) primary key, "enabled" integer not null, "endpoint" text not null, "index_name" varchar(64) not null, "updated_at" varchar(32) not null, "image_recognition_enabled" integer default 0 not null, "image_policy_version" integer default 1 not null, "reconcile_interval_hours" integer default 6 not null, "generation" integer default 1 not null, "ai_min_score" real default 0.7 not null);`,
+  `CREATE TABLE IF NOT EXISTS "search_settings" ("id" varchar(16) primary key, "enabled" integer not null, "endpoint" text not null, "index_name" varchar(64) not null, "updated_at" varchar(32) not null, "image_recognition_enabled" integer default 0 not null, "image_policy_version" integer default 1 not null, "reconcile_interval_hours" integer default 6 not null, "generation" integer default 1 not null, "ai_min_score" real default 0.7 not null, "embedding_model_id" varchar(160), "rerank_model_id" varchar(160), "rag_enabled" integer default 0 not null, "chunk_index_version" varchar(32));`,
   `CREATE TABLE IF NOT EXISTS "auth_providers" ("id" varchar(36) primary key, "type" varchar(16) not null, "name" varchar(160) not null, "issuer" text not null, "client_id" varchar(256) not null, "credential_ref" varchar(64) not null, "enabled" integer not null, "version" integer not null, "profile_config" text default '{}' not null, "protocol_config" text default '{}' not null, constraint "provider_namespace" unique ("type", "issuer", "client_id"));`,
   `CREATE TABLE IF NOT EXISTS "auth_identities" ("id" varchar(36) primary key, "user_id" varchar(36) not null references "users" ("id"), "provider_id" varchar(36) not null references "auth_providers" ("id"), "subject" varchar(512) not null, "display_name" varchar(160) not null, "created_at" varchar(32) not null, constraint "identity_subject" unique ("provider_id", "subject"), constraint "identity_user_provider" unique ("user_id", "provider_id"));`,
   `CREATE TABLE IF NOT EXISTS "auth_flows" ("id" varchar(64) primary key, "browser_hash" varchar(64) not null unique, "provider_id" varchar(36) not null references "auth_providers" ("id"), "provider_version" integer not null, "verifier" text not null, "nonce" text not null, "user_id" varchar(36), "session_id" varchar(64), "expires_at" varchar(32) not null, "stage" varchar(16) not null, "identity" text, "intent" text default 'login' not null);`,
@@ -206,7 +210,9 @@ const fileSchemaStatements = [
 const searchSchemaStatements = [
   `CREATE TABLE IF NOT EXISTS "search_reconciliation" ("id" varchar(16) primary key, "generation" integer not null, "round_id" varchar(36) not null, "phase" varchar(16) not null, "cursor" text not null, "remote_offset" integer not null, "scanned" integer not null, "differences" integer not null, "started_at" varchar(32), "checked_at" varchar(32), "completed_at" varchar(32), "next_at" varchar(32) not null, "lease_token" varchar(36), "lease_until" varchar(32), "last_error" text);`,
   `CREATE TABLE IF NOT EXISTS "search_reconcile_entries" ("id" varchar(512) primary key, "round_id" varchar(36) not null, "content_hash" varchar(64), "pending" integer default 0 not null);`,
+  // @deprecated Still used by the remote embedder until its Phase 2 retirement.
   `CREATE TABLE IF NOT EXISTS "search_embedding_task" ("id" text primary key, "operation_id" text not null, "endpoint" text not null, "index_name" text not null, "embedder_name" text not null, "task_uid" bigint, "status" text not null, "updated_at" text not null);`,
+  // @deprecated Still used by the remote embedder until its Phase 2 retirement.
   `CREATE TABLE IF NOT EXISTS "search_embedding_models" ("id" text primary key, "endpoint" text not null, "index_name" text not null, "embedder_name" text not null, "model_id" text not null, "fingerprint" text not null, "operation_id" text not null, "applied" integer default 0 not null, "document_template" text, "document_template_max_bytes" integer, "applied_at" text);`,
 ];
 
@@ -310,7 +316,7 @@ async function seedSystemRows(db: Kysely<any>) {
 }
 
 const knowledgeSchemaStatements = [
-  `CREATE TABLE IF NOT EXISTS "knowledge_chunks" ("id" varchar(80) primary key, "source_kind" varchar(16) not null, "source_id" varchar(36) not null, "ordinal" integer not null, "title" varchar(200) not null, "text" text not null, "anchor" text not null, "content_hash" varchar(64) not null, "reader_ids" text not null, "updated_at" varchar(32) not null, constraint "knowledge_chunk_ordinal" unique ("source_kind", "source_id", "ordinal"))`,
+  `CREATE TABLE IF NOT EXISTS "knowledge_chunks" ("id" varchar(80) primary key, "source_kind" varchar(16) not null, "source_id" varchar(36) not null, "ordinal" integer not null, "title" varchar(200) not null, "text" text not null, "anchor" text not null, "content_hash" varchar(64) not null, "reader_ids" text not null, "updated_at" varchar(32) not null, "parent_key" varchar(200), "format" varchar(32), "library_id" varchar(36), "heading" varchar(200), "acl_hash" varchar(64), "vector_fingerprint" varchar(128), "vector_synced_at" varchar(32), "vector_error" text, constraint "knowledge_chunk_ordinal" unique ("source_kind", "source_id", "ordinal"))`,
   `CREATE INDEX IF NOT EXISTS "knowledge_chunks_source" on "knowledge_chunks" ("source_kind", "source_id")`,
   `CREATE TABLE IF NOT EXISTS "knowledge_links" ("id" varchar(36) primary key, "from_kind" varchar(16) not null, "from_id" varchar(36) not null, "to_kind" varchar(16) not null, "to_id" varchar(36) not null, "relation" varchar(16) not null, "score" real not null, "reason" varchar(300) not null, "created_at" varchar(32) not null, constraint "knowledge_link_pair" unique ("from_kind", "from_id", "to_kind", "to_id", "relation"))`,
   `CREATE INDEX IF NOT EXISTS "knowledge_links_from" on "knowledge_links" ("from_kind", "from_id")`,
@@ -408,6 +414,7 @@ export async function validateSchema(db: Kysely<any>) {
       newColumns: [],
     });
     if (changes.length) throw new SchemaReviewRequired(changes);
+    await validateSearchFallbackSchema(tx);
   });
 }
 
@@ -504,6 +511,18 @@ export const schemaEvolution = {
     "file_folder_share_links.revision",
     "schema_baseline.structure_json",
     "qr_logins.scanned_at",
+    "knowledge_chunks.parent_key",
+    "knowledge_chunks.format",
+    "knowledge_chunks.library_id",
+    "knowledge_chunks.heading",
+    "knowledge_chunks.acl_hash",
+    "knowledge_chunks.vector_fingerprint",
+    "knowledge_chunks.vector_synced_at",
+    "knowledge_chunks.vector_error",
+    "search_settings.embedding_model_id",
+    "search_settings.rerank_model_id",
+    "search_settings.rag_enabled",
+    "search_settings.chunk_index_version",
   ],
 };
 
@@ -523,7 +542,14 @@ export async function createSchema(db: Kysely<any>) {
       // Keep the existing semantic history upgrade/rollback gates.
       const advanceGeneration = await validateBaseline(tx, true);
       await validatePluginStorageFormat(tx);
+      // These columns and the derived index are installed in the same schema
+      // transaction. A missing index on a subsequent start requires review.
+      const searchInstalled = existing.some((table) =>
+        (table.name === "search_settings" && table.columns.some((c) => c.name === "rag_enabled")) ||
+        (table.name === "knowledge_chunks" && table.columns.some((c) => c.name === "parent_key")),
+      );
       await reconcileSchema(tx, createCurrentStructure, schemaEvolution);
+      await ensureSearchFallbackSchema(tx as unknown as DB, searchInstalled);
       const versions = existing.find((table) => table.name === "document_versions");
       if (!versions?.columns.some((column) => column.name === "sampling_revision"))
         await queueHistoryBacklog(tx);
@@ -538,6 +564,7 @@ export async function createSchema(db: Kysely<any>) {
       }
     } else {
       await createCurrentStructure(tx);
+      await ensureSearchFallbackSchema(tx as unknown as DB);
       await seedSystemRows(tx);
       await createSystemSchema(tx);
       await recordSchemaStructure(tx, createCurrentStructure);

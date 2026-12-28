@@ -496,7 +496,12 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     reconcile_interval_hours: number;
     generation: number;
     ai_min_score: number;
+    embedding_model_id: string | null;
+    rerank_model_id: string | null;
+    rag_enabled: number;
+    chunk_index_version: string | null;
   };
+  /** @deprecated Still used by the remote embedder until its Phase 2 retirement. */
   search_embedding_task: {
     id: string;
     operation_id: string;
@@ -515,6 +520,7 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
       | "unknown";
     updated_at: string;
   };
+  /** @deprecated Still used by the remote embedder until its Phase 2 retirement. */
   search_embedding_models: {
     id: string;
     endpoint: string;
@@ -550,6 +556,18 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     round_id: string;
     content_hash: string | null;
     pending: number;
+  };
+  /** Derived index invalidations shared by SQLite FTS5 and PostgreSQL. */
+  search_fts_pending: {
+    source_kind: string;
+    source_key: string;
+  };
+  /** SQLite virtual table shape. Shadow tables are intentionally not part of the host schema. */
+  search_fts_docs: {
+    source_key: string;
+    source_kind: string;
+    title_tokens: string;
+    body_tokens: string;
   };
   storage_profiles: {
     id: string;
@@ -938,6 +956,14 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     content_hash: string;
     reader_ids: string;
     updated_at: string;
+    parent_key: string | null;
+    format: string | null;
+    library_id: string | null;
+    heading: string | null;
+    acl_hash: string | null;
+    vector_fingerprint: string | null;
+    vector_synced_at: string | null;
+    vector_error: string | null;
   };
   knowledge_links: {
     id: string;

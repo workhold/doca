@@ -622,7 +622,11 @@ importers:
         specifier: 0.17.3
         version: 0.17.3
 
-  packages/db: {}
+  packages/db:
+    dependencies:
+      unicode-segmenter:
+        specifier: 0.17.3
+        version: 0.17.3
 
   packages/documents-capability:
     dependencies:

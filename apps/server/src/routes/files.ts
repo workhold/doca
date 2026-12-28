@@ -3,9 +3,10 @@ import {
   userUploadLimits,
 } from "@core/modules/ai/upload-policy.js";
 import { sql } from "kysely";
+import { syncSearchFallbackIndex } from "@db/index.js";
 import { recordActivity } from "@core/modules/workspace/activity.js";
 import { folderInSearch } from "@core/modules/discovery/catalog.js";
-import { queryResourcePage } from "@core/modules/resources/queries.js";
+import { fallbackSearchMatches, queryResourcePage } from "@core/modules/resources/queries.js";
 import {
   authorizeFileFolder as folderAccess,
   authorizeFileItem,
@@ -59,10 +60,8 @@ import {
   readAISessionFolder,
 } from "../services/ai/session-file-folders.js";
 import { searchIntent } from "@core/modules/discovery/search-intent.js";
-import {
-  textMentionsTopic,
-  topicMatchTerms,
-} from "@core/modules/discovery/search-excerpts.js";
+import { textMentionsTopic } from "@core/modules/discovery/search-excerpts.js";
+import { fileExtractText } from "@core/modules/discovery/chunking.js";
 import { aiConfig } from "@core/modules/ai/config.js";
 import {
   enqueueProjection,
@@ -853,7 +852,9 @@ export function registerFiles(
       if (!rawQuery) return { items: [] };
       const intent = searchIntent(rawQuery);
       const topic = intent.topic || rawQuery;
-      const terms = topicMatchTerms(topic).filter((term) => term.length >= 2);
+      const matches = req.query.mode === "ai" ? null : fallbackSearchMatches(db, topic);
+      if (req.query.mode !== "ai" && !matches) return { items: [] };
+      if (matches) await syncSearchFallbackIndex(db);
       const setting = await db
         .selectFrom("file_recognition_settings")
         .select("config")
@@ -863,6 +864,9 @@ export function registerFiles(
         ...defaultRecognitionConfig,
         ...(setting ? JSON.parse(setting.config) : {}),
       } as FileRecognitionConfig;
+      const outsideBooks = sql<boolean>`not (f.parent_type = 'document' and exists (
+        select 1 from knowledge_books b where b.id = f.parent_id
+      ))`;
       let query = db
         .selectFrom("file_items as f")
         .innerJoin("file_storage_objects as o", "o.id", "f.storage_object_id")
@@ -880,26 +884,20 @@ export function registerFiles(
           "o.ai_description",
         ])
         .where("f.deleted_at", "is", null)
-        .orderBy("f.updated_at", "desc");
+        .where(outsideBooks);
       if (req.query.scope === "owned")
         query = query.where("f.owner_id", "=", actor.id);
       if (req.query.scope === "shared")
         query = query.where("f.owner_id", "!=", actor.id);
       if (req.query.ownerIds?.length)
         query = query.where("f.owner_id", "in", req.query.ownerIds);
-      if (req.query.mode !== "ai" && terms.length)
-        query = query.where((eb) =>
-          eb.or(
-            terms.flatMap((term) => {
-              const pattern = "%" + term.replace(/[%_]/g, "\\$&") + "%";
-              return [
-                eb("f.name", "like", pattern),
-                eb("f.ai_description_override", "like", pattern),
-                eb("o.ai_description", "like", pattern),
-              ];
-            }),
-          ),
-        );
+      if (matches)
+        query = query
+          .innerJoin(matches.hits, (join) =>
+            join.on("fts.source_kind", "=", "file").onRef("fts.source_key", "=", "f.id"),
+          )
+          .orderBy("fts.relevance", matches.order);
+      query = query.orderBy("f.updated_at", "desc");
       const rows = await query
         .limit(
           req.query.mode === "ai"
@@ -977,16 +975,39 @@ export function registerFiles(
         [row.name, row.ai_description_override, row.ai_description]
           .filter(Boolean)
           .join("\n");
-      for (let index = visible.length - 1; index >= 0; index--) {
-        const row = visible[index];
-        if (row && !textMentionsTopic(fileText(row), topic))
-          visible.splice(index, 1);
+      // Decode large extracts only for authorized hits that still need textual
+      // evidence. Each storage object can have several visible locations.
+      const pending = new Map<string, SearchFileRow[]>();
+      for (const row of visible) {
+        if (textMentionsTopic(fileText(row), topic)) continue;
+        const group = pending.get(row.storage_object_id) ?? [];
+        group.push(row);
+        pending.set(row.storage_object_id, group);
       }
+      const excluded = new Set<string>();
+      const objects = [...pending.keys()];
+      for (let offset = 0; offset < objects.length; offset += 8) {
+        const batch = objects.slice(offset, offset + 8);
+        const extracts = await db.selectFrom("file_extracts")
+          .select(["storage_object_id", "result"])
+          .where("status", "=", "ready")
+          .where("storage_object_id", "in", batch)
+          .execute();
+        const bodies = new Map(extracts.map((row) =>
+          [row.storage_object_id, fileExtractText(row.result)]));
+        for (const id of batch) {
+          const body = bodies.get(id);
+          for (const row of pending.get(id)!)
+            if (!body || !textMentionsTopic(`${fileText(row)}\n${body}`, topic))
+              excluded.add(row.id);
+        }
+      }
+      const candidates = visible.filter((row) => !excluded.has(row.id));
       const rankedIds =
         req.query.mode === "ai" && indexedSearch
           ? await indexedSearch(
               topic,
-              visible.map((row) => row.id),
+              candidates.map((row) => row.id),
               "ai",
             )
           : null;
@@ -995,7 +1016,7 @@ export function registerFiles(
           ? new Map(rankedIds.map((id, index) => [id, index]))
           : null;
       if (rank)
-        visible.sort(
+        candidates.sort(
           (a, b) =>
             (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
             (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
@@ -1073,7 +1094,7 @@ export function registerFiles(
         return { navigation, sharedRoot };
       };
       const grouped = new Map<string, SearchFileRow[]>();
-      for (const row of visible) {
+      for (const row of candidates) {
         if (rank && !rank.has(row.id)) continue;
         const group = grouped.get(row.storage_object_id) ?? [];
         group.push(row);
@@ -1099,6 +1120,7 @@ export function registerFiles(
           ])
           .where("f.storage_object_id", "=", storageObjectId)
           .where("f.deleted_at", "is", null)
+          .where(outsideBooks)
           .orderBy("f.updated_at", "desc")
           .execute();
         const copies: SearchFileRow[] = [];
@@ -1108,8 +1130,12 @@ export function registerFiles(
             copies.push(copy);
           } catch {}
         }
-        if (!copies.length) continue;
-        const row = matchedCopies[0] ?? copies[0]!;
+        // A copy can be removed or revoked while ranking. Another readable
+        // location does not authorize returning the original copy's metadata.
+        const byId = new Map(copies.map((copy) => [copy.id, copy]));
+        const match = matchedCopies.find((copy) => byId.has(copy.id));
+        if (!match) continue;
+        const row = byId.get(match.id)!;
         const locations = [];
         for (const copy of copies)
           locations.push({
