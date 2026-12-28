@@ -1,0 +1,35 @@
+# Tasks: Doca Token Hub and model routing
+
+**Spec**: [SDD 114](spec.md) · [Plan](plan.md) · [Validation](validation.md)
+
+All tasks are proposed. This documentation-only change does not mark implementation tasks complete.
+
+## Preparation and contracts
+
+- [ ] T001 Re-read current AI model configuration, usage ledger, search/RAG callers, plugin contract and deployment paths on the implementation baseline. Record actual exports and ownership. AC-001, AC-005, AC-011.
+- [ ] T002 Obtain separate compatibility agreement for persisted catalog fields, credential references, vector fingerprints, index rebuild and rollback before changing any stored data. AC-007, AC-008.
+- [ ] T003 Define redacted catalog, capability, slot and gateway DTOs and update authoritative contracts in the same implementation PR. AC-001, AC-003, AC-004.
+
+## Catalog and direct routing
+
+- [ ] T004 Add built-in provider presets and a pinned offline `models.dev` metadata snapshot with explicit refresh and stale-snapshot behavior. AC-001, AC-002.
+- [ ] T005 Add host-owned slot resolution for chat, embedding, rerank, vision and search summaries. Preserve existing caller authorization and usage paths. AC-004, AC-005.
+- [ ] T006 Add administrator diagnostics and capability-specific health checks with redacted output. AC-002, AC-006.
+
+## Standard gateways
+
+- [ ] T007 Implement canonical origin normalization and administrator allowlists for standard gateway endpoints. AC-003, AC-009.
+- [ ] T008 Implement controlled discovery, chat or Responses, embeddings and declared rerank protocol adapters. Reject private management API calls and unsupported capabilities. AC-003, AC-006.
+- [ ] T009 Add failure, timeout, cancellation, retry, audit and usage tests for direct and gateway calls across two host instances. AC-005, AC-010.
+
+## Embedding compatibility and rollout
+
+- [ ] T010 Define and persist the canonical embedding fingerprint only after compatibility approval. AC-007, AC-008.
+- [ ] T011 Implement rebuild, validation, atomic alias cutover and old-index retention without deleting data on failure. AC-007, AC-008.
+- [ ] T012 Add administrator UI, externalization notices and slot revision conflict handling. AC-004, AC-009, AC-010.
+- [ ] T013 Validate SQLite, PostgreSQL 17/18, direct providers, controlled gateways, Meilisearch and supported deployment paths. Record versions and limitations. AC-011, AC-012.
+- [ ] T014 Update release and deployment documentation only after the supported behavior is implemented and verified. AC-011, AC-012.
+
+## References
+
+[Doca SDD workflow](../../docs/sdd.md)
