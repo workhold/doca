@@ -26,6 +26,7 @@ import { fail } from "@core/shared/errors.js";
 import { createContent } from "@core/workflows/resources.js";
 import type { DB } from "@db/index.js";
 import { transact } from "@db/transactions.js";
+import { enqueueKnowledgeForFolder } from "@core/modules/knowledge/service.js";
 export function registerDistribution(
   api: FastifyInstance,
   db: DB,
@@ -189,6 +190,7 @@ export function registerDistribution(
           .values(row)
           .onConflict((oc) => oc.column("folder_id").doUpdateSet(row))
           .execute();
+        await enqueueKnowledgeForFolder(tx, folder.id);
         return { enabled: !!row.enabled, revision: row.revision };
       }),
   );

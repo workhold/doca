@@ -2,6 +2,7 @@ import Sqlite from "better-sqlite3";
 import { Kysely, SqliteDialect, sql } from "kysely";
 import { databaseDriver, registerDriver } from "./transactions.js";
 import { fixedSqliteColumn } from "./column-definition.js";
+import { isSearchFallbackObject } from "./search-fallback.js";
 
 type Column = {
   signature: string;
@@ -124,7 +125,10 @@ async function sqliteCatalog(db: Kysely<any>): Promise<Catalog> {
   );
   const catalog: Catalog = new Map();
   for (const row of rows.rows)
-    if (row.type !== "index")
+    if (
+      row.type !== "index" &&
+      !isSearchFallbackObject(row.name, row.tbl_name, "sqlite", row.type)
+    )
       catalog.set(
         row.name,
         row.type === "table"
@@ -196,6 +200,7 @@ async function postgresCatalog(
   );
   const catalog: Catalog = new Map();
   for (const row of columns.rows) {
+    if (isSearchFallbackObject(row.table_name, row.table_name, "postgres")) continue;
     let table = catalog.get(row.table_name);
     if (!table) {
       table = {

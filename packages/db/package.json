@@ -3,5 +3,8 @@
   "version": "0.1.0",
   "license": "MIT",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "unicode-segmenter": "0.17.3"
+  }
 }

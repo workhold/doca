@@ -214,19 +214,16 @@ it.skipIf(!!process.env.DOCA_TEST_POSTGRES)(
   "rejects unknown SQLite triggers before changing any field",
   async () => {
     const db = await fixture();
+    const triggers = async () =>
+      (await sql`select name, sql from sqlite_schema where type='trigger' order by name`.execute(db)).rows;
     await sql`create trigger alignment_retained_trigger after update on alignment_parents begin select 1; end`.execute(
       db,
     );
+    const beforeTriggers = await triggers();
     const before = await retained(db);
     await expect(align(db)).rejects.toThrow(/alignment_retained_trigger/);
     expect(await retained(db)).toEqual(before);
-    expect(
-      (
-        await sql`select name from sqlite_schema where type='trigger'`.execute(
-          db,
-        )
-      ).rows,
-    ).toEqual([{ name: "alignment_retained_trigger" }]);
+    expect(await triggers()).toEqual(beforeTriggers);
   },
 );
 

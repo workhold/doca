@@ -49,11 +49,14 @@ const load = relative => import(pathToFileURL(resolve(relative)).href);
 const { openDatabase } = await load('packages/db/src/connection.ts');
 const { createUser } = await load('packages/core/src/modules/identity/passwords.ts');
 const { createContent } = await load('packages/core/src/workflows/resources.ts');
+const { rebuildKnowledge } = await load('packages/core/src/modules/knowledge/service.ts');
 const { createMcpRuntime } = await load('apps/server/src/services/ai/mcp-runtime.ts');
 const db = await openDatabase(JSON.parse(process.env.MCP_FIXTURE_CONFIG));
 try {
  const actor = await createUser(db, { login:'released-mcp-owner',displayName:'Retained owner',password:'isolated-release-password' }, {bootstrap:true});
- await createContent(db).create(actor, {kind:'document',format:'markdown',title:'Released retained document'});
+ const document = await createContent(db).create(actor, {kind:'document',format:'markdown',title:'Released retained document'});
+ await rebuildKnowledge(db, 'document', document.id);
+ await db.updateTable('search_settings').set({index_name:'released_index',generation:8}).where('id','=','system').execute();
  const now = new Date().toISOString();
  const service = {id:randomUUID(),kind:'personal',owner_id:actor.id,name:'Released MCP',token_hash:'released-hash',token_hint:'released',enabled:1,grant_mode:'all',tool_ids:'[]',skill_ids:'[]',expires_at:null,revoked_at:null,revision:1,created_at:now,updated_at:now};
  await db.insertInto('mcp_services').values(service).execute();
@@ -79,10 +82,20 @@ try {
   const expected = JSON.parse(await readFile(snapshot, "utf8"));
   const db = await openDatabase(config);
   try {
-    // Resource removal adds one nullable field without changing released rows.
+    // Compare complete rows, adding only the declared defaults for fields
+    // absent from the release. Both search tables must have a real fixture.
+    assert.equal(expected.tables.search_settings.length, 1);
+    assert.equal(expected.tables.knowledge_chunks.length, 1);
     for (const resource of expected.tables.resources) resource.purged_at = null;
     for (const settings of expected.tables.settings) Object.assign(settings, { history_sampling: 0, history_revision: 0 });
     for (const version of expected.tables.document_versions) version.sampling_revision = null;
+    for (const settings of expected.tables.search_settings) Object.assign(settings, {
+      embedding_model_id: null, rerank_model_id: null, rag_enabled: 0, chunk_index_version: null,
+    });
+    for (const chunk of expected.tables.knowledge_chunks) Object.assign(chunk, {
+      parent_key: null, format: null, library_id: null, heading: null, acl_hash: null,
+      vector_fingerprint: null, vector_synced_at: null, vector_error: null,
+    });
     const retained = async () => {
       for (const [table, rows] of Object.entries(expected.tables)) {
         const actual = await db.selectFrom(table as any).selectAll().execute();

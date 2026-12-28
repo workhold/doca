@@ -132,11 +132,13 @@ El inventario a continuación refleja la interfaz actual del esquema. Los nombre
 | `auth_flows` | `intent`, `id`, `browser_hash`, `provider_id`, `provider_version`, `verifier`, `nonce`, `user_id`, `session_id`, `expires_at`, `stage`, `identity` |
 | `document_states` | `resource_id`, `codec`, `checkpoint`, `checkpoint_seq`, `seq`, `text`, `updated_at` |
 | `document_updates` | `resource_id`, `seq`, `data`, `author_id`, `created_at` |
-| `search_settings` | `id`, `enabled`, `endpoint`, `index_name`, `updated_at`, `image_recognition_enabled`, `image_policy_version`, `reconcile_interval_hours`, `generation`, `ai_min_score` |
+| `search_settings` | `id`, `enabled`, `endpoint`, `index_name`, `updated_at`, `image_recognition_enabled`, `image_policy_version`, `reconcile_interval_hours`, `generation`, `ai_min_score`, `embedding_model_id`, `rerank_model_id`, `rag_enabled`, `chunk_index_version` |
 | `search_embedding_task` | `id`, `operation_id`, `endpoint`, `index_name`, `embedder_name`, `task_uid`, `status`, `updated_at` |
 | `search_embedding_models` | `id`, `endpoint`, `index_name`, `embedder_name`, `model_id`, `fingerprint`, `operation_id`, `applied`, `document_template`, `document_template_max_bytes`, `applied_at` |
 | `search_reconciliation` | `id`, `generation`, `round_id`, `phase`, `cursor`, `remote_offset`, `scanned`, `differences`, `started_at`, `checked_at`, `completed_at`, `next_at`, `lease_token`, `lease_until`, `last_error` |
 | `search_reconcile_entries` | `id`, `round_id`, `content_hash`, `pending` |
+| `search_fts_pending` | `source_kind`, `source_key` |
+| `search_fts_docs` | `source_key`, `source_kind`, `title_tokens`, `body_tokens` |
 | `storage_profiles` | `id`, `active`, `created_at` |
 | `file_storage_objects` | `id`, `profile_id`, `object_key`, `sha256`, `size`, `mime`, `category`, `ai_description`, `ai_status`, `ai_model`, `ai_generated_at`, `created_at` |
 | `file_derivatives` | `id`, `source_id`, `profile_id`, `object_key`, `kind`, `recipe`, `mime`, `size`, `created_at` |
@@ -177,7 +179,7 @@ El inventario a continuación refleja la interfaz actual del esquema. Los nombre
 | `plugin_archives` | `sha256`, `plugin_id`, `version`, `store_id`, `object_key`, `size`, `file_index`, `created_at` |
 | `audit_events` | `id`, `actor_id`, `resource_id`, `action`, `created_at` |
 | `user_page_state` | `user_id`, `key`, `value`, `version`, `updated_at` |
-| `knowledge_chunks` | `id`, `source_kind`, `source_id`, `ordinal`, `title`, `text`, `anchor`, `content_hash`, `reader_ids`, `updated_at` |
+| `knowledge_chunks` | `id`, `source_kind`, `source_id`, `ordinal`, `title`, `text`, `anchor`, `content_hash`, `reader_ids`, `updated_at`, `parent_key`, `format`, `library_id`, `heading`, `acl_hash`, `vector_fingerprint`, `vector_synced_at`, `vector_error` |
 | `knowledge_links` | `id`, `from_kind`, `from_id`, `to_kind`, `to_id`, `relation`, `score`, `reason`, `created_at` |
 | `knowledge_link_hides` | `user_id`, `link_id`, `created_at` |
 | `knowledge_feedback` | `id`, `user_id`, `chunk_id`, `judgment`, `query`, `created_at` |

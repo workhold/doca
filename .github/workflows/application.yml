@@ -48,6 +48,8 @@ jobs:
         run: |
           pnpm --filter @doca/mobile typecheck
           pnpm exec vitest run tests/mobile-session.test.ts tests/qr-login-schema.test.ts tests/mobile-document-link.test.ts --maxWorkers=2
+      - name: Verify SQLite search and knowledge projections
+        run: pnpm exec vitest run tests/search-fallback*.test.ts tests/search-ranking.test.ts tests/knowledge-records.test.ts tests/discovery-chunking.test.ts --maxWorkers=1
       - name: Build application
         run: pnpm build
       - name: Smoke-test SQLite startup, desktop authentication, Web assets and language catalogs

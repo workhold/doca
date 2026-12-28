@@ -2,7 +2,8 @@ import { distributionBehavior } from "../access/distribution-behavior.js";
 import { policyFieldQuery } from "../access/queries.js";
 import { sql } from "kysely";
 import type { DB } from "../../../../db/src/index.js";
-import { readSnapshot } from "../../../../db/src/transactions.js";
+import { databaseDriver, readSnapshot, syncSearchFallbackIndex } from "../../../../db/src/index.js";
+import { postgresSearchQuery, searchQuery } from "../discovery/search-tokenizer.js";
 import {
   cursorFingerprint,
   decodePageCursor,
@@ -187,17 +188,63 @@ async function anonymousLibraryPage(db: DB, input: ResourceQuery) {
   });
 }
 
+type SearchHit = { source_kind: string; source_key: string; relevance: number };
+
+/** Keep matching and scoring on the same row, including terms split across fields. */
+export function fallbackSearchMatches(db: DB, text: string, titlesOnly = false) {
+  const sqlite = databaseDriver(db) === "sqlite";
+  const terms = sqlite ? searchQuery(text) : postgresSearchQuery(text);
+  if (!terms) return null;
+  if (sqlite) {
+    // The first two columns (source_key and source_kind) are UNINDEXED.
+    const field = titlesOnly ? sql`title_tokens` : sql`search_fts_docs`;
+    return {
+      hits: sql<SearchHit>`(
+        select source_kind, source_key, bm25(search_fts_docs, 0, 0, 10.0, 1.0) as relevance
+        from search_fts_docs where ${field} match ${terms}
+      )`.as("fts"),
+      order: "asc" as const,
+    };
+  }
+  const vector = titlesOnly ? sql`title_tokens` : sql`(title_tokens || body_tokens)`;
+  const tsquery = sql`plainto_tsquery('simple', ${terms})`;
+  return {
+    hits: sql<SearchHit>`(
+      select source_kind, source_key, ts_rank_cd(${vector}, ${tsquery}) as relevance
+      from search_text_index where ${vector} @@ ${tsquery}
+    )`.as("fts"),
+    order: "desc" as const,
+  };
+}
+
+function rankedCursorValue(value: string): [number, string] {
+  try {
+    const pair: unknown = JSON.parse(value);
+    if (Array.isArray(pair) && pair.length === 2 && Number.isFinite(pair[0]) && typeof pair[1] === "string")
+      return [pair[0], pair[1]];
+  } catch {
+    // A malformed ranking tuple is as invalid as a malformed outer cursor.
+  }
+  fail(400, "分页游标无效，请重新查询");
+}
+
 async function queryResourcePageUnchecked(
   db: DB,
   actor: Actor | null,
   input: ResourceQuery,
 ) {
   if (!actor) return anonymousLibraryPage(db, input);
+  const text = input.q?.trim();
+  const libraryIds = input.libraryIds ?? (input.libraryId ? [input.libraryId] : []);
+  const treeMode = !!input.includeAncestors && libraryIds.length > 0;
+  // Outlines may include closed documents. Only their titles are visible.
+  const titles = treeMode || input.titleOnly || input.kind === "library" ||
+    input.scope === "libraries" || input.scope === "discover" || input.scope === "collected";
+  const matches = text ? fallbackSearchMatches(db, text, titles) : null;
+  if (matches) await syncSearchFallbackIndex(db);
   return readSnapshot(db, async (tx) => {
     await accessContext(tx, actor, []);
     const policy = await distributionPolicy(tx);
-    const libraryIds =
-      input.libraryIds ?? (input.libraryId ? [input.libraryId] : []);
     if (input.location === "personal" && libraryIds.length)
       fail(400, "个人文档不能同时限定知识库");
     for (const id of libraryIds)
@@ -217,7 +264,6 @@ async function queryResourcePageUnchecked(
       distributionBehavior(policy, "library").includeGranted,
       input.scope !== "personal" && publicMode(policy, "library") === "search",
     );
-    const treeMode = !!input.includeAncestors && libraryIds.length > 0;
     let query = tx
       .selectFrom("resources as r")
       .leftJoin("resource_visits as visit", (join) =>
@@ -240,11 +286,10 @@ async function queryResourcePageUnchecked(
         : query.where("r.deleted_at", "is", null);
     if (input.kind)
       query = query.where("r.kind", "=", input.kind as "document" | "library");
-    // Knowledge books share library permissions but have their own catalogue.
-    if (input.kind === "library" || input.scope === "libraries")
-      query = query.where(
-        sql<boolean>`not exists(select 1 from knowledge_books book where book.id = r.id)`,
-      );
+    // Books are libraries. Their primary keys are non-null, so the catalogue
+    // can be checked as a set without joining it into the ranked ACL query.
+    if ((matches && titles) || input.kind === "library" || input.scope === "libraries")
+      query = query.where("r.id", "not in", tx.selectFrom("knowledge_books").select("id"));
     if (input.format) query = query.where("r.format", "=", input.format as any);
     if (input.location)
       query = query
@@ -376,19 +421,11 @@ async function queryResourcePageUnchecked(
         "in",
         input.matchedIds.length ? input.matchedIds : [""],
       );
-    const text = input.q?.trim().toLowerCase();
-    if (text) {
-      const titles = input.titleOnly || input.scope === "discover" || input.scope === "collected";
-      if (!titles)
-        query = query.where("r.kind", "=", "document");
-      const pattern =
-        "%" +
-        text.replaceAll("!", "!!").replaceAll("%", "!%").replaceAll("_", "!_") +
-        "%";
-      query = query.where(
-        titles
-          ? sql<boolean>`lower(r.title) like ${pattern} escape '!'`
-          : sql<boolean>`(lower(r.title) like ${pattern} escape '!' or exists(select 1 from document_states s where s.resource_id = r.id and lower(s.text) like ${pattern} escape '!'))`,
+    if (text && !matches) query = query.where(sql<boolean>`1=0`);
+    if (matches) {
+      if (!titles) query = query.where("r.kind", "=", "document");
+      query = query.innerJoin(matches.hits, (join) =>
+        join.onRef("fts.source_kind", "=", "r.kind").onRef("fts.source_key", "=", "r.id"),
       );
     }
     const key =
@@ -418,12 +455,19 @@ async function queryResourcePageUnchecked(
             .executeTakeFirstOrThrow()
         ).n,
       );
+    const relevance = sql<number>`fts.relevance`;
     if (input.cursor) {
       const c = decodePageCursor(input.cursor, fingerprint);
-      query = query.where(
-        sql<boolean>`(${orderKey} ${ascending ? sql`>` : sql`<`} ${c.value} or (${orderKey} = ${c.value} and r.id > ${c.id}))`,
-      );
+      // Bind numeric scores as numbers: SQLite compares REAL to TEXT by storage class.
+      const [score, value] = matches ? rankedCursorValue(c.value) : [null, c.value];
+      const after = sql<boolean>`(${orderKey} ${ascending ? sql`>` : sql`<`} ${value}
+        or (${orderKey} = ${value} and r.id > ${c.id}))`;
+      query = query.where(matches
+        ? sql<boolean>`(${relevance} ${matches.order === "asc" ? sql`>` : sql`<`} ${score}
+            or (${relevance} = ${score} and ${after}))`
+        : after);
     }
+    if (matches) query = query.orderBy(relevance, matches.order);
     const rows = await query
       .leftJoin("users as owner", "owner.id", "r.owner_id")
       .selectAll("r")
@@ -435,6 +479,7 @@ async function queryResourcePageUnchecked(
         sql<number>`exists(select 1 from resource_collections c where c.resource_id=r.id and c.resource_kind=r.kind and c.user_id=${actor.id})`.as("collected"),
         sql<number>`case when ${policyFieldQuery(sql.ref("r.id"),"visibility")} in ('public','authenticated') then 1 else 0 end`.as("is_public"),
         orderKey.as("cursorValue"),
+        (matches ? relevance : sql`null`).as("cursorScore"),
         sql<number>`exists(select 1 from reactions fav where fav.resource_id = r.id and fav.user_id = ${actor.id} and fav.kind = 'favorite')`.as(
           "favorite",
         ),
@@ -459,7 +504,7 @@ async function queryResourcePageUnchecked(
     }
     const last = page.at(-1);
     return {
-      items: page.filter(r => ctx.resources.some(resource => resource.id === r.id)).map(({ cursorValue, ...r }) => {
+      items: page.filter(r => ctx.resources.some(resource => resource.id === r.id)).map(({ cursorValue, cursorScore, ...r }) => {
         const projected = redactClosed(
           projectResource(
             r,
@@ -487,7 +532,11 @@ async function queryResourcePageUnchecked(
       total,
       nextCursor:
         !treeMode && rows.length > 100 && last
-          ? encodePageCursor(fingerprint, String(last.cursorValue), last.id)
+          ? encodePageCursor(
+              fingerprint,
+              matches ? JSON.stringify([last.cursorScore, last.cursorValue]) : String(last.cursorValue),
+              last.id,
+            )
           : null,
       truncated: treeMode && rows.length > 10000,
     };
