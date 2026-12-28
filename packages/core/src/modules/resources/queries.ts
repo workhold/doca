@@ -242,7 +242,9 @@ async function queryResourcePageUnchecked(
     input.scope === "libraries" || input.scope === "discover" || input.scope === "collected";
   const matches = text ? fallbackSearchMatches(db, text, titles) : null;
   if (matches) await syncSearchFallbackIndex(db);
-  return readSnapshot(db, async (tx) => {
+  // Chunk hydration can already be inside a snapshot. Scope, ACLs and text
+  // must all be read from the same revision.
+  const readPage = async (tx: DB) => {
     await accessContext(tx, actor, []);
     const policy = await distributionPolicy(tx);
     if (input.location === "personal" && libraryIds.length)
@@ -540,7 +542,8 @@ async function queryResourcePageUnchecked(
           : null,
       truncated: treeMode && rows.length > 10000,
     };
-  });
+  };
+  return db.isTransaction ? readPage(db) : readSnapshot(db, readPage);
 }
 
 export async function queryResourcePage(db:DB, actor:Actor|null, input:ResourceQuery) {

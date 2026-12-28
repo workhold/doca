@@ -81,9 +81,13 @@ Notifications use `GET /notifications`, `POST /notifications/read`, and `POST /n
 
 ## Search
 
-`GET /search/documents` searches currently readable documents. Keyword mode may fall back to the database with a notice; vector mode requires available Meilisearch and models. Results recheck current access; index inclusion grants no permission.
+Phase 2 of spec 112 applies to the updated server and Web client together. `GET /search/documents` and `GET /files/search` recheck access to every result. Chunk hits can add `matchedHeading` and `matchedAnchor` to a result item. Hybrid hits may match a synonym without the literal query. Keyword search uses database full-text search when Meilisearch is unavailable or rebuilding. If vectors are unavailable, file search falls back to keywords and an explicit document request with `mode=ai` returns HTTP 503.
 
-Administration uses `GET/PUT /admin/search`, `POST /admin/search/reindex`, `POST /admin/search/reconcile`, `/admin/search/embeddings`, `/admin/search/embeddings/status`, and `/admin/search/relevance`. A 202 configuration result means queued; query task completion. Model or credential changes require applying the settings again. The image-recognition policy currently saves configuration only; enabling it does not activate an OCR pipeline for search.
+`GET /admin/search` reports `capabilities.ready`, `version` or `error` under `capabilities`, plus `indexing`, `lastError` and `embedding.status`. Meilisearch must pass a capability check. Use `PUT /admin/search` for settings, `POST /admin/search/reindex` to rebuild, `POST /admin/search/reconcile` to reconcile and `PUT /admin/search/relevance` for the score threshold. The image recognition preference does not run OCR.
+
+`GET /admin/search/embeddings` lists safe model choices, the selected `modelId`, `generation`, `aiRevision` and `minScore`. Reselect an existing model after upgrading. `PUT /admin/search/embeddings` accepts only `{generation, aiRevision, modelId}`. Set `modelId` to `null` for keywords only. A successful save returns the new generation and selection and requests a rebuild. Stale revisions or an active rebuild return HTTP 409. Remote embedder templates, deletion and task polling are retired.
+
+Doca sends chunks and queries to the chosen model and supplies vectors to Meilisearch via `userProvided`. Each attempt follows `ai.call` policy. Indexing usage belongs to `site:search-index`, query usage to the requester. A cache hit makes no model call.
 
 ## Files and storage
 

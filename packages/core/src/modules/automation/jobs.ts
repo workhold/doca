@@ -85,7 +85,10 @@ export async function enqueueProjectionOnce(
 export async function processProjections(
   db: DB,
   kind: string,
-  handle: (payload: Record<string, unknown>) => Promise<void>,
+  handle: (
+    payload: Record<string, unknown>,
+    renew: () => Promise<void>,
+  ) => Promise<void>,
   limit = 25,
   leaseMs = 60000,
 ) {
@@ -130,7 +133,19 @@ export async function processProjections(
     });
     if (!job) break;
     try {
-      await handle(JSON.parse(job.payload));
+      await handle(JSON.parse(job.payload), async () => {
+        const time = Date.now();
+        const renewed = await db
+          .updateTable("projection_jobs")
+          .set({ lease_until: new Date(time + leaseMs).toISOString() })
+          .where("id", "=", job.id)
+          .where("revision", "=", job.revision)
+          .where("lease_token", "=", token)
+          .where("lease_until", ">", new Date(time).toISOString())
+          .executeTakeFirst();
+        if (!renewed.numUpdatedRows)
+          throw new Error("Projection lease expired or superseded");
+      });
       await transact(db, async (tx) => {
         await tx
           .deleteFrom("projection_jobs")

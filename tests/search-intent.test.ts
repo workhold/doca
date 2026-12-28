@@ -269,3 +269,10 @@ it("keeps format and topic as hard filters so cats cannot satisfy a dog query", 
     ),
   ).toEqual([]);
 });
+
+it("admits semantic synonyms while retaining actual file evidence requirements", () => {
+  const intent = searchIntent("car");
+  expect(constrainedDocumentIds(["automobile"], [], intent, new Set(), true)).toEqual(["automobile"]);
+  expect(constrainedDocumentIds(["automobile"], [], intent, new Set(), false)).toEqual([]);
+  expect(constrainedDocumentIds(["automobile"], [], searchIntent("包含猫猫图片的文档"), new Set(), true)).toEqual([]);
+});

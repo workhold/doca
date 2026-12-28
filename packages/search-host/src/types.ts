@@ -137,6 +137,14 @@ export interface SearchProviderQuery {
   readonly query: string;
   readonly candidateIds?: readonly string[];
   readonly limit?: number;
+  /** Provider-side filters prepared by the trusted source. Authorization still runs. */
+  readonly filter?: readonly string[];
+  readonly distinct?: string;
+  readonly vector?: readonly number[];
+  /** Raw provider offset, independent of the caller's authorized result offset. */
+  readonly offset?: number;
+  /** Use limit as a raw page size and continue past revoked or missing results. */
+  readonly overfetch?: boolean;
   readonly semantic?: boolean;
   readonly rankingScoreThreshold?: number;
 }
@@ -186,11 +194,7 @@ export interface SearchResultItem<TValue = unknown> {
 }
 
 export type SearchFailureStage =
-  | "index"
-  | "prepare"
-  | "query"
-  | "authorize"
-  | "hydrate";
+  "index" | "prepare" | "query" | "authorize" | "hydrate";
 
 export interface SearchSourceFailure {
   readonly source: SearchSourceDescriptor;
@@ -203,5 +207,6 @@ export interface FederatedSearchResult<TValue = unknown> {
   readonly failures: readonly SearchSourceFailure[];
   readonly offset: number;
   readonly limit: number;
+  /** Authorized, hydrated values collected, not the underlying index hit count. */
   readonly total: number;
 }

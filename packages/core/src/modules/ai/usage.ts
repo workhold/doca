@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DB } from "../../../../db/src/index.js";
 import { transact } from "../../../../db/src/transactions.js";
+import { embeddingModelIssue } from "./embeddings.js";
 import { fail } from "../../shared/errors.js";
 import { checkOperation } from "../../shared/plugin-services.js";
 import { emitIntegrationEvent } from "../automation/events.js";
@@ -25,7 +26,7 @@ const precise = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
 function ratedUsage(
   usage: Pick<ProviderUsage, "input" | "output" | "cached" | "images">,
   rates: UsageRates,
-  callKind: "chat" | "image",
+  callKind: "chat" | "image" | "embedding",
 ) {
   if (callKind === "image") {
     const image = precise((usage.images ?? 0) * rates.image);
@@ -68,12 +69,81 @@ export async function beginCall(
   imageCount?: number,
   imageSize?: string,
 ) {
+  return reserveCall(
+    db,
+    userId,
+    modelId,
+    jobId,
+    inputUpper,
+    outputUpper,
+    imageCount,
+    imageSize,
+  );
+}
+
+// Indexing is a site operation. It must never charge a document owner or
+// create an ai_users profile. Query calls keep the requesting user's identity.
+const searchIndexer = "site:search-index";
+export function beginEmbeddingCall(
+  db: DB,
+  userId: string | null,
+  modelId: string,
+  revision: number,
+  inputUpper: number,
+) {
+  return reserveCall(
+    db,
+    userId ?? searchIndexer,
+    modelId,
+    null,
+    inputUpper,
+    0,
+    undefined,
+    undefined,
+    revision,
+  );
+}
+
+async function requireEmbeddingModel(db: DB, id: string, revision: number) {
+  const config = await aiConfig(db);
+  const model = config.models.find((item) => item.id === id);
+  const selected = await db
+    .selectFrom("search_settings")
+    .select("embedding_model_id")
+    .where("id", "=", "system")
+    .where("enabled", "=", 1)
+    .executeTakeFirst();
+  if (
+    !model ||
+    config.revision !== revision ||
+    selected?.embedding_model_id !== id ||
+    embeddingModelIssue(config, model)
+  ) {
+    fail(409, "向量模型配置已变化", { code: "search_embedding_stale" });
+  }
+  return { config, model };
+}
+
+async function reserveCall(
+  db: DB,
+  userId: string,
+  modelId: string,
+  jobId: string | null,
+  inputUpper: number,
+  outputUpper: number,
+  imageCount?: number,
+  imageSize?: string,
+  embeddingRevision?: number,
+) {
   const id = randomUUID();
   return transact(db, async (tx) => {
-    await lockAIUser(tx, userId);
-    const { model, config } = await (
-      imageCount === undefined ? requireInferenceModel : requireImageModel
-    )(tx, userId, modelId);
+    if (userId !== searchIndexer) await lockAIUser(tx, userId);
+    const { model, config } =
+      embeddingRevision !== undefined
+        ? await requireEmbeddingModel(tx, modelId, embeddingRevision)
+        : await (
+            imageCount === undefined ? requireInferenceModel : requireImageModel
+          )(tx, userId, modelId);
     if (jobId) {
       const job = await tx
         .selectFrom("ai_jobs")
@@ -94,7 +164,12 @@ export async function beginCall(
       imageSize: imageSize ?? null,
     });
     const now = new Date().toISOString();
-    const callKind = imageCount === undefined ? "chat" : "image";
+    const callKind =
+      embeddingRevision !== undefined
+        ? "embedding"
+        : imageCount === undefined
+          ? "chat"
+          : "image";
     const rates = modelUsageRates(model);
     await tx
       .insertInto("ai_calls")
@@ -155,7 +230,9 @@ export async function settleCall(
       .selectAll()
       .where("id", "=", id)
       .executeTakeFirstOrThrow();
-    await lockAIUser(tx, first.user_id);
+    // Site attempts have no ai_users row. The serializable transaction
+    // protects their single call row and retries competing settlements.
+    if (first.user_id !== searchIndexer) await lockAIUser(tx, first.user_id);
     const call = await tx
       .selectFrom("ai_calls")
       .selectAll()
@@ -202,7 +279,11 @@ export async function settleCall(
         input_tokens: providerMetrics.input ?? 0,
         output_tokens: providerMetrics.output ?? 0,
         cached_tokens: providerMetrics.cached ?? 0,
-        usage: JSON.stringify({ known: true, metrics, providerMetrics, rates,
+        usage: JSON.stringify({
+          known: true,
+          metrics,
+          providerMetrics,
+          rates,
           ...(usage.raw !== undefined ? { raw: usage.raw } : {}),
         }),
         updated_at: new Date().toISOString(),

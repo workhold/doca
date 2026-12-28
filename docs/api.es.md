@@ -67,9 +67,13 @@ Las notificaciones se usan `GET /notifications`, `POST /notifications/read`, y `
 
 ## Buscar
 
-`GET /search/documents` Búsquedas de documentos actualmente legibles. El modo de palabra clave puede revertirse al banco de datos con una notificación; el modo vector requiere que tenga disponible Meilisearch y los modelos. Los resultados se revisan según el acceso actual; la inclusión en el índice no otorga ninguna permisión.
+La fase 2 de la especificación 112 requiere actualizar el servidor y el cliente Web a la vez. `GET /search/documents` y `GET /files/search` vuelven a comprobar el acceso a cada resultado. Las coincidencias por fragmento pueden incluir `matchedHeading` y `matchedAnchor` en cada elemento. La búsqueda híbrida admite sinónimos sin exigir coincidencia literal. Durante una reconstrucción o si Meilisearch no está disponible, las consultas por palabras clave usan el índice de texto completo de la base de datos. Si faltan vectores, los archivos se buscan por palabras clave y la búsqueda explícita de documentos con `mode=ai` devuelve HTTP 503.
 
-La administración utiliza `GET/PUT /admin/search`, `POST /admin/search/reindex`, `POST /admin/search/reconcile`, `/admin/search/embeddings`, `/admin/search/embeddings/status`, y `/admin/search/relevance`Un resultado de configuración 202 significa que está en cola; la tarea de consulta está completa. Los cambios en el modelo o las credenciales requieren aplicar nuevamente las configuraciones. La política de reconocimiento de imágenes actualmente solo guarda la configuración; activarla no activa una pipeline de OCR para búsqueda.
+`GET /admin/search` devuelve `ready`, `version` o `error` en `capabilities`, junto con `indexing`, `lastError` y `embedding.status`. Meilisearch debe superar la comprobación de capacidades. Usa `PUT /admin/search` para guardar ajustes, `POST /admin/search/reindex` para reconstruir, `POST /admin/search/reconcile` para conciliar y `PUT /admin/search/relevance` para cambiar el umbral. La preferencia de reconocimiento de imágenes no ejecuta OCR.
+
+`GET /admin/search/embeddings` devuelve modelos sin credenciales, el `modelId` elegido, `generation`, `aiRevision` y `minScore`. Tras actualizar, vuelve a elegir un modelo existente. `PUT /admin/search/embeddings` solo admite `{generation, aiRevision, modelId}`. Usa `modelId` igual a `null` para buscar solo por palabras clave. Al guardar, devuelve la nueva generación y el modelo elegido y solicita la reconstrucción. Una revisión obsoleta o una reconstrucción activa devuelve HTTP 409. Se retiran las plantillas, la eliminación y el sondeo de tareas del servicio remoto.
+
+Doca envía los fragmentos y las consultas al modelo elegido y entrega los vectores a Meilisearch mediante `userProvided`. Cada intento pasa por la política `ai.call`. El consumo de indexación corresponde a `site:search-index` y el de las consultas al solicitante. Los aciertos de caché no llaman al modelo.
 
 <a id="files-and-storage"></a>
 

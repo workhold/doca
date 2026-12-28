@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   searchSourceKey,
   type SearchAliasSwap,
@@ -41,8 +42,48 @@ export interface MeilisearchSearchProviderOptions<
     timeoutMs?: number,
   ) => Promise<any>;
   readonly waitTask: (config: TConnection, task: any) => Promise<void>;
-  readonly replicaEmbedders?: (remote: Record<string, any>) => Promise<Record<string, unknown>>;
-  readonly queryEmbedder?: () => Promise<string | undefined>;
+  readonly dimensions?: () => Promise<number | undefined>;
+}
+
+export interface MeilisearchChunk {
+  readonly id: string;
+  readonly content_hash?: string;
+  readonly acl_hash?: string;
+  readonly vector_fingerprint?: string | null;
+  readonly parent_key?: string;
+  readonly source_kind?: string;
+  readonly source_id?: string;
+  readonly title?: string;
+  readonly heading?: string;
+  readonly anchor?: string;
+  readonly format?: string;
+  readonly library_id?: string | null;
+  readonly owner_id?: string;
+  readonly updated_at_ts?: number;
+}
+
+const chunkFields = [
+  "id",
+  "source_kind",
+  "source_id",
+  "content_hash",
+  "acl_hash",
+  "vector_fingerprint",
+  "parent_key",
+  "title",
+  "heading",
+  "anchor",
+  "format",
+  "library_id",
+  "owner_id",
+  "updated_at_ts",
+] satisfies (keyof MeilisearchChunk)[];
+
+function isChunkSource(descriptor?: SearchSourceDescriptor): boolean {
+  return (
+    descriptor?.pluginId === "doca.documents" &&
+    descriptor.sourceId === "chunks"
+  );
 }
 
 function encoded(value: string): string {
@@ -63,21 +104,27 @@ function copyDescriptor(
 /**
  * Meilisearch has atomic index swaps but no aliases. Stable active indexes
  * emulate aliases while versioned indexes retain the previous contents after
- * a swap. The configured index name remains the active document index so
- * administration and embedding configuration address the same index.
+ * a swap. Chunks always have a separate physical alias, leaving the old
+ * document index and its remote embedding configuration untouched.
  */
 export class MeilisearchSearchProvider<
   TConnection extends MeilisearchConnection,
-> implements SearchProvider
-{
+> implements SearchProvider {
   readonly #options: MeilisearchSearchProviderOptions<TConnection>;
   readonly #aliasDescriptors = new Map<string, SearchSourceDescriptor>();
   readonly #metadata = new Map<string, SearchSourceDescriptor>();
+  // A configuration change on another replica must never redirect a staged
+  // write, swap or cleanup to a different Meilisearch installation.
+  readonly #chunkVersions = new Map<string, TConnection>();
   readonly #configuredSources = new Set<string>();
   readonly #physicalOverrides = new Map<string, string>();
   readonly #initializedConfiguredTargets = new Set<string>();
   readonly #tombstones = new Map<string, Map<string, SearchTombstone>>();
-  readonly #embedderFingerprints = new Map<string, string>();
+  #probe?: {
+    target: string;
+    expiresAt: number;
+    promise: Promise<{ version: string }>;
+  };
 
   constructor(options: MeilisearchSearchProviderOptions<TConnection>) {
     this.#options = options;
@@ -89,8 +136,114 @@ export class MeilisearchSearchProvider<
     options: { useConfiguredIndex?: boolean } = {},
   ): void {
     this.#aliasDescriptors.set(alias, copyDescriptor(descriptor));
-    if (options.useConfiguredIndex)
+    if (options.useConfiguredIndex && !isChunkSource(descriptor))
       this.#configuredSources.add(searchSourceKey(descriptor));
+  }
+
+  /** Never run at construction or on the query path. Coalesce management checks. */
+  async probe(config: TConnection): Promise<{ version: string }> {
+    const target = this.#target(config);
+    if (this.#probe?.target === target && this.#probe.expiresAt > Date.now())
+      return this.#probe.promise;
+    const current = {
+      target,
+      expiresAt: Infinity,
+      promise: this.#checkCapabilities(config),
+    };
+    this.#probe = current;
+    try {
+      const result = await current.promise;
+      current.expiresAt = Date.now() + 300_000;
+      return result;
+    } catch (error) {
+      if (this.#probe === current) this.#probe = undefined;
+      throw error;
+    }
+  }
+
+  async #checkCapabilities(config: TConnection): Promise<{ version: string }> {
+    const version = (await this.#options.request(config, "/version"))
+      ?.pkgVersion;
+    const parsed =
+      typeof version === "string" &&
+      /^(\d+)\.(\d+)\.\d+(?:[-+].*)?$/.exec(version);
+    if (
+      !parsed ||
+      Number(parsed[1]) < 1 ||
+      (Number(parsed[1]) === 1 && Number(parsed[2]) < 10)
+    )
+      throw new SearchRequestError(400, "需要 Meilisearch 1.10 或更高版本");
+    const uid = config.index_name + "__probe_" + randomUUID();
+    const path = "/indexes/" + encoded(uid);
+    const task = async (suffix: string, method: string, body?: unknown) => {
+      await this.#options.waitTask(
+        config,
+        await this.#options.request(config, suffix, method, body),
+      );
+    };
+    await task("/indexes", "POST", { uid, primaryKey: "id" });
+    try {
+      await task(path + "/settings", "PATCH", {
+        filterableAttributes: ["parent_key"],
+        embedders: { default: { source: "userProvided", dimensions: 2 } },
+      });
+      // The query has no lexical match. The first two vectors share a
+      // parent, so only a working hybrid+distinct search yields both groups.
+      await task(
+        path + "/documents?primaryKey=id",
+        "PUT",
+        [
+          [1, 0],
+          [0.8, 0.2],
+          [0.2, 0.8],
+        ].map((vector, i) => ({
+          id: String(i),
+          parent_key: i === 2 ? "b" : "a",
+          text: "probe",
+          _vectors: { default: { embeddings: [vector], regenerate: false } },
+        })),
+      );
+      const result = await this.#options.request(
+        config,
+        path + "/search",
+        "POST",
+        {
+          q: "unmatched",
+          vector: [1, 0],
+          hybrid: { embedder: "default", semanticRatio: 0.8 },
+          distinct: "parent_key",
+          attributesToRetrieve: ["id"],
+          limit: 3,
+        },
+      );
+      const hits = result?.hits;
+      if (
+        !Array.isArray(hits) ||
+        hits.length !== 2 ||
+        !hits.some((hit) => hit?.id === "2") ||
+        !hits.some((hit) => hit?.id === "0" || hit?.id === "1")
+      )
+        throw new SearchRequestError(
+          400,
+          "Meilisearch 不支持分块混合检索和去重",
+        );
+      const related = await this.#options.request(
+        config,
+        path + "/similar",
+        "POST",
+        {
+          id: "0",
+          embedder: "default",
+          attributesToRetrieve: ["id"],
+          limit: 1,
+        },
+      );
+      if (!["1", "2"].includes(related?.hits?.[0]?.id))
+        throw new SearchRequestError(400, "Meilisearch 不支持相似分块检索");
+      return { version };
+    } finally {
+      await task(path, "DELETE");
+    }
   }
 
   async createIndex(
@@ -98,6 +251,11 @@ export class MeilisearchSearchProvider<
     descriptor: SearchSourceDescriptor,
   ): Promise<void> {
     const config = await this.#options.config();
+    if (isChunkSource(descriptor)) {
+      if (this.#chunkVersions.has(name))
+        throw new Error("Chunk staging index already exists");
+      await this.probe(config);
+    }
     const target = this.#target(config);
     const sourceKey = searchSourceKey(descriptor);
     let physical = this.#physical(config, name);
@@ -114,7 +272,10 @@ export class MeilisearchSearchProvider<
       }
       this.#initializedConfiguredTargets.add(target);
     }
-    if (!(await this.#exists(config, physical))) {
+    const exists = await this.#exists(config, physical);
+    if (exists && isChunkSource(descriptor))
+      throw new Error("Chunk staging index already exists");
+    if (!exists) {
       await this.#options.waitTask(
         config,
         await this.#options.request(config, "/indexes", "POST", {
@@ -123,12 +284,31 @@ export class MeilisearchSearchProvider<
         }),
       );
     }
-    await this.#configureIndex(config, physical);
-    this.#metadata.set(this.#logicalKey(config, name), copyDescriptor(descriptor));
+    try {
+      await this.#configureIndex(config, physical, descriptor);
+    } catch (error) {
+      // createIndex has not returned, so the host cannot clean up this staging index.
+      if (!exists && isChunkSource(descriptor))
+        await this.#options.waitTask(
+          config,
+          await this.#options.request(
+            config,
+            "/indexes/" + encoded(physical),
+            "DELETE",
+          ),
+        );
+      throw error;
+    }
+    if (isChunkSource(descriptor)) this.#chunkVersions.set(name, { ...config });
+    this.#metadata.set(
+      this.#logicalKey(config, name),
+      copyDescriptor(descriptor),
+    );
   }
 
   async deleteIndex(name: string): Promise<void> {
-    const config = await this.#options.config();
+    const config =
+      this.#chunkVersions.get(name) ?? (await this.#options.config());
     const physical = this.#physical(config, name);
     try {
       await this.#options.waitTask(
@@ -142,13 +322,12 @@ export class MeilisearchSearchProvider<
     } catch (error) {
       if (!this.#notFound(error)) throw error;
     }
+    this.#chunkVersions.delete(name);
     this.#metadata.delete(this.#logicalKey(config, name));
     this.#physicalOverrides.delete(this.#logicalKey(config, name));
   }
 
-  async inspectIndex(
-    name: string,
-  ): Promise<SearchIndexMetadata | undefined> {
+  async inspectIndex(name: string): Promise<SearchIndexMetadata | undefined> {
     const config = await this.#options.config();
     const physical = this.#physical(config, name);
     if (!(await this.#exists(config, physical))) return undefined;
@@ -175,8 +354,8 @@ export class MeilisearchSearchProvider<
 
   async swapAlias(alias: string, indexName: string): Promise<SearchAliasSwap> {
     const config = await this.#options.config();
-    const aliasPhysical = this.#physical(config, alias);
     const indexPhysical = this.#physical(config, indexName);
+    const aliasPhysical = this.#physical(config, alias);
     const targetDescriptor = this.#metadata.get(
       this.#logicalKey(config, indexName),
     );
@@ -198,7 +377,10 @@ export class MeilisearchSearchProvider<
           primaryKey: "id",
         }),
       );
-      await this.#configureIndex(config, aliasPhysical);
+      // Meilisearch swaps settings together with documents. The placeholder
+      // does not need the staged chunk embedder or a second model lookup.
+      if (!isChunkSource(targetDescriptor))
+        await this.#configureIndex(config, aliasPhysical, targetDescriptor);
     }
     await this.#options.waitTask(
       config,
@@ -235,26 +417,46 @@ export class MeilisearchSearchProvider<
     if (!projections.length) return;
     const config = await this.#options.config();
     const physical = this.#physical(config, indexName);
+    if (this.#chunks(config, indexName)) {
+      // A matching content hash does not mean the ACL is unchanged. PUT
+      // preserves existing vectors when the host sends only metadata.
+      await this.#options.waitTask(
+        config,
+        await this.#options.request(
+          config,
+          `/indexes/${encoded(physical)}/documents?primaryKey=id`,
+          "PUT",
+          projections.map(({ metadata, id, text }) => ({
+            ...metadata,
+            id,
+            text,
+          })),
+        ),
+      );
+      return;
+    }
     const changed: SearchProjection[] = [];
     // Compare lightweight fingerprints concurrently, with a fixed bound so a
     // large rebuild does not create one request per document at once. Preserve
     // source order and finish the whole batch before propagating a read failure.
     for (let offset = 0; offset < projections.length; offset += 8) {
       const batch = projections.slice(offset, offset + 8);
-      const results = await Promise.allSettled(batch.map(async projection => {
-        const contentHash = projection.metadata?.content_hash;
-        if (typeof contentHash !== "string") return true;
-        try {
-          const indexed = await this.#options.request(
-            config,
-            `/indexes/${encoded(physical)}/documents/${encoded(projection.id)}?fields=id,content_hash`,
-          );
-          return indexed?.content_hash !== contentHash;
-        } catch (error) {
-          if (this.#notFound(error)) return true;
-          throw error;
-        }
-      }));
+      const results = await Promise.allSettled(
+        batch.map(async (projection) => {
+          const contentHash = projection.metadata?.content_hash;
+          if (typeof contentHash !== "string") return true;
+          try {
+            const indexed = await this.#options.request(
+              config,
+              `/indexes/${encoded(physical)}/documents/${encoded(projection.id)}?fields=id,content_hash`,
+            );
+            return indexed?.content_hash !== contentHash;
+          } catch (error) {
+            if (this.#notFound(error)) return true;
+            throw error;
+          }
+        }),
+      );
       for (const [index, result] of results.entries()) {
         if (result.status === "rejected") throw result.reason;
         if (result.value) changed.push(batch[index]!);
@@ -283,6 +485,18 @@ export class MeilisearchSearchProvider<
     if (!documentIds.length) return;
     const config = await this.#options.config();
     const physical = this.#physical(config, indexName);
+    if (this.#chunks(config, indexName)) {
+      await this.#options.waitTask(
+        config,
+        await this.#options.request(
+          config,
+          `/indexes/${encoded(physical)}/documents/delete-batch`,
+          "POST",
+          documentIds,
+        ),
+      );
+      return;
+    }
     for (const id of documentIds) {
       try {
         await this.#options.waitTask(
@@ -305,16 +519,17 @@ export class MeilisearchSearchProvider<
   ): Promise<readonly SearchProviderHit[]> {
     const config = await this.#options.config();
     const physical = this.#physical(config, indexName);
-    const embedder = request.semantic
-      ? await this.#options.queryEmbedder?.()
-      : undefined;
-    // Queries consume an already prepared index. Updating embedder settings here
-    // queues indexing work after every process restart and blocks live answers.
-    // Index creation/publication owns settings synchronization.
+    const { vector, distinct, offset } = request;
+    if (vector && (!vector.length || !vector.every(Number.isFinite)))
+      throw new TypeError("Invalid search query vector");
     const candidates = request.candidateIds
       ? [...new Set(request.candidateIds)]
       : undefined;
     if (candidates && !candidates.length) return [];
+    const ids = candidates ? `id IN ${JSON.stringify(candidates)}` : undefined;
+    const filter = request.filter?.length
+      ? [...request.filter, ...(ids ? [ids] : [])]
+      : ids;
     const data = await this.#options.request(
       config,
       `/indexes/${encoded(physical)}/search`,
@@ -323,22 +538,19 @@ export class MeilisearchSearchProvider<
         q: request.query,
         limit: request.limit ?? candidates?.length ?? 100,
         attributesToRetrieve: ["id"],
-        ...(candidates
-          ? {
-              filter: `id IN [${candidates
-                .map((id) => JSON.stringify(id))
-                .join(",")}]`,
-            }
+        ...(offset === undefined ? {} : { offset }),
+        ...(filter ? { filter } : {}),
+        ...(distinct ? { distinct } : {}),
+        ...(vector || this.#chunks(config, indexName)
+          ? { showRankingScore: true }
           : {}),
-        ...(embedder
+        ...(vector
           ? {
-              hybrid: { embedder, semanticRatio: 0.8 },
-              showRankingScore: true,
+              vector,
+              hybrid: { embedder: "default", semanticRatio: 0.8 },
               ...(request.rankingScoreThreshold === undefined
                 ? {}
-                : {
-                    rankingScoreThreshold: request.rankingScoreThreshold,
-                  }),
+                : { rankingScoreThreshold: request.rankingScoreThreshold }),
             }
           : {}),
       },
@@ -351,9 +563,11 @@ export class MeilisearchSearchProvider<
         typeof hit._rankingScore === "number" &&
         Number.isFinite(hit._rankingScore)
           ? hit._rankingScore
-          : data.hits.length - index;
+          : request.overfetch
+            ? 1 / (1 + (offset ?? 0) + index)
+            : data.hits.length - index;
       if (
-        embedder &&
+        vector &&
         request.rankingScoreThreshold !== undefined &&
         score < request.rankingScoreThreshold
       )
@@ -362,9 +576,7 @@ export class MeilisearchSearchProvider<
     });
   }
 
-  async putTombstones(
-    tombstones: readonly SearchTombstone[],
-  ): Promise<void> {
+  async putTombstones(tombstones: readonly SearchTombstone[]): Promise<void> {
     for (const tombstone of tombstones) {
       let source = this.#tombstones.get(tombstone.sourceKey);
       if (!source) {
@@ -385,12 +597,64 @@ export class MeilisearchSearchProvider<
     if (!source.size) this.#tombstones.delete(sourceKey);
   }
 
-  async listTombstones(
-    sourceKey: string,
-  ): Promise<readonly SearchTombstone[]> {
+  async listTombstones(sourceKey: string): Promise<readonly SearchTombstone[]> {
     return [...(this.#tombstones.get(sourceKey)?.values() ?? [])].map(
       (value) => ({ ...value }),
     );
+  }
+
+  /** Filter on both parts of the source key. A failed or partial read must
+   * never be mistaken for an empty source when reconciling stale chunks. */
+  async sourceChunks(
+    alias: string,
+    kind: string,
+    id: string,
+  ): Promise<MeilisearchChunk[]> {
+    const config = await this.#options.config();
+    const physical = this.#physical(config, alias);
+    const rows = new Map<string, MeilisearchChunk>();
+    const filter = [
+      `source_kind = ${JSON.stringify(kind)}`,
+      `source_id = ${JSON.stringify(id)}`,
+    ];
+    let total: number | undefined;
+    do {
+      const page = await this.#options.request(
+        config,
+        `/indexes/${encoded(physical)}/documents/fetch`,
+        "POST",
+        {
+          fields: chunkFields,
+          filter,
+          offset: rows.size,
+          limit: 100,
+        },
+      );
+      if (
+        !Array.isArray(page?.results) ||
+        !Number.isSafeInteger(page.total) ||
+        page.total < 0 ||
+        page.total > 10000 ||
+        (total !== undefined && total !== page.total) ||
+        (!page.results.length && page.total > rows.size)
+      )
+        throw new Error("Invalid or incomplete Meilisearch chunk listing");
+      total = page.total;
+      for (const row of page.results) {
+        if (
+          typeof row?.id !== "string" ||
+          !row.id ||
+          rows.has(row.id) ||
+          row.source_kind !== kind ||
+          row.source_id !== id
+        )
+          throw new Error("Unexpected Meilisearch chunk in listing");
+        rows.set(row.id, row);
+      }
+      if (rows.size > page.total)
+        throw new Error("Invalid Meilisearch chunk count");
+    } while (rows.size !== total);
+    return [...rows.values()];
   }
 
   async listDocuments(
@@ -400,14 +664,24 @@ export class MeilisearchSearchProvider<
   ): Promise<unknown> {
     const config = await this.#options.config();
     const physical = this.#physical(config, indexName);
-    if (!(await this.#exists(config, physical)))
+    const chunks = this.#chunks(config, indexName);
+    if (!chunks && !(await this.#exists(config, physical)))
       return { results: [], total: 0 };
-    return this.#options.request(
+    const fields = chunks ? chunkFields.join(",") : "id,content_hash";
+    const page = await this.#options.request(
       config,
-      `/indexes/${encoded(
-        physical,
-      )}/documents?offset=${offset}&limit=${limit}&fields=id,content_hash`,
+      `/indexes/${encoded(physical)}/documents?offset=${offset}&limit=${limit}&fields=${fields}`,
     );
+    if (
+      chunks &&
+      (!Array.isArray(page?.results) ||
+        !Number.isSafeInteger(page.total) ||
+        page.total < 0 ||
+        page.results.length !==
+          Math.max(0, Math.min(limit, page.total - offset)))
+    )
+      throw new Error("Invalid or incomplete Meilisearch inventory page");
+    return page;
   }
 
   #target(config: TConnection): string {
@@ -419,6 +693,9 @@ export class MeilisearchSearchProvider<
   }
 
   #physical(config: TConnection, logical: string): string {
+    const version = this.#chunkVersions.get(logical);
+    if (version && this.#target(config) !== this.#target(version))
+      throw new Error("Chunk index target changed during rebuild");
     const override = this.#physicalOverrides.get(
       this.#logicalKey(config, logical),
     );
@@ -443,13 +720,25 @@ export class MeilisearchSearchProvider<
     return error instanceof SearchRequestError && error.status === 404;
   }
 
+  #chunks(config: TConnection, logical: string): boolean {
+    return isChunkSource(
+      this.#metadata.get(this.#logicalKey(config, logical)) ??
+        this.#aliasDescriptors.get(logical),
+    );
+  }
+
   async #configureIndex(
     config: TConnection,
     physical: string,
+    descriptor?: SearchSourceDescriptor,
   ): Promise<void> {
-    // Apply current credentials before settings changes can regenerate vectors.
-    if (physical !== config.index_name)
-      await this.#syncEmbedders(config, physical);
+    const chunks = isChunkSource(descriptor);
+    const dimensions = chunks ? await this.#options.dimensions?.() : undefined;
+    if (
+      dimensions !== undefined &&
+      (!Number.isSafeInteger(dimensions) || dimensions < 1)
+    )
+      throw new TypeError("Invalid embedding dimensions");
     await this.#options.waitTask(
       config,
       await this.#options.request(
@@ -457,46 +746,28 @@ export class MeilisearchSearchProvider<
         `/indexes/${encoded(physical)}/settings`,
         "PATCH",
         {
-          filterableAttributes: ["id", "reader_ids"],
+          filterableAttributes: chunks
+            ? [
+                "id",
+                "reader_ids",
+                "source_kind",
+                "source_id",
+                "parent_key",
+                "format",
+                "library_id",
+                "owner_id",
+                "updated_at_ts",
+                "acl_hash",
+              ]
+            : ["id", "reader_ids"],
           searchableAttributes: ["title", "text"],
           displayedAttributes: ["id"],
           pagination: { maxTotalHits: 10000 },
+          ...(dimensions
+            ? { embedders: { default: { source: "userProvided", dimensions } } }
+            : {}),
         },
       ),
     );
-  }
-
-  async #syncEmbedders(
-    config: TConnection,
-    physical: string,
-  ): Promise<void> {
-    let embedders: Record<string, unknown>;
-    try {
-      embedders = await this.#options.request(
-        config,
-        `/indexes/${encoded(config.index_name)}/settings/embedders`,
-      );
-    } catch (error) {
-      if (this.#notFound(error)) return;
-      throw error;
-    }
-    if(this.#options.replicaEmbedders)embedders=await this.#options.replicaEmbedders(embedders);
-    const fingerprint = JSON.stringify(embedders);
-    const key = `${this.#target(config)}\n${physical}`;
-    if (
-      !Object.keys(embedders).length ||
-      this.#embedderFingerprints.get(key) === fingerprint
-    )
-      return;
-    await this.#options.waitTask(
-      config,
-      await this.#options.request(
-        config,
-        `/indexes/${encoded(physical)}/settings/embedders`,
-        "PATCH",
-        embedders,
-      ),
-    );
-    this.#embedderFingerprints.set(key, fingerprint);
   }
 }

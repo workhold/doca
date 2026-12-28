@@ -634,7 +634,7 @@ it("lets the AI browse and search virtual session folders and retain them as the
   expect(decodeURIComponent(toolResults[3].files[0].href)).toContain(folderId);
   expect(toolResults[4].files).toEqual([]);
   await db.updateTable("search_settings").set({
-    enabled: 1, endpoint: "http://127.0.0.1:7700", index_name: "doca",
+    enabled: 1, endpoint: "http://127.0.0.1:7700", index_name: "doca", chunk_index_version: "v2-keyword",
   }).where("id", "=", "system").execute();
   toolPlan = [{ name: "file_search", args: { query: "工具资料", folderId } }];
   await send(id, [], { currentFolder: { type: "system", id: folderId } });

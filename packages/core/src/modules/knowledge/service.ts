@@ -1,17 +1,14 @@
 import { setImmediate as yieldToIO } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "kysely";
-import { accessContext, authorize } from "../access/queries.js";
-import { groupPermission } from "../access/policy.js";
+import { authorize } from "../access/queries.js";
+import { documentRecords, fileRecords, folderReaderIds, type ChunkRecord } from "../discovery/search-acl.js";
 import { authorizeFileFolder, authorizeFileItem } from "../access/file-access.js";
 import { enqueueProjection, processProjections } from "../automation/jobs.js";
 import { authorizeKnowledgeFile, isRetiredKnowledgeSessionFile, readKnowledgeSessionFolder } from "./file-folders.js";
 import { AppError } from "../../shared/errors.js";
 import {
   chunkText,
-  fileExtractText,
-  fileParentKey,
-  documentParentKey,
   type ChunkFormat,
 } from "../discovery/chunking.js";
 
@@ -131,12 +128,6 @@ function chunkKey(kind: string, sourceId: string, ordinal: number) {
   return `kc_${createHash("sha256").update(`${kind}:${sourceId}:${ordinal}`).digest("hex").slice(0, 32)}`;
 }
 
-function visibilityTokens(visibility: string | null | undefined) {
-  if (visibility === "public") return ["visibility:public", "visibility:authenticated"];
-  if (visibility === "authenticated") return ["visibility:authenticated"];
-  return [];
-}
-
 export function readerTokensFor(userId: string) {
   return [userId, "visibility:authenticated", "visibility:public"];
 }
@@ -190,102 +181,17 @@ async function currentFileSources<T extends {source_kind: string; source_id: str
 }
 
 async function documentReaders(db: DB, id: string) {
-  const resource = await db.selectFrom("resources").selectAll().where("id", "=", id).executeTakeFirst();
-  if (!resource) return { alive: false, title: "", text: "", readers: [] as string[], libraryId: null as string | null, format: "rich_text" as ChunkFormat, parentKey: documentParentKey(id) };
-  const ids = [resource.id, resource.library_id].filter((value): value is string => !!value);
-  const readers = new Set<string>([resource.owner_id, ...visibilityTokens(resource.visibility)]);
-  if (resource.library_id) {
-    const library = await db.selectFrom("resources").select(["owner_id", "visibility"]).where("id", "=", resource.library_id).executeTakeFirst();
-    if (library) {
-      readers.add(library.owner_id);
-      for (const token of visibilityTokens(library.visibility)) readers.add(token);
-    }
-  }
-  if (ids.length) {
-    const grants = await db.selectFrom("grants").select("user_id").where("resource_id", "in", ids).where("status", "=", "active").execute();
-    for (const grant of grants) readers.add(grant.user_id);
-    const invitations = await db.selectFrom("access_invitations").select("user_id").where("resource_id", "in", ids).where("state", "=", "accepted").execute();
-    for (const invitation of invitations) readers.add(invitation.user_id);
-  }
-  const state = await db.selectFrom("document_states").select("text").where("resource_id", "=", id).executeTakeFirst();
-  const groupContext = await accessContext(db, null, [id]);
-  for (const grant of groupContext.grants.filter(g => g.groupId))
-    if (groupPermission(resource, grant.groupId!, groupContext.resources, groupContext.grants) > 0)
-      for (const userId of grant.memberIds ?? []) readers.add(userId);
-  return {
-    alive: resource.kind === "document" && !resource.deleted_at,
-    title: resource.title,
-    text: state?.text ?? "",
-    readers: [...readers],
-    libraryId: resource.library_id,
-    format: resource.format as ChunkFormat,
-    parentKey: documentParentKey(id),
-  };
+  const record = (await documentRecords(db, [id], true)).get(id);
+  return { alive: !!record, readers: record?.readers ?? [] };
 }
 
-async function folderReaders(db: DB, folderId: string) {
-  const readers = new Set<string>();
-  let current: string | null = folderId;
-  for (let depth = 0; current && depth < 12; depth += 1) {
-    const folder: { owner_id: string; parent_id: string | null } | undefined = await db.selectFrom("file_folders").select(["owner_id", "parent_id"]).where("id", "=", current).where("deleted_at", "is", null).executeTakeFirst();
-    if (!folder) break;
-    readers.add(folder.owner_id);
-    const shares: Array<{ user_id: string }> = await db.selectFrom("file_folder_shares").select("user_id").where("folder_id", "=", current).execute();
-    for (const share of shares) readers.add(share.user_id);
-    const groupReaders = await db.selectFrom("file_folder_group_grants as gg").innerJoin("user_groups as g", "g.id", "gg.group_id")
-      .innerJoin("user_group_members as m", "m.group_id", "g.id").innerJoin("users as u", "u.id", "m.user_id")
-      .select("m.user_id").where("gg.folder_id", "=", current).where("g.dissolved_at", "is", null).where("u.status", "=", "active").execute();
-    for (const member of groupReaders) readers.add(member.user_id);
-    const publication = await db
-      .selectFrom("folder_publications")
-      .select("enabled")
-      .where("folder_id", "=", current)
-      .where("enabled", "=", 1)
-      .executeTakeFirst();
-    if (publication) {
-      readers.add("visibility:authenticated");
-      readers.add("visibility:public");
-    }
-    current = folder.parent_id && folder.parent_id !== "shared" ? folder.parent_id : null;
-  }
-  return [...readers];
+async function folderReaders(db: DB, id: string) {
+  return [...((await folderReaderIds(db, [id])).get(id) ?? [])];
 }
 
 async function fileRecord(db: DB, id: string) {
-  const item = await db
-    .selectFrom("file_items as f")
-    .innerJoin("file_storage_objects as o", "o.id", "f.storage_object_id")
-    .leftJoin("file_extracts as e", "e.storage_object_id", "o.id")
-    .select([
-      "f.id", "f.name", "f.owner_id", "f.parent_type", "f.parent_id", "f.metadata", "f.deleted_at",
-      "f.storage_object_id",
-      "f.ai_description_override", "o.ai_description", "e.result as extract", "e.status as extract_status",
-    ])
-    .where("f.id", "=", id)
-    .where(outsideKnowledgeBooks)
-    .executeTakeFirst();
-  if (!item || item.deleted_at)
-    return { alive: false, title: "", text: "", readers: [] as string[], libraryId: null as string | null, format: "file" as const, parentKey: undefined as string | undefined };
-  const readers = new Set<string>([item.owner_id]);
-  let libraryId: string | null = null;
-  if (item.parent_type === "document") {
-    const parent = await documentReaders(db, item.parent_id);
-    libraryId = parent.libraryId;
-    for (const reader of parent.readers) readers.add(reader);
-  } else if (item.parent_type === "folder") {
-    for (const reader of await folderReaders(db, item.parent_id)) readers.add(reader);
-  }
-  const description = item.ai_description_override || item.ai_description || "";
-  const extract = item.extract_status === "ready" ? fileExtractText(item.extract) : "";
-  return {
-    alive: true,
-    title: item.name,
-    text: [item.name, description, extract].filter(Boolean).join("\n"),
-    readers: [...readers],
-    libraryId,
-    format: "file" as const,
-    parentKey: fileParentKey(item.storage_object_id),
-  };
+  const record = (await fileRecords(db, [id])).get(id);
+  return { alive: !!record, readers: record?.readers ?? [] };
 }
 
 async function clearSource(db: DB, kind: string, id: string, indexer?: KnowledgeIndexer) {
@@ -375,6 +281,75 @@ export function processKnowledgeProjections(db: DB, indexer?: KnowledgeIndexer) 
   });
 }
 
+/** One canonical payload for normal knowledge updates and batched search rebuilds. */
+export function buildKnowledgeChunks(kind: string, record: ChunkRecord) {
+  const id = record.id;
+  const pieces = chunkText({ ...record, text: record.text.trim() ? record.text : record.title });
+  const aclHash = createHash("sha256").update(JSON.stringify(record.readers)).digest("hex");
+  return pieces.map((piece, ordinal) => {
+    const chunkId = chunkKey(kind, id, ordinal);
+    return {
+      id: chunkId,
+      kind,
+      sourceId: id,
+      aclHash,
+      ordinal,
+      title: record.title.slice(0, 200),
+      text: piece.text,
+      anchor: piece.anchor,
+      readerIds: record.readers,
+      libraryId: record.libraryId,
+      hash: createHash("sha256").update(piece.text).digest("hex"),
+      parentKey: record.parentKey,
+      format: piece.format,
+      heading: piece.heading,
+    };
+  });
+}
+
+export type KnowledgeChunk = ReturnType<typeof buildKnowledgeChunks>[number];
+
+export async function upsertKnowledgeChunks(db: DB, docs: KnowledgeChunk[]) {
+  const now = new Date().toISOString();
+  for (let offset = 0; offset < docs.length; offset += 100) {
+    await db.insertInto("knowledge_chunks").values(docs.slice(offset, offset + 100).map((doc) => ({
+      id: doc.id,
+      source_kind: doc.kind,
+      source_id: doc.sourceId,
+      ordinal: doc.ordinal,
+      title: doc.title,
+      text: doc.text,
+      anchor: doc.anchor,
+      content_hash: doc.hash,
+      reader_ids: JSON.stringify(doc.readerIds),
+      updated_at: now,
+      parent_key: doc.parentKey ?? null,
+      format: doc.format ?? null,
+      library_id: doc.libraryId ?? null,
+      heading: doc.heading ?? null,
+      acl_hash: doc.aclHash,
+      vector_fingerprint: null,
+      vector_synced_at: null,
+      vector_error: null,
+    }))).onConflict((oc) => oc.column("id").doUpdateSet((eb) => ({
+      title: eb.ref("excluded.title"),
+      text: eb.ref("excluded.text"),
+      anchor: eb.ref("excluded.anchor"),
+      content_hash: eb.ref("excluded.content_hash"),
+      reader_ids: eb.ref("excluded.reader_ids"),
+      updated_at: eb.ref("excluded.updated_at"),
+      parent_key: eb.ref("excluded.parent_key"),
+      format: eb.ref("excluded.format"),
+      library_id: eb.ref("excluded.library_id"),
+      heading: eb.ref("excluded.heading"),
+      acl_hash: eb.ref("excluded.acl_hash"),
+      vector_fingerprint: sql`case when knowledge_chunks.content_hash = excluded.content_hash then knowledge_chunks.vector_fingerprint else null end`,
+      vector_synced_at: sql`case when knowledge_chunks.content_hash = excluded.content_hash then knowledge_chunks.vector_synced_at else null end`,
+      vector_error: sql`case when knowledge_chunks.content_hash = excluded.content_hash then knowledge_chunks.vector_error else null end`,
+    }))).execute();
+  }
+}
+
 export async function rebuildKnowledge(
   db: DB,
   kind: string,
@@ -386,85 +361,18 @@ export async function rebuildKnowledge(
     const file = await db.selectFrom("file_items").select("metadata").where("id", "=", id).executeTakeFirst();
     if (file && isRetiredKnowledgeSessionFile(file.metadata)) return { chunks: 0 };
   }
-  // Knowledge books keep their own workflow and payload indexes. They are
-  // deliberately outside the unified document/file search projection.
-  if (kind === "document") {
-    const book = await db
-      .selectFrom("knowledge_books")
-      .select("id")
-      .where("id", "=", id)
-      .executeTakeFirst();
-    if (book) return clearSource(db, kind, id, indexer);
-  }
   const record = kind === "document"
-    ? await documentReaders(db, id)
+    ? (await documentRecords(db, [id])).get(id)
     : kind === "file"
-      ? await fileRecord(db, id)
-      : { alive: false, title: "", text: "", readers: [] as string[], libraryId: null as string | null, format: "rich_text" as ChunkFormat, parentKey: undefined as string | undefined };
-  const pieces = record.alive
-    ? chunkText({
-        title: record.title,
-        text: record.text,
-        format: record.format,
-        parentKey: record.parentKey,
-      })
-    : [];
-  const now = new Date().toISOString();
-  const docs = pieces.map((piece, ordinal) => {
-    const chunkId = chunkKey(kind, id, ordinal);
-    return {
-      id: chunkId,
-      ordinal,
-      title: record.title.slice(0, 200),
-      text: piece.text,
-      anchor: piece.anchor,
-      readerIds: record.readers,
-      libraryId: record.libraryId,
-      hash: createHash("sha256").update(piece.text).digest("hex"),
-      parentKey: piece.parentKey,
-      format: piece.format,
-      heading: piece.heading,
-    };
-  });
+      ? (await fileRecords(db, [id])).get(id)
+      : undefined;
+  if (!record) return clearSource(db, kind, id, indexer);
+  const docs = buildKnowledgeChunks(kind, record);
   if (!docs.length) return clearSource(db, kind, id, indexer);
   const existing = await db.selectFrom("knowledge_chunks").select("id").where("source_kind", "=", kind).where("source_id", "=", id).execute();
   const kept = new Set(docs.map((doc) => doc.id));
   const removed = existing.map((row) => row.id).filter((chunkId) => !kept.has(chunkId));
-  await db.insertInto("knowledge_chunks").values(docs.map((doc) => ({
-    id: doc.id,
-    source_kind: kind,
-    source_id: id,
-    ordinal: doc.ordinal,
-    title: doc.title,
-    text: doc.text,
-    anchor: doc.anchor,
-    content_hash: doc.hash,
-    reader_ids: JSON.stringify(doc.readerIds),
-    updated_at: now,
-    parent_key: doc.parentKey ?? null,
-    format: doc.format ?? null,
-    library_id: doc.libraryId ?? null,
-    heading: doc.heading ?? null,
-    acl_hash: createHash("sha256").update(JSON.stringify([...doc.readerIds].sort())).digest("hex"),
-    vector_fingerprint: null,
-    vector_synced_at: null,
-    vector_error: null,
-  }))).onConflict((oc) => oc.column("id").doUpdateSet((eb) => ({
-    title: eb.ref("excluded.title"),
-    text: eb.ref("excluded.text"),
-    anchor: eb.ref("excluded.anchor"),
-    content_hash: eb.ref("excluded.content_hash"),
-    reader_ids: eb.ref("excluded.reader_ids"),
-    updated_at: eb.ref("excluded.updated_at"),
-    parent_key: eb.ref("excluded.parent_key"),
-    format: eb.ref("excluded.format"),
-    library_id: eb.ref("excluded.library_id"),
-    heading: eb.ref("excluded.heading"),
-    acl_hash: eb.ref("excluded.acl_hash"),
-    vector_fingerprint: sql`case when knowledge_chunks.content_hash = excluded.content_hash then knowledge_chunks.vector_fingerprint else null end`,
-    vector_synced_at: sql`case when knowledge_chunks.content_hash = excluded.content_hash then knowledge_chunks.vector_synced_at else null end`,
-    vector_error: sql`case when knowledge_chunks.content_hash = excluded.content_hash then knowledge_chunks.vector_error else null end`,
-  }))).execute();
+  await upsertKnowledgeChunks(db, docs);
   if (removed.length) await db.deleteFrom("knowledge_chunks").where("id", "in", removed).execute();
   await db.deleteFrom("knowledge_links").where("from_kind", "=", kind).where("from_id", "=", id).where("relation", "=", "similar").execute();
   await rememberSimilar(db, kind, id, record.title, docs.map((doc) => doc.text).join("\n"), record.readers, candidateTerms);

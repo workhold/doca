@@ -14,6 +14,10 @@ on:
       - "tests/schema-reconciliation*.test.ts"
       - "tests/schema-column-alignment.test.ts"
       - "tests/search-fallback*.test.ts"
+      - "tests/search-chunk*.test.ts"
+      - "tests/search-reconciliation.test.ts"
+      - "apps/server/src/services/search/**"
+      - "packages/core/src/modules/discovery/search-*.ts"
       - "packages/core/src/modules/resources/queries.ts"
       - "tests/history-storage.test.ts"
       - "tests/history-sampling.test.ts"
@@ -70,6 +74,10 @@ on:
       - "tests/schema-reconciliation*.test.ts"
       - "tests/schema-column-alignment.test.ts"
       - "tests/search-fallback*.test.ts"
+      - "tests/search-chunk*.test.ts"
+      - "tests/search-reconciliation.test.ts"
+      - "apps/server/src/services/search/**"
+      - "packages/core/src/modules/discovery/search-*.ts"
       - "packages/core/src/modules/resources/queries.ts"
       - "tests/history-storage.test.ts"
       - "tests/history-sampling.test.ts"
@@ -156,7 +164,7 @@ jobs:
       - name: Verify search index claims, rebuilds and ranking
         env:
           DOCA_TEST_POSTGRES: postgres://postgres:isolated-test@127.0.0.1:5432/doca_test
-        run: pnpm exec vitest run tests/search-fallback*.test.ts --maxWorkers=1
+        run: pnpm exec vitest run tests/search-fallback*.test.ts tests/search-chunk-source.test.ts tests/search-chunk-lease.test.ts tests/search-chunk-sync.test.ts tests/search-reconciliation.test.ts tests/search-engine.test.ts tests/search-embeddings.test.ts tests/search-filters.test.ts --maxWorkers=1
       - name: Verify templates, history sampling and lossless upgrades
         env:
           DOCA_TEST_POSTGRES: postgres://postgres:isolated-test@127.0.0.1:5432/doca_test

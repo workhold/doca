@@ -44,7 +44,7 @@
 
 ## 搜索兜底与废弃的 Embedding 状态
 
-当前代际保留 `search_embedding_task` 和 `search_embedding_models` 的历史记录。这两张表已标记废弃，Phase 1 仍供远端 Embedding 使用，相关路径在 Phase 2 退役。`knowledge_chunks` 和 `search_settings` 新增的元数据列均可空，唯一例外是 `search_settings.rag_enabled`，新旧配置默认值均为 `0`。
+当前代际保留 `search_embedding_task` 和 `search_embedding_models` 的历史记录。两张表已标记废弃，Phase 2 的搜索运行时停止读写这两张表。AI 模型与凭据保留，管理员重选已有向量模型即可触发宿主向量化。服务端和 Web 一起升级。如需回退，请同时恢复升级前的数据库、文件卷、凭据主密钥和对应应用版本。`knowledge_chunks` 和 `search_settings` 新增的元数据列均可空，唯一例外是 `search_settings.rag_enabled`，新旧配置默认值均为 `0`。
 
 结构事务同时安装派生索引与变更队列 `search_fts_pending`。SQLite 需要 FTS5，校验虚拟表、五张附属表和来源触发器。PostgreSQL 校验当前 schema 中的生成向量列、主键、GIN 索引与触发器。普通编辑只将变更来源入队。仅首次安装或显式维护时，才从资源、文档状态、文件与已完成的提取结果全量重建。
 

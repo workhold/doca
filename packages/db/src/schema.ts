@@ -501,7 +501,7 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     rag_enabled: number;
     chunk_index_version: string | null;
   };
-  /** @deprecated Still used by the remote embedder until its Phase 2 retirement. */
+  /** @deprecated Retained for data preservation. The search runtime never reads or writes this table. */
   search_embedding_task: {
     id: string;
     operation_id: string;
@@ -520,7 +520,7 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
       | "unknown";
     updated_at: string;
   };
-  /** @deprecated Still used by the remote embedder until its Phase 2 retirement. */
+  /** @deprecated Retained for data preservation. The search runtime never reads or writes this table. */
   search_embedding_models: {
     id: string;
     endpoint: string;

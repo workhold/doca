@@ -1,3 +1,5 @@
+import type { ChunkFileResult } from "../services/search/chunk-source.js";
+import type { SearchQueryContext } from "../services/search/sources.js";
 import {
   checkUploadLimits,
   userUploadLimits,
@@ -151,10 +153,12 @@ export function registerFiles(
   runtime: StorageRuntime = storageRuntime(),
   admin?: (req: FastifyRequest) => Actor,
   indexedSearch?: (
+    actor: Actor,
     query: string,
-    fileIds: string[],
     mode: "keyword" | "ai",
-  ) => Promise<string[] | null>,
+    fileScope: Extract<SearchQueryContext, { kind: "chunks" }>["fileScope"],
+    limit: number,
+  ) => Promise<Array<ChunkFileResult & { semantic: boolean }> | null>,
 ) {
   const storage = createStorage(runtime);
   const enqueueFileSearch = (tx: DB, fileId: string) =>
@@ -852,8 +856,24 @@ export function registerFiles(
       if (!rawQuery) return { items: [] };
       const intent = searchIntent(rawQuery);
       const topic = intent.topic || rawQuery;
-      const matches = req.query.mode === "ai" ? null : fallbackSearchMatches(db, topic);
-      if (req.query.mode !== "ai" && !matches) return { items: [] };
+      const indexed = (await indexedSearch?.(
+        actor,
+        rawQuery,
+        req.query.mode ?? "keyword",
+        {
+          scope: req.query.scope,
+          ownerIds: req.query.ownerIds,
+          location: req.query.location,
+          libraryIds: req.query.libraryIds,
+        },
+        (req.query.limit ?? 30) * 3,
+      )) ?? null;
+      if (indexed && !indexed.length) return { items: [] };
+      const matched = indexed
+        ? new Map(indexed.map((item) => [item.fileId, item]))
+        : null;
+      const matches = matched ? null : fallbackSearchMatches(db, topic);
+      if (!matched && !matches) return { items: [] };
       if (matches) await syncSearchFallbackIndex(db);
       const setting = await db
         .selectFrom("file_recognition_settings")
@@ -891,6 +911,7 @@ export function registerFiles(
         query = query.where("f.owner_id", "!=", actor.id);
       if (req.query.ownerIds?.length)
         query = query.where("f.owner_id", "in", req.query.ownerIds);
+      if (matched) query = query.where("f.id", "in", [...matched.keys()]);
       if (matches)
         query = query
           .innerJoin(matches.hits, (join) =>
@@ -899,11 +920,7 @@ export function registerFiles(
           .orderBy("fts.relevance", matches.order);
       query = query.orderBy("f.updated_at", "desc");
       const rows = await query
-        .limit(
-          req.query.mode === "ai"
-            ? 1000
-            : Math.min(150, (req.query.limit ?? 30) * 5),
-        )
+        .limit(matched?.size ?? Math.min(150, (req.query.limit ?? 30) * 5))
         .execute();
       type SearchFileRow = (typeof rows)[number];
       const visible: SearchFileRow[] = [];
@@ -979,7 +996,10 @@ export function registerFiles(
       // evidence. Each storage object can have several visible locations.
       const pending = new Map<string, SearchFileRow[]>();
       for (const row of visible) {
-        if (textMentionsTopic(fileText(row), topic)) continue;
+        if (
+          (matched?.get(row.id)?.semantic && !intent.requireEvidence) ||
+          textMentionsTopic(fileText(row), topic)
+        ) continue;
         const group = pending.get(row.storage_object_id) ?? [];
         group.push(row);
         pending.set(row.storage_object_id, group);
@@ -1003,18 +1023,9 @@ export function registerFiles(
         }
       }
       const candidates = visible.filter((row) => !excluded.has(row.id));
-      const rankedIds =
-        req.query.mode === "ai" && indexedSearch
-          ? await indexedSearch(
-              topic,
-              candidates.map((row) => row.id),
-              "ai",
-            )
-          : null;
-      const rank =
-        rankedIds !== null
-          ? new Map(rankedIds.map((id, index) => [id, index]))
-          : null;
+      const rank = indexed
+        ? new Map(indexed.map((item, i) => [item.fileId, i]))
+        : null;
       if (rank)
         candidates.sort(
           (a, b) =>
@@ -1148,6 +1159,7 @@ export function registerFiles(
         const preferredDescription =
           row.ai_description_override ?? row.ai_description;
         const preferredName = row.name;
+        const hit = matched?.get(row.id);
         items.push({
           storageObjectId,
           id: row.id,
@@ -1158,6 +1170,9 @@ export function registerFiles(
           parentId: row.parent_id,
           updatedAt: row.updated_at,
           description: preferredDescription,
+          ...(hit?.objectId === storageObjectId
+            ? { matchedAnchor: hit.matchedAnchor, matchedHeading: hit.matchedHeading }
+            : {}),
           locations,
         });
         if (items.length >= (req.query.limit ?? 30)) break;

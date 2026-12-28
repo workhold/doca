@@ -1,3 +1,5 @@
+import { createChunkMeili } from "./fixtures/chunk-meili.js";
+import { chunkSearchSource } from "../apps/server/src/services/search/chunk-source.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,13 +41,14 @@ it("retains all core search sources after the production plugin composition star
       registrations.mock.calls.map(([source]) => source.descriptor),
     ).toEqual(
       expect.arrayContaining([
+        chunkSearchSource,
         documentSearchSource,
         fileSearchSource,
         knowledgeSearchSource,
       ]),
     );
     const registry = registrations.mock.contexts[0] as SearchSourceRegistry;
-    expect(registry.size).toBe(3);
+    expect(registry.size).toBe(4);
     expect(registry.get(documentSearchSource)).toBeDefined();
     await app.close();
     app = undefined;
@@ -97,10 +100,8 @@ it("keeps core sources registered until in-flight search work stops during app c
     .spyOn(searchRoutes, "registerSearch")
     .mockImplementation(async (...parameters) => {
       service = await registerSearch(...parameters);
-      const upsert = service.searchHost.upsertProjections.bind(
-        service.searchHost,
-      );
-      vi.spyOn(service.searchHost, "upsertProjections").mockImplementation(
+      const upsert = service.searchHost.rebuild.bind(service.searchHost);
+      vi.spyOn(service.searchHost, "rebuild").mockImplementation(
         async (request) => {
           started();
           await resume;
@@ -124,13 +125,7 @@ it("keeps core sources registered until in-flight search work stops during app c
       },
       search: {
         allowedOrigins: ["http://127.0.0.1:7700"],
-        fetch: async () =>
-          Response.json({
-            taskUid: 1,
-            status: "succeeded",
-            results: [],
-            total: 0,
-          }),
+        fetch: createChunkMeili().fetch,
       },
       pluginDirectory: join(directory, "plugins"),
     });

@@ -67,9 +67,13 @@
 
 ## 検索
 
-`GET /search/documents` 現在読み取り可能な文書の検索。キーワードモードは通知とともにデータベースに切り替わる場合があります。ベクトルモードではMeilisearchとモデルが利用可能である必要があります。結果は現在のアクセス状況を再確認します。インデックスの含め方には許可はありません。
+仕様 112 の第 2 段階では、サーバーと Web クライアントを同時に更新します。`GET /search/documents` と `GET /files/search` は各結果のアクセス権を再確認します。チャンクに一致した項目には `matchedHeading` と `matchedAnchor` が付くことがあります。ハイブリッド検索では文字列が一致しなくても同義語を検索できます。Meilisearch が利用できないときや再構築中は、データベースの全文検索でキーワードを検索します。ベクトルを利用できない場合、ファイルはキーワード検索に切り替わり、文書検索で `mode=ai` を明示すると HTTP 503 が返ります。
 
-行政機関が使用する `GET/PUT /admin/search`, `POST /admin/search/reindex`, `POST /admin/search/reconcile`, `/admin/search/embeddings`, `/admin/search/embeddings/status`、そして `/admin/search/relevance`202番の設定結果は、キューに入っていることを意味し、クエリタスクが完了したことを示します。モデルや認証情報の変更には、設定を再適用する必要があります。画像認識ポリシーは現在、設定のみを保存するものであり、有効にすると検索用のOCRパイプラインが動作しなくなります。
+`GET /admin/search` は `capabilities` 内の `ready` と `version` または `error`、および `indexing`、`lastError`、`embedding.status` を返します。Meilisearch は機能確認に合格する必要があります。`PUT /admin/search` で設定を保存し、`POST /admin/search/reindex` で再構築、`POST /admin/search/reconcile` で照合、`PUT /admin/search/relevance` で関連度のしきい値を設定します。画像認識の設定は OCR を実行しません。
+
+`GET /admin/search/embeddings` は秘密情報を除いたモデルの候補と、選択した `modelId`、`generation`、`aiRevision`、`minScore` を返します。更新後は既存モデルを選択し直してください。`PUT /admin/search/embeddings` が受け付けるのは `{generation, aiRevision, modelId}` のみです。`modelId` を `null` にするとキーワード検索のみに切り替わります。保存後は新しい世代と選択結果を返し、再構築を要求します。設定のリビジョンが古い場合や再構築中は HTTP 409 が返ります。従来のリモート埋め込みテンプレート、削除 API、タスクのポーリングは廃止されました。
+
+Doca はチャンクと検索語を選択したモデルに送り、`userProvided` で Meilisearch にベクトルを渡します。呼び出しごとに `ai.call` ポリシーが適用されます。索引作成の利用量は `site:search-index`、検索の利用量は要求者に記録されます。キャッシュにヒットするとモデルを呼び出しません。
 
 <a id="files-and-storage"></a>
 

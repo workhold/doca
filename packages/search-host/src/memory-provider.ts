@@ -17,6 +17,11 @@ interface MemoryIndex {
 
 export interface InMemorySearchProviderOptions {
   readonly now?: () => Date;
+  /** Evaluate the source's filter expressions without assuming an engine dialect. */
+  readonly filter?: (
+    projection: SearchProjection,
+    filter: readonly string[],
+  ) => boolean;
 }
 
 function copyProjection(projection: SearchProjection): SearchProjection {
@@ -49,8 +54,10 @@ export class InMemorySearchProvider implements SearchProvider {
   readonly #tombstones = new Map<string, Map<string, SearchTombstone>>();
   readonly #queryFailures = new Map<string, unknown>();
   readonly #now: () => Date;
+  readonly #filter: InMemorySearchProviderOptions["filter"];
 
   constructor(options: InMemorySearchProviderOptions = {}) {
+    this.#filter = options.filter;
     this.#now = options.now ?? (() => new Date());
   }
 
@@ -88,10 +95,7 @@ export class InMemorySearchProvider implements SearchProvider {
     return this.#aliases.get(alias);
   }
 
-  async swapAlias(
-    alias: string,
-    indexName: string,
-  ): Promise<SearchAliasSwap> {
+  async swapAlias(alias: string, indexName: string): Promise<SearchAliasSwap> {
     if (!this.#indices.has(indexName))
       throw new Error(`Search index does not exist: ${indexName}`);
     const previous = this.#aliases.get(alias);
@@ -132,9 +136,15 @@ export class InMemorySearchProvider implements SearchProvider {
     const candidates = request.candidateIds
       ? new Set(request.candidateIds)
       : undefined;
+    if (request.filter?.length && !this.#filter)
+      throw new Error("No in-memory filter evaluator configured");
+    if (request.vector)
+      throw new Error("In-memory search does not support vectors");
     const hits: SearchProviderHit[] = [];
     for (const projection of index.documents.values()) {
       if (candidates && !candidates.has(projection.id)) continue;
+      if (request.filter?.length && !this.#filter!(projection, request.filter))
+        continue;
       const text = projection.text.normalize("NFKC").toLowerCase();
       const score =
         terms.length === 0
@@ -146,9 +156,21 @@ export class InMemorySearchProvider implements SearchProvider {
       (left, right) =>
         right.score - left.score || compareText(left.id, right.id),
     );
-    return request.limit === undefined
-      ? ranked
-      : ranked.slice(0, request.limit);
+    const seen = new Set<unknown>();
+    const { distinct, offset = 0, limit } = request;
+    const results = distinct
+      ? ranked.filter(({ id }) => {
+          const key = index.documents.get(id)?.metadata?.[distinct];
+          if (key == null) return true;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+      : ranked;
+    return results.slice(
+      offset,
+      limit === undefined ? undefined : offset + limit,
+    );
   }
 
   async putTombstones(tombstones: readonly SearchTombstone[]): Promise<void> {

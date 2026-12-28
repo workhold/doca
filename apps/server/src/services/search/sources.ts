@@ -37,6 +37,25 @@ type ResourceSearchQuery = Parameters<
 >[1];
 
 export type SearchQueryContext =
+  | {
+      readonly kind: "chunks";
+      readonly sourceKind: "document" | "file";
+      readonly actor: Actor;
+      readonly scoped?: ResourceSearchQuery;
+      readonly allowedFileIds?: readonly string[];
+      readonly fileScope?: {
+        readonly ownerIds?: readonly string[];
+        readonly libraryIds?: readonly string[];
+        readonly location?: string;
+        readonly scope?: string;
+      };
+      readonly retrievalQuery: string;
+      readonly highlight?: string;
+      readonly vector?: readonly number[];
+      readonly minScore?: number;
+      readonly limit?: number;
+      readonly chunkResults?: boolean;
+    }
   | { readonly kind: "plugin"; readonly principalId: string; readonly signal?: AbortSignal }
   | {
       readonly kind: "documents";
@@ -74,7 +93,7 @@ const defaultFileSearchGroups: FilePolicyGroup[] = [
   "other",
 ];
 
-function filePolicyGroup(mime: string): FilePolicyGroup {
+export function filePolicyGroup(mime: string): FilePolicyGroup {
   return mime.startsWith("image/")
     ? "image"
     : mime === "application/pdf"
@@ -150,7 +169,7 @@ export function fileItemProjection(row: {
   };
 }
 
-async function fileSearchGroups(db: DB): Promise<Set<FilePolicyGroup>> {
+export async function fileSearchGroups(db: DB): Promise<Set<FilePolicyGroup>> {
   const setting = await db
     .selectFrom("file_recognition_settings")
     .select("config")
@@ -218,7 +237,7 @@ export async function documentProjectionForId(
     : undefined;
 }
 
-async function scopedDocuments(
+export async function scopedDocuments(
   db: DB,
   actor: Actor,
   scoped: ResourceSearchQuery,

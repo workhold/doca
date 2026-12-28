@@ -52,8 +52,15 @@
 ### 3. `SearchHost` 扩展与原子切换
 - 在 [packages/search-host/src/types.ts](../../packages/search-host/src/types.ts) 中为 `SearchProviderQuery` 增加可选字段：`filter`、`distinct`、`vector`、`offset`（与过取上限配合）。
 - 新增统一 `chunkSearchSource`（独立 descriptor、schemaVersion 与 alias），`MeilisearchSearchProvider` 统一使用标准字符串数组 `filterableAttributes`（含 `parent_key`、`source_kind`、`format`、`library_id`、`owner_id`、`reader_ids`、`updated_at_ts`）。
-- 索引全量重建写入新版本物理索引，完成后通过 `swapAlias` 原子切流；失败时旧 alias 与数据保持不变。
+- 索引全量重建写入带随机标识的物理索引，完成后通过 `swapAlias` 原子切流。切换前失败保留原 alias。切换应答丢失或切换后数量不符时保留可能承载上版的索引，继续用数据库全文检索，等待重试。
 - 查询执行“正向 `reader_ids` 预过滤 → 过取 Top-K → 批量实时 `authorize()` → 不足一页继续拉取下一批”闭环，彻底移除 1,000 篇 `candidateIds` 硬限制。
+
+#### Phase 2 实施细节
+
+- 宿主沿用模块挂载的来源注册判断文档与文件是否可用。内置投影只写 `doca.documents/chunks`，其他插件仍有自己的索引。重建租约每 30 秒续期。写入和切换前复核租约、连接代次和模型指纹，远端返回成功后再按正文哈希记录向量回执。
+- `search` 和 `search-file` 事件与知识分块回调按来源合并成 `search-chunk` 任务，静默 2 秒再同步。周期对账只取远端元数据，完整分页后以本地当前权限、内容、锚点和向量指纹核对。`search-repair` 等待已存在的来源任务，避免在编辑期间提前调用模型。
+- 查询每批默认 100 个候选，同一来源最多检查 10,000 个候选和 128 页，重复页提前结束。宿主只返回当前有权读取的结果和锚点。分页用额外一项授权结果计算 `nextOffset`，`total` 仅统计已确认的结果，避免暴露索引的全局命中数。显式 AI 文档搜索在向量不可用时提示 503，自动模式和文件搜索可回退关键词。明确要求附件证据的请求仍须满足文件证据约束。
+- 内置文档和文件的搜索索引与授权属于 Doca 宿主。使用已有 `document_states.text` 和文件提取结果，不修改编辑器的模型、选区或持久化协议。
 
 ### 4. 宿主 `userProvided` Embedding、Rerank 与独立 `RagService`
 - 宿主在后台队列通过编辑静默防抖 + `vector_fingerprint = sha256(modelFingerprint + content_hash)` 增量调用已配置 Embedding 模型（兼容 OpenAI、豆包多模态及内网 Ollama/vLLM 代理），写入原始 AI 用量记录，以小批次提交 `_vectors: { default: { embeddings, regenerate: false } }`。

@@ -210,9 +210,9 @@ const fileSchemaStatements = [
 const searchSchemaStatements = [
   `CREATE TABLE IF NOT EXISTS "search_reconciliation" ("id" varchar(16) primary key, "generation" integer not null, "round_id" varchar(36) not null, "phase" varchar(16) not null, "cursor" text not null, "remote_offset" integer not null, "scanned" integer not null, "differences" integer not null, "started_at" varchar(32), "checked_at" varchar(32), "completed_at" varchar(32), "next_at" varchar(32) not null, "lease_token" varchar(36), "lease_until" varchar(32), "last_error" text);`,
   `CREATE TABLE IF NOT EXISTS "search_reconcile_entries" ("id" varchar(512) primary key, "round_id" varchar(36) not null, "content_hash" varchar(64), "pending" integer default 0 not null);`,
-  // @deprecated Still used by the remote embedder until its Phase 2 retirement.
+  // @deprecated Retained for data preservation. The search runtime never reads or writes this table.
   `CREATE TABLE IF NOT EXISTS "search_embedding_task" ("id" text primary key, "operation_id" text not null, "endpoint" text not null, "index_name" text not null, "embedder_name" text not null, "task_uid" bigint, "status" text not null, "updated_at" text not null);`,
-  // @deprecated Still used by the remote embedder until its Phase 2 retirement.
+  // @deprecated Retained for data preservation. The search runtime never reads or writes this table.
   `CREATE TABLE IF NOT EXISTS "search_embedding_models" ("id" text primary key, "endpoint" text not null, "index_name" text not null, "embedder_name" text not null, "model_id" text not null, "fingerprint" text not null, "operation_id" text not null, "applied" integer default 0 not null, "document_template" text, "document_template_max_bytes" integer, "applied_at" text);`,
 ];
 

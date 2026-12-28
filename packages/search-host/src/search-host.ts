@@ -13,6 +13,7 @@ import type {
   SearchProjection,
   SearchProvider,
   SearchProviderHit,
+  SearchProviderQuery,
   SearchResultItem,
   SearchSource,
   SearchSourceDescriptor,
@@ -38,6 +39,8 @@ export interface SearchRebuildRequest<TContext> {
   readonly context: TContext;
   readonly version?: string;
   readonly retainPrevious?: boolean;
+  /** Recheck external leases or source configuration before publishing the new snapshot. */
+  readonly beforeSwap?: () => Promise<void>;
   readonly signal?: AbortSignal;
 }
 
@@ -152,6 +155,30 @@ function hydrationMap(
   return values;
 }
 
+function pageHits(
+  raw: readonly SearchProviderHit[],
+  seen: Set<string>,
+): SearchProviderHit[] {
+  const byId = new Map<string, number>();
+  for (const hit of raw) {
+    if (
+      typeof hit.id !== "string" ||
+      hit.id.trim().length === 0 ||
+      !Number.isFinite(hit.score)
+    )
+      throw new TypeError("Search provider returned an invalid hit");
+    if (seen.has(hit.id)) continue;
+    byId.set(hit.id, Math.max(byId.get(hit.id) ?? -Infinity, hit.score));
+  }
+  for (const id of byId.keys()) seen.add(id);
+  return [...byId.entries()]
+    .map(([id, score]) => ({ id, score }))
+    .sort(
+      (left, right) =>
+        right.score - left.score || compareText(left.id, right.id),
+    );
+}
+
 function abortError(): Error {
   const error = new Error("Search rebuild was aborted");
   error.name = "AbortError";
@@ -165,7 +192,6 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
   readonly #now: () => Date;
   readonly #rebuildBatchSize: number;
   readonly #locks = new Map<string, Promise<void>>();
-  #sequence = 0;
 
   constructor(provider: SearchProvider, options: SearchHostOptions<TContext>) {
     this.#provider = provider;
@@ -239,6 +265,7 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
       const indexName = names.version(version);
       let created = false;
       let published = false;
+      let switching = false;
       try {
         await this.#provider.createIndex(indexName, source.descriptor);
         created = true;
@@ -271,10 +298,10 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
             indexName,
             tombstones.map((tombstone) => tombstone.documentId),
           );
-        const switched = await this.#provider.swapAlias(
-          names.alias,
-          indexName,
-        );
+        await request.beforeSwap?.();
+        if (request.signal?.aborted) throw abortError();
+        switching = true;
+        const switched = await this.#provider.swapAlias(names.alias, indexName);
         published = true;
         if (
           switched.previousIndex &&
@@ -289,7 +316,10 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
           projectionCount: count,
         };
       } catch (error) {
-        if (created && !published) await this.#provider.deleteIndex(indexName);
+        // A lost swap acknowledgement can leave the old active index at
+        // indexName. Preserve it when the caller has requested retention.
+        if (created && !published && !(switching && request.retainPrevious))
+          await this.#provider.deleteIndex(indexName);
         throw error;
       }
     });
@@ -309,10 +339,7 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
           `Search index ${request.indexName} belongs to a different source or schema`,
         );
       const alias = searchIndexNames(source.descriptor, this.#namespace).alias;
-      const switched = await this.#provider.swapAlias(
-        alias,
-        request.indexName,
-      );
+      const switched = await this.#provider.swapAlias(alias, request.indexName);
       if (
         request.deletePrevious &&
         switched.previousIndex &&
@@ -383,7 +410,9 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
         searchSourceKey(left.source),
         searchSourceKey(right.source),
       );
-      return sourceOrder || compareText(left.id, right.id);
+      // pageHits already breaks ties within each page. Stable sorting keeps
+      // equal-score hits from a later page from displacing earlier results.
+      return sourceOrder;
     });
     return {
       items: ranked.slice(offset, offset + limit) as SearchResultItem<TValue>[],
@@ -411,7 +440,7 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
       failure: { source: descriptor, stage, error },
     });
     const names = searchIndexNames(descriptor, this.#namespace);
-    let providerQuery;
+    let providerQuery: SearchProviderQuery | null;
     try {
       providerQuery = source.prepareQuery
         ? await source.prepareQuery({
@@ -420,13 +449,7 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
           })
         : { query: request.query };
       if (providerQuery === null) return { values: [] };
-      if (
-        providerQuery.limit !== undefined &&
-        (!Number.isSafeInteger(providerQuery.limit) || providerQuery.limit < 0)
-      )
-        throw new RangeError(
-          "Search provider query limit must be a non-negative safe integer",
-        );
+      validatePagination(providerQuery.offset ?? 0, providerQuery.limit ?? 0);
     } catch (error) {
       return fail("prepare", error);
     }
@@ -443,78 +466,74 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
       return fail("index", error);
     }
 
-    let hits: readonly SearchProviderHit[];
+    const values: RankedValue[] = [];
+    const seen = new Set<string>();
+    const pageSize = Math.min(providerQuery.limit ?? 100, 256);
+    const target = (request.offset ?? 0) + (request.limit ?? 20);
+    let offset = providerQuery.offset ?? 0;
+    let stage: SearchFailureStage = "query";
     try {
-      const raw = await this.#provider.queryIndex(indexName, providerQuery);
       const scopedCandidates = providerQuery.candidateIds
         ? new Set(compactIds(providerQuery.candidateIds))
         : undefined;
-      const byId = new Map<string, number>();
-      for (const hit of raw) {
-        if (
-          typeof hit.id !== "string" ||
-          hit.id.trim().length === 0 ||
-          !Number.isFinite(hit.score)
-        )
-          throw new TypeError("Search provider returned an invalid hit");
-        if (scopedCandidates && !scopedCandidates.has(hit.id)) continue;
-        byId.set(hit.id, Math.max(byId.get(hit.id) ?? -Infinity, hit.score));
-      }
-      hits = [...byId.entries()]
-        .map(([id, score]) => ({ id, score }))
-        .sort(
-          (left, right) =>
-            right.score - left.score || compareText(left.id, right.id),
+      // Overfetch is opt-in. A provider may repeat a page or deliver a moving
+      // result set, so bound both the number of round trips and the raw depth.
+      for (let page = 0; page < 128; page++) {
+        stage = "query";
+        const take = Math.min(pageSize, 10000 - offset);
+        if (providerQuery.overfetch && (take <= 0 || values.length >= target))
+          break;
+        const raw = await this.#provider.queryIndex(
+          indexName,
+          providerQuery.overfetch
+            ? { ...providerQuery, offset, limit: take }
+            : providerQuery,
         );
+        if (providerQuery.overfetch && raw.length > take)
+          throw new Error("Search provider exceeded requested page size");
+        const hits = pageHits(raw, seen);
+        if (!hits.length) break;
+        const candidates = scopedCandidates
+          ? hits.filter((hit) => scopedCandidates.has(hit.id))
+          : hits;
+        if (candidates.length) {
+          stage = "authorize";
+          const allowed = new Set(
+            await source.authorize({
+              context: request.context,
+              query: request.query,
+              candidateIds: candidates.map((hit) => hit.id),
+            }),
+          );
+          const authorized = candidates.filter((hit) => allowed.has(hit.id));
+          if (authorized.length) {
+            stage = "hydrate";
+            const hydration = hydrationMap(
+              await source.hydrate({
+                context: request.context,
+                query: request.query,
+                ids: authorized.map((hit) => hit.id),
+              }),
+            );
+            for (const hit of authorized) {
+              if (!hydration.has(hit.id)) continue;
+              values.push({
+                id: hit.id,
+                key: searchSourceKey(descriptor),
+                rawScore: hit.score,
+                source: descriptor,
+                value: hydration.get(hit.id),
+              });
+            }
+          }
+        }
+        if (!providerQuery.overfetch || raw.length < take) break;
+        offset += raw.length;
+      }
+      return { values };
     } catch (error) {
-      return fail("query", error);
-    }
-
-    let authorized: readonly SearchProviderHit[];
-    try {
-      const candidateIds = hits.map((hit) => hit.id);
-      const candidates = new Set(candidateIds);
-      const allowed = new Set(
-        await source.authorize({
-          context: request.context,
-          query: request.query,
-          candidateIds,
-        }),
-      );
-      authorized = hits.filter(
-        (hit) => candidates.has(hit.id) && allowed.has(hit.id),
-      );
-    } catch (error) {
-      return fail("authorize", error);
-    }
-
-    try {
-      const ids = authorized.map((hit) => hit.id);
-      const hydration = hydrationMap(
-        await source.hydrate({
-          context: request.context,
-          query: request.query,
-          ids,
-        }),
-      );
-      const key = searchSourceKey(descriptor);
-      return {
-        values: authorized.flatMap((hit): RankedValue[] =>
-          hydration.has(hit.id)
-            ? [
-                {
-                  id: hit.id,
-                  key,
-                  rawScore: hit.score,
-                  source: descriptor,
-                  value: hydration.get(hit.id),
-                },
-              ]
-            : [],
-        ),
-      };
-    } catch (error) {
-      return fail("hydrate", error);
+      // A later ACL or hydration failure invalidates this source's entire page.
+      return fail(stage, error);
     }
   }
 
@@ -538,10 +557,8 @@ class DefaultSearchHost<TContext> implements SearchHost<TContext> {
   }
 
   #nextVersion(prefix: string): string {
-    this.#sequence++;
-    return `${prefix}-${this.#now().getTime().toString(36)}-${this.#sequence.toString(
-      36,
-    )}`;
+    // A per-process counter can collide across replicas started together.
+    return `${prefix}-${this.#now().getTime().toString(36)}-${crypto.randomUUID()}`;
   }
 
   async #exclusive<T>(key: string, action: () => Promise<T>): Promise<T> {

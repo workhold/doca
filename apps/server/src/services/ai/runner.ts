@@ -434,6 +434,7 @@ export function createAIRunner(
       query: string,
       fileIds: string[],
       mode: "keyword" | "ai",
+      actor: Actor,
     ) => Promise<string[] | null>;
     webFetch?: typeof fetch;
     imageFetch?: typeof fetch;
@@ -4673,6 +4674,7 @@ export function createAIRunner(
                 query,
                 visible.map((row) => row.id),
                 "ai",
+                actor,
               )
             : null;
           const topic = searchIntent(query).topic || query;
