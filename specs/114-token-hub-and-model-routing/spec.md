@@ -1,9 +1,9 @@
 # Feature Specification: Doca Token Hub and model routing
 
 **Level**: full
-**Status**: draft
+**Status**: accepted
 **Created**: 2026-12-28
-**Decision**: Document the proposed host-owned model pool and capability-slot routing before any implementation. This record does not authorize schema changes, credential migration, provider activation or deployment.
+**Decision**: The owner approved documenting the proposed host-owned model pool and capability-slot routing before implementation. This acceptance covers scope and direction only. It does not authorize schema changes, credential migration, provider activation or deployment.
 
 ## Scope
 
