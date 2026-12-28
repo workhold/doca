@@ -3,74 +3,73 @@
 **Level**: full
 **Status**: accepted
 **Created**: 2026-12-27
-**Decision**: The owner proposed using real Codex for the second runtime and prioritizing an administrator's choice for the whole team. This updates the planning baseline from [PR 316](https://github.com/workhold/doca/pull/316). Acceptance concerns direction only. Implementation, compatibility, external processing and rollout remain separate decisions.
-
-**Implementation decision (after PR 317)**: The owner authorized PR A only, covering the default assistant, host lifecycle, registry and parity tests. PR B, PR C and compatibility decisions remain open.
+**Decision**: PR A established the Doca-owned Mastra runtime lifecycle and private registry contract. The former PR B/C plan for a hosted local Codex process is retired. Future assistant replacement uses an administrator-controlled application-store plugin and `ExternalAssistantRuntime`. Installation, trust, persisted routing and external processing remain proposed and require their own implementation and compatibility approvals.
 
 ## Scope
 
-A site administrator can change which assistant handles **new team conversations** without restarting Doca or asking each member to configure an agent. A member sees the active assistant, its limits and where their question and selected material will go. Their own account and resource permissions always apply.
+Doca keeps Mastra as the official default assistant. A site administrator may later install, enable, disable and select a third-party team assistant from an application store. The selected assistant handles new ordinary team conversations after readiness checks. Existing conversations and jobs retain their recorded assistant binding. An administrator can switch back to Mastra or disable the external assistant without silently rerouting a running turn.
 
-P1 offers two preconfigured choices. Mastra (`default.doca-assistant`) remains the initial full assistant. Hosted Codex answers questions about explicitly selected documents and cannot edit them. The administrator can switch back. Changing the default leaves existing conversations and their jobs with the original assistant. Disabling an assistant stops its use. Neither action silently reroutes a turn.
+A third-party assistant is an application-store plugin that declares an immutable manifest, supported runtime contract, capabilities, tool namespaces, model requirements, external endpoint and readiness checks. The host communicates through a standard external streaming single-turn protocol. The host owns actor identity, resource authorization, tool gateway, cancellation, revocation fencing, citation verification, audit and usage facts.
 
-This is the product goal for P1. [SDD 109](../109-assistant-runtime-contract/spec.md) isolated Mastra imports, but Doca 0.3.39 at [143a0c11](https://github.com/workhold/doca/commit/143a0c11d62c8d7fd43935f37af348f3288eed3e) still delegates both execution paths to one runner. The earlier plan to build a separate TypeScript question-answering assistant is retired. Codex itself must demonstrate substitution through the existing chat service.
+The allowed assistant tools are `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read`, each with explicit host-side authorization. The external assistant cannot import Doca source, access the database, receive a bearer token, or choose a broader scope from model output. When a site model is reused, the runtime obtains a short-lived restricted credential through the future Token Hub contract in [SDD 114](../114-token-hub-and-model-routing/spec.md).
 
-| Delivery | Independently reviewable outcome |
-| --- | --- |
-| PR A · Host lifecycle | The default assistant keeps its behavior. Doca owns execution authority, delivery and the assistant registry. |
-| PR B · Real Codex, read only | An isolated Doca installation uses Codex to search, read and cite authorized documents through a real queued turn. Team activation stays off. |
-| PR C · Team switching and recovery | An admin changes the site default and switches back live. Conversation and job bindings survive restarts. Stale clients, revocation and corrupt records fail safely. |
+Personal application-store entries do not include assistant replacement. Members and external agents use the standard [MCP service](../../docs/mcp.md) and its explicit grants. The existing PR A Mastra lifecycle, registry, memory, delivery and MCP separation remain in scope and remain the current implementation baseline.
 
-“Team” uses the existing site administration boundary. P1 adds no organization hierarchy, personal assistant selector, member credential store or dynamic package installer. Members can already use their own local agents through [MCP](../../docs/mcp.md). Revisit personal in-product assistants only if teams need simultaneous different assistants inside Doca. This prioritization is a product hypothesis, with no usage-frequency claim.
+### Exclusions
 
-Ordinary Doca chat is in scope. Browser-restricted chat stays on Mastra. Independent MCP, document suggestions, standalone image tasks and knowledge-book jobs retain their entry rules. Codex writes, remote desktop dispatch, untrusted extensions and a new memory engine are out of scope.
+- No hosted Codex CLI, App Server process, Codex adapter or Codex-specific checkpoint is planned.
+- No personal assistant selector, personal model-key storage or personal assistant installation is planned.
+- No trusted in-process plugin sandbox is implied by an application-store manifest. Runtime isolation, endpoint allowlists and package trust must be explicit.
+- No change to editor packages, document formats or MCP grants is part of this design revision.
+- No assistant package is installed or deployed by this documentation change.
 
-## User Scenarios & Testing
+## User scenarios and testing
 
-### US1 · Keep the default assistant predictable (Priority: P1)
+### US1 · Keep Mastra predictable
 
-1. A member requests a document in a Mastra conversation. Chat approvals, refusals, background waits, image review and delivery still work. A local agent using its own MCP grant continues independently.
-2. On cancellation, revocation or shutdown during a claim, the old worker loses authority to call tools or deliver a late answer. Committed work and actual usage remain accounted for.
+The default assistant continues to handle ordinary chat through the existing host lifecycle. A cancellation, revocation or shutdown prevents late tools, writes, delivery and usage settlement from an invalid attempt. MCP remains independent.
 
-### US2 · Answer from selected evidence with Codex (Priority: P1)
+### US2 · Install a team assistant safely
 
-1. A member asks which problems recurred in two selected retrospectives. Codex chooses the allowed search and read tools. Doca shows progress, checks the citations and stores a single answer that the member can reopen.
-2. A missing selection asks for material. No matches produce an insufficient-evidence answer. A delete request is declined. No case delegates to another assistant or expands the search to all documents.
-3. A second member cannot retrieve the first member's documents, history, tools or process state. Revocation between search and delivery blocks further disclosure. An unavailable Codex reports the problem without falling back.
+An administrator reviews a manifest, endpoint, capabilities, model destination and readiness result, then installs or enables an assistant. A member sees the active assistant and externalization notice before sending. A denied tool, changed permission or revoked resource fails closed.
 
-### US3 · Switch the team default and recover the original task (Priority: P1)
+### US3 · Switch and recover
 
-1. The administrator checks Codex readiness, sees the read-only limitation and data destination, and saves it as the default. Members on two servers see Codex in new conversations. An open Mastra conversation, even an empty saved one, keeps Mastra. Switching back has the same rule in reverse.
-2. A member comes online with an unsent draft after the switch. Doca preserves the text and selections and obtains confirmation before sending to a changed destination. A stale administrator cannot overwrite a newer decision.
-3. A worker restarts after the default changes. Retries, approvals, dependency wakes and resends preserve original ownership. An emergency disable blocks further use and late callbacks. History remains readable under its normal permissions.
-4. On upgrade, valid historical chats retain Mastra. One corrupt record cannot stop the next conversation, hide healthy history or grant access.
+An administrator changes the team default on two instances. New conversations use the committed selection, while existing sessions, empty sessions and queued jobs retain their original binding. A stale save conflicts. Disabling an assistant stops new calls and late delivery without transferring the conversation to another runtime.
+
+### US4 · Keep personal agents on MCP
+
+A member's external agent uses a manually granted MCP service. The application store does not expose a personal assistant replacement control, and an assistant plugin cannot inherit MCP grants.
 
 ## Acceptance
 
-- **AC-001**: Each instance admits its own enabled, compatible assistants, rejects duplicate and invalid registrations and releases each registration once. Mastra is the initial default. Only explicitly prepared, healthy assistants are selectable. A missing or disabled selection causes an explicit failure.
-- **AC-002**: The host enforces one active turn per conversation and the existing concurrency bound. Cancellation, lease loss, revocation and shutdown during a claim prevent further unauthorized work, including late progress, writes and delivery.
-- **AC-003**: Default chat preserves approval, refusal, continuation, review, image and attachment behavior. Only the host can publish a pause or completion. Each successful job yields one visible answer and one logical terminal event, even after a failed delivery attempt. A partial save cannot create a usable orphan answer.
-- **AC-004**: Existing MCP grants, task ownership and audit survive changes to chat registration. Chat never borrows MCP authority. Browser and plugin entry constraints remain effective. A contribution cannot replace the runtime or grant itself approval.
-- **AC-005**: A real Codex process completes a queued Doca turn with search, paged reads, progress, verifiable citations and history, without invoking the default planning or review loop. No evidence yields an explicit insufficient-evidence answer.
-- **AC-006**: Only the two authorized read operations are available to that assistant. Empty selection, denied retrieval, revoked access, forged identifiers and write requests yield no out-of-scope data or change to user content, revisions, files or grants, including on direct invocation and resume.
-- **AC-007**: Both assistants use an admitted Doca model under the proposed P1 integration. Every actual provider attempt retains its own host usage record, including failed and cancelled attempts. Replaying delivery adds no charge. Uncertain usage stays distinguishable from zero.
-- **AC-008**: Each new chat job, including browser jobs, has one immutable server-selected binding. Duplicate sends preserve request identity and conflicts. Explicit retries inherit the original assistant and recheck authority. Clients cannot supply trusted routing or state.
-- **AC-009**: Only an owned, supported, safe checkpoint can resume. After a real process restart or default change, queued work, retries, approval and dependency wakes use the original assistant or stop explicitly. No replay of unresolved paid requests or writes is automatic.
-- **AC-010**: Malformed input, result or checkpoint data is isolated per job during scheduling, recovery, shutdown and user-facing reads. Healthy work proceeds, damaged evidence remains available for diagnosis and no invalid approval expands access.
-- **AC-011**: Verified historical chat formats retain their original default and data without a manual inventory or backfill. Unknown formats stop safely. Historical and independent MCP work stay outside chat. Upgrade and recovery demonstrations prevent an old worker from consuming bound jobs.
-- **AC-012**: Only a site administrator can change the default. Two competing saves at one revision yield one winner and one conflict. A failed readiness check preserves the previous default. Each successful decision is audited without secrets.
-- **AC-013**: Without a restart, new ordinary conversations on two instances use the committed default in both switch directions. Existing sessions, including empty ones, and queued or waiting work keep their original assistant. Disabling it stops new work, calls and late delivery without transferring history.
-- **AC-014**: Members see assistant identity, read-only capability and destination before sending. Stale pages, offline drafts, plugin launches and incompatible clients cannot silently send to a changed destination or choose another runtime. A rejected send preserves the pending content.
-- **AC-015**: Real Codex sessions for two members share no private state or ambient credentials. Unapproved commands, resources, network destinations and tool callbacks are denied. Cancellation, timeout, disable and process failure leave no usable authority or orphan child.
+- **AC-001**: PR A's registry, Mastra default, lifecycle, cancellation, delivery and MCP separation continue to pass their existing isolated tests.
+- **AC-002**: A valid external manifest declares a nonblank ID, version, contract range, capabilities, endpoint, tool namespaces, model requirements and deployment mode. Invalid, duplicate, incompatible or untrusted packages are rejected without executing package code.
+- **AC-003**: Only a site administrator can install, enable, disable or select a team assistant. The personal application store filters assistant replacement entries for members.
+- **AC-004**: Readiness checks validate endpoint allowlists, protocol version, declared capabilities, model slot availability and host tool compatibility. A failed check leaves the previous selection unchanged.
+- **AC-005**: The host exposes only the five approved read and retrieval tools after current actor and resource ACL checks. Discovery and invocation use the same allowlist, and every returned reference is rechecked before delivery.
+- **AC-006**: The external stream supports one request, progress or text deltas, tool requests through the host gateway, cited references, a terminal result, bounded errors and cancellation. Malformed events, unknown tools and late events fail closed.
+- **AC-007**: Cancellation, timeout, revocation, disable and endpoint failure fence further external calls and delivery. No stale callback can restore authority or create a second answer.
+- **AC-008**: Every provider attempt is recorded by the host usage ledger with actor, assistant, model slot and attempt identity. Unknown usage remains distinguishable from zero, and delivery retries do not start another model call.
+- **AC-009**: A new ordinary session and job have one immutable runtime binding. Existing conversations, empty sessions, retries and wakeups retain their original binding. Conflicts and malformed bindings preserve raw data and stop safely.
+- **AC-010**: Two instances sharing the supported configuration observe one administrator decision, with revision conflict handling and no stale-worker execution after disable.
+- **AC-011**: A successful switch, rollback to Mastra and emergency disable are audited without secrets. Members see the assistant identity, capability limits, destination and data-externalization notice before sending.
+- **AC-012**: Personal assistant replacement is absent from member-facing store and settings surfaces. Independent MCP grants and audit remain unchanged.
 
 ## Architecture and contracts
 
-The [current runtime contract](../../docs/ai-runtime-contract.md) describes the implemented internal boundary. The [plugin SDK](../../docs/plugin-sdk-contract.md#8-ai-tools-skills-and-usage), [continuations](../../docs/plugin-ai-continuations.md), [MCP](../../docs/mcp.md) and [browser](../../docs/browser-assistant.md) boundaries remain in force. This documentation update changes future direction only. The [plan](plan.md) assigns contract updates to the PR that changes each behavior.
+The current [AI runtime contract](../../docs/ai-runtime-contract.md) is the source for the implemented Mastra boundary and PR A exports. Future work adds a host-owned `ExternalAssistantRuntime` adapter and application-store trust contract. The adapter translates the standard external stream into host-owned events and never hands raw database, credentials, leases or authorization handles to the external assistant.
+
+Doca owns identity, ACLs, tool policy, model admission, Token Hub credentials, usage facts, job leases, cancellation, citation validation, audit and final delivery. The third-party plugin owns its remote assistant implementation and receives only the protocol data admitted by the host. The application store owns package distribution metadata, while the host validates signatures, SDK range, endpoint policy and readiness before activation.
+
+No editor package is involved. No new public SDK export is claimed in this revision. Any exported runtime or store interface must update the plugin and AI contracts in the same implementation PR.
 
 ## Compatibility decision
 
-**Proposed, awaiting separate agreement.** The [format and recovery proposal](data-model.md) covers site policy, existing and new sessions, job identity, checkpoints, pending messages, older clients and mixed workers. This is a full SDD because it crosses architectural, authorization, deployment and persistence boundaries. A and B leave shared formats unchanged. Before C or any earlier compatibility work obtain the owner's explicit decision under [repository rules](../../AGENTS.md#compatibility-changes-require-prior-agreement).
+**Proposed, awaiting separate agreement.** The affected formats include assistant manifests, administrator selection, session and job runtime bindings, stream checkpoints, package archives and any Token Hub credential reference. Before implementation changes persisted settings or resumes an old job under a new runtime, the owner must approve affected versions, reject/retain/convert behavior, preservation, validation, mixed-worker handling, backup and recovery. This document does not grant that approval.
 
 ## Review guide
 
-Read the [source findings](research.md), [implementation plan](plan.md) and [data decisions](data-model.md) together. [Tasks](tasks.md) and [validation](validation.md) distinguish documentation review from future acceptance. P1 requires a real Codex turn **and** an administrator switching the team live. [Requirements checklist](checklists/requirements.md) · [SDD workflow](../../docs/sdd.md) · [Module index](../../docs/sdd-module-index.md)
+Read [plan.md](plan.md), [tasks.md](tasks.md), [data-model.md](data-model.md), [research.md](research.md) and [validation.md](validation.md) together. PR A facts are retained as implemented baseline. PR B and PR C remain proposed and must not be treated as deployed behavior.
+
+[Doca SDD workflow](../../docs/sdd.md) · [AI runtime contract](../../docs/ai-runtime-contract.md) · [Plugin SDK contract](../../docs/plugin-sdk-contract.md)

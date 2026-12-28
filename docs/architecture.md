@@ -59,6 +59,12 @@ Objects retain stable store IDs and object references. Environment configuration
 
 Installed plugins use shared registry records and immutable archives, plus a writable per-instance cache restored on startup. Manual restart activates desired releases. Managed private SQL, objects and credentials are implemented; task draining, temporary workspaces and stronger process isolation remain gaps. Exact-version validation rejects unsupported baselines or structures; no migration or compatibility adapter is added here. Existing data must be preserved. See [release requirements](releases/0.2.23.md) and the [database upgrade contract](database-schema-evolution.md).
 
+## Long-term AI, search and deployment boundaries
+
+Doca keeps model routing, actor authorization, resource ACLs, usage facts and assistant delivery in the host. Mastra is the current official assistant. A future administrator-controlled application-store assistant must use the host tool gateway and a standard external streaming contract. Members use external agents through explicit MCP grants.
+
+Search keeps explicit keyword or semantic modes, explicit filters and user-requested AI summaries. It does not add a large-model intent classifier before retrieval. Meilisearch and external model gateways remain independently deployed services. The four official deployment paths do not start those services or add a separate optional-service installer. Future cross-document graph retrieval belongs in an external GraphRAG provider rather than a new heavy graph engine inside `knowledge_links`.
+
 ## Current limits and acceptance
 
 Comment threads and notifications have dedicated paginated endpoints; document detail is not a complete comment export. Persistent local replicas and outboxes are implemented; a complete offline application shell is unavailable. Native device integration, live identity/AI providers, production S3/CDN, and target-infrastructure failover require separate acceptance. Automated isolated tests demonstrate their stated scope; a build does not prove all external services are operational.

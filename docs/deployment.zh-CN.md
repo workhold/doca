@@ -107,6 +107,7 @@ SQLite、上传文件和 AI 数据库保存在 `doca_data` 卷。首次启动时
 ## 可选的 Meilisearch 服务
 
 Doca 可以仅依靠数据库启动并进行关键词搜索。如需片段检索，请在 Doca 服务器或容器可访问的内网中单独安装[官方发布的 Meilisearch](https://github.com/meilisearch/meilisearch/releases)。Doca 要求版本至少为 1.10，并在运行时检测实际能力。本地测试使用 1.59.0。
+外部模型网关遵循相同边界。它们是由管理员配置的独立上游服务，官方 Compose 文件和部署包不会安装、启动或管理网关进程。
 
 1. 在「服务凭据」中将准确的 HTTP(S) 来源加入 `search.allowedOrigins`，在 `search.apiKey` 中保存服务密钥。地址中不要包含路径、凭据、查询参数或片段。
 2. 在「搜索与发现」中将 `endpoint` 设为同一来源，设置专用索引名称 `indexName` 后启用搜索。密钥需允许管理和交换索引、读取任务状态。Doca 会创建并删除独立的临时索引，验证 `userProvided`、`distinct`、`hybrid` 和 `/similar`。
