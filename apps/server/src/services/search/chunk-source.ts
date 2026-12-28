@@ -424,6 +424,33 @@ async function visibleFiles(tx: DB, context: ChunkContext, ids: string[]) {
   return result;
 }
 
+/** Authorize the concrete document or file copy, then load its current text.
+ * All callers hold the same snapshot through authorization and projection. */
+export async function authorizedChunkRecords(
+  tx: DB,
+  context: ChunkContext,
+  sources: string[],
+) {
+  const { sourceKind: kind, actor } = context;
+  const docs = new Map<string, DocumentItem>();
+  if (kind === "document") {
+    const items = await scopedDocuments(
+      tx,
+      actor,
+      { ...context.scoped, includeAncestors: false },
+      sources,
+    );
+    for (const item of items) if (item.role !== "none") docs.set(item.id, item);
+  }
+  const visible =
+    kind === "document"
+      ? [...docs.keys()]
+      : await visibleFiles(tx, context, sources);
+  return { docs, records: await recordsFor(tx, kind, visible) };
+}
+
+export type ChunkMatch = Pick<KnowledgeChunk, "sourceId" | "hash">;
+
 async function resolveChunks(
   db: DB,
   context: ChunkContext,
@@ -432,7 +459,7 @@ async function resolveChunks(
 ) {
   const results = new Map<
     string,
-    ChunkDocumentResult | ChunkFileResult | null
+    ChunkDocumentResult | ChunkFileResult | ChunkMatch | null
   >();
   if (
     !ids.length ||
@@ -456,23 +483,11 @@ async function resolveChunks(
         (id) => !allowed || allowed.has(id),
       );
       if (!sources.length) continue;
-      const docs = new Map<string, DocumentItem>();
-      if (kind === "document") {
-        const items = await scopedDocuments(
-          tx,
-          actor,
-          { ...context.scoped, includeAncestors: false },
-          sources,
-        );
-        for (const item of items)
-          if (item.role !== "none") docs.set(item.id, item);
-      }
-      const visible =
-        kind === "document"
-          ? [...docs.keys()]
-          : await visibleFiles(tx, context, sources);
-      if (!visible.length) continue;
-      const records = await recordsFor(tx, kind, visible);
+      const { docs, records } = await authorizedChunkRecords(
+        tx,
+        context,
+        sources,
+      );
       const chunks = new Map<string, KnowledgeChunk[]>();
       for (const row of rows) {
         const record = records.get(row.source_id);
@@ -489,6 +504,10 @@ async function resolveChunks(
         const chunk = pieces[row.ordinal];
         if (!chunk || chunk.id !== row.id || chunk.hash !== row.content_hash)
           continue;
+        if (context.chunkResults) {
+          results.set(row.id, { sourceId: chunk.sourceId, hash: chunk.hash });
+          continue;
+        }
         if (record.file)
           results.set(row.id, {
             fileId: record.id,
@@ -505,7 +524,7 @@ async function resolveChunks(
             chunk,
           );
           // Hybrid results can be synonyms. Only keyword searches require literal evidence.
-          if (context.vector || context.chunkResults || value.searchRelevant)
+          if (context.vector || value.searchRelevant)
             results.set(row.id, value);
         }
       }

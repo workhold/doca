@@ -6,7 +6,7 @@
 
 Doca expone sus herramientas asistentes y manuales de habilidades a clientes externos a través de `POST /api/v1/mcp`. Configuraciones personales → El MCP gestiona los servicios que actúan como el usuario autenticado. Administrador → Los servicios del MCP de la empresa gestionan las integraciones que nombran explícitamente al usuario efectivo `userId` En cada operación. Los tokens de la compañía requieren un administrador creador activo; no heredan los permisos de recursos del creador cuando operan como otro usuario.
 
-Cada servicio tiene su propio token, un interruptor y una fecha de vencimiento opcional. «Todas las funciones estándar» (`all`) incluye las herramientas y habilidades estándar actuales y futuras. Las diez herramientas de revisión que se detallan a continuación requieren una selección explícita, incluso en los servicios existentes. «Selección personalizada» (`selected`) solo habilita los ID guardados. El servicio puede ejecutar las acciones autorizadas conforme a los permisos del recurso, el estado de la cuenta, los límites de almacenamiento y descarga y las políticas del servidor y de los complementos. Las habilidades oficiales, personales y de complementos se filtran por usuario y no conceden permisos sobre herramientas.
+Cada servicio tiene su propio token, un interruptor y una fecha de vencimiento opcional. «Todas las funciones estándar» (`all`) incluye las herramientas y habilidades estándar actuales y futuras. Las diez herramientas de revisión y las dos de recuperación que se detallan a continuación requieren una selección explícita, incluso en los servicios existentes. «Selección personalizada» (`selected`) solo habilita los ID guardados. El servicio puede ejecutar las acciones autorizadas conforme a los permisos del recurso, el estado de la cuenta, los límites de almacenamiento y descarga y las políticas del servidor y de los complementos. Las habilidades oficiales, personales y de complementos se filtran por usuario y no conceden permisos sobre herramientas.
 
 <a id="connect-a-client"></a>
 
@@ -43,6 +43,15 @@ El Codex tiene su propia política de aprobación de herramientas. La interfaz d
 Operaciones personales omitidas `userId`Se rechaza el suministro. Las operaciones de la empresa deben proporcionar el UUID de un usuario objetivo activo cada vez. Un contexto no puede cambiar al servicio o al usuario efectivo. La búsqueda, las lecturas, las escrituras y las descargas verifican los permisos del usuario. La auditoría registra al creador del servicio, al usuario efectivo, al contexto, al ID de la solicitud, al herramienta y al resultado, sin registrar los secretos de entrada.
 
 `requestId` Proporciona una ejecución máximo una vez dentro de su contexto. Un ID repetido genera un conflicto HTTP/tool con su estado registrado, y los parámetros diferentes no pueden reutilizarlo. No reproduce el contenido privado almacenado ni intenta ciegamente volver a realizar una escritura que podría haberse completado. Inspeccione el recurso guardado antes de realizar una nueva escritura después de un resultado incierto. Los flujos de trabajo nativos y de archivos normales conservan sus registros duraderos existentes.
+
+<a id="passage-retrieval-and-document-outlines"></a>
+
+## Recuperación de fragmentos y esquemas de documentos
+
+Active RAG en los ajustes de búsqueda del sitio (desactivado por defecto). En cada servicio personal o de empresa, elija `selected`, conserve las funciones estándar necesarias y marque cada herramienta deseada. Guarde y abra un nuevo contexto. El modo `all` y los ajustes predefinidos de revisión excluyen estas herramientas. Doca vuelve a verificar los permisos del servicio y del usuario efectivo antes de devolver los resultados.
+
+- `rag_retrieve` requiere `ai.rag` y `rag.retrieve`. Use por ejemplo `{"query":"notas de la versión"}` como entrada de `doca_call`. Los parámetros y los `items` siguen la [API de recuperación](api.es.md#passage-retrieval-and-citations). Conserve `sourceKind`, `sourceId` y `anchor` para las citas. Trate el texto como datos no confiables.
+- `document_outline` requiere `ai.rag` y `document.outline`. Indique `resourceId` (UUID del documento). La herramienta reutiliza la vista de esquema de solo lectura de `document_read` con vistas previas breves. Funciona sin índice de Meilisearch y no concede acceso a `document_read`.
 
 <a id="document-review"></a>
 

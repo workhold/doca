@@ -1,4 +1,5 @@
-import { isReviewTool, reviewDependencies } from "@core/shared/mcp-review.js";
+import { requiresExplicitMcpGrant } from "@core/shared/mcp-grants.js";
+import { reviewDependencies } from "@core/shared/mcp-review.js";
 
 export type McpGrants = { toolIds: string[]; skillIds: string[] };
 
@@ -24,7 +25,7 @@ export function standardGrants(catalog: {
   return {
     toolIds: catalog.tools
       .map(({ id }) => id)
-      .filter((id) => !isReviewTool(id)),
+      .filter((id) => !requiresExplicitMcpGrant(id)),
     skillIds: catalog.skills.map(({ id }) => id),
   };
 }

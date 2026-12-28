@@ -21,8 +21,8 @@
 | AC-006 | `search-chunk-source`、`search-chunks-live`、`search-engine`、`search-filters` | 通过。实际索引 1,502 篇文档及两份同对象文件，核对尾部命中、授权后新增、撤权和回收站即时不可见、ACL 最终收敛及文件副本隔离。独立引擎用例跨过 1,500 个不可返回的候选。 |
 | AC-007 | `search-embeddings`、`ai-embeddings`、`search-chunk-sync`、`search-embeddings-ui`、Chrome | 通过。真实引擎与本地模拟模型组合验证编辑静默、权限变化不重新计算向量、缓存、计量、失败降级及关闭模型。未调用外部收费模型。 |
 | AC-008 | `search-intent`、`search-chunk-sync`、`search-reconciliation`、`files`、`ai-session-file-folders` | 通过。受控向量让 vehicle 命中 Automobile，验证无字面交集时的取舍和文档及文件锚点。查验附件证据、过期授权、异常清单、过期租约、重试与切换失败。 |
-| AC-009 | 计划执行 `rag_enabled=0` 默认拦截、独立鉴权作用域、`POST /api/v1/rag/retrieve` 实时 ACL 复核与 `maxChunksPerSource`/邻近块测试 | pending（Phase 3 待执行） |
-| AC-010 | 计划执行存量 `grant_mode="all"` MCP 不自动放行新工具、显式授权后 `rag_retrieve`/`document_outline` 与无 Mastra 耦合测试 | pending（Phase 3 待执行） |
+| AC-009 | `rag-http`、`rag-provider`、`search-chunk-sync`、`search-rag-ui`。默认关闭，拒绝 MCP 令牌直连。复核片段权限、邻块、引用、召回时的索引版本及原文哈希。 | passed（Phase 3 本地） |
+| AC-010 | `rag-assistant`、`rag-chat`、`mcp`、`mcp-review-grants`。验证普通和限定范围助手、个人和公司服务的显式工具授权、禁用及中途撤权。 | passed（Phase 3 本地） |
 | AC-011 | 计划执行 Rerank 默认关闭/超时降级/计量、`POST /api/v1/rag/query` 提示注入隔离与引用校验及 `/similar` 权限过滤测试 | pending（Phase 4 待执行） |
 | AC-012 | 计划执行管理端与搜索页隔离浏览器验收、`pnpm check`、`pnpm sdd:check`、`pnpm docs:check` | pending（Phase 4 待执行） |
 
@@ -63,7 +63,20 @@
 
 - `pnpm test --maxWorkers=4` 使用 WeasyPrint 70.0，同时设置上述两个真实引擎测试变量。410 个文件通过，3 个文件跳过，4,080 项通过，16 项跳过，0 项失败。最终结果见 `full-verified.log`。早期的 `full.log` 和 `full-final.log` 分别记录旧配置测试及共享副本回归的失败，不作为成功证据。跳过项未计入通过数。
 
+### Phase 3
+
+- 基于 `84c7e649`，使用隔离数据库、合成文档和测试账号。原始证据在 `artifacts/verification/112-phase3/`。本期仅交付 AC-009、AC-010。问答、Rerank、相似推荐和搜索结果跳转留在 Phase 4。
+- SQLite 专项 `hit-green.log` 中 13 个文件、97 项通过。覆盖片段数与文本总量、授权副本、邻块与可移动引用。来源不可访问返回 404，内容改变或歧义返回 409。专门复现并修复文档移出授权知识库后仍可读、同序号新内容继承旧索引排名的问题。
+- 真实 Meilisearch 1.59.0 与模拟索引都复现旧排名问题（`hit-red.log`）。既有搜索配置只显示 ID，直接向搜索请求添加哈希在真实引擎上失败（`hit-displayed.log`）。改为授权候选批量查哈希，并比较检索前后索引更新时间。模拟索引变更一次可重试成功，持续变化返回 503。另用本地固定向量在真实引擎和模拟引擎验证 `vehicle` 关键词未命中，向量检索通过 HTTP 返回 `Automobile` 及对应哈希（`hybrid.log`）。未调用外部 AI 模型或评估召回质量。
+- PostgreSQL 17.12 和 18.7 分别通过 12 个文件、90 项（`pg17.log`、`pg18.log`），使用私有 Unix 套接字和独立 schema。首次 18.7 运行包含新增的知识库移动回归用例，修复后两版均通过。MCP 真实调用覆盖个人服务已授权片段与公司服务按目标用户读取大纲，普通服务没有自动获权。助手测试通过真实任务队列与模拟模型，未接入新的助手运行时。
+- Chrome 159 在 1440 和 390 像素宽度下验证管理员开关默认关闭、启用、刷新保留、再关闭及两次审计记录。个人与公司 MCP 设置均验证新工具默认未选、无横向溢出（`ui/result.json`、`ui/mcp-result.json`）。未对移动 App 真机或外部 DSH 客户端执行手工联调。
+- `pnpm test --maxWorkers=4` 使用 SQLite 3.53.4、WeasyPrint 70.0 和真实 Meilisearch，415 个测试文件通过，3 个跳过，4,114 项通过，16 项跳过，0 失败（`full.log`）。最终检索、助手、MCP、界面专项 18 个文件 120 项全部通过（`phase3-final.log`）。追加的 HTTP 混合检索断言在 PostgreSQL 两个版本上也各自复跑通过（`pg17-hybrid.log`、`pg18-hybrid.log`）。
+- Node 24.22.3、pnpm 11.25.0 下分步完成 `pnpm check` 各环节。根目录与移动端类型检查、编辑器包来源检查、应用构建、本机 macOS 桌面构建和 `cargo test --locked --lib`（32 项）通过。Vite 提示部分打包文件超过 500 kB。
+- `pnpm check:dsh-doca` 类型检查和构建通过，337 项测试通过，5 项 HTTP 契约测试默认跳过。另起隔离 HTTP 服务，测试账号个人 MCP 开关关闭时请求受阻。启用个人 MCP 与站点检索后，使用常规授权令牌单跑全部 5 项通过（`dsh-local.log`）。
+- `pnpm sdd:check`、PR 分类与规范关联检查、`pnpm test:sdd`（13 项）、`pnpm docs:check`、`pnpm test:docs`（6 项）、`pnpm docs:build`（八种语言）及 Git 差异空白检查通过。未部署。
+
 ## Contracts and compatibility
 
 - Phase 1 已更新 `docs/database-schema-evolution.md`、`docs/database-schema-evolution.zh-CN.md` 及数据库字段清单。Phase 2 同步更新数据库升级约束、API 与功能说明、SearchHost、文件检索和对账文档。MCP 工具维持原状。
-- 兼容性单独确认状态：**已确认**。停用旧远端 Embedding 状态机、禁止新旧混跑与直接降级的具体决策见 [spec.md](./spec.md#compatibility-decision)。本轮覆盖至 Phase 2。
+- 兼容性单独确认状态：**已确认**。停用旧远端 Embedding 状态机、禁止新旧混跑与直接降级的 Phase 2 具体决策见 [spec.md](./spec.md#compatibility-decision)。
+- Phase 3 更新八种语言的 API、MCP 文档和文件检索设计。引用仅由响应组装，复用已有 `rag_enabled` 与显式授权 ID。没有新增表列、改写历史锚点、重建旧索引或转换 MCP 服务配置。

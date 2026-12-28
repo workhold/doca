@@ -30,6 +30,10 @@ type EmbeddedChunk = { vector: number[]; fingerprint: string };
 const hash = (...parts: string[]) =>
   createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 
+export function embeddingBatchSize(dimensions: number) {
+  return Math.max(1, Math.min(32, Math.floor(65536 / dimensions)));
+}
+
 export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
   const cache = new Map<string, { expires: number; vector: number[] }>();
   const pending = new Map<string, Promise<number[]>>();
@@ -117,7 +121,7 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
     const batchSize =
       embeddingApi(selected.model) === "doubao-multimodal"
         ? 1
-        : Math.min(32, Math.floor(65536 / selected.dimensions));
+        : embeddingBatchSize(selected.dimensions);
     for (let start = 0; start < changed.length; start += batchSize) {
       const batch = changed.slice(start, start + batchSize);
       const vectors = await request(

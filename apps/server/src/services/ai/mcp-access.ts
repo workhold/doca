@@ -4,7 +4,8 @@ import type { DB, Schema } from "@db/index.js";
 import { mcpFail as fail } from "./mcp-errors.js";
 import { tokenHash, type Actor } from "@core/modules/identity/passwords.js";
 import { requireCapability } from "@core/modules/access/operation-policy.js";
-import { isReviewTool, reviewDependencies } from "@core/shared/mcp-review.js";
+import { requiresExplicitMcpGrant } from "@core/shared/mcp-grants.js";
+import { reviewDependencies } from "@core/shared/mcp-review.js";
 
 export const mcpTokenPattern = /^Bearer (doca_mcp_v1_[a-f0-9]{64})$/;
 export type McpService = Schema["mcp_services"];
@@ -17,7 +18,7 @@ export function newMcpToken() {
   return { token, token_hash: tokenHash(token), token_hint: token.slice(-8) };
 }
 export function allowsMcpTool(service: McpService, id: string) {
-  if (service.grant_mode === "all") return !isReviewTool(id);
+  if (service.grant_mode === "all") return !requiresExplicitMcpGrant(id);
   if (service.grant_mode !== "selected") return false;
   const ids = grantIds.parse(JSON.parse(service.tool_ids));
   return ids.includes(id) && reviewDependencies(id).every((dep) => ids.includes(dep));

@@ -89,6 +89,16 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 
 Doca 将片段和查询词发送给所选模型，通过 `userProvided` 向 Meilisearch 提供向量。每次请求受 `ai.call` 策略控制，后台建索引用量归属 `site:search-index`，查询用量归属请求人。命中缓存不调用模型。
 
+## 片段检索与引用
+
+管理员通过 `GET /admin/search/rag` 和 `PUT /admin/search/rag` 读取或设置 `{enabled: boolean}`。默认关闭，变更记入安全审计。下列两个 POST 接口都需要 Doca 会话以及 `ai.rag` 和 `rag.retrieve` 权限，不能用 MCP 令牌访问。参数错误返回 400，缺少会话返回 401，开关关闭（`rag_disabled`）或策略拒绝返回 403。
+
+`POST /rag/retrieve` 要求传入 `query`（去除首尾空白后 1–500 个字符）。可选字段包括 `sourceKind`（`document` 或 `file`，默认都搜）、`mode`（默认 `auto`，可选 `keyword` 或 `ai`）、`limit`（1–20，默认 8）、`maxChunksPerSource`（1–8，默认 3）和 `includeNeighbors`（默认 `false`）。Meilisearch 分块索引不可用时返回 503（`rag_unavailable`）。向量不可用时，只有 `auto` 会从混合检索回退到关键词检索。
+
+例如，提交 `{"query":"发布说明","sourceKind":"document","includeNeighbors":true}` 会返回 `{items}`。每项包含 `sourceKind`、`sourceId`、`title`、`format`、`text`、`score`、`neighbor` 和 `anchor`。Doca 逐项复核权限与内容。相邻片段仅填补剩余名额，`score` 为 `null`，同样受总数、单个来源数量及正文合计 24,000 个 UTF-16 码元的限制。
+
+校验引用时，只将返回的 `{sourceKind, sourceId, anchor}` 发给 `POST /rag/resolve`。原样保留锚点中的 `heading`、`ordinal`、`content_hash`、`fingerprint`。即使序号改变，只要能唯一匹配原片段，仍会返回当前片段。来源不可访问时返回 404。内容变化或匹配不唯一时返回 409（`rag_reference_stale`），请重新检索后再引用。
+
 ## 文件与存储
 
 资产上传：`POST /assets?purpose=&filename=&resourceId=`，支持 avatar/cover/attachment/comment_image，按用途校验权限。下载：`GET /assets/:id/content`；强制下载加 `?download=1`。头像/封面/评论图片最大 5 MiB，正文附件最大 20 MiB。普通平台文件通过 `/files` 系列接口上传，使用独立限额及分片流程。

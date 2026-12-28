@@ -75,6 +75,18 @@
 
 Doca는 선택한 모델에 조각과 검색어를 보내고 `userProvided`로 Meilisearch에 벡터를 전달합니다. 각 호출에 `ai.call` 정책을 적용합니다. 색인 사용량은 `site:search-index`에, 검색 사용량은 요청자에게 기록합니다. 캐시가 적중하면 모델을 호출하지 않습니다.
 
+<a id="passage-retrieval-and-citations"></a>
+
+## 본문 검색과 인용 확인
+
+관리자는 `GET /admin/search/rag`와 `PUT /admin/search/rag`로 `{enabled: boolean}`을 조회하거나 설정합니다. 기본값은 꺼짐이며 변경 사항은 보안 감사 기록에 남습니다. 아래 두 POST 요청에는 Doca 세션과 `ai.rag`, `rag.retrieve` 권한이 필요합니다. MCP 토큰은 사용할 수 없습니다. 잘못된 필드는 400, 세션 누락은 401, 기능 꺼짐(`rag_disabled`) 또는 정책에 따른 거부는 403을 반환합니다.
+
+`POST /rag/retrieve`에는 `query`(앞뒤 공백 제거 후 1~500자)가 필요합니다. 선택 필드는 `sourceKind`(`document` 또는 `file`, 기본값은 둘 다), `mode`(기본값 `auto`, `keyword` 또는 `ai`), `limit`(1–20, 기본값 8), `maxChunksPerSource`(1–8, 기본값 3), `includeNeighbors`(기본값 `false`)입니다. Meilisearch 조각 색인을 사용할 수 없으면 503(`rag_unavailable`)을 반환합니다. 벡터를 사용할 수 없을 때는 `auto`만 하이브리드 검색에서 키워드 검색으로 전환합니다.
+
+응답 `{items}`의 각 항목에는 `sourceKind`, `sourceId`, `title`, `format`, `text`, `score`, `neighbor`, `anchor`가 포함됩니다. Doca는 조각마다 권한과 내용을 다시 확인합니다. 인접 조각(`score: null`)은 남은 자리를 채우며 전체 개수, 출처별 개수, 본문 합계 24,000 UTF-16 코드 단위 제한에 포함됩니다.
+
+인용을 확인하려면 `POST /rag/resolve`에 `{sourceKind, sourceId, anchor}`만 보내세요. 앵커의 `heading`, `ordinal`, `content_hash`, `fingerprint`를 그대로 유지하세요. 위치가 바뀌어도 원문과 일치하는 조각이 하나뿐이면 현재 조각을 반환합니다. 출처에 접근할 수 없으면 404, 내용이 바뀌었거나 일치하는 조각이 여럿이면 409(`rag_reference_stale`)를 반환합니다. 다시 검색한 뒤 인용하세요.
+
 <a id="files-and-storage"></a>
 
 ## 파일과 저장소

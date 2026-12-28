@@ -191,7 +191,7 @@ export async function registerAIMcp(
       "doca_call",
       {
         description:
-          "Execute a granted Doca assistant tool with its discovered schema: native documents, canvas, presentations, spreadsheets, files and chunked uploads/downloads. Use a fresh UUID requestId; consult the relevant SKILL before editing.",
+          "Execute a granted Doca assistant tool with its discovered schema: native documents, canvas, presentations, spreadsheets, files and chunked uploads/downloads. Passage retrieval and document outlines require explicit grants. Use a fresh UUID requestId; consult the relevant SKILL before editing.",
         inputSchema: z
           .object({
             ...target,

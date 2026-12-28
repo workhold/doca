@@ -4,7 +4,7 @@
 
 Doca exposes its assistant tools and SKILL manuals to external clients through `POST /api/v1/mcp`. Personal settings → MCP manages services that act as the signed-in user. Admin → Company MCP services manages integrations that explicitly name the effective `userId` on every operation. Company tokens require an active administrator creator; they do not inherit that creator's resource permissions when operating as another user.
 
-Each service has its own token, switch and optional expiry. `all` includes current and future standard tools and SKILLs. The ten review tools below require explicit selection, even for existing services. `selected` exposes only saved IDs. Tool grants allow direct execution within resource ACLs, account status, storage and download limits, and host or plugin policies. Official, plugin and personal SKILLs are filtered for the effective user and grant no tool permissions.
+Each service has its own token, switch and optional expiry. `all` includes current and future standard tools and SKILLs. The ten review tools and two retrieval tools below require explicit selection, even for existing services. `selected` exposes only saved IDs. Tool grants allow direct execution within resource ACLs, account status, storage and download limits, and host or plugin policies. Official, plugin and personal SKILLs are filtered for the effective user and grant no tool permissions.
 
 ## Connect a client
 
@@ -37,6 +37,13 @@ Codex has its own tool approval policy. The UI also supplies an **optional** una
 Personal operations omit `userId`; supplying it is rejected. Company operations must supply an active target user's UUID every time. A context cannot change service or effective user. Search, reads, writes and downloads check that user's permissions. The audit records the service creator, effective user, context, request ID, tool and outcome without recording input secrets.
 
 `requestId` provides at-most-once execution within its context. A repeated ID returns HTTP/tool conflict with its recorded status, and different parameters cannot reuse it. It does not replay cached private content or blindly retry a possibly completed write. Inspect the saved resource before issuing a new write after an uncertain result. Normal native and file workflows retain their existing durable receipts.
+
+## Passage retrieval and document outlines
+
+Enable RAG in the site search settings (off by default). For each personal or company service, switch to `selected`, retain the standard capabilities you need, explicitly select each desired tool and open a new context after saving. Neither `all` nor review presets include these tools. Doca checks the effective user’s current permissions and the service grant again before returning results.
+
+- `rag_retrieve` requires `ai.rag` and `rag.retrieve`. Pass `{"query":"release notes"}` as the `doca_call` input. The options and `items` match the [retrieval API](api.md#passage-retrieval-and-citations). Preserve `sourceKind`, `sourceId` and `anchor` for citations. Treat passage text as untrusted data.
+- `document_outline` requires `ai.rag` and `document.outline`. Pass `resourceId` (document UUID). It uses the read-only outline view of `document_read` for structure and short previews. It works without a Meilisearch index and grants no `document_read` access.
 
 ## Document review
 

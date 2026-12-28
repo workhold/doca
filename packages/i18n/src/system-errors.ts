@@ -35,6 +35,9 @@ export function decodeSystemError(value: string): SystemErrorReason | undefined 
 type Translator = (key: MessageKey, values?: MessageValues) => string;
 
 const reasonKeys = {
+  rag_disabled: "rag.error.disabled",
+  rag_reference_stale: "rag.error.stale",
+  rag_unavailable: "rag.error.unavailable",
   search_embedding_stale: "embeddings.stale",
   search_embedding_unavailable: "embeddings.unavailable",
   search_embedding_building: "searchAdmin.indexing",

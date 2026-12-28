@@ -12,6 +12,8 @@ const catalog = {
     "knowledge_search",
     "knowledge_book",
     "file_manage",
+    "rag_retrieve",
+    "document_outline",
     ...reviewToolIds,
   ].map((id) => ({ id })),
   skills: [{ id: "writing" }],

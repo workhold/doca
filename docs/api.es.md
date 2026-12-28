@@ -75,6 +75,18 @@ La fase 2 de la especificación 112 requiere actualizar el servidor y el cliente
 
 Doca envía los fragmentos y las consultas al modelo elegido y entrega los vectores a Meilisearch mediante `userProvided`. Cada intento pasa por la política `ai.call`. El consumo de indexación corresponde a `site:search-index` y el de las consultas al solicitante. Los aciertos de caché no llaman al modelo.
 
+<a id="passage-retrieval-and-citations"></a>
+
+## Recuperación de fragmentos y citas
+
+Los administradores leen o modifican `{enabled: boolean}` con `GET /admin/search/rag` y `PUT /admin/search/rag`. La opción está desactivada de forma predeterminada y cada cambio se registra en la auditoría. Ambas rutas POST requieren una sesión de Doca, `ai.rag` y `rag.retrieve`. Rechazan los tokens MCP. Los campos no válidos devuelven 400, la falta de sesión 401 y la opción desactivada (`rag_disabled`) o una operación denegada 403.
+
+`POST /rag/retrieve` exige `query` (1–500 caracteres tras quitar los espacios iniciales y finales). Los campos opcionales son `sourceKind` (`document` o `file`, ambos por defecto), `mode` (`auto` por defecto, `keyword` o `ai`), `limit` (1–20, por defecto 8), `maxChunksPerSource` (1–8, por defecto 3) e `includeNeighbors` (`false` por defecto). Si el índice de fragmentos de Meilisearch no está disponible, se devuelve 503 (`rag_unavailable`). Sin vectores, solo `auto` puede pasar de búsqueda híbrida a búsqueda por palabras clave.
+
+La respuesta `{items}` incluye `sourceKind`, `sourceId`, `title`, `format`, `text`, `score`, `neighbor` y `anchor` por fragmento. Doca verifica los permisos y el contenido de cada uno. Los fragmentos adyacentes (`score: null`) ocupan los lugares libres y cuentan para los límites total y por fuente y el máximo de 24 000 unidades de código UTF-16 de texto.
+
+Para verificar una cita, envíe solo `{sourceKind, sourceId, anchor}` a `POST /rag/resolve`. Conserve `heading`, `ordinal`, `content_hash` y `fingerprint` del ancla. Si hay una única coincidencia sin cambios, se devuelve el fragmento actual aunque haya cambiado de posición. Una fuente inaccesible devuelve 404. Si la cita cambió o es ambigua, se devuelve 409 (`rag_reference_stale`). Repita la búsqueda antes de citar.
+
 <a id="files-and-storage"></a>
 
 ## Archivos y almacenamiento

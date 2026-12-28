@@ -3,6 +3,7 @@ import { useI18n } from "@web/shared/i18n.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { useEffect, useState } from "react";
 import { api } from "@web/shared/api.js";
+import { SearchRagSettings } from "@web/features/search/search-rag.js";
 import { SearchEmbeddingSettings } from "@web/features/search/search-embeddings.js";
 import { ServiceCredentials } from "@web/features/admin/service-credentials.js";
 type Config = {
@@ -463,6 +464,7 @@ export function SearchSettings() {
           setMessage(t("searchAdmin.reindexQueued"));
         }}
       />
+      <SearchRagSettings />
       <Feedback message={error} tone="error" />
       <Feedback message={message} tone="success" />
     </div>

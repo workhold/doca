@@ -6,6 +6,7 @@ import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { AppError, fail } from "@core/shared/errors.js";
 import { pluginServices } from "@core/shared/plugin-services.js";
 import { registerSearchEmbeddings } from "../apps/server/src/routes/search-embeddings.js";
+import { embeddingBatchSize } from "@server/services/search/chunk-embedder.js";
 import { aiConfig, aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import type { DB } from "@db/index.js";
@@ -182,6 +183,10 @@ const chunks = [
   { id: "one", text: "private document", content_hash: "a" },
   { id: "two", text: "second", content_hash: "b" },
 ];
+
+it("keeps vector batches bounded and always advances even above the response budget", () => {
+  expect([1, 4096, 65536, 65537].map(embeddingBatchSize)).toEqual([32, 16, 1, 1]);
+});
 
 it("exposes only safe embedding choices and rejects obsolete remote settings", async () => {
   expect((await app.inject({ url: root })).statusCode).toBe(403);

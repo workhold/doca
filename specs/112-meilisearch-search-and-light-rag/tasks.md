@@ -27,8 +27,8 @@
 
 ## Phase 3 · 独立轻量 RAG 检索层、对外接口与安全 MCP 授权
 
-- [ ] T011 在 `apps/server/src/services/rag/` 下新建与 Mastra 解耦的 `RagProvider` 接口、`MeilisearchRagProvider` 与 `RagService.retrieve`；新增 `apps/server/src/routes/rag.ts` 暴露 `POST /api/v1/rag/retrieve`（`rag_enabled` 默认 `0`，使用独立会话或 RAG 作用域鉴权，支持 `maxChunksPerSource`、`includeNeighbors`、实时 ACL 复核与稳定锚点）。AC-009.
-- [ ] T012 升级 `apps/server/src/services/ai/knowledge-search.ts` 并新增 `rag_retrieve` 与 `document_outline` 宿主工具，接入 `apps/server/src/services/ai/runner.ts` 与 `apps/server/src/routes/ai-mcp.ts`；新增独立 capability / 显式授权门禁并测试存量 `grant_mode = "all"` MCP 服务不会自动获得新工具。AC-010.
+- [x] T011 实现独立的 `RagProvider`、`MeilisearchRagProvider` 与 `RagService`，提供 `POST /api/v1/rag/retrieve`、`POST /api/v1/rag/resolve` 和默认关闭的管理开关。验证站点会话、操作权限、实时 ACL、检索范围、片段总量、邻块、索引延迟与引用失效。AC-009.
+- [x] T012 复用宿主检索范围与只读大纲，接入站内助手与 MCP 的 `rag_retrieve`、`document_outline`。统一客户端与服务端显式授权规则，验证存量 `grant_mode = "all"` 及个人和公司服务，包括调用期间的撤权。AC-010.
 
 ## Phase 4 · Rerank、受控问答、相关推荐、UI 与全量验证
 

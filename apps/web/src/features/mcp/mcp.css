@@ -230,6 +230,9 @@
   overflow-wrap: anywhere;
   font-family: monospace;
 }
+.mcp-rag-grants {
+  grid-column: 1 / -1;
+}
 .mcp-form-actions .mcp-danger {
   margin-inline-end: auto;
   overflow-wrap: anywhere;

@@ -4,6 +4,7 @@ import { it, expect, vi } from "vitest";
 import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
 import { enqueueProjection } from "@core/modules/automation/jobs.js";
 import { registerSearch } from "@server/routes/search.js";
+import { registerRag } from "@server/routes/rag.js";
 import { registerFiles } from "@server/routes/files.js";
 import { openTestDatabase } from "./database.js";
 import { createChunkMeili } from "./fixtures/chunk-meili.js";
@@ -110,6 +111,7 @@ it.each(engines)(
         allowedOrigins: [endpoint],
         fetch: client,
       });
+      registerRag(server, db, () => actor, () => actor, service.rag);
       registerFiles(
         server,
         db,
@@ -193,6 +195,26 @@ it.each(engines)(
         },
       ]);
       expect(file.body).not.toContain('"id":"g"');
+      const toggle = await server.inject({
+        method: "PUT",
+        url: path + "/rag",
+        payload: { enabled: true },
+      });
+      expect(toggle.statusCode, toggle.body).toBe(200);
+      const passages = await server.inject({
+        method: "POST",
+        url: "/api/v1/rag/retrieve",
+        payload: { query: "vehicle", mode: "ai", sourceKind: "document" },
+      });
+      expect(passages.statusCode, passages.body).toBe(200);
+      expect(passages.json().items).toMatchObject([
+        {
+          sourceId: "car",
+          text: "Automobile",
+          anchor: { content_hash: initial.content_hash },
+          score: expect.any(Number),
+        },
+      ]);
       expect(requests.filter((q) => q.includes("vehicle"))).toHaveLength(1);
       const calls = requests.length;
       const enqueue = async () => {

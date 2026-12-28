@@ -128,6 +128,8 @@ export const TOOL_EXAMPLES: Record<string, Record<string, unknown>[]> = {
     },
   ],
   knowledge_search: [{ query: "项目计划", mode: "auto", offset: 0 }],
+  rag_retrieve: [{ query: "项目计划", limit: 6, maxChunksPerSource: 2, includeNeighbors: true }],
+  document_outline: [{ resourceId: SAMPLE.doc }],
   document_exists: [{ ids: [SAMPLE.doc] }],
   file_read: [{ fileId: SAMPLE.file, offset: 0, limit: 12000 }],
   file_browse: [{ folderId: "root" }, { fileId: SAMPLE.file }],

@@ -13,6 +13,9 @@ import { checkJob, digest, recordExecutionResource } from "@core/modules/ai/exec
 import { stableId, type FilesServiceV1 } from "@smartdoca/files-capability";
 import type { AIRunner, AIInput } from "./runner.js";
 import type { AssistantToolRuntime } from "./external-tools.js";
+import { AppError } from "@core/shared/errors.js";
+import { isRagTool } from "@core/shared/mcp-grants.js";
+import { ragEnabled, requireRagAccess } from "../rag/access.js";
 import { isReviewTool, isReviewWrite } from "@core/shared/mcp-review.js";
 import { executeReview, mcpReviewTools, type ReviewChanged } from "./mcp-review.js";
 import {
@@ -123,14 +126,28 @@ export function createMcpRuntime(
   const ttl = 15 * 60 * 1000;
   let pendingOpens = 0;
   const pendingByService = new Map<string, number>();
-  function toolsFor(runtime: AssistantToolRuntime, service?: McpService) {
+  async function toolsFor(runtime: AssistantToolRuntime, actor: Actor, service?: McpService) {
     if (runtime.tools.some(({ id }) => isReviewTool(id)))
       fail(409, "A tool conflicts with a reserved MCP review ID");
     const hostTools = files ? [...mcpTransferTools, ...mcpReviewTools] : mcpReviewTools;
-    return [
-      ...runtime.tools,
-      ...hostTools.filter(({ id }) => !service || allowsMcpTool(service, id)),
-    ];
+    // The management catalog can prepare explicit grants even while disabled.
+    // Client catalogs also enforce the effective user's current access.
+    const tools = [...runtime.tools, ...hostTools];
+    if (!service) return tools;
+    const visible = [];
+    for (const tool of tools) {
+      if (!allowsMcpTool(service, tool.id)) continue;
+      if (isRagTool(tool.id)) {
+        try {
+          await requireRagAccess(db, actor, tool.id);
+        } catch (error) {
+          if (error instanceof AppError && error.status === 403) continue;
+          throw error;
+        }
+      }
+      visible.push(tool);
+    }
+    return visible;
   }
   async function catalog(actor: Actor, service?: McpService) {
     const job = executionJob(actor, "MCP catalog");
@@ -146,7 +163,7 @@ export function createMcpRuntime(
       },
     );
     return {
-      tools: toolsFor(runtime, service),
+      tools: await toolsFor(runtime, actor, service),
       skills: runtime.skills,
     };
   }
@@ -190,6 +207,18 @@ export function createMcpRuntime(
         .where("status", "=", "running")
         .execute();
     });
+  }
+  async function authorizeTool(service: McpService, actor: Actor, tool: string) {
+    const current = await activeMcpService(db, service.id);
+    if (current.token_hash !== service.token_hash)
+      fail(401, "MCP token was rotated");
+    if (current.revision !== service.revision)
+      fail(403, "MCP grant changed. Open a new context.");
+    Object.assign(
+      actor,
+      await mcpActor(db, current, service.kind === "admin" ? actor.id : undefined),
+    );
+    if (!allowsMcpTool(current, tool)) fail(403, "MCP tool is not granted");
   }
   async function open(
     service: McpService,
@@ -291,23 +320,7 @@ export function createMcpRuntime(
         actor,
         allowsTool: (tool) => allowsMcpTool(context.service, tool),
         allowsSkill: (skill) => allowsMcpSkill(context.service, skill),
-        authorize: async (tool) => {
-          const current = await activeMcpService(db, service.id);
-          if (current.token_hash !== service.token_hash)
-            fail(401, "MCP token was rotated");
-          if (current.revision !== service.revision)
-            fail(403, "MCP grant changed. Open a new context.");
-          Object.assign(
-            actor,
-            await mcpActor(
-              db,
-              current,
-              service.kind === "admin" ? actor.id : undefined,
-            ),
-          );
-          if (!allowsMcpTool(current, tool))
-            fail(403, "MCP tool is not granted");
-        },
+        authorize: (tool) => authorizeTool(service, actor, tool),
       });
       await securityAudit(db, service.owner_id, actor.id, "mcp.context.open", {
         serviceId: service.id,
@@ -317,7 +330,7 @@ export function createMcpRuntime(
         contextId: id,
         taskId: job.id,
         expiresAt: new Date(context.expires).toISOString(),
-        tools: toolsFor(context.runtime, service).map(({ id, description }) => ({
+        tools: (await toolsFor(context.runtime, actor, service)).map(({ id, description }) => ({
           id,
           description: description.slice(0, 240),
         })),
@@ -505,6 +518,8 @@ export function createMcpRuntime(
     }
     let claimed = false;
     try {
+      if (isRagTool(tool) && !(await ragEnabled(db)))
+        fail(403, "MCP retrieval is disabled");
       await checkJob(db, {
         actor: context.actor,
         jobId: context.job.id,
@@ -562,6 +577,11 @@ export function createMcpRuntime(
       if (isReviewWrite(tool)) return result;
       try {
         context.controller.signal.throwIfAborted();
+        // A slow read can outlive its MCP grant, site policy or target user.
+        if (isRagTool(tool)) {
+          await authorizeTool(service, context.actor, tool);
+          await requireRagAccess(db, context.actor, tool);
+        }
         await checkJob(db, { actor: context.actor, jobId: context.job.id, lease: context.job.lease! });
       } catch (error) { result.aborted(); throw error; }
       await complete(db);
@@ -614,14 +634,14 @@ export function createMcpRuntime(
       }
     },
     call,
-    describe: (
+    describe: async (
       service: McpService,
       actor: Actor,
       contextId: string,
       ids: string[],
     ) => {
       const context = get(service, actor, contextId);
-      const tools = toolsFor(context.runtime, service);
+      const tools = await toolsFor(context.runtime, actor, service);
       return ids.map((id) => {
         const tool = tools.find((tool) => tool.id === id);
         if (!tool || !allowsMcpTool(service, id))
