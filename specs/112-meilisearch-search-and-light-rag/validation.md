@@ -89,6 +89,8 @@
 - `pnpm --filter @doca/mobile typecheck` 通过。DSH 的 5 项独立 HTTP 合约测试用本地临时 Doca 服务和个人 MCP 授权补跑通过（`dsh-final.log`）。Apple Silicon 本机执行 Web 与桌面 Vite 构建，`cargo test --locked --lib` 32 项通过（`desktop-local.log`）。
 - 使用现有五类编辑器的公开查找约定，未逐一手工验证所有编辑器。同名标题可能定位到首个匹配。未测试实体手机、用户的生产索引、外部模型质量或大规模线上负载。
 
+- PR #326 首轮 PostgreSQL 17、18 在校验 0.2.29 升级后的 `search_settings` 整行时失败。SQLite 逐列复核显示原 10 列均保留，旧版夹具的预期行漏列 `rag_query_enabled: 0`。只补充校验脚本的预期值，保留完整行比对。以 `DOCA_QA_ISOLATED=1 pnpm exec tsx scripts/verify-mcp-execution-decoupling.mts <sqlite|postgres>` 在 SQLite 3.53.4、PostgreSQL 17.12 和 18.7 先复现再通过 138 张表、三次重复或并发启动与拒绝异常结构的校验。三种环境另跑问答开关、扫码登录结构和移动会话三个测试文件，各 5 项通过。见 `ci326/`。
+
 ## Contracts and compatibility
 
 - Phase 1 已更新 `docs/database-schema-evolution.md`、`docs/database-schema-evolution.zh-CN.md` 及数据库字段清单。Phase 2 同步更新数据库升级约束、API 与功能说明、SearchHost、文件检索和对账文档。MCP 工具维持原状。

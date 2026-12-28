@@ -90,7 +90,7 @@ try {
     for (const settings of expected.tables.settings) Object.assign(settings, { history_sampling: 0, history_revision: 0 });
     for (const version of expected.tables.document_versions) version.sampling_revision = null;
     for (const settings of expected.tables.search_settings) Object.assign(settings, {
-      embedding_model_id: null, rerank_model_id: null, rag_enabled: 0, chunk_index_version: null,
+      embedding_model_id: null, rerank_model_id: null, rag_enabled: 0, rag_query_enabled: 0, chunk_index_version: null,
     });
     for (const chunk of expected.tables.knowledge_chunks) Object.assign(chunk, {
       parent_key: null, format: null, library_id: null, heading: null, acl_hash: null,
