@@ -5,6 +5,8 @@ import {
   type ChunkDocumentResult,
   type ChunkFileResult,
 } from "../services/search/chunk-source.js";
+import { MeilisearchRagProvider } from "../services/rag/provider.js";
+import { createRagService } from "../services/rag/service.js";
 import { createChunkSync } from "../services/search/chunk-sync.js";
 
 import { Type } from "@sinclair/typebox";
@@ -645,6 +647,20 @@ export async function registerSearch(
     stop,
     drain,
     searchHost,
+    rag: createRagService(
+      db,
+      new MeilisearchRagProvider({
+        host: searchHost,
+        config,
+        generation,
+        queryVector: embeddings.queryVector,
+        ready: async (c) => !stopping && !indexing && sync.ready(c),
+        indexRevision: () =>
+          provider.chunkRevision(searchHost.indexNames(chunkSearchSource).alias),
+        indexedHashes: (ids) =>
+          provider.chunkHashes(searchHost.indexNames(chunkSearchSource).alias, ids),
+      }),
+    ),
     registerSource,
     knowledgeIndex,
     searchFileChunks,

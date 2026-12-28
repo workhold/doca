@@ -112,7 +112,11 @@ export function createChunkMeili({
           settings.delete(uid);
           return task();
         }
-        return Response.json({ uid, primaryKey: "id" });
+        return Response.json({
+          uid,
+          primaryKey: "id",
+          updatedAt: "2026-01-01T00:00:00Z",
+        });
       }
       if (action === "settings") {
         if (method === "GET") return Response.json(settings.get(uid));

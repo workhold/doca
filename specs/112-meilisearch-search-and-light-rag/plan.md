@@ -102,6 +102,14 @@
   - Meilisearch 新分块索引构建失败时保留原 alias 与数据，搜索维持 DB FTS 兜底；管理员修复后可重试重建。
   - 不支持新旧版本混跑与直接降级；如需回退须停止新服务写入、保全新增数据并基于升级前备份另行评审恢复方案。
 
+## Phase 3 implementation boundaries
+
+Search continues to expose IDs only. For RAG, read the authorized shortlist's indexed hashes in one batch under matching Meilisearch index timestamps. If the index changed during ranking and lookup, retry once per retrieval mode. Reject stale ordinals, recheck live content and access for each chunk, and return only the current host projection. This does not change the index configuration. Resolve references using a unique matching heading, hash and short fingerprint, allowing the ordinal to move. Ambiguous or changed references return 409 and inaccessible sources return 404.
+
+Reuse the existing SearchHost chunk source and projection hashes. Check the live actor, site switch, capability, tool scope and source permissions before releasing text, including neighbors. Count neighbors toward per-source and global limits. Keep retrieval independent of assistant runtimes. Use a dedicated authenticated citation check for stale anchors and never relocate by heading alone. Do not mint a new API key or grant direct HTTP access to MCP credentials.
+
+Keep existing storage formats and derive the enriched citation from live authorized chunks. Preserve the DB-only keyword path for SDD 111. Centralize explicit MCP tool grants for the catalog, settings and calls. The settings UI only changes the dedicated retrieval switch. Verify disabled and revoked access, limits, stale references, empty and selected scopes, existing MCP services, true engine retrieval and administrator settings with isolated data.
+
 ## References
 
 [Doca SDD Workflow](../../docs/sdd.md) · [Module Index](../../docs/sdd-module-index.md) · [Database Schema Evolution](../../docs/database-schema-evolution.zh-CN.md) · [HTTP API](../../docs/api.md) · [MCP](../../docs/mcp.md)

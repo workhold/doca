@@ -34,6 +34,7 @@ import type { AIContributionExecutionContext } from "../services/ai/runner.js";
 import { registerFiles } from "../routes/files.js";
 import { registerKnowledge } from "../routes/knowledge.js";
 import { registerSearch } from "../routes/search.js";
+import { registerRag } from "../routes/rag.js";
 import {
   aiContributionToken,
   searchRegistrationToken,
@@ -257,6 +258,7 @@ function documentsPlugin(
     async mount({ runtime, search }) {
       const registration = search.require();
       const mounted = await mountFastifyAdapter(runtime.api, (api) => {
+        registerRag(api, runtime.db, runtime.auth, runtime.admin, registration.rag);
         registerKnowledgeBooks(api, runtime.db, runtime.auth, runtime.runtime.storage);
         return registerKnowledge(api, runtime.db, runtime.auth, {
           indexer: registration.knowledgeIndex,
@@ -300,7 +302,7 @@ function aiPlugin(files: FilesServiceV1) {
             files,
             notify: runtime.realtime.documentChanged,
             search: search.search,
-
+            rag: search.rag,
             fileSearch: search.searchFiles,
             contributions,
           }, assistants);

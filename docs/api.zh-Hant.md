@@ -77,6 +77,18 @@
 
 Doca 將區塊和查詢詞傳送至所選模型，透過 `userProvided` 向 Meilisearch 提供向量。每次要求均受 `ai.call` 原則控管。背景建立索引的用量歸屬 `site:search-index`，查詢用量歸屬請求者。命中快取時不會呼叫模型。
 
+<a id="片段检索与引用"></a>
+
+## 片段檢索與引用
+
+管理員透過 `GET /admin/search/rag` 和 `PUT /admin/search/rag` 讀取或設定 `{enabled: boolean}`。預設關閉，變更記入安全稽核。以下兩個 POST 端點都需要 Doca 工作階段以及 `ai.rag` 和 `rag.retrieve` 權限，無法使用 MCP 權杖存取。參數錯誤回傳 400，缺少工作階段回傳 401，開關關閉（`rag_disabled`）或政策拒絕回傳 403。
+
+`POST /rag/retrieve` 需傳入 `query`（去除前後空白後 1–500 個字元）。選填欄位包括 `sourceKind`（`document` 或 `file`，預設兩者皆搜尋）、`mode`（預設 `auto`，可選 `keyword` 或 `ai`）、`limit`（1–20，預設 8）、`maxChunksPerSource`（1–8，預設 3）與 `includeNeighbors`（預設 `false`）。Meilisearch 區塊索引無法使用時回傳 503（`rag_unavailable`）。向量無法使用時，僅 `auto` 會從混合檢索改用關鍵字檢索。
+
+例如，送出 `{"query":"發行說明","sourceKind":"document","includeNeighbors":true}` 會回傳 `{items}`。每項包含 `sourceKind`、`sourceId`、`title`、`format`、`text`、`score`、`neighbor` 和 `anchor`。Doca 逐項複核權限與內容。相鄰片段僅填補剩餘名額，`score` 為 `null`，同樣受總數、單一來源數量及內文合計 24,000 個 UTF-16 碼元的限制。
+
+驗證引用時，僅將回傳的 `{sourceKind, sourceId, anchor}` 傳給 `POST /rag/resolve`。完整保留錨點中的 `heading`、`ordinal`、`content_hash`、`fingerprint`。即使序號變更，只要能唯一比對原片段，仍會回傳目前的片段。來源無法存取時回傳 404。內容變更或比對結果不唯一時回傳 409（`rag_reference_stale`），請重新檢索後再引用。
+
 <a id="文件与存储"></a>
 
 ## 檔案與儲存

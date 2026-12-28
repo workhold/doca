@@ -603,6 +603,56 @@ export class MeilisearchSearchProvider<
     );
   }
 
+  async chunkRevision(alias: string): Promise<string> {
+    const config = await this.#options.config();
+    const physical = this.#physical(config, alias);
+    const info = await this.#options.request(
+      config,
+      `/indexes/${encoded(physical)}`,
+    );
+    if (typeof info?.updatedAt !== "string" || !info.updatedAt)
+      throw new Error("Missing Meilisearch index revision");
+    return info.updatedAt;
+  }
+
+  /** Search only exposes IDs. Read hashes for the authorized shortlist,
+   * without changing displayed attributes or fetching indexed text. */
+  async chunkHashes(
+    alias: string,
+    ids: string[],
+  ): Promise<Map<string, string>> {
+    const config = await this.#options.config();
+    const physical = this.#physical(config, alias);
+    const hashes = new Map<string, string>();
+    if (!ids.length) return hashes;
+    const page = await this.#options.request(
+      config,
+      `/indexes/${encoded(physical)}/documents/fetch`,
+      "POST",
+      {
+        fields: ["id", "content_hash"],
+        filter: [`id IN ${JSON.stringify(ids)}`],
+        limit: ids.length,
+      },
+    );
+    if (
+      !Array.isArray(page?.results) ||
+      page.total !== page.results.length ||
+      page.total > ids.length
+    )
+      throw new Error("Invalid Meilisearch hash response");
+    for (const row of page.results) {
+      if (
+        !ids.includes(row?.id) ||
+        hashes.has(row.id) ||
+        typeof row.content_hash !== "string"
+      )
+        throw new Error("Invalid Meilisearch chunk identity");
+      hashes.set(row.id, row.content_hash);
+    }
+    return hashes;
+  }
+
   /** Filter on both parts of the source key. A failed or partial read must
    * never be mistaken for an empty source when reconciling stale chunks. */
   async sourceChunks(

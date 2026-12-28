@@ -25,6 +25,8 @@ const required = [
   "ask_user",
   "task_plan",
   "knowledge_search",
+  "rag_retrieve",
+  "document_outline",
   "knowledge_book",
   "document_exists",
   "file_browse",

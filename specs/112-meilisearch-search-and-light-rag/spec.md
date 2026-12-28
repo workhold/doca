@@ -78,6 +78,13 @@
 - **AC-011**: 实现默认关闭的可选 Rerank 适配层（`rerank_model_id` 默认 `NULL`，管理界面提示外发内容，超时自动回退 Hybrid，记录宿主 AI 用量）；实现与 `retrieve` 开关分离的受控 `POST /api/v1/rag/query`（提示注入隔离、引用校验、流式取消与计量）；在分块检索稳定后接入 Meilisearch `/similar` 升级相关推荐。
 - **AC-012**: 更新 Web 管理端配置与诊断页（Embedding/Rerank 选择、旧配置停用提示、分块与向量进度、Meilisearch 能力检查）和搜索页（命中章节/锚点跳转、按需「AI 总结结果」）；同步更新 i18n 与权威文档（`docs/api.md`、`docs/mcp.md`、`docs/file-rag-wiki-design.md`、`docs/database-schema-evolution.md`、`docs/database-schema-evolution.zh-CN.md`），并通过隔离 SQLite、PostgreSQL 17/18 与 Meilisearch 验收。
 
+### Phase 3 · AC-009、AC-010 的交付边界
+
+- Doca 宿主负责搜索、引用和权限。分块继续使用 `document_states.text` 与文件提取投影。大纲复用 `document_read(view=outline)` 的只读输出。五种编辑器无需修改，不读取其私有格式。
+- 引用在返回的 anchor JSON 中组合 heading、ordinal、content_hash 和短文本指纹。用当前授权与内容校验引用，内容变化、无法唯一定位时明确提示引用已更新或失效。不增加表列、不重写历史锚点、不承诺永久块 ID。
+- 最小管理员开关沿用 `search_settings.rag_enabled`，默认关闭。HTTP 使用站点会话和独立操作授权。助手与 MCP 的新增工具受开关和操作权限限制，MCP 还需逐项显式授权。旧工具不自动扩大读取范围。
+- Phase 4 再评审 `rag_query_enabled`（拟默认关闭）的独立持久化和兼容性。本期不创建该字段，不涉及问答生成、Rerank、知识册、安装器或助手切换。
+
 ## Architecture and contracts
 
 - **编辑器归属结论**：本变更不涉及五种编辑器包（Slate / Markdown / Sheet / Slides / Canvas）的模型、交互或样式修改；全部检索、分块、ACL、RAG、MCP 与搜索界面均归属 **Doca 宿主仓库**。锚点跳转仅消费既有编辑器公开定位参数。

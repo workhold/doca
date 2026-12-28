@@ -1,5 +1,5 @@
+import { ragToolIds, requiresExplicitMcpGrant } from "@core/shared/mcp-grants.js";
 import {
-  isReviewTool,
   reviewReadIds,
   reviewWriteIds,
 } from "@core/shared/mcp-review.js";
@@ -161,13 +161,23 @@ export function McpGrantPicker({
               .map((id) => grant("toolIds", id, t(`mcp.review.${id}`), id))}
           </fieldset>
         ))}
+        {ragToolIds.some((id) => available.has(id)) && (
+          <fieldset className="mcp-rag-grants">
+            <legend>{t("mcp.rag.title")}</legend>
+            <div className="mcp-grants">
+              {ragToolIds
+                .filter((id) => available.has(id))
+                .map((id) => grant("toolIds", id, t(`mcp.rag.${id}`), id))}
+            </div>
+          </fieldset>
+        )}
       </div>
       <div className="mcp-grants">
         <fieldset>
           <legend>{t("mcp.tools")}</legend>
           <div>
             {catalog.tools
-              .filter(({ id }) => !isReviewTool(id))
+              .filter(({ id }) => !requiresExplicitMcpGrant(id))
               .map((item) =>
                 grant("toolIds", item.id, item.id, item.description),
               )}

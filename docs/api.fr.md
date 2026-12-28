@@ -75,6 +75,18 @@ La phase 2 de la spécification 112 impose de mettre à jour ensemble le serveur
 
 Doca envoie les extraits et les requêtes au modèle choisi et fournit les vecteurs à Meilisearch via `userProvided`. Chaque appel est soumis à la politique `ai.call`. La consommation d’indexation est attribuée à `site:search-index` et les requêtes à leur auteur. Une réponse en cache ne sollicite pas le modèle.
 
+<a id="passage-retrieval-and-citations"></a>
+
+## Recherche de passages et citations
+
+Les administrateurs lisent ou modifient `{enabled: boolean}` avec `GET /admin/search/rag` et `PUT /admin/search/rag`. L’option est désactivée par défaut et chaque changement est audité. Les deux routes POST exigent une session Doca, `ai.rag` et `rag.retrieve`. Elles refusent les jetons MCP. Un champ invalide entraîne une erreur 400, une session absente une erreur 401 et une option désactivée (`rag_disabled`) ou une opération interdite une erreur 403.
+
+`POST /rag/retrieve` exige `query` (1 à 500 caractères après suppression des espaces aux extrémités). Les champs facultatifs sont `sourceKind` (`document` ou `file`, les deux par défaut), `mode` (`auto` par défaut, `keyword` ou `ai`), `limit` (1 à 20, par défaut 8), `maxChunksPerSource` (1 à 8, par défaut 3) et `includeNeighbors` (`false` par défaut). Si l’index de passages Meilisearch est indisponible, la réponse est 503 (`rag_unavailable`). Sans vecteurs, seul `auto` peut passer de la recherche hybride à la recherche par mots-clés.
+
+La réponse `{items}` fournit pour chaque passage `sourceKind`, `sourceId`, `title`, `format`, `text`, `score`, `neighbor` et `anchor`. Doca vérifie les droits et le contenu de chaque passage. Les passages voisins (`score: null`) complètent les résultats dans les limites par source, du nombre total de passages et de 24 000 unités de code UTF-16 pour l’ensemble des textes.
+
+Pour vérifier une citation, envoyez uniquement `{sourceKind, sourceId, anchor}` à `POST /rag/resolve`. Conservez les champs `heading`, `ordinal`, `content_hash` et `fingerprint` de l’ancre. Une correspondance unique et inchangée renvoie le passage actuel, même déplacé. Une source inaccessible donne une erreur 404. Une citation modifiée ou ambiguë donne une erreur 409 (`rag_reference_stale`). Relancez alors la recherche.
+
 <a id="files-and-storage"></a>
 
 ## Fichiers et stockage

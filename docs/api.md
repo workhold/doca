@@ -89,6 +89,16 @@ Phase 2 of spec 112 applies to the updated server and Web client together. `GET 
 
 Doca sends chunks and queries to the chosen model and supplies vectors to Meilisearch via `userProvided`. Each attempt follows `ai.call` policy. Indexing usage belongs to `site:search-index`, query usage to the requester. A cache hit makes no model call.
 
+## Passage retrieval and citations
+
+Administrators read or set `{enabled: boolean}` with `GET /admin/search/rag` and `PUT /admin/search/rag`. The switch defaults to off. Changes enter the security audit. Both POST routes require a Doca session, `ai.rag` and `rag.retrieve`. An MCP token cannot authenticate these routes. Invalid fields return 400, a missing session 401 and a disabled switch (`rag_disabled`) or denied operation 403.
+
+`POST /rag/retrieve` accepts a trimmed `query` (1–500 characters). Optional fields are `sourceKind` (`document` or `file`, both by default), `mode` (`auto` by default, `keyword` or `ai`), `limit` (1–20, default 8), `maxChunksPerSource` (1–8, default 3) and `includeNeighbors` (default `false`). An unavailable Meilisearch chunk index returns 503 (`rag_unavailable`). If vectors are unavailable, only `auto` can fall back from hybrid to keyword retrieval.
+
+`{"query":"release notes","sourceKind":"document","includeNeighbors":true}` returns `{items}`. Each item includes `sourceKind`, `sourceId`, `title`, `format`, `text`, `score`, `neighbor` and `anchor`. Doca rechecks access and content for each passage. Adjacent passages fill remaining slots with `score: null` and count toward both limits and the total of 24,000 UTF-16 code units of text.
+
+To verify a citation, send only the returned `{sourceKind, sourceId, anchor}` to `POST /rag/resolve`. Preserve all anchor fields (`heading`, `ordinal`, `content_hash`, `fingerprint`). A unique unchanged passage can move to a new ordinal. The response is the current passage. Inaccessible sources return 404. Changed or ambiguous citations return 409 (`rag_reference_stale`). Retrieve again before quoting.
+
 ## Files and storage
 
 Asset upload uses `POST /assets?purpose=&filename=&resourceId=` with avatar/cover/attachment/comment_image and purpose-specific authorization. Download uses `GET /assets/:id/content`, with `?download=1` for attachment disposition. Avatar/cover/comment images allow 5 MiB; document attachments allow 20 MiB. Ordinary platform files use `/files` routes with separate limits and multipart workflows.

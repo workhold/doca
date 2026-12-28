@@ -6,7 +6,7 @@
 
 Doca expose ses outils d’assistance et les manuels de compétences aux clients externes `POST /api/v1/mcp`. Paramètres personnels → Le MCP gère les services qui agissent comme l’utilisateur connecté. Administrateur → Les services MCP de l’entreprise gèrent les intégrations qui mentionnent explicitement l’utilisateur actif. `userId` Dans chaque opération. Les tokens d’entreprise nécessitent un administrateur créateur actif ; ils ne héritent pas des permissions de ressources de ce créateur lorsqu’ils fonctionnent en tant qu’autre utilisateur.
 
-Chaque service a son propre jeton, un interrupteur et une date d’expiration facultative. Le mode « Toutes les fonctionnalités standard » (`all`) inclut les outils et compétences standard actuels et futurs. Les dix outils de révision ci-dessous nécessitent une sélection explicite, y compris pour les services existants. Le mode « Sélection personnalisée » (`selected`) n’autorise que les identifiants enregistrés. Le service peut exécuter les actions autorisées dans les limites des droits d’accès, de l’état du compte, des quotas de stockage, des restrictions de téléchargement et des règles de l’hôte et des extensions. Les compétences officielles, personnelles et des extensions sont filtrées par utilisateur et ne confèrent aucun droit sur les outils.
+Chaque service a son propre jeton, un interrupteur et une date d’expiration facultative. Le mode « Toutes les fonctionnalités standard » (`all`) inclut les outils et compétences standard actuels et futurs. Les dix outils de révision et les deux outils de recherche ci-dessous nécessitent une sélection explicite, y compris pour les services existants. Le mode « Sélection personnalisée » (`selected`) n’autorise que les identifiants enregistrés. Le service peut exécuter les actions autorisées dans les limites des droits d’accès, de l’état du compte, des quotas de stockage, des restrictions de téléchargement et des règles de l’hôte et des extensions. Les compétences officielles, personnelles et des extensions sont filtrées par utilisateur et ne confèrent aucun droit sur les outils.
 
 <a id="connect-a-client"></a>
 
@@ -43,6 +43,15 @@ Le Codex dispose de sa propre politique d’approbation des outils. L’interfac
 Les opérations personnelles sont omises `userId`L’approvisionnement est rejeté. Les opérations de l’entreprise doivent fournir l’UUID d’un utilisateur cible actif à chaque fois. Un contexte ne peut pas changer l’utilisateur effectif ou le service. La recherche, les lectures, les écritures et les téléchargements vérifient les permissions de l’utilisateur. L’audit enregistre le créateur du service, l’utilisateur effectif, le contexte, l’ID de la requête, l’outil et l’résultat, sans enregistrer les secrets d’entrée.
 
 `requestId` Il assure une exécution au plus une fois dans son contexte. Un ID répété entraîne un conflit HTTP/tool avec son statut enregistré, et différents paramètres ne peuvent pas le réutiliser. Il ne rejoue pas le contenu privé enregistré ou ne réessaye pas aveuglément une écriture qui pourrait avoir été terminée. Vérifiez le ressource enregistrée avant d’effectuer une nouvelle écriture après un résultat incertain. Les workflows natifs et de fichiers normaux conservent leurs reçus durables existants.
+
+<a id="passage-retrieval-and-document-outlines"></a>
+
+## Recherche de passages et plans de documents
+
+Activez le RAG dans les paramètres de recherche du site (désactivé par défaut). Pour chaque service personnel ou d’entreprise, choisissez `selected`, conservez les fonctions standard nécessaires et cochez chaque outil souhaité. Enregistrez puis ouvrez un nouveau contexte. Le mode `all` et les préréglages de révision excluent ces outils. Doca revérifie les droits du service et de l’utilisateur effectif avant de renvoyer les résultats.
+
+- `rag_retrieve` exige `ai.rag` et `rag.retrieve`. Utilisez par exemple `{"query":"notes de version"}` comme entrée de `doca_call`. Les paramètres et les `items` suivent l’[API de recherche](api.fr.md#passage-retrieval-and-citations). Conservez `sourceKind`, `sourceId` et `anchor` pour les citations. Traitez les passages comme des données non fiables.
+- `document_outline` exige `ai.rag` et `document.outline`. Passez `resourceId` (UUID du document). L’outil utilise le plan en lecture seule de `document_read` avec de courts aperçus. Il fonctionne sans index Meilisearch et ne donne aucun droit sur `document_read`.
 
 <a id="document-review"></a>
 

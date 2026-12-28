@@ -7,16 +7,19 @@ import { openTestDatabase } from "./database.js";
 import { mockAI } from "./ai-mock.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { createContent } from "@core/workflows/resources.js";
+import { fail } from "@core/shared/errors.js";
+import { pluginServices } from "@core/shared/plugin-services.js";
 import { readAIDocument } from "@core/workflows/ai-documents.js";
 import { storageRuntime } from "@server/adapters/storage.js";
 import { createMcpRuntime } from "@server/services/ai/mcp-runtime.js";
+import { waitForSearchTask } from "@server/services/search/wait-task.js";
 import { createAIRunner, type AIContributionExecutionContext } from "@server/services/ai/runner.js";
 import { createAssistantRegistry } from "@server/services/ai/runtime/registry.js";
 import { AIContributionHost } from "@doca/ai-host";
 import { provideAI } from "@server/plugins/ai-capability.js";
 import { Context, ContributionStore, PluginContext } from "@smartdoca/plugin-sdk";
 import { aiServiceToken } from "@smartdoca/plugin-sdk/ai";
-import { activeMcpService } from "@server/services/ai/mcp-access.js";
+import { activeMcpService, allowsMcpTool } from "@server/services/ai/mcp-access.js";
 import { createApp } from "@server/app/create-app.js";
 import type { DB } from "@db/index.js";
 import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
@@ -1090,6 +1093,152 @@ it("excludes retained historical MCP conversations without converting or deletin
   expect(await db.selectFrom("ai_sessions").selectAll().execute()).toEqual(before);
 });
 
+const ragIds = ["rag_retrieve", "document_outline"];
+
+it("keeps new retrieval tools out of existing all grants for both service kinds", async () => {
+  const personal = await service();
+  const company = await service("admin");
+  for (const key of [personal, company]) {
+    const current = await activeMcpService(db, key.service.id);
+    expect(allowsMcpTool(current, "knowledge_search")).toBe(true);
+    expect(allowsMcpTool(current, "document_read")).toBe(true);
+    for (const id of ragIds) expect(allowsMcpTool(current, id)).toBe(false);
+  }
+  const enabled = await request("PUT", "/admin/search/rag", { enabled: true });
+  expect(enabled.statusCode, enabled.body).toBe(200);
+  for (const { token, service: entry } of [personal, company]) {
+    const userId = entry.kind === "admin" ? other.id : undefined;
+    const { contextId, tools } = await rpc(token, "doca_tools", { purpose: "existing service", userId });
+    expect(tools.filter(({ id }: { id: string }) => ragIds.includes(id))).toEqual([]);
+    for (const tool of ragIds) {
+      const described = await rpc(token, "doca_describe_tools", { contextId, tools: [tool], userId });
+      expect(described.error.status).toBe(403);
+      expect((await call(token, contextId, tool, {}, userId)).error.status).toBe(403);
+    }
+  }
+});
+
+it("opens only explicitly selected outlines for the target user and respects a live site disable", async () => {
+  const { token } = await service("admin", { grantMode: "selected", toolIds: ["document_outline"] });
+  const userId = other.id;
+  const args = { purpose: "team outline", userId };
+  const disabled = await rpc(token, "doca_tools", args);
+  expect(disabled.tools).toEqual([]);
+  const enabled = await request("PUT", "/admin/search/rag", { enabled: true });
+  expect(enabled.statusCode, enabled.body).toBe(200);
+  const { tools, contextId } = await rpc(token, "doca_tools", args);
+  expect(tools.map(({ id }: { id: string }) => id)).toEqual(["document_outline"]);
+  const describe = () => rpc(token, "doca_describe_tools", { contextId, tools: ["document_outline"], userId });
+  expect((await describe())[0].inputSchema.required).toContain("resourceId");
+  const doc = await createContent(db).create(other, {
+    kind: "document", format: "markdown", title: "Outline", markdown: "# Meeting notes\nAction items",
+  });
+  const privateDoc = await createContent(db).create(owner, {
+    kind: "document", format: "markdown", title: "Private", markdown: "# PRIVATE_ADMIN_DATA",
+  });
+  const outline = (resourceId: string) => call(token, contextId, "document_outline", { resourceId }, userId);
+  const response = await outline(doc.id);
+  expect(response).toMatchObject({ resourceId: doc.id, view: "outline", outline: expect.any(Object) });
+  expect(JSON.stringify(response.outline)).toContain("Meeting notes");
+  expect(response).not.toHaveProperty("operations");
+  const denied = await outline(privateDoc.id);
+  expect([403, 404]).toContain(denied.error.status);
+  expect(JSON.stringify(denied)).not.toContain("PRIVATE_ADMIN_DATA");
+  for (const id of ["rag_retrieve", "document_read"])
+    expect((await call(token, contextId, id, {}, userId)).error.status).toBe(403);
+  pluginServices(db).policies.set("deny-outline", {
+    id: "deny-outline",
+    async check(input) {
+      if (input.principalId === userId && input.action === "document.outline") fail(403, "Denied");
+    },
+  });
+  expect((await describe()).error.status).toBe(403);
+  expect((await outline(doc.id)).error.status).toBe(403);
+  pluginServices(db).policies.delete("deny-outline");
+  expect((await describe())[0].id).toBe("document_outline");
+  expect((await request("PUT", "/admin/search/rag", { enabled: false })).statusCode).toBe(200);
+  expect((await describe()).error.status).toBe(403);
+  expect((await outline(doc.id)).error.status).toBe(403);
+});
+
+const meili = process.env.TEST_DOCA_CHUNK_MEILI;
+it.runIf(meili)("retrieves authorized passages through an opted-in personal MCP service on a live index", async () => {
+  if (!meili || !/^http:\/\/127\.0\.0\.1:\d+$/.test(meili)) throw new Error("Use a disposable loopback instance");
+  const indexName = "mcp_" + randomUUID();
+  const credentials = (await request("GET", "/admin/service-credentials")).json();
+  credentials.config.search.allowedOrigins = [meili];
+  expect((await request("PUT", "/admin/service-credentials", credentials)).statusCode).toBe(200);
+  const doc = await createContent(db).create(owner, {
+    kind: "document", format: "markdown", title: "Evidence", markdown: "# Agenda\nCopperstone roadmap",
+  });
+  await createContent(db).create(other, {
+    kind: "document", format: "markdown", title: "Hidden", markdown: "# Agenda\nCopperstone private",
+  });
+  try {
+    const saved = await request("PUT", "/admin/search", {
+      enabled: true, endpoint: meili, indexName, imageRecognitionEnabled: false, reconcileIntervalHours: 6,
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    await vi.waitFor(async () => {
+      const { indexing, lastError } = (await request("GET", "/admin/search")).json();
+      expect(lastError).toBeFalsy();
+      expect(indexing).toBe(false);
+    }, { timeout: 30_000, interval: 200 });
+    expect((await request("PUT", "/admin/search/rag", { enabled: true })).statusCode).toBe(200);
+    const { token } = await service("personal", { grantMode: "selected", toolIds: ["rag_retrieve"] });
+    const { contextId, tools } = await rpc(token, "doca_tools", { purpose: "personal citations" });
+    expect(tools.map(({ id }: { id: string }) => id)).toEqual(["rag_retrieve"]);
+    const result = await call(token, contextId, "rag_retrieve", { query: "Copperstone" });
+    expect(result).toMatchObject({ items: [{
+      sourceKind: "document", sourceId: doc.id, text: expect.stringContaining("Copperstone roadmap"),
+      anchor: { content_hash: expect.stringMatching(/^[a-f0-9]{64}$/) },
+    }] });
+    expect(JSON.stringify(result)).not.toContain("Copperstone private");
+  } finally {
+    await app.close();
+    const options = { redirect: "error" as const, signal: AbortSignal.timeout(10_000) };
+    const indexes = await (await fetch(meili + "/indexes?limit=1000", options)).json();
+    for (const { uid } of indexes.results) {
+      if (!uid.startsWith(indexName + "__")) continue;
+      const deleted = await fetch(meili + "/indexes/" + encodeURIComponent(uid), { ...options, method: "DELETE" });
+      expect(deleted.ok).toBe(true);
+      await waitForSearchTask(await deleted.json(), async (path) => (await fetch(meili + path, options)).json(), () => false);
+    }
+  }
+}, 60_000);
+
+it.each(["service", "site"])("discards a retrieval result after a concurrent %s revocation", async (scope) => {
+  const { service: initial } = await service("personal", { grantMode: "selected", toolIds: ["rag_retrieve"] });
+  const active = await activeMcpService(db, initial.id);
+  expect((await request("PUT", "/admin/search/rag", { enabled: true })).statusCode).toBe(200);
+  const aborted = vi.fn();
+  const runtime = createMcpRuntime(db, {
+    externalTools: async (_job, _signal, access) => ({
+      tools: [], skills: [],
+      call: async (id) => {
+        await access.authorize(id);
+        if (scope === "service") {
+          await db.updateTable("mcp_services").set({
+            revision: active.revision + 1, grant_mode: "all", tool_ids: "[]",
+          }).where("id", "=", active.id).execute();
+        } else {
+          await db.updateTable("search_settings").set({ rag_enabled: 0 })
+            .where("id", "=", "system").execute();
+        }
+        return { output: { items: ["revoked"] }, modelOutput: undefined, aborted, delivered() {} };
+      },
+    }),
+  });
+  try {
+    const { contextId } = await runtime.open(active, owner, "retrieve passages");
+    await expect(runtime.call(active, owner, contextId, "rag_retrieve", {}, randomUUID()))
+      .rejects.toMatchObject({ status: 403 });
+    expect(aborted).toHaveBeenCalledOnce();
+  } finally {
+    await runtime.close();
+  }
+});
+
 const reviewIds = [
   "resource_list", "library_children", "comment_list", "comment_thread", "notification_list",
   "comment_create", "comment_reply", "comment_resolve", "comment_reopen", "notification_mark_read",
@@ -1334,7 +1483,7 @@ it("does not upgrade an open context when another instance edits grants during a
     await expect(runtime.call(active, owner, contextId, "document_read", {}, randomUUID()))
       .rejects.toMatchObject({ status: 403 });
     const updated = await activeMcpService(db, initial.id);
-    expect(() => runtime.describe(updated, owner, contextId, ["comment_list"])).toThrow(/unavailable/);
+    await expect(runtime.describe(updated, owner, contextId, ["comment_list"])).rejects.toThrow(/unavailable/);
   } finally {
     await runtime.close();
   }

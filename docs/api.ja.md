@@ -75,6 +75,18 @@
 
 Doca はチャンクと検索語を選択したモデルに送り、`userProvided` で Meilisearch にベクトルを渡します。呼び出しごとに `ai.call` ポリシーが適用されます。索引作成の利用量は `site:search-index`、検索の利用量は要求者に記録されます。キャッシュにヒットするとモデルを呼び出しません。
 
+<a id="passage-retrieval-and-citations"></a>
+
+## 抜粋の検索と引用の確認
+
+管理者は `GET /admin/search/rag` と `PUT /admin/search/rag` で `{enabled: boolean}` を取得・設定します。初期値はオフで、変更は監査ログに記録されます。次の 2 つの POST には Doca セッションと `ai.rag`、`rag.retrieve` の権限が必要です。MCP トークンは使えません。入力が不正なら 400、セッションがなければ 401、機能がオフ（`rag_disabled`）または操作が拒否された場合は 403 を返します。
+
+`POST /rag/retrieve` には `query`（前後の空白を除いて 1～500 文字）が必要です。任意の項目は `sourceKind`（`document` または `file`、既定は両方）、`mode`（既定の `auto`、`keyword`、`ai`）、`limit`（1～20、既定は 8）、`maxChunksPerSource`（1～8、既定は 3）、`includeNeighbors`（既定は `false`）です。Meilisearch のチャンク索引が利用できない場合は 503（`rag_unavailable`）を返します。ベクトルが利用できないときは `auto` のみハイブリッド検索からキーワード検索へ切り替えます。
+
+応答 `{items}` の各項目には `sourceKind`、`sourceId`、`title`、`format`、`text`、`score`、`neighbor`、`anchor` が含まれます。Doca は抜粋ごとに権限と内容を再確認します。前後の抜粋（`score: null`）は空きがある場合に追加し、総件数、取得元ごとの件数、本文合計 24,000 UTF-16 コード単位の上限に含めます。
+
+引用の確認には `POST /rag/resolve` に `{sourceKind, sourceId, anchor}` のみを送信します。アンカーの `heading`、`ordinal`、`content_hash`、`fingerprint` はそのまま渡してください。位置が変わっても元の内容と一意に一致すれば現在の抜粋を返します。取得元にアクセスできない場合は 404、内容の変更や複数の一致がある場合は 409（`rag_reference_stale`）を返します。再検索してから引用してください。
+
 <a id="files-and-storage"></a>
 
 ## ファイルとストレージ
