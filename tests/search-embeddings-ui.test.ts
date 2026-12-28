@@ -54,6 +54,7 @@ beforeEach(() => {
     endpoint: "http://localhost:7700",
     index_name: "doca",
     indexing: false,
+    progress: { chunks: 37, vectors: 21, failed: 3 },
     capabilities: { ready: true, version: "1.40", error: "" },
     image_recognition_enabled: false,
     reconcile_interval_hours: 6,
@@ -74,6 +75,15 @@ beforeEach(() => {
       payload: { modelId: string | null },
     ) => {
       if (path === "/admin/search") return { ...settings };
+      if (path === "/admin/search/rag/rerank")
+        return {
+          modelId: method === "PUT" ? payload.modelId : null,
+          models: [
+            { id: "one", alias: "R1", vendor: "Local" },
+            { id: "two", alias: "R2", vendor: "External" },
+          ],
+          revision: 5,
+        };
       if (path !== "/admin/search/embeddings") throw new Error(path);
       if (method === "PUT") {
         settings = {
@@ -160,4 +170,61 @@ it("shows the capability diagnostic and database fallback when the search engine
   expect(document.body.textContent).toContain("Test capability missing");
   expect(document.body.textContent).toContain("database full-text search");
   expect(saveButton().disabled).toBe(true);
+});
+
+it("shows host chunk counts and the combined probe only when it passed", async () => {
+  await render();
+  const status = document.querySelector(".search-index-status")!;
+  expect(
+    Array.from(status.querySelectorAll("dd"), (el) => el.textContent),
+  ).toEqual(["0", "0", "0", "37", "21", "3"]);
+  for (const capability of ["userProvided", "distinct", "hybrid", "/similar"])
+    expect(status.textContent).toContain(capability);
+});
+
+it("requires fresh consent for each rerank model and allows disabling without consent", async () => {
+  await render();
+  const card = document.querySelector(
+    '[aria-labelledby="search-rerank-heading"]',
+  );
+  expect(card).toBeTruthy();
+  const submit = () =>
+    card!.querySelector<HTMLButtonElement>("button.primary")!;
+  const confirm = () =>
+    card!.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  const select = async (index: number) => {
+    await act(async () =>
+      card!.querySelector<HTMLButtonElement>('[role="combobox"]')!.click(),
+    );
+    await act(async () =>
+      document.querySelectorAll<HTMLElement>('[role="option"]')[index]!.click(),
+    );
+  };
+  await select(1);
+  expect(submit().disabled).toBe(true);
+  expect(card!.textContent).toContain("R1");
+  await act(async () => confirm()!.click());
+  expect(submit().disabled).toBe(false);
+  await select(2);
+  expect(confirm()!.checked).toBe(false);
+  expect(confirm()!.closest("label")?.textContent).toContain("External");
+  expect(submit().disabled).toBe(true);
+  await act(async () => confirm()!.click());
+  await act(async () => submit().click());
+  expect(submit().disabled).toBe(true);
+  await select(0);
+  expect(confirm()).toBeNull();
+  await act(async () => submit().click());
+  expect(request.mock.calls.filter(([, method]) => method === "PUT")).toEqual([
+    [
+      "/admin/search/rag/rerank",
+      "PUT",
+      { modelId: "two", revision: 5, confirmExternal: true },
+    ],
+    [
+      "/admin/search/rag/rerank",
+      "PUT",
+      { modelId: null, revision: 5, confirmExternal: false },
+    ],
+  ]);
 });

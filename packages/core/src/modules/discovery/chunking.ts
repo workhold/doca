@@ -1,4 +1,4 @@
-import { graphemeSegments } from "unicode-segmenter/grapheme";
+import { boundedPrefix, projectedTitle } from "./chunk-heading.js";
 import { fileExtractText } from "../../../../db/src/file-extract-text.js";
 
 export { fileExtractText };
@@ -54,22 +54,6 @@ export function fileParentKey(storageObjectId: string) {
   return `file_obj:${storageObjectId}`;
 }
 
-function boundedPrefix(value: string, limit: number) {
-  if (value.length <= limit) return value;
-  // One code point of lookahead is enough to detect a crossing grapheme.
-  for (const { index, segment } of graphemeSegments(
-    value.slice(0, limit + 2),
-  )) {
-    if (index + segment.length <= limit) continue;
-    if (index > 0) return value.slice(0, index);
-    // Even a single oversized grapheme must make progress without splitting
-    // a surrogate pair.
-    const last = value.charCodeAt(limit - 1);
-    return value.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit);
-  }
-  return value;
-}
-
 function headingFor(part: string, fallback: string) {
   const mark = /^(#{1,3})\s+(.+)/u.exec(part);
   return boundedPrefix(mark?.[2]?.trim() || fallback, 80);
@@ -82,7 +66,7 @@ function headingFor(part: string, fallback: string) {
  * can use it as well.
  */
 export function chunkText(input: ChunkInput): StructuredChunk[] {
-  const title = boundedPrefix(input.title.trim(), 80);
+  const title = projectedTitle(input.title);
   const source = (input.text || input.title).replace(/\r\n/g, "\n").trim();
   if (!source) return [];
 

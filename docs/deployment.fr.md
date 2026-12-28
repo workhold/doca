@@ -94,6 +94,14 @@ La génération de documents nécessite également des vérifications de déploi
 
 SQLite, les fichiers téléchargés et la base de données IA sont stockés dans `doca_data` Volume. La base de données doit être vide au premier démarrage. Une base de données non vide doit utiliser une génération de compatibilité supportée ; les modifications ajoutées examinées sont réconciliées automatiquement, tandis que les différences destructives ou sémantiques sont signalées pour examen. Ne supprimez pas une base de données qui contient déjà des utilisateurs.
 
+## Service Meilisearch facultatif
+
+Doca peut démarrer et rechercher par mots-clés avec sa seule base de données. Pour la recherche de passages, installez séparément [Meilisearch](https://github.com/meilisearch/meilisearch/releases) sur un réseau privé accessible depuis le serveur ou le conteneur Doca. Doca vérifie que la version est au moins 1.10 et teste les fonctionnalités à l’exécution. Les tests locaux ont utilisé la version 1.59.0.
+
+1. Dans les identifiants de service, ajoutez l’origine HTTP(S) exacte à `search.allowedOrigins` et enregistrez la clé de service dans `search.apiKey`. Excluez de l’URL tout chemin, identifiant, paramètre ou fragment.
+2. Dans **Rechercher**, renseignez cette origine dans `endpoint` et choisissez un `indexName` dédié avant d’activer la recherche. Autorisez la gestion et la permutation des index ainsi que la lecture des tâches. Doca crée puis supprime un index temporaire isolé pour tester `userProvided`, `distinct`, `hybrid` et `/similar`.
+3. Vérifiez les résultats des tests et la progression de l’indexation. Pour la recherche sémantique, sélectionnez à nouveau le modèle d’embedding après la mise à niveau et attendez la synchronisation des vecteurs. Avant d’activer le reclassement, la recherche de passages ou les résumés, consultez [l’API de recherche](api.fr.md) pour savoir quelles requêtes et quels passages quittent le serveur.
+
 ## Vérification de la version du serveur
 
 La vérification automatique des mises à jour est activée par défaut. Un nouveau déploiement peut envoyer sa première requête dès le démarrage. Doca demande la dernière version stable. La boutique officielle de plugins utilise ces requêtes pour compter les déploiements en ligne et les déploiements distincts qui se sont signalés chaque jour.

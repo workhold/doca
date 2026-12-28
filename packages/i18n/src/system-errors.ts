@@ -35,6 +35,15 @@ export function decodeSystemError(value: string): SystemErrorReason | undefined 
 type Translator = (key: MessageKey, values?: MessageValues) => string;
 
 const reasonKeys = {
+  model_rerank_invalid: "aiAdmin.rerankInvalid",
+  model_rerank_test_failed: "aiAdmin.testRerankFailed",
+  model_rerank_in_use: "aiAdmin.rerankInUse",
+  rag_query_disabled: "rag.error.queryDisabled",
+  rag_answer_invalid: "rag.error.invalidAnswer",
+  rag_query_failed: "rag.error.queryFailed",
+  rag_rerank_invalid: "rag.error.rerankInvalid",
+  rag_rerank_stale: "rag.error.rerankStale",
+  rag_rerank_confirmation: "rag.error.rerankConfirmation",
   rag_disabled: "rag.error.disabled",
   rag_reference_stale: "rag.error.stale",
   rag_unavailable: "rag.error.unavailable",

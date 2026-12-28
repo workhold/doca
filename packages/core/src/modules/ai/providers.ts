@@ -105,6 +105,15 @@ export function embeddingSource(provider?: string) {
       : null;
 }
 
+/** Requires an explicitly configured /rerank endpoint, never a chat API. */
+export function supportsRerank(provider?: string) {
+  return (
+    provider === "compatible" ||
+    provider === "siliconflow" ||
+    provider === "ollama"
+  );
+}
+
 export function embeddingApi(model: {
   embeddingApi?: string;
   provider?: string;

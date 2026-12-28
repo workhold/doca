@@ -34,9 +34,22 @@ export function embeddingBatchSize(dimensions: number) {
   return Math.max(1, Math.min(32, Math.floor(65536 / dimensions)));
 }
 
+export function chunkVectorFingerprint(model: string, contentHash: string) {
+  return createHash("sha256")
+    .update(model + contentHash)
+    .digest("hex");
+}
+
 export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
   const cache = new Map<string, { expires: number; vector: number[] }>();
-  const pending = new Map<string, Promise<number[]>>();
+  const pending = new Map<
+    string,
+    {
+      controller: AbortController;
+      waiters: number;
+      loading: Promise<number[]>;
+    }
+  >();
   const maxQueries = 500;
   const ttlMs = 5 * 60 * 1000;
 
@@ -70,7 +83,9 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
     selected: Binding,
     texts: string[],
     userId: string | null,
+    signal?: AbortSignal,
   ) {
+    signal?.throwIfAborted();
     const { id, model } = await beginEmbeddingCall(
       db,
       userId,
@@ -92,6 +107,7 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
           usage = { input, output: 0, raw };
         },
         selected.dimensions,
+        signal,
       );
     } catch {
       fail(502, "向量请求失败，请检查模型、密钥与输出维度", {
@@ -109,9 +125,10 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
     const changed = chunks
       .map((chunk) => ({
         chunk,
-        fingerprint: createHash("sha256")
-          .update(selected.fingerprint + chunk.content_hash)
-          .digest("hex"),
+        fingerprint: chunkVectorFingerprint(
+          selected.fingerprint,
+          chunk.content_hash,
+        ),
       }))
       .filter(
         ({ chunk, fingerprint }) =>
@@ -136,9 +153,15 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
     return result;
   }
 
-  async function queryVector(query: string, actor: Actor) {
+  async function queryVector(
+    query: string,
+    actor: Actor,
+    signal?: AbortSignal,
+  ) {
+    signal?.throwIfAborted();
     await activeActor(db, actor);
     const selected = await binding();
+    signal?.throwIfAborted();
     if (!selected) return;
     const key = hash(
       actor.id,
@@ -154,21 +177,44 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
         return hit.vector.slice();
       }
     }
-    const existing = pending.get(key);
-    if (existing) return (await existing).slice();
-    if (pending.size >= maxQueries)
-      fail(503, "向量服务繁忙", { code: "search_embedding_unavailable" });
-    const loading = request(selected, [query], actor.id).then(
-      ([vector]) => vector!,
-    );
-    pending.set(key, loading);
+    // Shared queries are cancelled upstream only after their final reader leaves.
+    let job = pending.get(key);
+    if (!job) {
+      if (pending.size >= maxQueries)
+        fail(503, "向量服务繁忙", { code: "search_embedding_unavailable" });
+      const controller = new AbortController();
+      const loading = request(selected, [query], actor.id, controller.signal)
+        .then(([vector]) => {
+          controller.signal.throwIfAborted();
+          if (cache.size >= maxQueries)
+            cache.delete(cache.keys().next().value!);
+          cache.set(key, { expires: Date.now() + ttlMs, vector: vector! });
+          return vector!;
+        })
+        .finally(() => {
+          if (pending.get(key)?.controller === controller) pending.delete(key);
+        });
+      job = { controller, waiters: 0, loading };
+      pending.set(key, job);
+    }
+    job.waiters++;
+    const listener = new AbortController();
     try {
-      const vector = await loading;
-      if (cache.size >= maxQueries) cache.delete(cache.keys().next().value!);
-      cache.set(key, { expires: Date.now() + ttlMs, vector });
-      return vector.slice();
+      if (!signal) return (await job.loading).slice();
+      const stopped = new Promise<never>((_, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+          signal: listener.signal,
+        }),
+      );
+      return (await Promise.race([job.loading, stopped])).slice();
     } finally {
-      pending.delete(key);
+      listener.abort();
+      job.waiters--;
+      if (!job.waiters && pending.get(key) === job) {
+        pending.delete(key);
+        job.controller.abort();
+      }
     }
   }
 

@@ -1,0 +1,5 @@
+# Search summaries, reranking and related content
+
+Pending release. Search summaries run only on request and cite the visible result set. Answers and passage retrieval have separate switches, both off by default. Reranking is optional. Selecting a reranker requires confirmation because the query and authorized passages can leave Doca. Existing models and MCP services gain no new permissions. See the [API](../api.md) and [deployment guide](../deployment.md).
+
+Within the current schema generation, SQLite and PostgreSQL add `search_settings.rag_query_enabled` with a default of zero. Upgrades preserve existing retrieval settings and reuse `rerank_model_id`. An AI model must be explicitly marked for reranking. Back up data and configuration before upgrading Web and server together. If startup reconciliation fails, keep the old data and inspect the error. For a downgrade, preserve any new data separately and restore the pre-upgrade backup with the matching builds. See the [schema contract](../database-schema-evolution.md).

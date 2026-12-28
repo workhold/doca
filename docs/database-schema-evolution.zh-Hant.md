@@ -10,6 +10,10 @@
 
 <a id="只维护一个最新目标结构"></a>
 
+## 0.3.39 之後的檢索問答
+
+SQLite 與 PostgreSQL 在目前 DDL 和 `schemaEvolution` 新增非空整數欄位 `search_settings.rag_query_enabled`，預設值為 0。新舊站台皆預設關閉問答，啟用片段檢索的站台也須另行開啟。重新排序沿用 `rerank_model_id`，AI 模型新增選用標記 `rerank`，須由管理員選取。既有設定、憑證與授權皆保留。相容世代不變。已安裝欄位遺失時會停止啟動。升級前備份資料庫、檔案與憑證主金鑰，同步升級主機與 Web。結構協調失敗時會回復交易。還原整套備份前請先保留後續寫入。
+
 ## 只維護一個最新目標結構
 
 `packages/db/src/create-schema.ts` 及其結構輔助函式中的最新 DDL 是唯一目標結構。新庫建立和舊庫升級檢查共用 `createCurrentStructure`，普通增量升級不累積逐版本 SQL 遷移指令碼，也不按應用版本逐級重建歷史結構。

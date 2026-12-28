@@ -94,6 +94,14 @@ La renderización de documentos también necesita verificaciones de despliegue: 
 
 SQLite, los archivos subidos y la base de datos de IA se almacenan en `doca_data` Volumen. La base de datos debe estar vacía al iniciar por primera vez. Una base de datos no vacía debe utilizar una generación de compatibilidad soportada; los cambios aditivos revisados se reconcilian automáticamente, mientras que las diferencias destructivas o semánticas se reportan para revisión. No elimine una base de datos que ya contenga usuarios.
 
+## Servicio opcional de Meilisearch
+
+Doca puede iniciarse y buscar por palabras clave solo con su base de datos. Para recuperar fragmentos, instale [Meilisearch](https://github.com/meilisearch/meilisearch/releases) por separado en una red privada accesible desde el servidor o contenedor de Doca. Doca exige la versión 1.10 o posterior y comprueba las funciones en tiempo de ejecución. Las pruebas locales usaron la versión 1.59.0.
+
+1. En **Credenciales de servicio**, añada el origen HTTP(S) exacto a `search.allowedOrigins` y guarde la clave del servicio en `search.apiKey`. Omita rutas, credenciales, parámetros y fragmentos en la URL.
+2. En **Buscar**, asigne el mismo origen a `endpoint` y elija un `indexName` exclusivo antes de activar la búsqueda. Autorice la gestión y el intercambio de índices y la lectura de tareas. Doca crea y elimina un índice temporal aislado para comprobar `userProvided`, `distinct`, `hybrid` y `/similar`.
+3. Compruebe las funciones disponibles y el progreso de la indexación. Para la búsqueda semántica, vuelva a seleccionar el modelo de vectores tras actualizar y espere a que se sincronicen los vectores. Antes de activar la reordenación, la recuperación o los resúmenes, consulte la [API de búsqueda](api.es.md) para saber qué consultas y fragmentos salen del servidor.
+
 ## Comprobación de la versión del servidor
 
 La comprobación automática de actualizaciones está activada de forma predeterminada. Un despliegue nuevo puede enviar su primera solicitud al arrancar. Doca consulta la última versión estable y la tienda oficial de complementos usa estas solicitudes para contar los despliegues en línea y los despliegues distintos que informan cada día.

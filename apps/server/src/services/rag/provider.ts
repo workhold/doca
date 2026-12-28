@@ -15,6 +15,7 @@ export interface RagProvider {
     actor: Actor,
     input: RagInput,
     scope?: RagScope,
+    signal?: AbortSignal,
   ): Promise<{
     hits: Candidate[];
     checkCurrent(): Promise<void>;
@@ -28,7 +29,11 @@ type SearchRuntime = {
   indexRevision(): Promise<string>;
   indexedHashes(ids: string[]): Promise<Map<string, string>>;
   generation: AsyncLocalStorage<number>;
-  queryVector(query: string, actor: Actor): Promise<number[] | undefined>;
+  queryVector(
+    query: string,
+    actor: Actor,
+    signal?: AbortSignal,
+  ): Promise<number[] | undefined>;
 };
 
 function unavailable(): never {
@@ -38,7 +43,13 @@ function unavailable(): never {
 export class MeilisearchRagProvider implements RagProvider {
   constructor(private readonly runtime: SearchRuntime) {}
 
-  async search(actor: Actor, input: RagInput, scope?: RagScope) {
+  async search(
+    actor: Actor,
+    input: RagInput,
+    scope?: RagScope,
+    signal?: AbortSignal,
+  ) {
+    signal?.throwIfAborted();
     const runtime = this.runtime;
     const config = await runtime.config();
     if (!(await runtime.ready(config))) unavailable();
@@ -62,7 +73,8 @@ export class MeilisearchRagProvider implements RagProvider {
     const vector =
       input.mode === "keyword"
         ? undefined
-        : await runtime.queryVector(query, actor).catch((error) => {
+        : await runtime.queryVector(query, actor, signal).catch((error) => {
+            signal?.throwIfAborted();
             if (input.mode === "ai") throw error;
             return undefined;
           });
@@ -73,7 +85,9 @@ export class MeilisearchRagProvider implements RagProvider {
     const limit = Math.min(100, Math.max(40, input.limit * 5));
     const retrieve = (vector?: number[]) =>
       runtime.generation.run(config.generation, async () => {
+        signal?.throwIfAborted();
         const revision = await runtime.indexRevision();
+        signal?.throwIfAborted();
         const batches = await Promise.all(
           kinds.map(async (kind) => {
             const result = await runtime.host.query<ChunkMatch>({
@@ -105,6 +119,7 @@ export class MeilisearchRagProvider implements RagProvider {
         const hits = batches.flat().sort((a, b) => b.score - a.score);
         // A chunk ID can be reused at the same ordinal while the index lags.
         // Never join two different index revisions across search and fetch.
+        signal?.throwIfAborted();
         const hashes = await runtime.indexedHashes(hits.map((hit) => hit.id));
         if (revision !== (await runtime.indexRevision())) return null;
         return hits.filter((hit) => hashes.get(hit.id) === hit.hash);
@@ -113,11 +128,13 @@ export class MeilisearchRagProvider implements RagProvider {
       (await retrieve(vector)) ?? (await retrieve(vector)) ?? unavailable();
     try {
       const hits = await stable(vector).catch((error) => {
+        signal?.throwIfAborted();
         if (!vector || input.mode !== "auto") throw error;
         return stable();
       });
       return { hits, checkCurrent };
     } catch {
+      signal?.throwIfAborted();
       return unavailable();
     }
   }

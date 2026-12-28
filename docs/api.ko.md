@@ -87,6 +87,27 @@ Doca는 선택한 모델에 조각과 검색어를 보내고 `userProvided`로 M
 
 인용을 확인하려면 `POST /rag/resolve`에 `{sourceKind, sourceId, anchor}`만 보내세요. 앵커의 `heading`, `ordinal`, `content_hash`, `fingerprint`를 그대로 유지하세요. 위치가 바뀌어도 원문과 일치하는 조각이 하나뿐이면 현재 조각을 반환합니다. 출처에 접근할 수 없으면 404, 내용이 바뀌었거나 일치하는 조각이 여럿이면 409(`rag_reference_stale`)를 반환합니다. 다시 검색한 뒤 인용하세요.
 
+## 검색 결과 요약과 관련 항목 추천
+
+명세 112의 4단계에서는 관리자가 `GET /admin/search/rag/query`와 `PUT /admin/search/rag/query`로 `{enabled: boolean}`을 조회하거나 설정합니다. 질의응답은 본문 검색과 별개이며 기본값은 꺼짐입니다. 변경 사항은 감사 기록에 남습니다. 질의응답 API에는 Doca 세션이 필요합니다. 답변 생성과 인용 확인에는 `ai.rag`, `rag.query`, `ai.create` 권한이 모두 필요합니다. `GET /rag/query/status`는 권한과 모델 사용 가능 여부에 따라 `{enabled}`를 반환합니다.
+
+`POST /rag/query`의 `query`와 선택 사항인 `mode`는 검색 API와 같습니다. 목록에 있는 결과만 요약하려면 `documentIds`와 `fileIds`를 함께 보내세요(각각 최대 100개). 빈 배열을 보내면 해당 유형을 제외합니다. 둘 다 생략하면 읽을 수 있는 모든 출처를 검색합니다.
+
+Doca는 사용자 기본 모델, 사이트 기본 모델, 나머지 추론 모델 순으로 사용 가능한 첫 모델을 선택합니다. 질문, 제목과 조각 최대 8개(출처별 최대 3개, 본문 합계 24,000 UTF-16 코드 단위 이내)를 보내기 전에 권한과 원문을 다시 확인합니다. 모델은 이를 신뢰할 수 없는 데이터로 처리하며 도구를 사용할 수 없습니다. 조각이 없으면 생성을 건너뜁니다. 서버 한 대에서 같은 사용자의 세 번째 동시 요청은 429를 반환합니다. 연결을 끊으면 취소되며 제한 시간은 60초입니다.
+
+`application/x-ndjson`을 한 줄씩 읽고 `type`에 따라 처리하세요.
+
+- `progress`의 `stage`는 `retrieving` 또는 `generating`입니다.
+- 모델이 생성을 마치고 Doca가 인용 번호, 권한과 현재 원문을 확인한 뒤에만 `delta`가 `[1]` 등의 표시가 있는 `text`를 보냅니다.
+- `done`의 `citations`에는 `{index, sourceKind, sourceId, title, anchor}`가 들어 있습니다. 근거가 없으면 목록이 비어 있고 본문도 없습니다. 인용을 확인하려면 `POST /rag/query/resolve`에 `{sourceKind, sourceId, anchor}`만 보내세요. 404와 409의 의미는 검색 API와 같습니다.
+- `code`가 포함된 `error`를 받거나 `done` 전에 연결이 끊기면 미완성 본문을 버리세요.
+
+`GET /admin/search/rag/rerank`는 `{models, modelId, revision}`을 반환합니다. `POST /rerank`를 지원하는 전용 `rerank` 모델(`compatible`, `siliconflow` 또는 `ollama`)을 선택하세요. `PUT /admin/search/rag/rerank`에 `{modelId, revision, confirmExternal}`을 보내세요. 모델을 지정하려면 `confirmExternal=true`로 외부 전송에 동의해야 합니다. 공급자, 주소 또는 모델을 변경하기 전에 `modelId`를 기본값인 `null`로 설정해 재정렬을 끄세요. 설정 버전이 오래되면 409를 반환합니다.
+
+재정렬을 켜면 `keyword` 모드에서도 검색과 요약 과정에서 검색어와 읽기 권한이 있는 조각 최대 20개를 선택한 모델에 보낼 수 있습니다. Doca는 재정렬과 답변 생성에 `ai.call` 정책을 적용하고 사용량을 기록합니다. 실패하거나 2초가 지나면 원래 순서를 유지합니다.
+
+`GET /admin/search`는 `progress.chunks`, `progress.vectors`, `progress.failed`를 제공합니다. 검색과 임베딩 모델을 활성화하면 `POST /knowledge/related`는 Meilisearch의 `/similar`로 문서와 파일의 관련 항목을 찾습니다. Doca는 출처와 대상의 권한을 확인하고 숨긴 항목과 중복을 제외한 의미 기반 추천 최대 6개와 열람할 수 있는 기존 정리 링크(`organize`)를 합해 최대 40개를 반환합니다. 색인이 준비되지 않으면 503을 반환합니다. 이 모드에서는 `GET /knowledge/graph`에 이전 `similar` 추천이 포함되지 않습니다.
+
 <a id="files-and-storage"></a>
 
 ## 파일과 저장소

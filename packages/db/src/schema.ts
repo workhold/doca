@@ -499,6 +499,7 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     embedding_model_id: string | null;
     rerank_model_id: string | null;
     rag_enabled: number;
+    rag_query_enabled: number;
     chunk_index_version: string | null;
   };
   /** @deprecated Retained for data preservation. The search runtime never reads or writes this table. */

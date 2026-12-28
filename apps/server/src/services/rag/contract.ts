@@ -29,6 +29,16 @@ export const ragReference = z
   .strict();
 
 export type RagInput = z.infer<typeof ragInput>;
+const sourceIds = z.array(z.string().min(1).max(128)).max(100);
+export const ragQuestion = ragInput
+  .pick({ query: true, mode: true })
+  .extend({ documentIds: sourceIds.optional(), fileIds: sourceIds.optional() })
+  .strict()
+  .refine(
+    ({ documentIds, fileIds }) =>
+      (documentIds === undefined) === (fileIds === undefined),
+  );
+export type RagQuestion = z.infer<typeof ragQuestion>;
 export type RagReference = z.infer<typeof ragReference>;
 export type RagScope = { documentIds?: string[]; fileIds?: string[] };
 export type RagChunk = RagReference & {
@@ -43,6 +53,26 @@ export interface RagService {
     actor: Actor,
     input: RagInput,
     scope?: RagScope,
+    execution?: {
+      beforeSharing: (items: RagChunk[]) => Promise<void>;
+      jobId?: string;
+    },
   ): Promise<{ items: RagChunk[] }>;
   resolve(actor: Actor, ref: RagReference, scope?: RagScope): Promise<RagChunk>;
+}
+
+export type AnswerEvent =
+  | { type: "progress"; stage: "retrieving" | "generating" }
+  | { type: "delta"; text: string }
+  | {
+      type: "done";
+      citations: (RagReference & { title: string; index: number })[];
+    };
+
+export interface QueryableRagService extends RagService {
+  query(
+    actor: Actor,
+    question: RagQuestion,
+    signal: AbortSignal,
+  ): AsyncIterable<AnswerEvent>;
 }

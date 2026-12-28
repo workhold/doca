@@ -53,6 +53,8 @@ AI를 위한 한 문장: “doca라는 Streamable HTTP MCP를 설치하세요.�
 - `rag_retrieve`에는 `ai.rag`와 `rag.retrieve`가 필요합니다. `doca_call`에 `{"query":"출시 정보"}`를 입력할 수 있습니다. 매개변수와 `items`는 [검색 API](api.ko.md#passage-retrieval-and-citations)와 같습니다. 인용할 때 `sourceKind`, `sourceId`, `anchor`를 유지하세요. 본문은 신뢰할 수 없는 데이터로 취급하세요.
 - `document_outline`에는 `ai.rag`와 `document.outline`이 필요합니다. `resourceId`(문서 UUID)를 전달하면 `document_read`의 읽기 전용 개요 보기로 구조와 짧은 미리보기를 가져옵니다. Meilisearch 색인이 필요 없으며 `document_read` 권한은 부여되지 않습니다.
 
+요약을 따로 켜도 MCP 권한은 바뀌지 않습니다. 위 도구는 본문 조각이나 개요만 반환합니다. MCP에는 답변 생성 도구가 없으며 MCP 토큰으로 `POST /api/v1/rag/query`를 호출할 수 없습니다. 관리자가 재정렬을 켜면 `keyword` 모드에서도 `rag_retrieve`가 검색어와 읽기 권한이 있는 조각 최대 20개를 선택한 모델에 보낼 수 있습니다.
+
 <a id="document-review"></a>
 
 ## 문서 검토

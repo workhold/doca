@@ -30,6 +30,7 @@ import {
   providerPreset,
   embeddingSource,
   embeddingApi,
+  supportsRerank,
   type AIProviderId,
 } from "@core/modules/ai/providers.js";
 import {
@@ -92,7 +93,7 @@ type AdminNotice =
   | { id: "fetch"; provider: string; length: number }
   | {
       id: "test";
-      kind: "image" | "embedding" | "chat";
+      kind: "image" | "embedding" | "rerank" | "chat";
       apiMode?: string;
       maxInput?: number;
       maxOutput?: number;
@@ -131,6 +132,7 @@ function adminNotice(notice: AdminNotice, t: Translator, locale: Locale) {
   }
   if (notice.kind === "image") return t("aiAdmin.testImagePassed");
   if (notice.kind === "embedding") return t("aiAdmin.testEmbeddingPassed");
+  if (notice.kind === "rerank") return t("aiAdmin.testRerankPassed");
   return [
     t("aiAdmin.testPassed"),
     notice.apiMode
@@ -240,6 +242,7 @@ export function AIAdmin() {
   const vendor = config.vendors.find((v: any) => v.id === selected);
   const children = config.models.filter((m: any) => m.vendorId === selected);
   const d = edit?.draft;
+  const chatModel = !d?.embedding && !d?.rerank && !d?.imageGeneration;
   const editingVendorPresetId =
     edit?.type === "vendor" ? vendorPresetId(d) : undefined;
   const editingVendorPreset = vendorPresets.find(
@@ -376,7 +379,7 @@ export function AIAdmin() {
     const values = config[key] ?? [];
     void save({
       ...config,
-      ...(edit.type === "model" && (d.embedding || d.imageGeneration)
+      ...(edit.type === "model" && !chatModel
         ? {
             defaultModel:
               config.defaultModel === d.id ? "" : config.defaultModel,
@@ -540,6 +543,7 @@ export function AIAdmin() {
                         (m: any) =>
                           m.enabled &&
                           !m.embedding &&
+                          !m.rerank &&
                           m.vision &&
                           (!m.vendorId ||
                             config.vendors.some(
@@ -780,6 +784,7 @@ export function AIAdmin() {
                       {(
                         [
                           [m.embedding, "aiAdmin.cap.embedding"],
+                          [m.rerank, "aiAdmin.cap.rerank"],
                           [m.tools, "aiAdmin.cap.tools"],
                           [m.vision, "aiAdmin.cap.vision"],
                           [m.pdf, "aiAdmin.cap.pdf"],
@@ -790,11 +795,11 @@ export function AIAdmin() {
                         .map(([, key]) => (
                           <span key={key}>{t(key)}</span>
                         ))}
-                      {!m.embedding && !m.tools && !m.imageGeneration && (
+                      {!m.embedding && !m.rerank && !m.tools && !m.imageGeneration && (
                         <span>{t("aiAdmin.cap.textOnly")}</span>
                       )}
                     </div>
-                    {!m.embedding && (
+                    {!m.embedding && !m.rerank && (
                       <p className="ai-muted">
                         {m.imageGeneration && !m.tools
                           ? t("aiusage.imageRateValue", {
@@ -853,6 +858,8 @@ export function AIAdmin() {
                               id: "test",
                               kind: m.embedding
                                 ? "embedding"
+                                : m.rerank
+                                  ? "rerank"
                                 : m.imageGeneration && !m.tools
                                   ? "image"
                                   : "chat",
@@ -1109,6 +1116,7 @@ export function AIAdmin() {
                       options={config.vendors.map((v: any) => ({
                         value: v.id,
                         label: v.name,
+                        disabled: d.rerank && !supportsRerank(v.provider),
                       }))}
                     />
                   </label>
@@ -1183,7 +1191,7 @@ export function AIAdmin() {
                       {renderModelInput()}
                     </label>
                   )}
-                  {supportsApiMode && !d.imageGeneration && (
+                  {supportsApiMode && !d.imageGeneration && !d.rerank && (
                     <label>
                       {t("aiAdmin.protocol")}
                       <Choice
@@ -1218,15 +1226,24 @@ export function AIAdmin() {
                       value={
                         d.embedding
                           ? "embedding"
+                          : d.rerank
+                            ? "rerank"
                           : d.imageGeneration
                             ? "image"
                             : "generation"
                       }
                       onChange={(purpose) =>
                         change(
-                          purpose === "embedding"
+                          purpose === "embedding" || purpose === "rerank"
                             ? {
-                                embedding: true,
+                                embedding: purpose === "embedding",
+                                rerank: purpose === "rerank" || undefined,
+                                ...(purpose === "rerank" && {
+                                  embeddingApi: undefined,
+                                  embeddingDimensions: undefined,
+                                  apiMode: undefined,
+                                  imageSize: undefined,
+                                }),
                                 tools: false,
                                 vision: false,
                                 pdf: false,
@@ -1236,6 +1253,7 @@ export function AIAdmin() {
                             : purpose === "image"
                               ? {
                                   embedding: false,
+                                  rerank: undefined,
                                   tools: false,
                                   vision: false,
                                   pdf: false,
@@ -1246,6 +1264,7 @@ export function AIAdmin() {
                                 }
                               : {
                                   embedding: false,
+                                  rerank: undefined,
                                   tools: true,
                                   imageGeneration: false,
                                   imageProfile: undefined,
@@ -1269,11 +1288,17 @@ export function AIAdmin() {
                           label: t("aiAdmin.cap.embedding"),
                           disabled: !embeddingSource(modelVendor?.provider),
                         },
+                        {
+                          value: "rerank",
+                          label: t("aiAdmin.cap.rerank"),
+                          disabled: !supportsRerank(modelVendor?.provider),
+                        },
                       ]}
                     />
                     {!embeddingSource(modelVendor?.provider) && (
                       <small>{t("aiAdmin.embeddingProviders")}</small>
                     )}
+                    {d.rerank && <small>{t("aiAdmin.rerankHint")}</small>}
                   </label>
                   {d.embedding && (
                     <>
@@ -1361,8 +1386,7 @@ export function AIAdmin() {
                       </p>
                     </>
                   )}
-                  {!d.embedding &&
-                    !d.imageGeneration &&
+                  {chatModel &&
                     [
                       ["maxInput", "aiAdmin.maxInput", 1000, 10000000],
                       ["maxOutput", "aiAdmin.maxOutput", 32, 1000000],
@@ -1384,13 +1408,15 @@ export function AIAdmin() {
                   {!d.embedding && (
                     <fieldset className="ai-field-wide">
                       <legend>{t("aiusage.rates")}</legend>
-                      <p className="subtle">
-                        {t(
-                          d.imageGeneration
-                            ? "aiusage.imageRateHelp"
-                            : "aiusage.rateHelp",
-                        )}
-                      </p>
+                      {!d.rerank && (
+                        <p className="subtle">
+                          {t(
+                            d.imageGeneration
+                              ? "aiusage.imageRateHelp"
+                              : "aiusage.rateHelp",
+                          )}
+                        </p>
+                      )}
                       <div className="ai-admin-grid">
                         {!d.imageGeneration && (
                           <>
@@ -1407,19 +1433,21 @@ export function AIAdmin() {
                                 }
                               />
                             </label>
-                            <label>
-                              {t("aiusage.outputRate")}
-                              <InputNumber
-                                required
-                                min={0}
-                                max={1000}
-                                step="0.000001"
-                                value={d.outputRate ?? 1}
-                                onChange={(value) =>
-                                  change({ outputRate: Number(value) })
-                                }
-                              />
-                            </label>
+                            {!d.rerank && (
+                              <label>
+                                {t("aiusage.outputRate")}
+                                <InputNumber
+                                  required
+                                  min={0}
+                                  max={1000}
+                                  step="0.000001"
+                                  value={d.outputRate ?? 1}
+                                  onChange={(value) =>
+                                    change({ outputRate: Number(value) })
+                                  }
+                                />
+                              </label>
+                            )}
                           </>
                         )}
                         {d.imageGeneration && (
@@ -1447,11 +1475,9 @@ export function AIAdmin() {
                       onChange={(enabled) => change({ enabled })}
                     />
                   </label>
-                  {!d.embedding && !d.imageGeneration && (
+                  {chatModel && (
                     <div className="ai-field-wide ai-actions">
-                      {!d.embedding && !d.imageGeneration && (
-                        <p className="subtle">{t("aiAdmin.limitsDiffer")}</p>
-                      )}
+                      <p className="subtle">{t("aiAdmin.limitsDiffer")}</p>
                       {(
                         [
                           ["tools", "aiAdmin.cap.tools"],
@@ -1459,7 +1485,6 @@ export function AIAdmin() {
                           ["pdf", "aiAdmin.cap.pdfNative"],
                         ] as const
                       )
-                        .filter(() => !d.embedding && !d.imageGeneration)
                         .map(([f, label]) => (
                           <label key={f}>
                             <Switch
@@ -1469,9 +1494,7 @@ export function AIAdmin() {
                             {t(label)}
                           </label>
                         ))}
-                      {!d.embedding && !d.imageGeneration && (
-                        <small className="subtle">{t("aiAdmin.pdfHelp")}</small>
-                      )}
+                      <small className="subtle">{t("aiAdmin.pdfHelp")}</small>
                     </div>
                   )}
                   {!d.embedding && d.imageGeneration && (
@@ -1583,7 +1606,7 @@ export function AIAdmin() {
                       options={[
                         { value: "", label: t("aiAdmin.userChooses") },
                         ...config.models
-                          .filter((m: any) => m.enabled && !m.embedding && !m.imageGeneration)
+                          .filter((m: any) => m.enabled && !m.embedding && !m.rerank && !m.imageGeneration)
                           .map((m: any) => ({
                             value: m.id,
                             label: m.alias || m.model,

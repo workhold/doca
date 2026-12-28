@@ -1,3 +1,4 @@
+import { readSearchModelResponse } from "./search-model-response.js";
 import type { AIModel } from "@core/modules/ai/config.js";
 import { embeddingApi, embeddingSource } from "@core/modules/ai/providers.js";
 import { fail } from "@core/shared/errors.js";
@@ -9,6 +10,7 @@ export async function requestEmbeddingVectors(
   fetcher: typeof fetch,
   reportTokens: (input: number, raw: Record<string, number>) => void,
   dimensions = model.embeddingDimensions,
+  signal?: AbortSignal,
 ) {
   const source = embeddingSource(model.provider);
   const multimodal = embeddingApi(model) === "doubao-multimodal";
@@ -22,10 +24,12 @@ export async function requestEmbeddingVectors(
   const url =
     model.baseUrl.replace(/\/+$/, "") +
     (multimodal ? "/embeddings/multimodal" : "/embeddings");
+  signal?.throwIfAborted();
+  const timeout = AbortSignal.timeout(15000);
   const res = await fetcher(url, {
     method: "POST",
     redirect: "error",
-    signal: AbortSignal.timeout(15000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: {
       "Content-Type": "application/json",
       ...(model.apiKey ? { Authorization: `Bearer ${model.apiKey}` } : {}),
@@ -43,28 +47,11 @@ export async function requestEmbeddingVectors(
           }),
     }),
   });
-  if (!res.ok || !res.body) {
-    await res.body?.cancel();
-    throw new Error("Embedding request failed");
-  }
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for await (const part of res.body as any) {
-    size += part.byteLength;
-    if (size > 4 * 1024 * 1024) throw new Error("Oversized embedding response");
-    parts.push(part);
-  }
-  const data = JSON.parse(Buffer.concat(parts).toString());
-  // Preserve only numeric usage fields. A vendor may echo arbitrary input
-  // elsewhere in the response, including inside its usage envelope.
-  const raw: Record<string, number> = {};
-  for (const key of ["prompt_tokens", "input_tokens", "total_tokens"]) {
-    const value = data.usage?.[key];
-    if (Number.isSafeInteger(value) && value >= 0 && value <= 2147483647)
-      raw[key] = value;
-  }
-  const tokens = raw.prompt_tokens ?? raw.input_tokens ?? raw.total_tokens;
-  if (tokens !== undefined) reportTokens(tokens, raw);
+  const data = await readSearchModelResponse(
+    res,
+    4 * 1024 * 1024,
+    reportTokens,
+  );
   const entries = multimodal ? [data.data] : data.data;
   if (!Array.isArray(entries) || entries.length !== texts.length)
     throw new Error("Invalid embedding count");

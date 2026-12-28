@@ -615,22 +615,62 @@ export class MeilisearchSearchProvider<
     return info.updatedAt;
   }
 
+  async similarChunks(
+    alias: string,
+    id: string,
+    filter: string[],
+    offset: number,
+    limit: number,
+  ): Promise<SearchProviderHit[]> {
+    const config = await this.#options.config();
+    const physical = this.#physical(config, alias);
+    const data = await this.#options.request(
+      config,
+      `/indexes/${encoded(physical)}/similar`,
+      "POST",
+      {
+        id,
+        embedder: "default",
+        filter,
+        attributesToRetrieve: ["id"],
+        showRankingScore: true,
+        offset,
+        limit,
+      },
+    );
+    if (!Array.isArray(data?.hits) || data.hits.length > limit)
+      throw new Error("Invalid Meilisearch similar results");
+    return data.hits.map((hit: any): SearchProviderHit => {
+      if (typeof hit?.id !== "string" || !Number.isFinite(hit._rankingScore))
+        throw new Error("Invalid Meilisearch similarity score");
+      return { id: hit.id, score: hit._rankingScore };
+    });
+  }
+
   /** Search only exposes IDs. Read hashes for the authorized shortlist,
    * without changing displayed attributes or fetching indexed text. */
   async chunkHashes(
     alias: string,
     ids: string[],
   ): Promise<Map<string, string>> {
+    const versions = await this.chunkVersions(alias, ids);
+    return new Map([...versions].map(([id, { hash }]) => [id, hash]));
+  }
+
+  async chunkVersions(alias: string, ids: string[]) {
     const config = await this.#options.config();
     const physical = this.#physical(config, alias);
-    const hashes = new Map<string, string>();
-    if (!ids.length) return hashes;
+    const versions = new Map<
+      string,
+      { hash: string; fingerprint: string | null }
+    >();
+    if (!ids.length) return versions;
     const page = await this.#options.request(
       config,
       `/indexes/${encoded(physical)}/documents/fetch`,
       "POST",
       {
-        fields: ["id", "content_hash"],
+        fields: ["id", "content_hash", "vector_fingerprint"],
         filter: [`id IN ${JSON.stringify(ids)}`],
         limit: ids.length,
       },
@@ -644,13 +684,16 @@ export class MeilisearchSearchProvider<
     for (const row of page.results) {
       if (
         !ids.includes(row?.id) ||
-        hashes.has(row.id) ||
+        versions.has(row.id) ||
         typeof row.content_hash !== "string"
       )
         throw new Error("Invalid Meilisearch chunk identity");
-      hashes.set(row.id, row.content_hash);
+      versions.set(row.id, {
+        hash: row.content_hash,
+        fingerprint: row.vector_fingerprint,
+      });
     }
-    return hashes;
+    return versions;
   }
 
   /** Filter on both parts of the source key. A failed or partial read must

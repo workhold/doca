@@ -15,8 +15,12 @@ import {
   type RagReference,
   type RagScope,
   type RagService,
+  type QueryableRagService,
 } from "./contract.js";
 import type { Candidate, RagProvider } from "./provider.js";
+
+import { rerankPassages } from "../ai/rerank.js";
+import { answerQuestion } from "./query.js";
 
 type Kind = RagReference["sourceKind"];
 
@@ -167,18 +171,91 @@ function select(
     }
   }
   for (const { kind, chunk } of neighbors) add(kind, chunk, null);
-  return items;
+  return { items, ids: [...seen] };
 }
 
-export function createRagService(db: DB, provider: RagProvider): RagService {
-  return {
-    async retrieve(actor, input, scope) {
-      const { hits, checkCurrent } = await provider.search(actor, input, scope);
-      const items = await readSnapshot(db, async (tx) =>
-        select(input, hits, await verifiedChunks(tx, actor, hits, scope)),
+export function createRagService(
+  db: DB,
+  provider: RagProvider,
+  fetcher?: typeof fetch,
+): QueryableRagService {
+  const retrieve =
+    (
+      purpose: "retrieve" | "query",
+      signal?: AbortSignal,
+    ): RagService["retrieve"] =>
+    async (actor, input, scope, execution) => {
+      signal?.throwIfAborted();
+      const { hits, checkCurrent } = await provider.search(
+        actor,
+        input,
+        scope,
+        signal,
       );
+      signal?.throwIfAborted();
+      const verify = () =>
+        readSnapshot(db, (tx) => verifiedChunks(tx, actor, hits, scope));
+      let verified = await verify();
+      let ordered = hits;
+      const { rerank_model_id: modelId } = await db
+        .selectFrom("search_settings")
+        .select("rerank_model_id")
+        .where("id", "=", "system")
+        .executeTakeFirstOrThrow();
+      if (modelId && hits.length > 1) {
+        // Exclude neighbors from ranking. Enforce the same host evidence budget
+        // and file-copy policy before sharing anything with the selected model.
+        const { items: candidates, ids } = select(
+          { ...input, limit: 20, includeNeighbors: false },
+          hits,
+          verified,
+        );
+        if (candidates.length > 1) {
+          await checkCurrent();
+          await execution?.beforeSharing(candidates);
+          const { order, status } = await rerankPassages(
+            db,
+            {
+              userId: actor.id,
+              jobId: execution?.jobId,
+              modelId,
+              query: input.query,
+              purpose,
+              documents: candidates.map((item) => item.text),
+              signal,
+            },
+            fetcher,
+          );
+          if (status === "ranked") {
+            // select preserves insertion order. Only IDs, never model output,
+            // identify entries in the original set of authorized candidates.
+            const priority = new Map(
+              order.map((index, pos) => [ids[index]!, pos] as const),
+            );
+            const rank = (hit: Candidate) =>
+              priority.get(hit.id) ?? order.length;
+            ordered = [...hits].sort((a, b) => rank(a) - rank(b));
+          }
+          // Permissions and source text may change while the provider is running.
+          verified = await verify();
+        }
+      }
+      signal?.throwIfAborted();
+      const { items } = select(input, ordered, verified);
       await checkCurrent();
       return { items };
+    };
+  const service: QueryableRagService = {
+    retrieve: retrieve("retrieve"),
+    query(actor, question, signal) {
+      return answerQuestion(
+        db,
+        actor,
+        question,
+        signal,
+        { retrieve: retrieve("query", signal), resolve: service.resolve },
+        fetcher,
+      );
     },
     async resolve(actor, { sourceKind, sourceId, anchor }, scope) {
       return readSnapshot(db, async (tx) => {
@@ -201,4 +278,5 @@ export function createRagService(db: DB, provider: RagProvider): RagService {
       });
     },
   };
+  return service;
 }

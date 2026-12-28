@@ -89,7 +89,7 @@
 | AC-008 | `apps/server/src/routes/{search,files}.ts`, `packages/core/src/modules/discovery/{search-intent,search-reconciliation}.ts` | AI/Hybrid 语义召回保留、`requireEvidence` 保留、`distinct: "parent_key"` 返回契约与分块对账测试 |
 | AC-009 | `apps/server/src/services/rag/*`, `apps/server/src/routes/rag.ts` | `rag_enabled=0` 默认拦截、独立鉴权范围、ACL 复核、`maxChunksPerSource` 与邻近块扩读测试 |
 | AC-010 | `apps/server/src/routes/ai-mcp.ts`, `apps/server/src/services/ai/{knowledge-search,runner}.ts` | 存量 `grant_mode="all"` MCP 不自动放行新工具、显式授权后 `rag_retrieve`/`document_outline` 可用 |
-| AC-011 | `apps/server/src/services/ai/rerank.ts`, `apps/server/src/services/rag/rag-service.ts`, `packages/core/src/modules/ai/config.ts` | Rerank 默认关闭/超时降级/计量、`rag/query` 提示注入隔离与引用校验、`/similar` 权限过滤测试 |
+| AC-011 | `apps/server/src/services/ai/rerank.ts`, `apps/server/src/services/rag/{service,query}.ts`, `packages/core/src/modules/ai/config.ts` | Rerank 默认关闭/超时降级/计量、`rag/query` 提示注入隔离与引用校验、`/similar` 权限过滤测试 |
 | AC-012 | `apps/web/src/features/search/*`, `packages/i18n/*`, `docs/*` | Web 管理端与搜索页隔离浏览器验收、`pnpm check`、`pnpm sdd:check`、`pnpm docs:check` |
 
 ## Validation and recovery
@@ -109,6 +109,14 @@ Search continues to expose IDs only. For RAG, read the authorized shortlist's in
 Reuse the existing SearchHost chunk source and projection hashes. Check the live actor, site switch, capability, tool scope and source permissions before releasing text, including neighbors. Count neighbors toward per-source and global limits. Keep retrieval independent of assistant runtimes. Use a dedicated authenticated citation check for stale anchors and never relocate by heading alone. Do not mint a new API key or grant direct HTTP access to MCP credentials.
 
 Keep existing storage formats and derive the enriched citation from live authorized chunks. Preserve the DB-only keyword path for SDD 111. Centralize explicit MCP tool grants for the catalog, settings and calls. The settings UI only changes the dedicated retrieval switch. Verify disabled and revoked access, limits, stale references, empty and selected scopes, existing MCP services, true engine retrieval and administrator settings with isolated data.
+
+## Phase 4 implementation boundaries
+
+- AC-011 在 `services/rag/query.ts` 组织问答。在发往所选文本模型前和输出前复查来源。系统指令与不受信任的证据分离，无工具或历史会话。仅在整份结构化回答校验后发送带编号的纯文本与引用。流式响应支持断开取消，共用查询向量只在最后一位等待者取消时中止。
+- `services/ai/rerank.ts` 只接收核权后的候选，外发前检查模型配置与授权。两秒内未取得完整合法排序则保留召回顺序。使用宿主计量，重排保留助手任务归属，问答、重排忽略供应商用量中夹带的原始文本。
+- `services/search/similar.ts` 使用真实分块向量检索并复核两端与隐藏关系，语义推荐最多六条，另合并当前可见的整理关联。语义路径避开全量候选扫描，未启用向量时沿用原词项路径。图谱与主题不复用过时的语义分数。
+- AC-012 在宿主管理界面独立配置问答、检索与重排，呈现外发确认、进度与诊断。搜索结果页使用有界来源列表和现有 `find` 路由，定位同名标题时可能匹配首个结果。无需新增编辑器接口、安装器或独立代理。
+- 在现有代际增加已单独确认的问答开关，默认关闭。复用已有重排模型 ID，旧配置不自动获得可选标记。按[升级约定](../../docs/database-schema-evolution.zh-CN.md)执行原子协调、备份与恢复。验证证据保存在 `artifacts/verification/112-phase4/`。
 
 ## References
 

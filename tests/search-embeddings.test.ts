@@ -18,7 +18,7 @@ const root = "/api/v1/admin/search/embeddings";
 const headers = { "x-test-admin": "yes" };
 const rebuild = vi.fn(async () => {});
 const requests: Array<{ url: string; body: any; init?: RequestInit }> = [];
-let response: (body: any) => Response;
+let response: (body: any) => Response | Promise<Response>;
 const fetcher: typeof fetch = async (input, init) => {
   const body = JSON.parse(String(init?.body));
   requests.push({ url: String(input), body, init });
@@ -185,7 +185,9 @@ const chunks = [
 ];
 
 it("keeps vector batches bounded and always advances even above the response budget", () => {
-  expect([1, 4096, 65536, 65537].map(embeddingBatchSize)).toEqual([32, 16, 1, 1]);
+  expect([1, 4096, 65536, 65537].map(embeddingBatchSize)).toEqual([
+    32, 16, 1, 1,
+  ]);
 });
 
 it("exposes only safe embedding choices and rejects obsolete remote settings", async () => {
@@ -538,4 +540,39 @@ it("meters known usage even for a malformed vector, without storing provider ext
     total_tokens: 4,
   });
   expect(call.usage).not.toContain("credential");
+});
+
+it("cancels individual search waiters, cancelling the upstream vector only when no consumer remains", async () => {
+  expect((await save()).statusCode).toBe(200);
+  const early = new AbortController();
+  early.abort();
+  await expect(
+    service.queryVector("early", actor, early.signal),
+  ).rejects.toMatchObject({ name: "AbortError" });
+  expect(requests).toHaveLength(0);
+  const normal = response;
+  const first = new AbortController();
+  let done!: () => void;
+  response = (body) =>
+    new Promise((resolve) => {
+      done = () => resolve(normal(body));
+    });
+  const one = service.queryVector("shared", actor, first.signal);
+  const two = service.queryVector("shared", actor);
+  await vi.waitFor(() => expect(requests).toHaveLength(1));
+  first.abort();
+  await expect(one).rejects.toMatchObject({ name: "AbortError" });
+  expect(requests[0]!.init!.signal!.aborted).toBe(false);
+  done();
+  expect(await two).toEqual([1, 2, 3]);
+  const lone = new AbortController();
+  const waiting = service.queryVector("alone", actor, lone.signal);
+  await vi.waitFor(() => expect(requests).toHaveLength(2));
+  lone.abort();
+  await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+  expect(requests[1]!.init!.signal!.aborted).toBe(true);
+  done();
+  response = normal;
+  expect(await service.queryVector("alone", actor)).toEqual([1, 2, 3]);
+  expect(requests).toHaveLength(3);
 });

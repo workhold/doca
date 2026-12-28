@@ -183,6 +183,10 @@ export function createAIModel(
   fetcher: typeof fetch = fetch,
   onApiMode?: (mode: DetectedAIModelMode) => void,
 ) {
+  if (model.rerank)
+    fail(400, "重排模型不能用于聊天或 Agent 调用", {
+      code: "model_rerank_invalid",
+    });
   if (model.embedding)
     fail(400, "向量模型不能用于聊天或 Agent 调用", {
       code: "model_embedding_chat",

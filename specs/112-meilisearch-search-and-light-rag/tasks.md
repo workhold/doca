@@ -32,8 +32,8 @@
 
 ## Phase 4 · Rerank、受控问答、相关推荐、UI 与全量验证
 
-- [ ] T013 在 `packages/core/src/modules/ai/config.ts` 新增可选 `rerank` / `rerankModel`（默认 `NULL`）并实现 `apps/server/src/services/ai/rerank.ts`（外发提示、超时回退 Hybrid、用量计量）；在 `RagService` 与 `routes/rag.ts` 增加独立开关控制的 `POST /api/v1/rag/query`（提示注入隔离、引用校验、流式取消）；在稳定分块检索之上接入 Meilisearch `/similar` 替换 `packages/core/src/modules/knowledge/service.ts` 的 300 条暴力相关推荐。AC-011.
-- [ ] T014 更新 `apps/web/src/features/search/`（管理端 Embedding/Rerank/能力诊断/分块进度与旧配置停用提示，搜索页命中章节/锚点跳转与按需「AI 总结结果」）及 `packages/i18n/`；同步更新 `docs/api.md`、`docs/mcp.md`、`docs/file-rag-wiki-design.md`、`docs/database-schema-evolution.md`、`docs/database-schema-evolution.zh-CN.md`；执行隔离 SQLite、PostgreSQL 17/18、Meilisearch、浏览器端到端验收以及 `pnpm check`、`pnpm sdd:check`、`pnpm docs:check`，将实际命令、版本、结果与限制记入 `validation.md`。AC-012.
+- [x] T013 在 `packages/core/src/modules/ai/config.ts` 新增可选 `rerank` 标记，复用 `rerank_model_id`（默认 `NULL`）并实现 `apps/server/src/services/ai/rerank.ts`（外发提示、超时回退 Hybrid、用量计量）；在 `RagService` 与 `routes/rag.ts` 增加独立开关控制的 `POST /api/v1/rag/query`（提示注入隔离、引用校验、流式取消）；在稳定分块检索之上接入 Meilisearch `/similar`，在语义模式下替换原先 300 条候选的扫描，保留可见整理关联和用户隐藏记录。AC-011.
+- [x] T014 更新 `apps/web/src/features/search/`（管理端 Embedding/Rerank/能力诊断/分块进度与旧配置停用提示，搜索页命中章节/锚点跳转与按需「AI 总结结果」）及 `packages/i18n/`；同步更新 `docs/api.md`、`docs/mcp.md`、`docs/file-rag-wiki-design.md`、`docs/database-schema-evolution.md`、`docs/database-schema-evolution.zh-CN.md`；执行隔离 SQLite、PostgreSQL 17/18、Meilisearch、浏览器端到端验收以及 `pnpm check`、`pnpm sdd:check`、`pnpm docs:check`，将实际命令、版本、结果与限制记入 `validation.md`。AC-012.
 
 ## References
 

@@ -2,6 +2,10 @@
 
 **English** · [简体中文](database-schema-evolution.zh-CN.md) · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## Opt-in search answers after 0.3.39
+
+The current DDL and `schemaEvolution` add `search_settings.rag_query_enabled` as a non-null integer with default 0 on SQLite and PostgreSQL. New and existing sites start with answers off, including sites with retrieval enabled. The existing `rerank_model_id` and the optional AI model flag `rerank` require explicit selection. The upgrade preserves grants, credentials and model settings without rewriting previous records. Missing previously installed columns stop startup. Back up the database, files and credential master key before upgrading the host and Web together. A failed reconciliation rolls back. Preserve later writes separately before restoring a matched backup. The schema generation stays unchanged.
+
 ## Versioned template packs after 0.3.38
 
 Approved for this generation in the current DDL and `schemaEvolution`. Both new tables start empty. `template_sources` maps one source UUID to one system template with edition and last imported content digest. An explicit first association inserts only a mapping with edition zero and a null digest. First replacement requires confirmation. `template_checks` stores official manifest and check state. No backfill, automatic matching or changes to existing rows. Loss of installed tables requires review.

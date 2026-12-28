@@ -8,6 +8,7 @@ import {
 import { MeilisearchRagProvider } from "../services/rag/provider.js";
 import { createRagService } from "../services/rag/service.js";
 import { createChunkSync } from "../services/search/chunk-sync.js";
+import { createRecommendations } from "../services/search/similar.js";
 
 import { Type } from "@sinclair/typebox";
 import { randomUUID } from "node:crypto";
@@ -57,6 +58,7 @@ function publicSummaries<
 }
 export interface SearchRuntime {
   allowedOrigins: string[];
+  modelFetch?: typeof fetch;
   apiKey?: string;
   fetch?: typeof fetch;
   sources?: {
@@ -268,6 +270,15 @@ export async function registerSearch(
     admin(req);
     const c = await config();
     const embedding = await embeddings.refreshStatus();
+    const counts = await db
+      .selectFrom("knowledge_chunks")
+      .where("source_kind", "in", ["document", "file"])
+      .where("parent_key", "is not", null)
+      .select(({ fn }) => [
+        fn.countAll().as("chunks"),
+        fn.count("vector_synced_at").filterWhere("vector_error", "is", null).as("vectors"),
+        fn.count("vector_error").as("failed"),
+      ]).executeTakeFirstOrThrow();
     let capabilities: { ready: boolean; version?: string; error?: string } = {
       ready: false,
     };
@@ -286,6 +297,12 @@ export async function registerSearch(
       reconciliation: await reconciler.status(),
       embedding,
       capabilities,
+      progress: {
+        chunks: Number(counts.chunks),
+        // A failed model switch can leave timestamps from the previous index.
+        vectors: embedding.status === "ready" ? Number(counts.vectors) : 0,
+        failed: Number(counts.failed),
+      },
       credentialConfigured: !!runtime.apiKey,
       indexing,
       lastError,
@@ -523,6 +540,14 @@ export async function registerSearch(
     return page.items.map((item) => item.id);
   }
   const knowledgeIndex = {
+    recommendations: createRecommendations(db, {
+      host: searchHost,
+      provider,
+      config,
+      generation,
+      ready: async (c) => !stopping && !indexing && sync.ready(c),
+      modelFingerprint: embeddings.modelFingerprint,
+    }),
     replace: sync.replace,
     async search(tokens: string[], query: string) {
       const userId = tokens[0];
@@ -660,6 +685,7 @@ export async function registerSearch(
         indexedHashes: (ids) =>
           provider.chunkHashes(searchHost.indexNames(chunkSearchSource).alias, ids),
       }),
+      runtime.modelFetch,
     ),
     registerSource,
     knowledgeIndex,

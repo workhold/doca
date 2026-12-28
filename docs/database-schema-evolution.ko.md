@@ -12,6 +12,10 @@
 
 <a id="one-current-target-structure"></a>
 
+## 0.3.39 이후 검색 답변 설정
+
+SQLite와 PostgreSQL의 현재 DDL 및 `schemaEvolution`에 기본값이 0인 NOT NULL 정수 열 `search_settings.rag_query_enabled`를 추가합니다. 기존 사이트와 새 사이트 모두 검색 설정과 무관하게 답변 기능은 기본적으로 꺼져 있습니다. 재정렬은 기존 `rerank_model_id`와 선택적 모델 속성 `rerank`를 사용하며 관리자가 직접 선택합니다. 기존 설정, 자격 증명, 권한 및 호환 세대를 유지합니다. 설치한 열이 사라지면 시작을 중단합니다. 데이터베이스, 파일과 자격 증명 마스터 키를 백업하고 호스트와 웹을 함께 업데이트하세요. 실패 시 트랜잭션을 롤백합니다. 백업을 복원하기 전에 이후 쓰기를 별도로 보관하세요.
+
 ## 현재 목표 구조
 
 최신 DDL이에요. `packages/db/src/create-schema.ts` 그리고 그 구조 도우미가 유일한 대상 구조입니다. 신규 생성 및 업그레이드 검사는 사용됩니다. `createCurrentStructure`일반적인 추가적인 변경 사항에 대해서는 릴리스별 SQL 마이그레이션 순서가 없습니다.

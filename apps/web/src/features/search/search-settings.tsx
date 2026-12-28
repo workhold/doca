@@ -3,6 +3,7 @@ import { useI18n } from "@web/shared/i18n.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { useEffect, useState } from "react";
 import { api } from "@web/shared/api.js";
+import { SearchRerankSettings } from "./search-rerank.js";
 import { SearchRagSettings } from "@web/features/search/search-rag.js";
 import { SearchEmbeddingSettings } from "@web/features/search/search-embeddings.js";
 import { ServiceCredentials } from "@web/features/admin/service-credentials.js";
@@ -15,6 +16,7 @@ type Config = {
   indexing: boolean;
   lastError: string;
   lastIndexedAt: string | null;
+  progress: { chunks: number; vectors: number; failed: number };
   capabilities: { ready: boolean; version?: string; error?: string };
   embedding: {
     status: "disabled" | "pending" | "building" | "unavailable" | "ready";
@@ -359,6 +361,18 @@ export function SearchSettings() {
                 <dt>{t("searchAdmin.pending")}</dt>
                 <dd>{data.reconciliation.pending}</dd>
               </div>
+              <div>
+                <dt>{t("searchAdmin.chunks")}</dt>
+                <dd>{data.progress.chunks}</dd>
+              </div>
+              <div>
+                <dt>{t("searchAdmin.vectors")}</dt>
+                <dd>{data.progress.vectors}</dd>
+              </div>
+              <div>
+                <dt>{t("searchAdmin.vectorErrors")}</dt>
+                <dd>{data.progress.failed}</dd>
+              </div>
             </dl>
             {saved.enabled && data.reconciliation.phase === "idle" && (
               <small>
@@ -398,6 +412,12 @@ export function SearchSettings() {
                 <strong>{t("embeddings.engineUnavailable")}</strong>
                 {data.capabilities.error && <p>{data.capabilities.error}</p>}
               </div>
+            )}
+            {saved.enabled && data.capabilities.ready && (
+              <p className="search-probe">
+                {t("searchAdmin.probePassed")}
+                <code>userProvided · distinct · hybrid · /similar</code>
+              </p>
             )}
             {saved.enabled && data.capabilities.version && (
               <small>
@@ -464,7 +484,9 @@ export function SearchSettings() {
           setMessage(t("searchAdmin.reindexQueued"));
         }}
       />
-      <SearchRagSettings />
+      <SearchRerankSettings />
+      <SearchRagSettings kind="rag" />
+      <SearchRagSettings kind="query" />
       <Feedback message={error} tone="error" />
       <Feedback message={message} tone="success" />
     </div>

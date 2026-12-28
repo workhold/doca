@@ -12,6 +12,10 @@ C’est le contrat de Doca à l’échelle du projet pour les futurs changements
 
 <a id="one-current-target-structure"></a>
 
+## Réponses de recherche après la version 0.3.39
+
+Le DDL actuel et `schemaEvolution` ajoutent à SQLite et PostgreSQL la colonne entière non nullable `search_settings.rag_query_enabled`, de valeur initiale 0. Les réponses sont désactivées par défaut, même si la recherche est active. Le choix explicite du modèle de reclassement repose sur `rerank_model_id` et le marqueur facultatif `rerank`. La génération, les paramètres, les identifiants et les droits sont conservés. La perte d’une colonne installée bloque le démarrage. Sauvegardez la base, les fichiers et la clé principale avant de mettre à jour ensemble le serveur et le Web. Un échec annule la transaction. Préservez les écritures ultérieures avant de restaurer les sauvegardes correspondantes.
+
 ## Une structure cible actuelle
 
 La dernière version de DDL `packages/db/src/create-schema.ts` Et ses assistants de structure sont la seule structure cible. Utilisation de création et d’inspection d’amélioration. `createCurrentStructure`Il n’existe pas de séquence de migrations SQL par sortie pour les modifications additionnelles ordinaires.

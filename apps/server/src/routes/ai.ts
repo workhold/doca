@@ -24,6 +24,7 @@ import { aiProviders } from "@core/modules/ai/providers.js";
 import { usageOf } from "../services/ai/model.js";
 import { suggestDocumentText } from "../services/ai/document-suggestion.js";
 import { testAIEmbeddingModel } from "../services/ai/embeddings.js";
+import { testAIRerankModel } from "../services/ai/rerank.js";
 import { testAIImageModel } from "../services/ai/images.js";
 import { assertImageRetriesResolved, imageRetryChain } from "../services/ai/image-retry-guard.js";
 import { fetchWebPage } from "../services/ai/web-fetch.js";
@@ -440,7 +441,9 @@ export async function registerAI(
         let detectedApiMode: "chat" | "responses" | undefined;
         let detectedRevision = config.revision;
         let imageTest = false;
-        const result = model.embedding
+        const result = model.rerank
+          ? await testAIRerankModel(model, options.fetch)
+          : model.embedding
           ? await testAIEmbeddingModel(model, options.fetch)
           : model.imageGeneration && !model.tools
             ? ((imageTest = true), await testAIImageModel(model, options.fetch))
@@ -452,7 +455,7 @@ export async function registerAI(
         // output limits there, while others only expose the inference API.
         // A missing /models endpoint must not make a successful connection test fail.
         let detectedLimits: { maxInput?: number; maxOutput?: number } = {};
-        if (!model.embedding && !imageTest) {
+        if (!model.rerank && !model.embedding && !imageTest) {
           try {
             const catalog = await discoverAIModels(model, options.fetch);
             detectedLimits =
@@ -493,7 +496,7 @@ export async function registerAI(
             user_id: actor.id,
             job_id: null,
             model_id: model.id,
-            model_snapshot: JSON.stringify(safe),
+            model_snapshot: JSON.stringify(model.rerank ? { ...safe, callKind: "rerank" } : safe),
             periods: JSON.stringify(aiPeriods("UTC")),
             state: "site_test",
             input_tokens: u.inputTokens?.total ?? 0,
@@ -513,6 +516,8 @@ export async function registerAI(
           maxOutput: detectedLimits.maxOutput,
           message: imageTest
             ? "生图接口测试通过；已实际生成一张测试图片，测试用量已记录，不扣用户积分"
+            : model.rerank
+              ? "重排模型连接测试通过，测试用量已记录，不扣用户积分"
             : model.embedding
               ? "向量模型连接与维度校验通过；测试用量已记录，不扣用户积分"
               : `模型连接测试通过；${

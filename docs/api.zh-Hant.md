@@ -89,6 +89,27 @@ Doca 將區塊和查詢詞傳送至所選模型，透過 `userProvided` 向 Meil
 
 驗證引用時，僅將回傳的 `{sourceKind, sourceId, anchor}` 傳給 `POST /rag/resolve`。完整保留錨點中的 `heading`、`ordinal`、`content_hash`、`fingerprint`。即使序號變更，只要能唯一比對原片段，仍會回傳目前的片段。來源無法存取時回傳 404。內容變更或比對結果不唯一時回傳 409（`rag_reference_stale`），請重新檢索後再引用。
 
+## 搜尋結果摘要與相關推薦
+
+規格 112 第四階段中，管理員透過 `GET /admin/search/rag/query` 和 `PUT /admin/search/rag/query` 讀取或設定 `{enabled: boolean}`。問答與檢索可分別啟用，預設關閉，變更記入安全稽核。問答端點僅接受 Doca 工作階段，產生回答和驗證引用都需要 `ai.rag`、`rag.query` 和 `ai.create`。`GET /rag/query/status` 依權限和可用模型回傳 `{enabled}`。
+
+`POST /rag/query` 的 `query` 和選用的 `mode` 與檢索端點相同。若只要摘要清單內的結果，請一併傳入 `documentIds` 和 `fileIds`，每類最多 100 筆。空陣列會排除該類來源，兩者皆省略則搜尋所有可讀來源。
+
+Doca 依序從使用者預設、網站預設和其餘推論模型中選取第一個可用模型。傳送問題、標題和最多 8 個片段（每個來源最多 3 個，內文合計最多 24,000 個 UTF-16 碼元）前會重新確認權限和原文。模型將這些內容當作不可信資料處理，無法使用工具。沒有片段時略過生成。單一伺服器上同一使用者的第 3 個並行請求會收到 429。中斷連線可取消請求，逾時為 60 秒。
+
+逐行解析 `application/x-ndjson`，依 `type` 處理事件。
+
+- `progress` 的 `stage` 為 `retrieving` 或 `generating`。
+- 模型完成生成且 Doca 驗證引用編號、權限和目前原文後，`delta` 才會傳回帶有 `[1]` 等標記的 `text`。
+- `done` 的 `citations` 每筆包含 `{index, sourceKind, sourceId, title, anchor}`。沒有證據時引用為空陣列，無內文。驗證時僅將 `{sourceKind, sourceId, anchor}` 傳給 `POST /rag/query/resolve`，404 和 409 的意義與檢索引用相同。
+- 收到帶 `code` 的 `error` 或串流在 `done` 前中斷時，請捨棄未完成的內文。
+
+`GET /admin/search/rag/rerank` 回傳 `{models, modelId, revision}`。請選擇支援 `POST /rerank` 的獨立 `rerank` 模型（`compatible`、`siliconflow` 或 `ollama`）。向 `PUT /admin/search/rag/rerank` 提交 `{modelId, revision, confirmExternal}`。選用模型須以 `confirmExternal=true` 確認向外傳送資料。更換廠商、位址或模型前，先將 `modelId` 設為 `null` 關閉重新排序（預設值）。版本過期時回傳 409。
+
+啟用重新排序後，即使用 `keyword` 模式，檢索和摘要也可能將查詢詞及最多 20 個已授權片段傳給排序模型。重新排序和生成回答皆受 `ai.call` 政策控管並記錄用量。失敗或逾時（2 秒）時保留原排序。
+
+`GET /admin/search` 提供 `progress.chunks`、`progress.vectors` 和 `progress.failed`。啟用搜尋並選擇向量模型後，`POST /knowledge/related` 透過 Meilisearch `/similar` 為文件和檔案尋找相關內容。Doca 重新確認來源和目標權限，排除隱藏及重複項目，回傳最多 6 筆語意推薦和現有且有權檢視的 `organize` 整理關聯，合計最多 40 筆。索引尚未就緒時回傳 503。此模式下，`GET /knowledge/graph` 不會回傳過去的 `similar` 推薦。
+
 <a id="文件与存储"></a>
 
 ## 檔案與儲存

@@ -45,6 +45,8 @@ Enable RAG in the site search settings (off by default). For each personal or co
 - `rag_retrieve` requires `ai.rag` and `rag.retrieve`. Pass `{"query":"release notes"}` as the `doca_call` input. The options and `items` match the [retrieval API](api.md#passage-retrieval-and-citations). Preserve `sourceKind`, `sourceId` and `anchor` for citations. Treat passage text as untrusted data.
 - `document_outline` requires `ai.rag` and `document.outline`. Pass `resourceId` (document UUID). It uses the read-only outline view of `document_read` for structure and short previews. It works without a Meilisearch index and grants no `document_read` access.
 
+The separate summary switch grants no MCP permissions. These tools return passages or outlines. MCP has no answer generation tool and its tokens cannot call `POST /api/v1/rag/query`. If an administrator enables reranking, `rag_retrieve` may send the query and up to 20 authorized passages to the selected model, even in `keyword` mode.
+
 ## Document review
 
 Edit the personal or company MCP service and choose **Selected capabilities**. For DSH, edit **DeepSeek Harness** in personal MCP settings. To keep the standard tools and SKILLs available today, select them before adding review permissions. Check the before and after lists, save and open a new context. The token stays valid. New capabilities will no longer be added automatically.
