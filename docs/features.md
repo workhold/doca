@@ -15,7 +15,7 @@ This page was checked against current source for host **0.2.25** and plugin SDK 
 | Discovery, collections, recent activity | Implemented; visibility in a list and resource access are checked separately | [Discovery and collections](public-resource-discovery.md) |
 | Files and attachments | Personal files, shared folders, authorized upload/download; local or S3 storage is required | [File storage](storage.md) |
 | Comments and in-app notifications | Implemented across five formats, including stable spreadsheet row/column anchors | [Comments and notifications](comments-and-community.md) |
-| Document search | Basic database search is available; full-text and vector indexes require Meilisearch and suitable models | [HTTP API](api.md#search) |
+| Document search | Database full-text search is built in. Hybrid search requires Meilisearch and a host-managed embedding model. | [HTTP API](api.md#search) |
 | Personal AI assistant | Sessions, tools, approvals, and raw usage records are implemented; requires available models and credentials | [User guide](user-guide.md) |
 | Browser extension | Unpacked Chrome / Edge installation, page and selection capture, destination profiles, and shared AI sidebar; AI requires site model configuration | [Browser assistant](browser-assistant.md) |
 | MCP services | External clients use authorized tools and SKILLs through personal services or company integrations with an explicit target user; resource permissions still apply | [MCP services](mcp.md) |

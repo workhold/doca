@@ -1,3 +1,4 @@
+import { chunkProjectionsForSource } from "@server/services/search/chunk-source.js";
 import { expect, it } from "vitest";
 import { openTestDatabase } from "./database.js";
 import { createUser } from "@core/modules/identity/passwords.js";
@@ -74,11 +75,21 @@ it("combines owner, library, current-user visits and reactions in both Meilisear
       .insertInto("reactions")
       .values({ user_id: user.id, resource_id: document.id, kind })
       .execute();
+  // Simulate an index returning *all* candidates despite its ACL filter.
+  const hits = (
+    await Promise.all(
+      [old, secret, recent].map((d) =>
+        chunkProjectionsForSource(db, "document", d.id),
+      ),
+    )
+  )
+    .flat()
+    .map(({ id }) => ({ id }));
   let broken = false;
   const requests: any[] = [];
   await db
     .updateTable("search_settings")
-    .set({ enabled: 1 })
+    .set({ enabled: 1, chunk_index_version: "v2-keyword" })
     .where("id", "=", "system")
     .execute();
   const origin = "http://localhost:39130";
@@ -91,7 +102,7 @@ it("combines owner, library, current-user visits and reactions in both Meilisear
         if (String(url).endsWith("/search")) {
           requests.push(JSON.parse(String(init?.body)));
           return Response.json({
-            hits: [old, secret, recent].map((d) => ({ id: d.id })),
+            hits,
           });
         }
         if (String(url).endsWith("/documents"))
@@ -117,9 +128,14 @@ it("combines owner, library, current-user visits and reactions in both Meilisear
     const found = await search(combined);
     expect(found.statusCode, found.body).toBe(200);
     expect(found.json().items.map((r: any) => r.id)).toEqual([recent.id]);
-    expect(requests.at(-1).filter).toContain(recent.id);
-    expect(requests.at(-1).filter).not.toContain(old.id);
-    expect(requests.at(-1).filter).not.toContain(secret.id);
+    expect(found.json().engine).toBe("meilisearch");
+    const filter = requests.at(-1).filter.join(" ");
+    expect(filter).toContain("reader_ids IN");
+    expect(filter).toContain("owner_id IN");
+    expect(filter).toContain(actor.id);
+    expect(filter).toContain(library.id);
+    for (const item of [recent, old, secret])
+      expect(filter).not.toContain(item.id);
     expect((await search("visitedWithinDays=1")).json().total).toBe(0);
     expect(
       (await search("likedOnly=true")).json().items.map((r: any) => r.id),

@@ -330,7 +330,7 @@ function filesPlugin(
           runtime.auth,
           runtime.runtime.storage,
           runtime.admin,
-          registration.searchFiles,
+          registration.searchFileChunks,
         ),
       );
       const worker = createFileProcessingWorker(

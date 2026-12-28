@@ -143,11 +143,12 @@ export function constrainedDocumentIds(
   evidenced: string[],
   intent: SearchIntent,
   relevant: ReadonlySet<string>,
+  semantic = false,
 ) {
   const evidenceSet = new Set(evidenced);
   const admits = (id: string) => {
     if (intent.requireEvidence) return evidenceSet.has(id);
-    return relevant.has(id);
+    return semantic || relevant.has(id);
   };
   const allowedRanked = ranked.filter(admits);
   if (intent.requireEvidence)

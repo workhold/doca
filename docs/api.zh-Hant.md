@@ -69,9 +69,13 @@
 
 ## 搜尋
 
-`GET /search/documents` 查詢當前有權訪問的文件。關鍵詞模式可降級到資料庫並返回 notice；向量模式需要可用的 Meilisearch 和模型。結果仍按當前許可權校驗，不從索引直接授予許可權。
+規格 112 第二階段要求伺服器與 Web 同步升級。`GET /search/documents` 和 `GET /files/search` 逐項複核存取權限。命中區塊時，結果項目可包含 `matchedHeading` 和 `matchedAnchor`。混合檢索支援同義表達，無須字面相符。Meilisearch 無法使用或正在重建時，關鍵字搜尋會使用資料庫全文檢索。向量無法使用時，檔案搜尋會改用關鍵字，明確指定 `mode=ai` 的文件搜尋則回傳 HTTP 503。
 
-管理介面為 `GET/PUT /admin/search`、`POST /admin/search/reindex`、`POST /admin/search/reconcile`，以及 `/admin/search/embeddings`、`/admin/search/embeddings/status` 和 `/admin/search/relevance`。索引配置任務返回 202 只表示排隊，需查詢結果；模型或金鑰變化後需重新應用。圖片識別策略目前只儲存配置，不能聲稱啟用後已接入搜尋 OCR 流水線。
+`GET /admin/search` 回傳 `capabilities` 下的 `ready`、`version` 或 `error`，以及 `indexing`、`lastError` 和 `embedding.status`。Meilisearch 須通過功能檢查。`PUT /admin/search` 儲存設定，`POST /admin/search/reindex` 重建索引，`POST /admin/search/reconcile` 核對索引，`PUT /admin/search/relevance` 調整相關性門檻。圖片辨識偏好不會啟動 OCR。
+
+`GET /admin/search/embeddings` 回傳不含金鑰的模型選項、目前的 `modelId`、`generation`、`aiRevision` 和 `minScore`。升級後須重新選擇現有模型。`PUT /admin/search/embeddings` 僅接受 `{generation, aiRevision, modelId}`，將 `modelId` 設為 `null` 可切換到純關鍵字搜尋。儲存成功後回傳新代次和所選模型，並要求重建。設定版本過期或正在重建時會回傳 HTTP 409。舊版遠端向量範本、刪除介面和工作輪詢均已停用。
+
+Doca 將區塊和查詢詞傳送至所選模型，透過 `userProvided` 向 Meilisearch 提供向量。每次要求均受 `ai.call` 原則控管。背景建立索引的用量歸屬 `site:search-index`，查詢用量歸屬請求者。命中快取時不會呼叫模型。
 
 <a id="文件与存储"></a>
 

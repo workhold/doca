@@ -1,10 +1,22 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { waitForSearchTask } from "../services/search/wait-task.js";
+import {
+  chunkSearchSource,
+  type ChunkDocumentResult,
+  type ChunkFileResult,
+} from "../services/search/chunk-source.js";
+import { createChunkSync } from "../services/search/chunk-sync.js";
 
 import { Type } from "@sinclair/typebox";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createSearchHost } from "@smartdoca/search-host";
 import { publishIntegrationEvents } from "@core/modules/automation/events.js";
-import { processProjections } from "@core/modules/automation/jobs.js";
+import {
+  enqueueProjection,
+  enqueueProjectionOnce,
+  processProjections,
+} from "@core/modules/automation/jobs.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { fail } from "@core/shared/errors.js";
 import { createContent } from "@core/workflows/resources.js";
@@ -15,10 +27,7 @@ import {
   registerSearchEmbeddings,
 } from "./search-embeddings.js";
 import { searchSummaries } from "../services/search/search-summary.js";
-import {
-  createSearchReconciler,
-  resetSearchReconciliation,
-} from "@core/modules/discovery/search-reconciliation.js";
+import { resetSearchReconciliation } from "@core/modules/discovery/search-reconciliation.js";
 import {
   constrainedDocumentIds,
   searchIntent,
@@ -31,13 +40,6 @@ import {
 import { releaseDocumentFileIfUnused } from "@core/modules/documents/live-media.js";
 import {
   createBuiltinSearchSources,
-  documentProjectionForId,
-  documentSearchSource,
-  fileItemDocumentId,
-  fileObjectDocumentId,
-  fileProjectionsForObject,
-  fileSearchSource,
-  knowledgeSearchSource,
   type SearchQueryContext,
 } from "../services/search/sources.js";
 import {
@@ -136,102 +138,33 @@ export async function registerSearch(
         safeEmbeddingError(detail).slice(0, 300),
       );
     }
-    return res.json();
-  }
-  async function waitTask(c: Config, task: any) {
-    // An accepted task may remain queued behind long embedding batches.
-    // Keep waiting for its terminal status instead of abandoning it and
-    // resubmitting or deleting an index that Meilisearch is still preparing.
-    const startedAt = Date.now();
-    let lastBatchCheck = 0;
-    let batchError = "";
-    for (;;) {
-      if (stopping) throw new Error("服务正在停止");
-      const result = await request(c, `/tasks/${task.taskUid}`);
-      if (result.status === "succeeded") return;
-      if (result.status === "failed" || result.status === "canceled") {
-        const reason =
-          result.error?.message ||
-          result.error?.code ||
-          result.error?.link ||
-          batchError ||
-          "未提供具体原因";
-        throw new Error(
-          `搜索索引任务${result.status === "canceled" ? "已取消" : "失败"}：${reason}`,
-        );
-      }
-      // lastError describes an embedder attempt, not the task's final status.
-      // Meilisearch retries internally while processing. Keep the diagnostic
-      // for a terminal failure, but do not resubmit work still processing.
-      if (result.batchUid != null && Date.now() - lastBatchCheck >= 1000) {
-        lastBatchCheck = Date.now();
-        try {
-          const batch = await request(c, `/batches/${result.batchUid}`);
-          const reason = batch.stats?.embedderRequests?.lastError;
-          if (typeof reason === "string" && reason.trim())
-            batchError = safeEmbeddingError(reason).slice(0, 500);
-        } catch {
-          // Optional batch diagnostics do not determine task completion.
-        }
-      }
-      await new Promise((r) =>
-        setTimeout(r, Date.now() - startedAt >= 30000 ? 1000 : 250),
-      );
-    }
+    return res.status === 204 ? undefined : res.json();
   }
   let job: Promise<void> | null = null;
-  function reindex(_c: Config) {
-    if (indexing) return job!;
-    indexing = true;
-    lastError = "";
-    job = (async () => {
-      const failures: string[] = [];
-      let rebuilt = 0;
-      for (const source of searchHost.registry.list()) {
-        if (stopping) break;
-        try {
-          await searchHost.rebuild({
-            source: source.descriptor,
-            context: { kind: "system" },
-          });
-          rebuilt++;
-        } catch (error) {
-          const detail = safeEmbeddingError(
-            error instanceof Error ? error.message : String(error),
-          ).slice(0, 500);
-          failures.push(
-            `${source.descriptor.pluginId}/${source.descriptor.sourceId}：${detail}`,
-          );
-        }
-      }
-      if (rebuilt) {
-        lastIndexedAt = new Date().toISOString();
-        await reconciler.schedule();
-      }
-      if (failures.length)
-        throw new Error(
-          `${failures.length} 个搜索来源重建失败\n${failures.join("\n")}`,
-        );
-    })()
-      .catch((e) => {
-        lastError = (e as Error).message;
-      })
-      .finally(() => {
-        indexing = false;
-        job = null;
-      });
-    return job;
-  }
   const embeddings = await registerSearchEmbeddings(api, db, admin, {
-    request,
     indexing: () => indexing,
+    rebuild: () => reindex("requested"),
+    fetch: runtime.fetch,
   });
+  // Every provider operation in one search or worker run belongs to a
+  // single connection generation, even across async tasks and replicas.
+  const generation = new AsyncLocalStorage<number>();
   const provider = new MeilisearchSearchProvider({
-    config,
+    config: async () => {
+      const c = await config(),
+        expected = generation.getStore();
+      if (expected !== undefined && (!c.enabled || c.generation !== expected))
+        throw new Error("搜索配置已变化");
+      return c;
+    },
     request,
-    waitTask,
-    queryEmbedder: embeddings.queryEmbedder,
-    replicaEmbedders: embeddings.replicaEmbedders,
+    dimensions: embeddings.dimensions,
+    waitTask: (c, task) =>
+      waitForSearchTask(
+        task,
+        (path) => request(c, path),
+        () => stopping,
+      ),
   });
   const searchHost = createSearchHost<SearchQueryContext>(provider);
   const registerSource = (
@@ -241,25 +174,62 @@ export async function registerSearch(
     provider.bindAlias(
       searchHost.indexNames(source.descriptor).alias,
       source.descriptor,
-      {
-        useConfiguredIndex:
-          source.descriptor.pluginId === documentSearchSource.pluginId &&
-          source.descriptor.sourceId === documentSearchSource.sourceId,
-      },
     );
     return registration;
   };
   for (const source of createBuiltinSearchSources(db, runtime.sources)) {
     registerSource(source);
   }
-  const reconciler = createSearchReconciler(db, {
-    list: (_config, offset, limit) =>
-      provider.listDocuments(
-        searchHost.indexNames(documentSearchSource).alias,
-        offset,
-        limit,
-      ),
-  });
+  const sync = createChunkSync(
+    db,
+    searchHost,
+    provider,
+    embeddings,
+    config,
+    () => stopping,
+  );
+  registerSource(sync.chunks);
+  const { reconciler } = sync;
+  const errorText = (error: unknown) =>
+    safeEmbeddingError(
+      error instanceof Error ? error.message : String(error),
+    ).slice(0, 500);
+  function reindex(reason: "requested" | "missing" | "retry") {
+    if (job) return job;
+    indexing = true;
+    job = (async () => {
+      const enqueue =
+        reason === "requested" ? enqueueProjection : enqueueProjectionOnce;
+      if (reason !== "retry") await enqueue(db, "search-rebuild", "system", {});
+      await processProjections(
+        db,
+        "search-rebuild",
+        async (_, renew) => {
+          const c = await config();
+          if (!c.enabled || stopping) return;
+          lastError = "";
+
+          try {
+            await generation.run(c.generation, () => sync.rebuild(c, renew));
+            lastIndexedAt = new Date().toISOString();
+          } catch (error) {
+            lastError = errorText(error);
+            throw new Error(lastError);
+          }
+        },
+        1,
+        120000,
+      );
+    })()
+      .catch((error) => {
+        lastError = errorText(error);
+      })
+      .finally(() => {
+        indexing = false;
+        job = null;
+      });
+    return job;
+  }
   api.put<{ Body: { minScore: number } }>(
     "/api/v1/admin/search/relevance",
     {
@@ -295,25 +265,16 @@ export async function registerSearch(
   api.get("/api/v1/admin/search", async (req) => {
     admin(req);
     const c = await config();
-    let embedding = {
-      status: "idle",
-      taskUid: null as number | null,
-      name: "",
-      notice: "",
-      remoteStatus: null as string | null,
-      error: null as string | null,
-      batchUid: null as number | null,
+    const embedding = await embeddings.refreshStatus();
+    let capabilities: { ready: boolean; version?: string; error?: string } = {
+      ready: false,
     };
-    try {
-      embedding = await embeddings.refreshStatus();
-    } catch (error) {
-      embedding = {
-        ...embedding,
-        status: "unknown",
-        notice: "暂时无法读取 Meilisearch，已显示本地保存的配置。",
-        remoteStatus: "unreachable",
-        error: error instanceof Error ? error.message : "Meilisearch 不可达",
-      };
+    if (c.enabled) {
+      try {
+        capabilities = { ready: true, ...(await provider.probe(c)) };
+      } catch (error) {
+        capabilities = { ready: false, error: errorText(error) };
+      }
     }
     return {
       ...c,
@@ -322,12 +283,7 @@ export async function registerSearch(
       imageRecognitionAvailable: false,
       reconciliation: await reconciler.status(),
       embedding,
-      // refreshStatus reads only this task and its own batch. Global batch
-      // history can belong to older credentials or unrelated indexes.
-      syncDiagnostic:
-        embedding.status !== "succeeded" && embedding.error
-          ? embedding.notice
-          : null,
+      capabilities,
       credentialConfigured: !!runtime.apiKey,
       indexing,
       lastError,
@@ -377,10 +333,13 @@ export async function registerSearch(
         index_name: req.body.indexName,
       };
       validate(c);
-      if (c.enabled && (connectionChanged || !before.enabled))
-        await request(c, "/health");
-      if (connectionChanged || !!before.enabled !== req.body.enabled)
-        await embeddings.refreshStatus();
+      if (c.enabled && (connectionChanged || !before.enabled)) {
+        try {
+          await provider.probe({ ...before, ...c });
+        } catch (error) {
+          fail(400, "搜索服务能力检查失败：" + errorText(error));
+        }
+      }
       const rebuild = await transact(db, async (tx) => {
         const previous = await tx
           .selectFrom("search_settings")
@@ -392,13 +351,14 @@ export async function registerSearch(
           previous.index_name !== c.index_name;
         const lifecycleChanged =
           targetChanged || previous.enabled !== c.enabled;
-        if (lifecycleChanged) await embeddings.assertIdle(tx);
+
         const imageEnabled = Number(req.body.imageRecognitionEnabled);
         const generation = previous.generation + Number(lifecycleChanged);
         await tx
           .updateTable("search_settings")
           .set({
             ...c,
+            ...(lifecycleChanged ? { chunk_index_version: null } : {}),
             generation,
             updated_at: new Date().toISOString(),
             image_recognition_enabled: imageEnabled,
@@ -433,7 +393,7 @@ export async function registerSearch(
             .execute();
         return c.enabled && (targetChanged || !previous.enabled);
       });
-      if (rebuild) void reindex(c);
+      if (rebuild) void reindex("requested");
       return { ok: true };
     },
   );
@@ -447,68 +407,33 @@ export async function registerSearch(
     admin(req);
     const c = await config();
     if (!c.enabled) fail(409, "请先启用 Meilisearch");
-    void reindex(c);
+    void reindex("requested");
     return { accepted: true };
   });
   let processing: Promise<void> | null = null;
   const drain = async () => {
-    if (processing || stopping) return;
+    if (processing) return processing;
+    if (stopping) return;
     processing = (async () => {
       await publishIntegrationEvents(db);
       const c = await config();
-      if (!c.enabled || indexing) return;
-      await reconciler.tick(c);
-      await processProjections(db, "search", async (payload) => {
-        const id = String(payload.resourceId);
-        const repair = await reconciler.repairToken(id);
-        const projection = await documentProjectionForId(db, id);
-        if (projection)
-          await searchHost.upsertProjections({
-            source: documentSearchSource,
-            projections: [projection],
-          });
-        else
-          await searchHost.deleteProjections({
-            source: documentSearchSource,
-            documentIds: [id],
-          });
-        await reconciler.completeRepair(c, id, repair);
-        lastIndexedAt = new Date().toISOString();
-      });
-      await processProjections(db, "search-file", async (payload) => {
-        const id = String(payload.fileId);
-        const row = await db
-          .selectFrom("file_items as f")
-          .innerJoin("file_storage_objects as o", "o.id", "f.storage_object_id")
-          .select(["f.id", "f.storage_object_id", "o.ai_description"])
-          .where("f.id", "=", id)
-          .executeTakeFirst();
-        const deleted = [fileItemDocumentId(id)];
-        if (row) {
-          deleted.push(fileObjectDocumentId(row.storage_object_id));
-          const projections = await fileProjectionsForObject(
-            db,
-            row.storage_object_id,
-          );
-          await searchHost.deleteProjections({
-            source: fileSearchSource,
-            documentIds: deleted,
-          });
-          if (projections.length)
-            await searchHost.upsertProjections({
-              source: fileSearchSource,
-              projections,
-            });
-        } else {
-          await searchHost.deleteProjections({
-            source: fileSearchSource,
-            documentIds: deleted,
-          });
-        }
-        lastIndexedAt = new Date().toISOString();
-      });
+      if (!c.enabled || indexing || stopping) return;
+      if (!(await sync.ready(c))) {
+        await reindex("missing");
+        return;
+      }
+      const pending = await db
+        .selectFrom("projection_jobs")
+        .select("id")
+        .where("id", "=", "search-rebuild:system")
+        .where("available_at", "<=", new Date().toISOString())
+        .executeTakeFirst();
+      if (pending) await reindex("retry");
+      else await generation.run(c.generation, () => sync.drain(c));
     })()
-      .catch(() => {})
+      .catch((error) => {
+        lastError = errorText(error);
+      })
       .finally(() => {
         processing = null;
       });
@@ -545,7 +470,11 @@ export async function registerSearch(
       .selectFrom("file_items as f")
       .innerJoin("file_storage_objects as o", "o.id", "f.storage_object_id")
       .select([
-        "f.id", "f.parent_id", "f.name", "f.ai_description_override", "o.ai_description",
+        "f.id",
+        "f.parent_id",
+        "f.name",
+        "f.ai_description_override",
+        "o.ai_description",
       ])
       .where("f.deleted_at", "is", null)
       .where("f.parent_type", "=", "document")
@@ -576,7 +505,8 @@ export async function registerSearch(
             .filter(Boolean)
             .join("\n"),
           intent.topic,
-        ) && (await releaseDocumentFileIfUnused(db, row.id, mediaCache))
+        ) &&
+        (await releaseDocumentFileIfUnused(db, row.id, mediaCache))
       )
         ids.push(row.parent_id);
     const uniqueIds = [...new Set(ids)];
@@ -591,112 +521,148 @@ export async function registerSearch(
     return page.items.map((item) => item.id);
   }
   const knowledgeIndex = {
-    async replace(
-      removed: string[],
-      docs: Array<{
-        id: string;
-        title: string;
-        text: string;
-        readerIds: string[];
-      }>,
-    ) {
-      const c = await config();
-      if (!c.enabled) return;
-      try {
-        if (removed.length)
-          await searchHost.deleteProjections({
-            source: knowledgeSearchSource,
-            documentIds: removed,
-          });
-        if (docs.length)
-          await searchHost.upsertProjections({
-            source: knowledgeSearchSource,
-            projections: docs.map((doc) => ({
-              id: doc.id,
-              text: doc.text,
-              metadata: {
-                title: doc.title,
-                reader_ids: doc.readerIds,
-              },
-            })),
-          });
-      } catch {}
-    },
+    replace: sync.replace,
     async search(tokens: string[], query: string) {
-      const c = await config();
-      if (!c.enabled || !query.trim() || !tokens.length) return null;
+      const userId = tokens[0];
+      if (!query.trim() || !userId || indexing) return null;
       try {
-        const result = await searchHost.query<string>({
-          query,
-          context: { kind: "knowledge", tokens },
-          sources: [knowledgeSearchSource],
-          limit: 20,
-        });
-        if (result.failures.length) return null;
-        return result.items
-          .filter((item) => item.id.startsWith("kc_"))
-          .map((item) => ({ id: item.id, score: item.score }));
+        const c = await config();
+        if (!(await sync.ready(c))) return null;
+        const actor = await db
+          .selectFrom("users")
+          .select(["id", "display_name", "admin", "public_id"])
+          .where("id", "=", userId)
+          .where("status", "=", "active")
+          .executeTakeFirst();
+        if (!actor) return null;
+        const vector = await embeddings
+          .queryVector(query, actor)
+          .catch(() => undefined);
+        const batches = await generation.run(c.generation, () =>
+          Promise.all(
+            (["document", "file"] as const).map((sourceKind) =>
+              searchHost.query({
+                query,
+                context: {
+                  kind: "chunks",
+                  sourceKind,
+                  actor,
+                  chunkResults: true,
+                  vector,
+                  retrievalQuery: query,
+                },
+                sources: [chunkSearchSource],
+                limit: 20,
+              }),
+            ),
+          ),
+        );
+        if (
+          (await config()).generation !== c.generation ||
+          batches.some((r) => r.failures.length)
+        )
+          return null;
+        return batches
+          .flatMap((r) =>
+            r.items.map((item) => ({ id: item.id, score: item.providerScore })),
+          )
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 20);
       } catch {
         return null;
       }
     },
   };
+  async function searchFileChunks(
+    actor: Actor,
+    query: string,
+    mode: "keyword" | "ai",
+    fileScope?: Extract<SearchQueryContext, { kind: "chunks" }>["fileScope"],
+    limit = 100,
+    allowedFileIds?: readonly string[],
+  ) {
+    if (indexing || !query.trim() || !limit) return null;
+    try {
+      const c = await config();
+      if (!(await sync.ready(c))) return null;
+      const retrievalQuery = searchIntent(query).topic || query;
+      const vector =
+        mode === "ai"
+          ? await embeddings.queryVector(retrievalQuery, actor)
+          : undefined;
 
+      const retrieve = (take: number) =>
+        generation.run(c.generation, () =>
+          searchHost.query<ChunkFileResult>({
+            query: retrievalQuery,
+            context: {
+              kind: "chunks",
+              sourceKind: "file",
+              fileScope,
+              allowedFileIds,
+              actor,
+              retrievalQuery,
+              vector,
+              minScore: Math.min(c.ai_min_score, 0.45),
+            },
+            sources: [chunkSearchSource],
+            limit: take,
+          }),
+        );
+      // Public and personal membership depend on the live parent catalogue.
+      // Keep matching copies for the final evidence and location checks in files.ts.
+      let take = limit;
+      let result = await retrieve(take);
+      if (fileScope?.scope === "public" || fileScope?.scope === "personal") {
+        while (
+          take < 10000 &&
+          !result.failures.length &&
+          result.items.length === take &&
+          new Set(result.items.map((item) => item.value.objectId)).size < limit
+        ) {
+          take = Math.min(10000, take * 2);
+          result = await retrieve(take);
+        }
+      }
+      if (
+        result.failures.length ||
+        (await config()).generation !== c.generation ||
+        (!result.items.length &&
+          !(await provider.resolveAlias(
+            searchHost.indexNames(chunkSearchSource).alias,
+          )))
+      )
+        return null;
+      return result.items.map((item) => ({
+        ...item.value,
+        semantic: !!vector,
+      }));
+    } catch {
+      return null;
+    }
+  }
   return {
-
     stop,
+    drain,
     searchHost,
     registerSource,
     knowledgeIndex,
+    searchFileChunks,
     async searchFiles(
       query: string,
       fileIds: string[],
       mode: "keyword" | "ai",
+      actor: Actor,
     ) {
-      const c = await config();
-      if (!c.enabled || indexing || !query.trim() || !fileIds.length)
-        return null;
-      try {
-        const embedder =
-          mode === "ai" ? await embeddings.queryEmbedder() : undefined;
-        const intent = searchIntent(query);
-        const retrievalQuery = intent.topic || query;
-        const mappings = await db
-          .selectFrom("file_items")
-          .select(["id", "storage_object_id"])
-          .where("id", "in", fileIds)
-          .where("deleted_at", "is", null)
-          .execute();
-        if (!mappings.length) return [];
-        const fileThreshold = Math.min(c.ai_min_score, 0.45);
-        const result = await searchHost.query<{
-          fileIds: string[];
-          objectId: string;
-        }>({
-          query: retrievalQuery,
-          context: {
-            kind: "files",
-            allowedFileIds: fileIds,
-            mappings,
-            retrievalQuery,
-            semantic: !!embedder,
-            minScore: fileThreshold,
-          },
-          sources: [fileSearchSource],
-          limit: mappings.length * 2,
-        });
-        if (result.failures.length) return null;
-        const orderedItems: string[] = [];
-        const seenObjects = new Set<string>();
-        for (const item of result.items) {
-          if (seenObjects.has(item.value.objectId)) continue;
-          seenObjects.add(item.value.objectId);
-          orderedItems.push(...item.value.fileIds);
-        }
-        return orderedItems;
-      } catch {
-        return null;
-      }
+      const hits = await searchFileChunks(
+        actor,
+        query,
+        mode,
+        undefined,
+        fileIds.length,
+        fileIds,
+      );
+      return hits?.flatMap((item) => item.fileIds) ?? null;
     },
     async search(
       actor: Actor,
@@ -779,124 +745,87 @@ export async function registerSearch(
           ...(reason ? { notice: reason } : {}),
         };
       };
-      if (!query.q?.trim()) return fallback();
+      if (!query.q?.trim() || intent.requireEvidence) return fallback();
       if (!c.enabled)
         return fallback(
           query.mode === "auto"
             ? "未启用 AI 搜索，已使用关键词搜索"
             : undefined,
         );
-      if (indexing && query.mode === "ai")
-        return fallback("搜索索引更新中，请稍后重试 AI 搜索");
       try {
-        let embedder: string | undefined;
+        if (indexing || !(await sync.ready(c)))
+          return fallback("搜索索引尚未就绪，关键词搜索使用本地全文索引");
+        let vector: number[] | undefined;
         let semanticFailed = false;
+        const retrievalQuery = intent.topic || query.q;
         if (query.mode === "ai" || query.mode === "auto") {
           try {
-            embedder = await embeddings.queryEmbedder();
+            vector = await embeddings.queryVector(retrievalQuery, actor);
           } catch (error) {
             if (query.mode === "ai") throw error;
             semanticFailed = true;
           }
         }
         const fromFiles =
-          intent.requireEvidence || intent.focus === "mixed"
+          intent.focus === "mixed"
             ? await documentIdsForFileTopic(actor, intent, scoped)
             : [];
-        if (intent.requireEvidence && !fromFiles.length)
-          return empty(
-            embedder ? "ai" : query.mode === "ai" ? "ai" : "keyword",
+
+        if (query.mode === "ai" && !vector) return fallback();
+        // Fetch one extra authorized parent for pagination. Never expose a
+        // provider hit count which may include revoked or out-of-scope rows.
+        const start = query.offset ?? 0;
+        const retrieve = () =>
+          generation.run(c.generation, () =>
+            searchHost.query<ChunkDocumentResult>({
+              query: retrievalQuery,
+              context: {
+                kind: "chunks",
+                sourceKind: "document",
+                actor,
+                scoped,
+                retrievalQuery,
+                highlight,
+                vector,
+                minScore: c.ai_min_score,
+              },
+              sources: [chunkSearchSource],
+              offset: start,
+              limit: 101,
+            }),
           );
-        if (query.mode === "ai" && !embedder) {
-          if (intent.requireEvidence) {
-            const page = await content.list(actor, {
-              ...scoped,
-              q: undefined,
-              kind: "document",
-              matchedIds: fromFiles,
-            });
-            return {
-              items: publicSummaries(
-                await searchSummaries(db, actor, page.items, highlight),
-              ),
-              total: page.items.length,
-              nextOffset: null,
-              engine: "database",
-              mode: "ai",
-            };
-          }
-          return fallback();
-        }
-        // Bound remote work to this user's visible candidate scope. Large scopes
-        // use the database until a dedicated scoped search projection is configured.
-        const candidates: string[] = [];
-        let cursor: string | undefined;
-        do {
-          const page = await content.list(actor, {
-            ...scoped,
-            q: undefined,
-            cursor,
-            kind: "document",
-          });
-          candidates.push(...page.items.map((r) => r.id));
-          cursor = page.nextCursor ?? undefined;
-          if (candidates.length >= 1000 && cursor)
-            return fallback(
-              "搜索范围较大，请限定知识库后重试；关键词模式可使用基础搜索",
-            );
-        } while (cursor);
-        if (!candidates.length)
-          return {
-            items: [],
-            total: 0,
-            nextOffset: null,
-            engine: "meilisearch",
-            mode: embedder ? "ai" : "keyword",
-          };
-        const retrievalQuery = intent.topic || query.q;
-        type Summary = Awaited<ReturnType<typeof searchSummaries>>[number];
-        const retrieve = (semantic: boolean) =>
-          searchHost.query<Summary>({
-            query: retrievalQuery,
-            context: {
-              kind: "documents",
-              actor,
-              scoped,
-              candidateIds: candidates,
-              retrievalQuery,
-              highlight: highlight ?? "",
-              semantic,
-              minScore: c.ai_min_score,
-            },
-            sources: [documentSearchSource],
-            limit: candidates.length,
-          });
-        let result = await retrieve(!!embedder);
-        if (result.failures.length && embedder && query.mode === "auto") {
-          embedder = undefined;
+        let result = await retrieve();
+        if (result.failures.length && vector && query.mode === "auto") {
+          vector = undefined;
           semanticFailed = true;
-          result = await retrieve(false);
+          result = await retrieve();
         }
-        if (result.failures.length)
-          throw new AggregateError(
-            result.failures.map((failure) => failure.error),
-            "文档搜索来源失败",
-          );
-        const ranked = result.items.map((item) => item.id);
-        const evidenced = fromFiles.filter((id) => candidates.includes(id));
+        if (
+          result.failures.length ||
+          (await config()).generation !== c.generation ||
+          (!result.items.length &&
+            !(await provider.resolveAlias(
+              searchHost.indexNames(chunkSearchSource).alias,
+            )))
+        )
+          throw new Error("文档搜索来源失败");
+        const pageItems = result.items.slice(0, 100);
+        const ranked = pageItems.map((item) => item.value.id);
         const values = new Map(
-          result.items.map((item) => [item.id, item.value]),
+          pageItems.map((item) => [item.value.id, item.value]),
         );
         const relevant = new Set(
-          result.items
+          pageItems
             .filter((item) => item.value.searchRelevant)
-            .map((item) => item.id),
+            .map((item) => item.value.id),
         );
+        const evidenced = fromFiles.filter((id) => values.has(id));
         const ids: string[] = constrainedDocumentIds(
           ranked,
           evidenced,
           intent,
           relevant,
+          !!vector,
         );
         if (!ids.length)
           return {
@@ -904,16 +833,15 @@ export async function registerSearch(
             total: 0,
             nextOffset: null,
             engine: "meilisearch",
-            mode: embedder ? "ai" : "keyword",
+            mode: vector ? "ai" : "keyword",
           };
-        const start = query.offset ?? 0;
         const summarized = ids.flatMap((id) => {
           const value = values.get(id);
           return value ? [value] : [];
         });
-        if (embedder) {
+        if (vector) {
           const scores = new Map<string, number>(
-            result.items.map((item) => [item.id, item.providerScore]),
+            pageItems.map((item) => [item.value.id, item.providerScore]),
           );
           // Break close semantic matches using concrete terms in the current source.
           // The bounded boost never rescues a hit below the semantic threshold.
@@ -930,12 +858,12 @@ export async function registerSearch(
             titleMatchTier(a.title ?? "", highlight ?? ""),
         );
         return {
-          items: publicSummaries(summarized.slice(start, start + 100)),
-          total: summarized.length,
-          nextOffset: start + 100 < summarized.length ? start + 100 : null,
+          items: publicSummaries(summarized),
+          total: start + result.items.length,
+          nextOffset: result.items.length > 100 ? start + 100 : null,
           engine: "meilisearch",
-          mode: embedder ? "ai" : "keyword",
-          ...(query.mode === "auto" && !embedder
+          mode: vector ? "ai" : "keyword",
+          ...(query.mode === "auto" && !vector
             ? {
                 notice: semanticFailed
                   ? "向量服务暂不可用，已使用关键词搜索"

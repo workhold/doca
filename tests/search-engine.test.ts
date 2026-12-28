@@ -1,3 +1,4 @@
+import { createChunkMeili } from "./fixtures/chunk-meili.js";
 import { openTestDatabase as openDatabase } from "./database.js";
 import { it, expect } from "vitest";
 import {} from "@db/index.js";
@@ -47,45 +48,12 @@ it("configures Meilisearch only as admin, indexes documents, filters stale/priva
     format: "rich_text",
     title: "搜索测试知识库",
   });
-  const calls: { path: string; body: any }[] = [];
-  const indexes = new Set<string>();
-  let broken = false;
-  const mockFetch: typeof fetch = async (input, init) => {
-    const url = new URL(String(input));
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    calls.push({ path: url.pathname, body });
-    if (broken) return new Response("down", { status: 503 });
-    if (url.pathname === "/indexes" && init?.method === "POST") {
-      indexes.add(body.uid);
-      return Response.json({ taskUid: 1 });
-    }
-    if (/^\/indexes\/[^/]+$/.test(url.pathname)) {
-      const name = decodeURIComponent(url.pathname.slice("/indexes/".length));
-      if (init?.method === "DELETE") {
-        indexes.delete(name);
-        return Response.json({ taskUid: 1 });
-      }
-      return indexes.has(name)
-        ? Response.json({ uid: name, primaryKey: "id" })
-        : Response.json({ code: "index_not_found" }, { status: 404 });
-    }
-    if (url.pathname.endsWith("/settings/embedders") && init?.method === "GET")
-      return Response.json({});
-    if (url.pathname.endsWith("/search"))
-      return Response.json({
-        hits: [
-          { id: secret.id, title: "MUST NOT LEAK" },
-          { id: own.id },
-          { id: library.id },
-        ],
-        estimatedTotalHits: 999999,
-      });
-    if (url.pathname.startsWith("/tasks/"))
-      return Response.json({ status: "succeeded" });
-    if (init?.method === "PATCH" || init?.method === "POST")
-      return Response.json({ taskUid: 1 });
-    return Response.json({ status: "available" });
-  };
+  const mock = createChunkMeili();
+  const { calls, fetch: mockFetch } = mock;
+  mock.hits = (docs) => [
+    { id: "stale-not-present", title: "MUST NOT LEAK" },
+    ...docs.map((d) => ({ ...d, title: "MUST NOT LEAK", _rankingScore: 0.9 })),
+  ];
   const origin = "http://localhost:39130";
   const app = await createApp(db, {
     origin,
@@ -171,12 +139,24 @@ it("configures Meilisearch only as admin, indexes documents, filters stale/priva
     expect(
       calls.some(
         (c) =>
-          c.path === "/indexes/doca/documents" &&
-          c.body.some((d: any) => d.id === own.id),
+          c.path.endsWith("/documents") &&
+          Array.isArray(c.body) &&
+          c.body.some(
+            (d: any) => d.source_id === own.id && d.id.startsWith("kc_"),
+          ),
       ),
     ).toBe(true);
     const indexed = await search();
     expect(indexed.json()).toMatchObject({ engine: "meilisearch", total: 1 });
+    expect(indexed.json().items[0]).toMatchObject({
+      id: own.id,
+      matchedHeading: expect.any(String),
+      matchedAnchor: expect.any(String),
+    });
+    const query = calls.filter((c) => c.path.endsWith("/search")).at(-1)!.body;
+    expect(query.distinct).toBe("parent_key");
+    expect(JSON.stringify(query.filter)).toContain(alice.id);
+    expect(JSON.stringify(query.filter)).not.toContain(own.id);
     expect(indexed.body).not.toContain(secret.id);
     expect(indexed.body).not.toContain(library.id);
     expect(indexed.body).not.toContain("MUST NOT LEAK");
@@ -280,7 +260,7 @@ it("configures Meilisearch only as admin, indexes documents, filters stale/priva
       image_recognition_enabled: false,
       image_policy_version: 3,
     });
-    broken = true;
+    mock.broken = true;
     const fallback = await search();
     expect(fallback.json()).toMatchObject({ engine: "database", total: 1 });
     expect(fallback.json().notice).toBeTruthy();
@@ -289,7 +269,8 @@ it("configures Meilisearch only as admin, indexes documents, filters stale/priva
         .statusCode,
     ).toBe(200);
     await db.deleteFrom("search_reconciliation").execute();
-    await db.deleteFrom("search_embedding_task").execute();
+    await db.schema.dropTable("search_embedding_task").execute();
+    await db.schema.dropTable("search_embedding_models").execute();
     expect(
       (await app.inject({ url: "/api/v1/admin/search", headers: adminHeaders }))
         .statusCode,

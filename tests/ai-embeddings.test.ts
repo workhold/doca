@@ -13,7 +13,6 @@ import {
 import { createUser } from "@core/modules/identity/passwords.js";
 import { testAIEmbeddingModel } from "../apps/server/src/services/ai/embeddings.js";
 import { createAIModel } from "../apps/server/src/services/ai/providers.js";
-import { embeddingSettings } from "@core/modules/ai/embeddings.js";
 import { embeddingApi } from "@core/modules/ai/providers.js";
 import { systemErrorReason } from "@core/shared/errors.js";
 
@@ -33,25 +32,23 @@ const model: AIModel = {
   maxOutput: 32,
 };
 
-it("uses Doubao REST embedders even when the vendor protocol is OpenAI", () => {
+it("uses Doubao multimodal requests even when the vendor protocol is OpenAI", async () => {
   expect(
     embeddingApi({ provider: "openai", model: "doubao-embedding-vision" }),
   ).toBe("doubao-multimodal");
-  expect(
-    embeddingSettings({
-      ...model,
-      provider: "openai",
+  const result = await testAIEmbeddingModel({
+    ...model,
+    provider: "openai",
+    model: "doubao-embedding-vision",
+  }, async (url, init) => {
+    expect(url).toBe("https://model.test/v1/embeddings/multimodal");
+    expect(JSON.parse(String(init?.body))).toEqual({
       model: "doubao-embedding-vision",
-      embeddingDimensions: 2048,
-    }),
-  ).toMatchObject({
-    source: "rest",
-    url: "https://model.test/v1/embeddings/multimodal",
-    request: {
-      model: "doubao-embedding-vision",
-      input: [{ type: "text", text: "{{text}}" }],
-    },
+      input: [{ type: "text", text: "Doca 向量连接测试" }],
+    });
+    return Response.json({data:{embedding:[3,2,1]}});
   });
+  expect(result.dimensions).toBe(3);
 });
 
 it("persists vector capability and dimensions but never exposes vector models as chat choices", async () => {

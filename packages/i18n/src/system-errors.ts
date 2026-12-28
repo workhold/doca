@@ -35,6 +35,9 @@ export function decodeSystemError(value: string): SystemErrorReason | undefined 
 type Translator = (key: MessageKey, values?: MessageValues) => string;
 
 const reasonKeys = {
+  search_embedding_stale: "embeddings.stale",
+  search_embedding_unavailable: "embeddings.unavailable",
+  search_embedding_building: "searchAdmin.indexing",
   invalid_member_batch: "permissionsUi.batchInvalid",
   invalid_admin_document_directory: "admin.documentViewInvalidDirectory",
   admin_resource_changed: "admin.documentViewChanged",

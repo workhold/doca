@@ -26,6 +26,30 @@ export function searchDocument(row: {
   };
 }
 
+// The remote inventory contains no body or vectors. The same compact digest
+// detects moved files, changed headings, permissions and model rotations.
+export function chunkInventoryHash(row: Record<string, unknown>) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        row.source_kind,
+        row.source_id,
+        row.parent_key,
+        row.content_hash,
+        row.acl_hash,
+        row.vector_fingerprint,
+        row.title,
+        row.heading,
+        row.anchor,
+        row.format,
+        row.library_id,
+        row.owner_id,
+        row.updated_at_ts,
+      ]),
+    )
+    .digest("hex");
+}
+
 /** The caller includes this reset in the settings transaction. */
 export async function resetSearchReconciliation(
   db: DB,
@@ -64,6 +88,12 @@ export function createSearchReconciler(
       offset: number,
       limit: number,
     ) => Promise<unknown>;
+    current: (
+      tx: DB,
+      ids: readonly string[],
+    ) => Promise<
+      readonly { id: string; metadata: Readonly<Record<string, unknown>> }[]
+    >;
     pageSize?: number;
     now?: () => number;
   },
@@ -115,7 +145,13 @@ export function createSearchReconciler(
       const failed = await tx
         .selectFrom("projection_jobs")
         .select(["id", "last_error", "attempts", "available_at"])
-        .where("kind", "=", "search")
+        .where("kind", "in", [
+          "search",
+          "search-file",
+          "search-repair",
+          "search-chunk",
+          "search-rebuild",
+        ])
         .where("last_error", "is not", null)
         .orderBy("available_at", "desc")
         .limit(1)
@@ -155,11 +191,11 @@ export function createSearchReconciler(
       .insertInto("projection_jobs")
       .values({
         id:
-          id.length <= 153
-            ? `search:${id}`
+          id.length <= 146
+            ? `search-repair:${id}`
             : `search-orphan:${createHash("sha256").update(id).digest("hex")}`,
-        kind: "search",
-        payload: JSON.stringify({ resourceId: id }),
+        kind: "search-repair",
+        payload: JSON.stringify({ chunkId: id }),
         revision: 1,
         attempts: 0,
         available_at: now(),
@@ -249,11 +285,7 @@ export function createSearchReconciler(
             throw new Error("搜索索引文档标识无效");
           return {
             id: String(value.id),
-            content_hash:
-              typeof value.content_hash === "string" &&
-              /^[a-f0-9]{64}$/.test(value.content_hash)
-                ? value.content_hash
-                : null,
+            content_hash: chunkInventoryHash(value),
           };
         });
       }
@@ -281,10 +313,7 @@ export function createSearchReconciler(
           last_error: null,
         };
         if (state.phase === "remote") {
-          // File records share the Meilisearch index, but have their own
-          // projection lifecycle. Keep them out of the document reconciler so
-          // a document-only inventory pass never treats files as orphans.
-          for (const row of remote.filter((item) => !item.id.startsWith("file_")))
+          for (const row of remote)
             await tx
               .insertInto("search_reconcile_entries")
               .values({ ...row, round_id: state.round_id, pending: 0 })
@@ -296,39 +325,59 @@ export function createSearchReconciler(
           if (remote.length < pageSize) patch.phase = "source";
         } else if (state.phase === "source") {
           const rows = await tx
-            .selectFrom("resources as r")
-            .leftJoin("document_states as s", "s.resource_id", "r.id")
-            .select(["r.id", "r.title", "s.text"])
-            .where("r.kind", "=", "document")
-            .where("r.deleted_at", "is", null)
-            .where("r.id", ">", state.cursor)
-            .orderBy("r.id")
+            .selectFrom("knowledge_chunks")
+            .select("id")
+            .where("source_kind", "in", ["document", "file"])
+            .where("id", ">", state.cursor)
+            .orderBy("id")
             .limit(pageSize)
             .execute();
+          const currentChunks = rows.length
+            ? await options.current(
+                tx,
+                rows.map((row) => row.id),
+              )
+            : [];
           // Reconcile the page as a lightweight ID/fingerprint inventory.
           // One batch lookup avoids a database round trip for every resource.
           const indexedRows = rows.length
             ? await tx
                 .selectFrom("search_reconcile_entries")
                 .select(["id", "content_hash"])
-                .where("id", "in", rows.map(row => row.id))
+                .where(
+                  "id",
+                  "in",
+                  rows.map((row) => row.id),
+                )
                 .execute()
             : [];
-          const indexed = new Map(indexedRows.map(row => [row.id, row.content_hash]));
+          const indexed = new Map(
+            indexedRows.map((row) => [row.id, row.content_hash]),
+          );
           const unchanged: string[] = [];
           const missing: string[] = [];
-          for (const row of rows) {
+          for (const row of currentChunks) {
             if (!indexed.has(row.id)) missing.push(row.id);
-            else if (indexed.get(row.id) === searchDocument(row).content_hash)
+            else if (indexed.get(row.id) === chunkInventoryHash(row.metadata))
               unchanged.push(row.id);
           }
           if (unchanged.length)
-            await tx.deleteFrom("search_reconcile_entries")
-              .where("id", "in", unchanged).execute();
+            await tx
+              .deleteFrom("search_reconcile_entries")
+              .where("id", "in", unchanged)
+              .execute();
           if (missing.length)
-            await tx.insertInto("search_reconcile_entries").values(
-              missing.map(id => ({ id, content_hash: null, round_id: state.round_id, pending: 0 })),
-            ).execute();
+            await tx
+              .insertInto("search_reconcile_entries")
+              .values(
+                missing.map((id) => ({
+                  id,
+                  content_hash: null,
+                  round_id: state.round_id,
+                  pending: 0,
+                })),
+              )
+              .execute();
           patch.scanned = state.scanned + rows.length;
           patch.cursor = rows.at(-1)?.id ?? state.cursor;
           if (rows.length < pageSize) {

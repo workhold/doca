@@ -763,19 +763,21 @@ it("keeps a successful empty indexed file search empty instead of listing keywor
   const uploaded = await request("POST", "/files/items?filename=doca问题记录.txt", Buffer.from("test"), "application/octet-stream");
   expect(uploaded.statusCode, uploaded.body).toBe(200);
   await db.updateTable("search_settings").set({
-    enabled: 1, endpoint: "http://127.0.0.1:7700", index_name: "doca",
+    enabled: 1, endpoint: "http://127.0.0.1:7700", index_name: "doca", chunk_index_version:"v2-keyword",
   }).where("id", "=", "system").execute();
   await app.close();
+  const search=vi.fn(async (url: RequestInfo | URL) => Response.json(String(url).endsWith("/search") ? { hits: [] } : {}));
   app = await createApp(db, {
     origin,
     storage: { ...storageRuntime(), root: join(directory, "uploads") },
     search: {
       allowedOrigins: ["http://127.0.0.1:7700"],
-      fetch: async (url) => Response.json(String(url).endsWith("/search") ? { hits: [] } : {}),
+      fetch: search,
     },
   });
   const response = await request("GET", "/files/search?q=doca问题记录&mode=ai");
   expect(response.statusCode, response.body).toBe(200);
+  expect(search.mock.calls.some(([url])=>String(url).endsWith("/search"))).toBe(true);
   expect(response.json().items).toEqual([]);
   await db.updateTable("search_settings").set({ enabled: 0 }).where("id", "=", "system").execute();
   const local = await request("GET", "/files/search?q=doca问题记录&mode=ai");

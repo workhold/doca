@@ -118,7 +118,7 @@
 
 **Result**: partial
 
-Phase 1 的本地验证、未覆盖项及后续阶段计划见 [validation.md](./validation.md)。T004 的旧表运行时退役断言随 Phase 2 的 T009 一起验证。
+Phase 1 与 Phase 2 的本地验证、未覆盖项及后续阶段计划见 [validation.md](./validation.md)。截至 Phase 2，宿主已接入分块检索与可选向量模型，旧远端向量配置已停用。轻量 RAG 接口、MCP 新工具与重排仍在后续阶段。
 
 ## References
 

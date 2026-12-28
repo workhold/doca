@@ -15,7 +15,7 @@
 | 发现、收录与最近访问 | 已实现；展示与访问权限分别校验 | [发现与收录](public-resource-discovery.zh-CN.md) |
 | 文件与附件 | 个人文件、共享文件夹、授权上传下载；部署必须配置本地或 S3 存储 | [文件存储](storage.zh-CN.md) |
 | 评论与站内通知 | 五种格式已实现，包括表格稳定行列锚点 | [评论与通知](comments-and-community.zh-CN.md) |
-| 文档搜索 | 数据库基础检索可用；全文与向量索引需要配置 Meilisearch 和相应模型 | [HTTP API](api.zh-CN.md#搜索) |
+| 文档搜索 | 内置数据库全文搜索。混合搜索需启用 Meilisearch 并选择宿主管理的向量模型。 | [HTTP API](api.zh-CN.md#搜索) |
 | 个人 AI 助手 | 已实现会话、工具、审批和用量事实记录；需要配置可用模型及凭据 | [使用指南](user-guide.zh-CN.md) |
 | 浏览器插件 | Chrome / Edge 下载包安装，网页与选区收录、保存方案及共享 AI 侧栏；AI 需要站点模型配置 | [浏览器助手](browser-assistant.zh-CN.md) |
 | MCP 服务 | 外部客户端可使用授权工具与 SKILL；支持本人服务与显式目标用户的公司集成，继续检查资源权限 | [MCP 服务](mcp.zh-CN.md) |

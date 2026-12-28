@@ -14,19 +14,21 @@
 | Acceptance ID | Command or observation | Result and limits |
 | --- | --- | --- |
 | AC-001 | `knowledge-records`、`folder-sharing`、`search-fallback-ranking` | 通过。匿名、无权、撤权后读者快照尚未刷新、移入回收站、图谱旧关联、目录内受限正文均有负向检查。分享和发布后文件投影重新入队。 |
-| AC-002 | `database-schema`、`schema-reconciliation`、`schema-reconciliation-postgres`、`schema-column-alignment`、0.3.39 建库升级 | 结构与历史数据保留通过。旧远端 Embedding 仍在使用，运行时零读写待 T009。 |
+| AC-002 | `database-schema`、`schema-reconciliation`、`schema-reconciliation-postgres`、`schema-column-alignment`、0.3.39 建库升级 | 结构与历史数据保留通过。Phase 2 在隔离库移除两张旧表后完成管理、重建、向量写入和查询测试，旧配置未转换。 |
 | AC-003 | `search-fallback`、`search-fallback-ranking`、`search-fallback-schema`、`search-ranking`、`search-engine`、`search-filters` | SQLite、PostgreSQL 17 和 18 验证了真实查询与重启。正文末尾、重复词、英文 OR、标题与正文跨列、普通知识库标题、206 条三页排序、单字与纯符号、增量删除与回滚、错误对象拒绝均有覆盖。 |
 | AC-004 | `discovery-chunking`、`knowledge-records`、`search-ranking`、`files` | 5 种格式使用合成文本投影。覆盖长段续切、标题锚点、提取结果保留、附件投影与多位置访问、知识册排除、ACL 变化保留向量状态及正文变化清空状态。 |
-| AC-005 | 计划执行 `SearchHost` 扩展、`chunkSearchSource` `swapAlias` 原子切换、标准 `filterableAttributes` 及 Meilisearch `>= 1.10` 能力探针测试 | pending（Phase 2 待执行） |
-| AC-006 | 计划执行 1,500+ 可见文档正向 `reader_ids` 预过滤、过取续翻页、撤权/回收站零泄露及新授权有界延迟检索测试 | pending（Phase 2 待执行） |
-| AC-007 | 计划执行宿主防抖增量 `userProvided` Embedding、ACL 变更零向量重算、内网模型模拟、计量记录与旧状态机退役测试 | pending（Phase 2 待执行） |
-| AC-008 | 计划执行 AI/Hybrid 语义召回保留、`requireEvidence` 保留、`distinct: "parent_key"` 返回契约与分块对账测试 | pending（Phase 2 待执行） |
+| AC-005 | `search-host-overfetch`、`meilisearch-provider-chunks`、`meilisearch-provider-live`、`search-chunk-lease` | 通过。实际测试 Meilisearch 1.59.0 的能力探测、独立索引、原子切换与向量保留。低版本和缺失能力使用模拟 HTTP 测试，未逐版验证 1.10 起的所有发行版。 |
+| AC-006 | `search-chunk-source`、`search-chunks-live`、`search-engine`、`search-filters` | 通过。实际索引 1,502 篇文档及两份同对象文件，核对尾部命中、授权后新增、撤权和回收站即时不可见、ACL 最终收敛及文件副本隔离。独立引擎用例跨过 1,500 个不可返回的候选。 |
+| AC-007 | `search-embeddings`、`ai-embeddings`、`search-chunk-sync`、`search-embeddings-ui`、Chrome | 通过。真实引擎与本地模拟模型组合验证编辑静默、权限变化不重新计算向量、缓存、计量、失败降级及关闭模型。未调用外部收费模型。 |
+| AC-008 | `search-intent`、`search-chunk-sync`、`search-reconciliation`、`files`、`ai-session-file-folders` | 通过。受控向量让 vehicle 命中 Automobile，验证无字面交集时的取舍和文档及文件锚点。查验附件证据、过期授权、异常清单、过期租约、重试与切换失败。 |
 | AC-009 | 计划执行 `rag_enabled=0` 默认拦截、独立鉴权作用域、`POST /api/v1/rag/retrieve` 实时 ACL 复核与 `maxChunksPerSource`/邻近块测试 | pending（Phase 3 待执行） |
 | AC-010 | 计划执行存量 `grant_mode="all"` MCP 不自动放行新工具、显式授权后 `rag_retrieve`/`document_outline` 与无 Mastra 耦合测试 | pending（Phase 3 待执行） |
 | AC-011 | 计划执行 Rerank 默认关闭/超时降级/计量、`POST /api/v1/rag/query` 提示注入隔离与引用校验及 `/similar` 权限过滤测试 | pending（Phase 4 待执行） |
 | AC-012 | 计划执行管理端与搜索页隔离浏览器验收、`pnpm check`、`pnpm sdd:check`、`pnpm docs:check` | pending（Phase 4 待执行） |
 
 ## Evidence and exclusions
+
+### Phase 1
 
 本地验证基于 `f1edcfd2` 的隔离工作区，使用 Node.js 24.22.3、pnpm 11.25.0 和合成账号。证据根目录为 `artifacts/verification/112-meilisearch-search-and-light-rag/`。没有操作用户文档或生产索引。
 
@@ -44,7 +46,24 @@
 - 提交后 PostgreSQL 17 和 18 的 `0.2.29` 旧库回归在 `search_settings` 失败。原校验将旧行和包含新增字段的完整行直接比对。修订的 `scripts/verify-mcp-execution-decoupling.mts` 在旧版本中写入自定义搜索配置和真实片段，显式核对 4 个设置字段及 8 个片段字段的新增默认值，保留全部历史列的整行校验。隔离运行 `DOCA_QA_ISOLATED=1 pnpm exec tsx scripts/verify-mcp-execution-decoupling.mts <sqlite|postgres>`，在 SQLite、PostgreSQL 17.12 和 18.7 上均先复现再通过 138 张表、三次重复或并发启动及异常拒绝校验。见 `deploy-ci/red-*.log` 和 `deploy-ci/check-*.log`。此补充仅修改验证脚本与本记录，应用代码与上轮全量测试相同。
 - 分块沿用每来源最多 40 块。全文索引独立读取原始文本，不受该上限影响。未进入 Phase 2，未执行外部模型调用或真实 Meilisearch 新分块索引切换。
 
+### Phase 2
+
+本阶段以合入 #322 的 `d6361f8f` 为基线。使用合成数据、本机隔离服务和临时数据库。原始证据放在 `artifacts/verification/112-phase2/`。
+
+- `TEST_DOCA_CHUNK_MEILI` 和 `DOCA_TEST_MEILISEARCH_URL` 指向本机一次性 Meilisearch 1.59.0。分别运行宿主和引擎集成。模型通过受控 HTTP 响应返回测试向量。此实验验证调用路径、请求和返回契约，不衡量模型的真实召回质量。
+- Chrome 159 在本地登录管理页，启用连接、选择已有模型并等待重建。检查 AI 搜索命中锚点与两条用量，390 像素宽度切回仅关键词后显式 AI 搜索提示未就绪。详见 `embedding/web-live.json` 和同目录截图。没有操作内部部署或用户文档。
+- 首轮回归发现旧测试仍以文档 ID 代替分块 ID，模型用例读取了尚未完成的缓存与计量实现。已在隔离测试中改为实际分块、核对权限过滤和有效空结果。PostgreSQL 的测试改为逐轮等待后台事务提交，向量更新需等待非空的新回执才能判定成功。
+- 对账曾绕过编辑静默期并向模型发送中间稿。新增用例要求只处理最后一次编辑。另用两个独立服务实例覆盖旧删除标记、配置变更、过期写入、清单损坏与退避重试。
+
+- 文件范围的回归测试先复现了共享、公开、个人三个范围提前去重导致的漏搜。共享检索按文件所有者初筛，公开与个人检索对副本逐项复核所属目录，再按对象合并。另验证同时命中本副本的覆盖描述和存储对象原始描述，其他副本的私有描述不会参与本副本匹配。
+- `pnpm build` 通过，Vite 提示存在大于 500 kB 的构建块。`pnpm check:dsh-doca` 通过，337 项成功、5 项跳过。DSH 在本轮仅执行插件的类型、测试和构建检查。
+- `pnpm sdd:check`、`pnpm docs:check`、`pnpm test:docs`（6 项）、`pnpm docs:build`（8 种语言、874 份文档版本）通过。
+
+- `pnpm typecheck` 和 `pnpm test:sdd`（13 项）通过。在 PostgreSQL 17.12、18.7 的私有 Unix 套接字实例上使用 `DOCA_TEST_POSTGRES` 和 `TEST_DOCA_CHUNK_MEILI`，执行 `pnpm exec vitest run tests/search-chunk*.test.ts tests/search-engine.test.ts tests/search-filters.test.ts tests/ai-embeddings.test.ts tests/search-embeddings.test.ts tests/search-reconciliation.test.ts tests/knowledge-records.test.ts tests/search-source-integration.test.ts tests/server-plugin-search.test.ts --maxWorkers=1`。两次均为 12 文件、56 项全部通过，见 `pg17-complete.log`、`pg18-complete.log`。测试工具仅将内存数据库用例切换到隔离的 PostgreSQL schema，显式文件路径的重启用例继续使用 SQLite。
+
+- `pnpm test --maxWorkers=4` 使用 WeasyPrint 70.0，同时设置上述两个真实引擎测试变量。410 个文件通过，3 个文件跳过，4,080 项通过，16 项跳过，0 项失败。最终结果见 `full-verified.log`。早期的 `full.log` 和 `full-final.log` 分别记录旧配置测试及共享副本回归的失败，不作为成功证据。跳过项未计入通过数。
+
 ## Contracts and compatibility
 
-- 本阶段已更新 `docs/database-schema-evolution.md`、`docs/database-schema-evolution.zh-CN.md` 及数据库字段清单。`docs/api.md`、`docs/mcp.md`、`docs/file-rag-wiki-design.md` 随后续接口阶段更新。
-- 兼容性单独确认状态：**已确认**。停用旧远端 Embedding 状态机、禁止新旧混跑与直接降级的具体决策见 [spec.md](./spec.md#compatibility-decision)。本轮只覆盖 Phase 1。
+- Phase 1 已更新 `docs/database-schema-evolution.md`、`docs/database-schema-evolution.zh-CN.md` 及数据库字段清单。Phase 2 同步更新数据库升级约束、API 与功能说明、SearchHost、文件检索和对账文档。MCP 工具维持原状。
+- 兼容性单独确认状态：**已确认**。停用旧远端 Embedding 状态机、禁止新旧混跑与直接降级的具体决策见 [spec.md](./spec.md#compatibility-decision)。本轮覆盖至 Phase 2。

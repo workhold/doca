@@ -67,9 +67,13 @@
 
 ## 검색
 
-`GET /search/documents` 현재 읽을 수 있는 문서를 검색합니다. 키워드 모드는 알림과 함께 데이터베이스로 전환될 수 있습니다; 벡터 모드는 Meilisearch와 모델이 필요합니다. 결과는 현재 접근 권한을 확인합니다; 인덱스 포함은 어떠한 권한도 부여하지 않습니다.
+사양 112의 2단계에서는 서버와 Web 클라이언트를 함께 업데이트해야 합니다. `GET /search/documents`와 `GET /files/search`는 결과별로 접근 권한을 다시 확인합니다. 일치하는 조각이 있는 항목에는 `matchedHeading`과 `matchedAnchor`가 포함될 수 있습니다. 하이브리드 검색은 문자열이 일치하지 않아도 동의어를 찾습니다. Meilisearch를 사용할 수 없거나 색인을 다시 만드는 동안에는 데이터베이스 전체 텍스트 검색으로 키워드를 찾습니다. 벡터를 사용할 수 없으면 파일 검색은 키워드 방식으로 전환하며, 문서 검색에서 `mode=ai`를 지정하면 HTTP 503을 반환합니다.
 
-행정부가 사용함 `GET/PUT /admin/search`, `POST /admin/search/reindex`, `POST /admin/search/reconcile`, `/admin/search/embeddings`, `/admin/search/embeddings/status`, 그리고 `/admin/search/relevance`202번 구성 결과는 대기 중이라는 의미이며, 쿼리 작업이 완료된 것입니다. 모델이나 자격 정보의 변경은 설정을 다시 적용해야 합니다. 이미지 인식 정책은 현재 설정만 저장하는 기능만 제공하며, 이를 활성화해도 검색을 위한 OCR 파이프라인이 작동하지 않습니다.
+`GET /admin/search`는 `capabilities`의 `ready`, `version` 또는 `error`와 함께 `indexing`, `lastError`, `embedding.status`를 반환합니다. Meilisearch는 기능 검사를 통과해야 합니다. `PUT /admin/search`로 설정을 저장하고, `POST /admin/search/reindex`로 색인을 다시 만들며, `POST /admin/search/reconcile`로 대조하고, `PUT /admin/search/relevance`로 관련성 기준을 조정합니다. 이미지 인식 설정은 OCR을 실행하지 않습니다.
+
+`GET /admin/search/embeddings`는 인증 정보를 제외한 모델 목록과 선택한 `modelId`, `generation`, `aiRevision`, `minScore`를 반환합니다. 업데이트한 후 기존 모델을 다시 선택하세요. `PUT /admin/search/embeddings`는 `{generation, aiRevision, modelId}`만 받습니다. `modelId`를 `null`로 설정하면 키워드 검색만 사용합니다. 저장하면 새 세대와 선택한 모델을 반환하고 색인 재구축을 요청합니다. 설정 버전이 오래되었거나 재구축 중인 경우 HTTP 409를 반환합니다. 기존 원격 임베딩 템플릿, 삭제 API와 작업 상태 폴링은 지원을 종료했습니다.
+
+Doca는 선택한 모델에 조각과 검색어를 보내고 `userProvided`로 Meilisearch에 벡터를 전달합니다. 각 호출에 `ai.call` 정책을 적용합니다. 색인 사용량은 `site:search-index`에, 검색 사용량은 요청자에게 기록합니다. 캐시가 적중하면 모델을 호출하지 않습니다.
 
 <a id="files-and-storage"></a>
 

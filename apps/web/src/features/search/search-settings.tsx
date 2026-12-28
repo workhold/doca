@@ -14,17 +14,11 @@ type Config = {
   indexing: boolean;
   lastError: string;
   lastIndexedAt: string | null;
-  embedding?: {
-    status: string;
-    notice: string;
-    taskUid: number | null;
-    remoteStatus?: string | null;
-    error?: string | null;
-    batchUid?: number | null;
-    updatedAt?: string;
-    name?: string;
+  capabilities: { ready: boolean; version?: string; error?: string };
+  embedding: {
+    status: "disabled" | "pending" | "building" | "unavailable" | "ready";
+    name: string;
   };
-  syncDiagnostic?: string | null;
   allowedOrigins: string[];
   image_recognition_enabled: boolean;
   imageRecognitionAvailable: boolean;
@@ -59,6 +53,40 @@ export function SearchSettings() {
   useEffect(() => {
     void refresh().catch((e) => setError(e.message));
   }, []);
+  function updateProgress(value: Config) {
+    setSaved(value);
+    setData((previous) =>
+      previous
+        ? {
+            ...value,
+            enabled: previous.enabled,
+            endpoint: previous.endpoint,
+            index_name: previous.index_name,
+            image_recognition_enabled: previous.image_recognition_enabled,
+            reconcile_interval_hours: previous.reconcile_interval_hours,
+          }
+        : value,
+    );
+  }
+  async function refreshProgress() {
+    updateProgress(await api<Config>("/admin/search"));
+  }
+  useEffect(() => {
+    if (!data?.indexing) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const value = await api<Config>("/admin/search");
+        if (active) updateProgress(value);
+      } catch (e) {
+        if (active) setError((e as Error).message);
+      }
+    }, 2500);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [data]);
   if (!data || !saved)
     return (
       <p className="empty" role={error ? "alert" : "status"}>
@@ -124,20 +152,7 @@ export function SearchSettings() {
     setError("");
     try {
       await api(`/admin/search/${action}`, "POST");
-      const value = await api<Config>("/admin/search");
-      setSaved(value);
-      setData((previous) =>
-        previous
-          ? {
-              ...value,
-              enabled: previous.enabled,
-              endpoint: previous.endpoint,
-              index_name: previous.index_name,
-              image_recognition_enabled: previous.image_recognition_enabled,
-              reconcile_interval_hours: previous.reconcile_interval_hours,
-            }
-          : value,
-      );
+      await refreshProgress();
       setMessage(
         action === "reindex"
           ? t("searchAdmin.reindexQueued")
@@ -377,45 +392,19 @@ export function SearchSettings() {
                 <pre>{data.lastError}</pre>
               </div>
             )}
-            {data.embedding &&
-              (data.syncDiagnostic ||
-                data.embedding.notice ||
-                data.embedding.error ||
-                data.embedding.taskUid !== null) && (
-                <details className="search-sync-diagnostics">
-                  <summary>{t("searchAdmin.diagnostics")}</summary>
-                  <p>
-                    {t("searchAdmin.embeddingState", {
-                      name: data.embedding.name || t("searchAdmin.unnamed"),
-                      status: data.embedding.status,
-                      remote:
-                        data.embedding.remoteStatus || t("searchAdmin.unread"),
-                    })}
-                  </p>
-                  <p>
-                    {t("searchAdmin.task", {
-                      id: data.embedding.taskUid ?? t("searchAdmin.noTask"),
-                    })}
-                    {data.embedding.batchUid !== null &&
-                    data.embedding.batchUid !== undefined
-                      ? t("searchAdmin.batch", { id: data.embedding.batchUid })
-                      : ""}
-                  </p>
-                  {data.embedding.updatedAt && (
-                    <p>
-                      {t("searchAdmin.lastUpdated", {
-                        date: new Date(data.embedding.updatedAt).toLocaleString(
-                          htmlLang(locale),
-                        ),
-                      })}
-                    </p>
-                  )}
-                  {data.embedding.error && <pre>{data.embedding.error}</pre>}
-                  {(data.syncDiagnostic || data.embedding.notice) && (
-                    <p>{data.syncDiagnostic || data.embedding.notice}</p>
-                  )}
-                </details>
-              )}
+            {saved.enabled && !data.capabilities.ready && (
+              <div className="search-sync-error" role="alert">
+                <strong>{t("embeddings.engineUnavailable")}</strong>
+                {data.capabilities.error && <p>{data.capabilities.error}</p>}
+              </div>
+            )}
+            {saved.enabled && data.capabilities.version && (
+              <small>
+                {t("embeddings.engineVersion", {
+                  version: data.capabilities.version,
+                })}
+              </small>
+            )}
           </div>
           <details className="search-settings-details">
             <summary>{t("searchAdmin.history")}</summary>
@@ -465,7 +454,15 @@ export function SearchSettings() {
           </footer>
         </form>
       </section>
-      <SearchEmbeddingSettings key={saved.generation} />
+      <SearchEmbeddingSettings
+        key={saved.generation}
+        disabled={busy || data.indexing || !data.capabilities.ready}
+        status={data.embedding.status}
+        onSaved={async () => {
+          await refreshProgress();
+          setMessage(t("searchAdmin.reindexQueued"));
+        }}
+      />
       <Feedback message={error} tone="error" />
       <Feedback message={message} tone="success" />
     </div>

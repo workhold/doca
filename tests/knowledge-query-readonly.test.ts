@@ -12,13 +12,13 @@ it("queries a prepared hybrid index without queuing embedder updates after resta
     }),
     request,
     waitTask,
-    queryEmbedder: async () => "default",
   });
   expect(
     await provider.queryIndex("knowledge", {
       query: "DNS TTL",
       candidateIds: ["chunk"],
       semantic: true,
+      vector: [0.1, 0.9],
       limit: 12,
     }),
   ).toEqual([{ id: "chunk", score: 0.9 }]);
@@ -29,6 +29,7 @@ it("queries a prepared hybrid index without queuing embedder updates after resta
     "POST",
     expect.objectContaining({
       hybrid: { embedder: "default", semanticRatio: 0.8 },
+      vector: [0.1, 0.9],
     }),
   ]);
   expect(waitTask).not.toHaveBeenCalled();

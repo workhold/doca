@@ -46,7 +46,7 @@ This is Doca's project-wide contract for future core database changes. Developme
 
 ## Search fallback and deprecated embedding state
 
-The current generation preserves existing rows in `search_embedding_task` and `search_embedding_models`. Both are deprecated. Phase 1 still uses them for remote embedding. Retiring that path belongs to Phase 2. New fields in `knowledge_chunks` and `search_settings` are nullable except for `search_settings.rag_enabled`, which defaults to `0` for existing and new settings.
+The current generation preserves existing rows in `search_embedding_task` and `search_embedding_models`. Both are deprecated. Phase 2 stops all search runtime reads and writes to these tables. It keeps AI provider configuration and credentials intact. An administrator selects an existing embedding model again to build host-provided vectors. Upgrade Web and server together. Restore the matching pre-upgrade database, file volumes, credential master key and application version together for rollback. New fields in `knowledge_chunks` and `search_settings` are nullable except for `search_settings.rag_enabled`, which defaults to `0` for existing and new settings.
 
 The schema transaction also installs the derived search index and `search_fts_pending`. SQLite requires FTS5 and checks the virtual table, its five shadow tables and the source triggers. PostgreSQL checks the generated vectors, primary keys, GIN indexes and triggers in the active schema. Ordinary edits queue individual identities. A full rebuild reads canonical resources, document states, files and ready extracts only on installation or during explicit maintenance.
 

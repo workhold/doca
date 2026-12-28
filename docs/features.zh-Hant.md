@@ -19,7 +19,7 @@
 | 發現、收錄與最近訪問 | 已實現；展示與訪問許可權分別校驗 | [發現與收錄](public-resource-discovery.zh-Hant.md) |
 | 檔案與附件 | 個人檔案、共享資料夾、授權上傳下載；部署必須配置本地或 S3 儲存 | [檔案儲存](storage.zh-Hant.md) |
 | 評論與站內通知 | 五種格式已實現，包括表格穩定行列錨點 | [評論與通知](comments-and-community.zh-Hant.md) |
-| 文件搜尋 | 資料庫基礎檢索可用；全文與向量索引需要配置 Meilisearch 和相應模型 | [HTTP API](api.zh-Hant.md#搜索) |
+| 文件搜尋 | 內建資料庫全文搜尋。混合搜尋需啟用 Meilisearch 並選擇宿主管理的向量模型。 | [HTTP API](api.zh-Hant.md#搜索) |
 | 個人 AI 助手 | 已實現會話、工具、審批和用量事實記錄；需要配置可用模型及憑據 | [使用指南](user-guide.zh-Hant.md) |
 | 瀏覽器外掛 | Chrome / Edge 下載包安裝，網頁與選區收錄、儲存方案及共享 AI 側欄；AI 需要站點模型配置 | [瀏覽器助手](browser-assistant.zh-Hant.md) |
 | MCP 服務 | 外部客戶端可使用授權工具與 SKILL；支援本人服務與顯式目標使用者的公司整合，繼續檢查資源許可權 | [MCP 服務](mcp.zh-Hant.md) |

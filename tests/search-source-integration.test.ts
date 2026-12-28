@@ -1,3 +1,4 @@
+import { chunkSearchSource } from "../apps/server/src/services/search/chunk-source.js";
 import Fastify from "fastify";
 import { expect, it } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
@@ -33,12 +34,13 @@ it("keeps document, file and knowledge search active when mail is absent", async
       .map((source) => source.descriptor);
     expect(descriptors).toEqual(
       expect.arrayContaining([
+        chunkSearchSource,
         documentSearchSource,
         fileSearchSource,
         knowledgeSearchSource,
       ]),
     );
-    expect(descriptors).toHaveLength(3);
+    expect(descriptors).toHaveLength(4);
   } finally {
     await app.close();
     await db.destroy();

@@ -2633,18 +2633,9 @@ export const en = {
   "searchAdmin.nextReconcile": "Next reconciliation: {date}",
   "searchAdmin.retries": "Retry attempts: {count}",
   "searchAdmin.nextRetry": " · Next retry: {date}",
-  "searchAdmin.embeddingState":
-    "Configuration: {name} · Platform status: {status} · Meilisearch status: {remote}",
-  "searchAdmin.task": "Task UID: {id}",
-  "searchAdmin.batch": " · Batch UID: {id}",
-  "searchAdmin.lastUpdated": "Last updated: {date}",
   "searchAdmin.lastScan": "Last scan completed: {date}",
   "searchAdmin.lastRepair": "Last repair completed: {date}",
-  "embeddings.currentIndex": "Current index: {name} ({endpoint})",
   "embeddings.modelDetails": "Model: {model} · Dimensions: {dimensions}",
-  "embeddings.taskLabel": " · Task {id}",
-  "embeddings.deleteWarning":
-    "Delete “{name}” from Meilisearch? All document embeddings under this name will also be removed and cannot be recovered.",
   "recognition.saved":
     "File recognition settings saved. Future uploads will be processed asynchronously using this configuration.",
   "recognition.saveFailed": "Could not save",
@@ -2829,67 +2820,34 @@ export const en = {
   "searchAdmin.pending": "Pending repairs",
   "searchAdmin.syncFailed": "Sync failed; retrying automatically",
   "searchAdmin.rebuildFailed": "Index rebuild failed",
-  "searchAdmin.diagnostics": "View embedding task details",
-  "searchAdmin.unnamed": "Unnamed",
-  "searchAdmin.unread": "Not retrieved",
-  "searchAdmin.noTask": "Not created",
   "searchAdmin.history": "Sync details and history",
   "searchAdmin.historyHelp":
     "Document changes sync incrementally in the background. Periodic reconciliation fills gaps. User permissions are checked again for every search result.",
   "searchAdmin.saveIndex": "Save index settings",
   "searchAdmin.reconcile": "Reconcile now",
   "searchAdmin.rebuild": "Rebuild index",
-  "embeddings.deleteSubmitting": "Submitting deletion",
-  "embeddings.deleteEnqueued": "Waiting for deletion",
-  "embeddings.deleteProcessing": "Removing embeddings",
-  "embeddings.deleted": "Configuration deleted",
   "embeddings.deleteFailed": "Deletion failed",
-  "embeddings.canceled": "Canceled",
-  "embeddings.unknown": "Result awaiting confirmation",
-  "embeddings.submitting": "Submitting",
-  "embeddings.enqueued": "Waiting for processing",
-  "embeddings.processing": "Generating embeddings",
   "embeddings.succeeded": "Configuration applied",
-  "embeddings.failed": "Configuration failed",
-  "embeddings.removed": "Embedding configuration removed from Meilisearch",
-  "embeddings.applied": "Embedding model configuration applied",
+  "embeddings.intro": "Doca generates vectors with the model you choose in AI model settings.",
+  "embeddings.reselect": "Remote embedders are no longer used. Select an existing model again to enable semantic search.",
+  "embeddings.costHelp": "With a model enabled, Doca sends document chunks and search queries to the selected service. Rebuilding the index may incur charges.",
+  "embeddings.keywordOnly": "Keyword search only",
+  "embeddings.pending": "Rebuild required",
+  "embeddings.unavailable": "Model unavailable",
+  "embeddings.dimensionsRequired": "Set the dimensions in AI model settings",
+  "embeddings.engineUnavailable": "Meilisearch capabilities unavailable. Using database full-text search.",
+  "embeddings.stale": "Search or model settings changed. Refresh this page and try again.",
+  "embeddings.engineVersion": "Meilisearch {version}",
   "embeddings.title": "Embedding index",
-  "embeddings.intro":
-    "Choose an embedding model from AI model management to reuse its provider URL, key, and dimensions. Each configuration generates and stores a separate set of embeddings in Meilisearch. Delete unused configurations to avoid duplicate charges.",
   "embeddings.loading": "Loading embedding configuration…",
   "embeddings.enableFirst":
     "Save and enable Meilisearch above before configuring an embedding model.",
-  "embeddings.submitted":
-    "Configuration task submitted. Meilisearch is processing it in the background.",
-  "embeddings.configuration": "Model configuration",
-  "embeddings.add": "Add model configuration",
-  "embeddings.unsupported":
-    "This configuration uses another model source or a custom API and cannot be edited here. Delete it to remove its Meilisearch embeddings, or choose Add model configuration.",
-  "embeddings.name": "Configuration name",
-  "embeddings.nameHelp":
-    "For upgrades, create a new configuration such as knowledge_v2. Each configuration generates separate embeddings and incurs separate charges.",
   "embeddings.model": "AI embedding model",
-  "embeddings.chooseModel": "Select an embedding model",
   "embeddings.missingModel":
     "The original model was removed or is no longer an embedding model",
   "embeddings.noModels":
     "No embedding models are available. Add a model in AI model management and set its purpose to Embedding model.",
-  "embeddings.defaultDimensions": "Model default",
-  "embeddings.needsApply":
-    "Your saved model and content settings are retained. The configuration has not taken effect or model details have changed. Check the task status and apply again.",
-  "embeddings.providerHelp":
-    "Manage provider URLs, keys, and dimensions in AI model management. Reapply here after changes. Meilisearch must be able to reach the provider URL.",
-  "embeddings.content": "Content settings",
-  "embeddings.template": "Embedding content template",
-  "embeddings.templateHelp":
-    "Uses {{doc.title}} and {{doc.text}} by default: the document title and body.",
-  "embeddings.maxBytes": "Maximum input bytes per document",
-  "embeddings.maxBytesHelp":
-    "Content beyond this limit is truncated. Bytes are not tokens; adjust for the model's limits.",
-  "embeddings.costHelp":
-    "Saving sends template content, including titles and body text, to the selected model service. Adding a configuration or changing the model, dimensions, or template may recalculate existing embeddings and incur charges.",
   "embeddings.save": "Save and apply embedding configuration",
-  "embeddings.delete": "Delete this embedding configuration",
   "embeddings.refresh": "Reload configuration and status",
   "embeddings.relevanceSaved":
     "AI search relevance threshold saved. Embeddings do not need to be regenerated.",
@@ -2897,20 +2855,6 @@ export const en = {
   "embeddings.minScoreHelp":
     "Results below this score are hidden. The default is 0.70. Raise it to reduce irrelevant results or lower it to broaden search. Changes apply immediately without recalculating embeddings.",
   "embeddings.saveRelevance": "Save relevance settings",
-  "embeddings.diagnostics": "View embedding task diagnostics",
-  "embeddings.platformStatus": "Platform status",
-  "embeddings.remoteStatus": "Meilisearch status",
-  "embeddings.taskUid": "Task UID",
-  "embeddings.batchUid": "Batch UID",
-  "embeddings.updated": "Last updated",
-  "embeddings.lifecycleHelp":
-    "The most recently applied embedding configuration is used for AI search and agent document retrieval. Saved configurations are retained and take effect only after their task succeeds. Task status remains available after a restart. Deleting submits a task to remove the named embedder from Meilisearch; search stops using it when that task completes.",
-  "embeddings.deleteTitle": "Delete embedding configuration",
-  "embeddings.cancel": "Cancel",
-  "embeddings.deleteSubmitted":
-    "Deletion submitted. Meilisearch is removing the embeddings in the background.",
-  "embeddings.deleting": "Deleting…",
-  "embeddings.confirmDelete": "Confirm deletion",
   "common.failed": "Something went wrong",
   "common.search": "Search",
   "app.documentTitle": "{site} · Documents",

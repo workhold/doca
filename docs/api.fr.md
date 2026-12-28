@@ -67,9 +67,13 @@ Les notifications sont utilisées `GET /notifications`, `POST /notifications/rea
 
 ## Rechercher
 
-`GET /search/documents` Recherches de documents lisible actuellement. Le mode mot-clé peut se tourner vers la base de données avec un avertissement ; le mode vecteur nécessite Meilisearch et modèles disponibles. Les résultats sont vérifiés selon l'accès actuel ; l'inclusion dans l'index ne confère aucune permission.
+La phase 2 de la spécification 112 impose de mettre à jour ensemble le serveur et le client Web. `GET /search/documents` et `GET /files/search` vérifient de nouveau les droits sur chaque résultat. Les extraits trouvés peuvent ajouter `matchedHeading` et `matchedAnchor` à chaque élément. La recherche hybride accepte les synonymes sans correspondance littérale. Si Meilisearch est indisponible ou en cours de reconstruction, les mots-clés utilisent la recherche en texte intégral de la base. Sans vecteurs, la recherche de fichiers utilise les mots-clés et une recherche de documents avec `mode=ai` explicite renvoie HTTP 503.
 
-L’administration utilise `GET/PUT /admin/search`, `POST /admin/search/reindex`, `POST /admin/search/reconcile`, `/admin/search/embeddings`, `/admin/search/embeddings/status`, et `/admin/search/relevance`Un résultat de configuration 202 signifie que la tâche de requête est terminée. Les changements de modèle ou de credences nécessitent de réappliquer les paramètres. La politique de reconnaissance d’images ne sauvegarde actuellement que la configuration ; son activation ne active pas le pipeline OCR pour la recherche.
+`GET /admin/search` renvoie `ready`, `version` ou `error` dans `capabilities`, ainsi que `indexing`, `lastError` et `embedding.status`. Meilisearch doit réussir le contrôle des fonctionnalités. Utilisez `PUT /admin/search` pour la configuration, `POST /admin/search/reindex` pour reconstruire, `POST /admin/search/reconcile` pour rapprocher les données et `PUT /admin/search/relevance` pour le seuil de pertinence. Le réglage de reconnaissance des images ne lance pas d’OCR.
+
+`GET /admin/search/embeddings` fournit les modèles sans secrets, le `modelId` choisi, `generation`, `aiRevision` et `minScore`. Après la mise à jour, sélectionnez de nouveau un modèle existant. `PUT /admin/search/embeddings` accepte uniquement `{generation, aiRevision, modelId}`. Utilisez `null` pour `modelId` afin de limiter la recherche aux mots-clés. L’enregistrement renvoie la nouvelle génération et le choix, puis demande une reconstruction. Une révision obsolète ou une reconstruction en cours renvoie HTTP 409. Les modèles de requête distants, leur suppression et le suivi des tâches distantes sont retirés.
+
+Doca envoie les extraits et les requêtes au modèle choisi et fournit les vecteurs à Meilisearch via `userProvided`. Chaque appel est soumis à la politique `ai.call`. La consommation d’indexation est attribuée à `site:search-index` et les requêtes à leur auteur. Une réponse en cache ne sollicite pas le modèle.
 
 <a id="files-and-storage"></a>
 
