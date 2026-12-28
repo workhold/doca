@@ -1,5 +1,7 @@
 import { splitTitleIcon } from "@web/shared/utils/resource-title.js";
+import { projectedTitle } from "@core/modules/discovery/chunk-heading.js";
 import { openSearchDocument, openSearchTarget } from "./document-search-navigation.js";
+import { SearchSummary } from "./search-summary.js";
 import { searchableSources, contentQuerySources } from "./content-search.js";
 import type { ContentItem, ContentSourceDescriptor } from "@smartdoca/plugin-sdk/content";
 import { htmlLang } from "@doca/i18n";
@@ -24,8 +26,34 @@ import "@web/features/search/search.css";
 
 const searchPopupContainer = (trigger: HTMLElement) =>
   trigger.closest<HTMLElement>(".ant-popover") ?? document.body;
+type ChunkHit = { matchedAnchor?: string; matchedHeading?: string };
+function matchedSection(hit: ChunkHit, title: string) {
+  if (!hit.matchedAnchor) return null;
+  try {
+    const { heading, ordinal } = JSON.parse(hit.matchedAnchor);
+    if (typeof heading !== "string" || heading !== hit.matchedHeading ||
+        !Number.isInteger(ordinal) || ordinal < 0 || ordinal >= 40) return null;
+    // A projection without a section heading uses the title. Titles are
+    // outside the editor body, so never issue a find request for that label.
+    return { heading: projectedTitle(title) === heading ? "" : heading, ordinal };
+  } catch {
+    return null;
+  }
+}
+
+function MatchLabel({ section }: { section: ReturnType<typeof matchedSection> }) {
+  const { t } = useI18n();
+  if (!section) return null;
+  return (
+    <span className="search-hit-section">
+      {t("search.passage", { number: section.ordinal + 1 })}
+      {section.heading && <> · {section.heading}</>}
+    </span>
+  );
+}
+
 type SearchPage = Omit<Page, "items"> & {
-  items: (Resource & {
+  items: (Resource & ChunkHit & {
     summary?: string;
     summaryMatches?: SearchMatch[];
     titleMatches?: SearchMatch[];
@@ -35,7 +63,7 @@ type SearchPage = Omit<Page, "items"> & {
   nextOffset?: number | null;
 };
 type SearchMatch = { start: number; length: number };
-type FileSearchResult = {
+type FileSearchResult = ChunkHit & {
   storageObjectId: string;
   id: string;
   name: string;
@@ -151,6 +179,7 @@ type SearchPanelProps = {
   initialQuery?: string;
   select: (resource: Resource, query: string) => void;
   compact?: boolean;
+  allowSummary?: boolean;
   onNavigate?: () => void;
 };
 
@@ -158,16 +187,26 @@ export function GlobalSearch({
   close,
   select,
   ...props
-}: Omit<SearchPanelProps, "select" | "compact" | "onNavigate"> & {
+}: Omit<SearchPanelProps, "select" | "compact" | "onNavigate" | "allowSummary"> & {
   close: () => void;
   select?: (resource: Resource) => void;
 }) {
   const { t } = useI18n();
+  const [allowSummary, setAllowSummary] = useState(false);
+  useEffect(() => {
+    if (select) return;
+    const controller = new AbortController();
+    void api<{ enabled: boolean }>("/rag/query/status", "GET", undefined, controller.signal)
+      .then(({ enabled }) => { if (!controller.signal.aborted) setAllowSummary(enabled); })
+      .catch(() => { /* Ordinary search remains available when AI status cannot be read. */ });
+    return () => controller.abort();
+  }, [select]);
   return (
     <Dialog title={t("search.title")} close={close} className="search-dialog">
       <SearchPanel
         {...props}
         onNavigate={close}
+        allowSummary={!select && allowSummary}
         select={(resource, query) => {
           if (select) select(resource);
           else openSearchDocument(resource, query);
@@ -185,6 +224,7 @@ export function SearchPanel({
   initialQuery = "",
   select,
   compact = false,
+  allowSummary = false,
   onNavigate,
 }: SearchPanelProps) {
   const { t, locale } = useI18n();
@@ -447,10 +487,10 @@ export function SearchPanel({
   const { nestFiles, showFileHits } = layout;
   const matchesEvidence = (file: FileSearchResult) =>
     (!intent.media || intent.media !== "image" || file.mime.startsWith("image/")) &&
-    textMentionsTopic(
+    (!intent.requireEvidence || textMentionsTopic(
       [file.name, file.description].filter(Boolean).join("\n"),
       intent.topic || searchText,
-    );
+    ));
   const filesByDocument = new Map<string, FileSearchResult[]>();
   if (nestFiles) {
     const docIds = new Set(data.items.map((item) => item.id));
@@ -472,6 +512,14 @@ export function SearchPanel({
         return !documentIdsOf(file).some((id) => filesByDocument.has(id));
       })
     : [];
+  // Keep the exact authorized copy and the visible result scope. Never
+  // broaden an empty side of a query or include plugin results.
+  const summaryDocs = data.items.filter(item => item.kind === "document" && !item.knowledgeBook);
+  const fallbackFind = aiSearch ? "" : searchText.trim();
+  const summaryFiles = [
+    ...leftoverFiles,
+    ...Array.from(filesByDocument.values()).flatMap(group => group.slice(0, 4)),
+  ];
   const resultCount = data.items.length + leftoverFiles.length + contentResults.length;
   return (
     <div className={`global-search ${compact ? "search-panel-compact" : ""} ${aiSearch ? "search-ai" : "search-keyword"}`}>
@@ -620,6 +668,29 @@ export function SearchPanel({
             aria-busy={searchLoading}
             aria-label={t("search.results")}
           >
+            {allowSummary && !searchLoading && !selectedSourceId &&
+              searchText.trim() && q.trim() === searchText.trim() &&
+              (summaryDocs.length > 0 || summaryFiles.length > 0) && (
+                <SearchSummary
+                  key={JSON.stringify([query, fileQuery, contentMode, searchAttempt])}
+                  query={searchText.trim()}
+                  mode={aiSearch ? "ai" : "keyword"}
+                  documentIds={[...new Set(summaryDocs.map(item => item.id))]}
+                  fileIds={[...new Set(summaryFiles.map(item => item.id))]}
+                  open={({ sourceKind, sourceId, anchor, title }) => {
+                    if (sourceKind === "document") {
+                      const item = summaryDocs.find(doc => doc.id === sourceId);
+                      if (!item) throw Error();
+                      select(item, anchor.heading && anchor.heading !== projectedTitle(title) ? anchor.heading : fallbackFind);
+                    } else {
+                      const file = summaryFiles.find(item => item.id === sourceId);
+                      const location = file?.locations.find(item => item.id === sourceId);
+                      if (!location) throw Error();
+                      openFileLocation(location);
+                    }
+                  }}
+                />
+              )}
             {documentError && (
               <div className="search-inline-error" role="alert">
                 <strong>{t("workspace.kind.document")}</strong> · {documentError}
@@ -674,13 +745,14 @@ export function SearchPanel({
               </p>
             )}
             {layout.showDocuments && data.items.map((r) => {
+              const section = matchedSection(r, r.title);
               const evidence = nestFiles ? filesByDocument.get(r.id) ?? [] : [];
               return (
                 <div className="search-hit" key={r.id}>
                   <button
                     className="search-result"
                     onClick={() => {
-                      select(r, aiSearch ? "" : searchText.trim());
+                      select(r, section?.heading || fallbackFind);
                     }}
                   >
                     <SearchDocumentIcon resource={r} />
@@ -688,6 +760,7 @@ export function SearchPanel({
                       <strong>
                         <MatchedTitle title={r.title} matches={r.titleMatches} />
                       </strong>
+                      <MatchLabel section={section} />
                       <span className="search-result-summary">
                         <MatchedText
                           text={r.summary || t("search.noSummary")}
@@ -735,14 +808,38 @@ export function SearchPanel({
                 </div>
               );
             })}
-            {layout.showFileHits && leftoverFiles.length > 0 && <div className="search-file-group"><strong>{t("search.files")}</strong>{leftoverFiles.map((file) => <div className="search-file-card" key={file.storageObjectId}>
-              <button className="search-result search-file-result" onClick={() => file.locations[0] && openFileLocation(file.locations[0])}>
-                <FileGlyph file={fileAsGlyph(file)} />
-                <span><strong><CompactResultText text={file.name} query={searchText} /></strong><span className="search-result-summary"><CompactResultText text={file.description || file.mime} query={searchText} /></span><small>{t("search.places", { count: file.locations.length })} · {t("search.updated", { date: new Date(file.updatedAt).toLocaleDateString(htmlLang(locale)) })}</small></span>
-                <ArrowUpRight size={15} />
-              </button>
-              <div className="search-file-locations"><span>{t("search.locations")}</span>{file.locations.map((location) => <button key={location.id} onClick={() => openFileLocation(location)} title={location.navigation.map((item) => item.name).join(" / ")}><Folder size={12} />{location.navigation.map((item) => item.name).join(" / ") || location.name}</button>)}</div>
-            </div>)}</div>}
+            {layout.showFileHits && leftoverFiles.length > 0 && (
+              <div className="search-file-group">
+                <strong>{t("search.files")}</strong>
+                {leftoverFiles.map(file => {
+                  const matchedLocation = file.locations.find(item => item.id === file.id) ?? file.locations[0];
+                  return (
+                    <div className="search-file-card" key={file.storageObjectId}>
+                      <button className="search-result search-file-result" onClick={() => matchedLocation && openFileLocation(matchedLocation)}>
+                        <FileGlyph file={fileAsGlyph(file)} />
+                        <span>
+                          <strong><CompactResultText text={file.name} query={searchText} /></strong>
+                          <MatchLabel section={matchedSection(file, file.name)} />
+                          <span className="search-result-summary"><CompactResultText text={file.description || file.mime} query={searchText} /></span>
+                          <small>
+                            {t("search.places", { count: file.locations.length })} · {t("search.updated", { date: new Date(file.updatedAt).toLocaleDateString(htmlLang(locale)) })}
+                          </small>
+                        </span>
+                        <ArrowUpRight size={15} />
+                      </button>
+                      <div className="search-file-locations">
+                        <span>{t("search.locations")}</span>
+                        {file.locations.map(location => (
+                          <button key={location.id} onClick={() => openFileLocation(location)} title={location.navigation.map(item => item.name).join(" / ")}>
+                            <Folder size={12} />{location.navigation.map(item => item.name).join(" / ") || location.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {!searchLoading &&
               !documentError &&

@@ -145,6 +145,10 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 16px 0 12px;
   gap: 12px;
+  overflow-wrap: anywhere;
+}
+.search-probe code {
+  margin-inline-start: 8px;
 }
 .search-index-status dt {
   font-size: 12px;
@@ -231,6 +235,15 @@
 @media (max-width: 640px) {
   .search-settings-layout > .search-settings-card {
     padding: 18px;
+  }
+  .search-settings-layout button {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .search-index-status dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .search-field-grid {
     grid-template-columns: 1fr;

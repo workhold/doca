@@ -1,7 +1,7 @@
 # Validation: 基于 Meilisearch 的统一搜索优化与轻量 RAG 系统
 
 **Spec**: [spec.md](./spec.md)
-**Result**: partial
+**Result**: passed
 
 ## Scope
 
@@ -23,8 +23,8 @@
 | AC-008 | `search-intent`、`search-chunk-sync`、`search-reconciliation`、`files`、`ai-session-file-folders` | 通过。受控向量让 vehicle 命中 Automobile，验证无字面交集时的取舍和文档及文件锚点。查验附件证据、过期授权、异常清单、过期租约、重试与切换失败。 |
 | AC-009 | `rag-http`、`rag-provider`、`search-chunk-sync`、`search-rag-ui`。默认关闭，拒绝 MCP 令牌直连。复核片段权限、邻块、引用、召回时的索引版本及原文哈希。 | passed（Phase 3 本地） |
 | AC-010 | `rag-assistant`、`rag-chat`、`mcp`、`mcp-review-grants`。验证普通和限定范围助手、个人和公司服务的显式工具授权、禁用及中途撤权。 | passed（Phase 3 本地） |
-| AC-011 | 计划执行 Rerank 默认关闭/超时降级/计量、`POST /api/v1/rag/query` 提示注入隔离与引用校验及 `/similar` 权限过滤测试 | pending（Phase 4 待执行） |
-| AC-012 | 计划执行管理端与搜索页隔离浏览器验收、`pnpm check`、`pnpm sdd:check`、`pnpm docs:check` | pending（Phase 4 待执行） |
+| AC-011 | `ai-rerank`、`rag-http`、`rag-assistant`、`search-embeddings`、`knowledge-similar`。核验外发授权、降级、用量、引用、断连、模型切换和多人隐藏。 | 通过。真实 Meilisearch 与受控模型响应。 |
+| AC-012 | `rag-query-schema`、`search-navigation`、`ai-rerank-ui`、`search-rag-ui`、`search-embeddings-ui`、Chrome、旧库升级、全量检查及八语言文档。 | 通过。见 Phase 4 验证范围和限制。 |
 
 ## Evidence and exclusions
 
@@ -75,8 +75,25 @@
 - `pnpm check:dsh-doca` 类型检查和构建通过，337 项测试通过，5 项 HTTP 契约测试默认跳过。另起隔离 HTTP 服务，测试账号个人 MCP 开关关闭时请求受阻。启用个人 MCP 与站点检索后，使用常规授权令牌单跑全部 5 项通过（`dsh-local.log`）。
 - `pnpm sdd:check`、PR 分类与规范关联检查、`pnpm test:sdd`（13 项）、`pnpm docs:check`、`pnpm test:docs`（6 项）、`pnpm docs:build`（八种语言）及 Git 差异空白检查通过。未部署。
 
+### Phase 4
+
+- 基于 Phase 3 合入提交 `4df3ce1b`。使用隔离用户、合成内容、回环服务与独立数据库。证据在 `artifacts/verification/112-phase4/`。未触及部署系统、真实文档或外部收费模型。
+- 在 SQLite 3.53.4、PostgreSQL 17.12 和 18.7 上，分别以 0.3.39 发布源码 `3aecfca5` 和 Phase 3 源码 `290fe898` 创建旧库并写入数据。两连接并发启动并再次打开，核验问答默认关、已有配置和七张表的数据，含用户、资源、文档正文、搜索设置、分块与两张停用的向量配置表。另测已安装列丢失时拒绝启动。见 `upgrade.log`、`prior.log` 和 `tests/rag-query-schema.test.ts`。
+- 受控问答验证独立开关、登录与授权、限定本页、无来源、嵌入恶意指令的正文、假引用、内容变更、撤权、真实 HTTP 断连和并发名额归还。模型输出先缓冲再验证，每条引用须指向有效证据。复核引用只能验证来源有效性，不能保证模型陈述准确。
+- 重点回归包含文本专用模型选择、用量中附带文本、助手作业取消、向量查询共享与取消、超时及畸形重排结果、过期向量计数和长标题跳转。推荐覆盖真实引擎与模拟服务，复查两端权限、正文和向量，确认整理关联可见、过期语义分数不参与图谱，并在切换为词项推荐及多次重建后保留用户隐藏偏好。开发中先复现失败再修复，见 `review-*`、`progress-*`、`related/hide-*`。
+- Chrome 159.0.8154.113 使用编译的 Web、隔离 HTTP 服务、Meilisearch 1.59.0 和可控模型响应。1440×880、390×844 核验模型外发确认、四块向量同步、检索关闭但问答开启、普通搜索不发起问答和重排、取消、拒绝无效引用、点击有效引用后进入 Markdown 第二节。八语管理页窄屏复查无横向溢出。见 `ui/result.json` 和 `ui/browser-final-verified.log`。
+- 使用 `DOCA_TEST_POSTGRES` 与 `TEST_DOCA_CHUNK_MEILI` 运行 `pnpm exec vitest run`，覆盖 12 个问答、重排、推荐、MCP、索引同步与结构协调测试文件。PostgreSQL 17.12 与 18.7 各 101 项通过（`pg17-verified.log`、`pg18-verified.log`）。
+- 最终 `VITEST_MAX_WORKERS=4 pnpm check` 通过。使用真实 WeasyPrint 70.0 和 Meilisearch 1.59.0。类型检查、主测试 419 个文件 4,173 项通过（16 项条件跳过）、浏览器扩展、Canvas 渲染和 Web 构建通过。DSH 类型检查、337 项测试及构建通过，默认跳过 5 项 HTTP 用例。见 `check-final.log`。开发过程中新增测试与修正并行，前两次全量运行分别有 8 项和 2 项失败。本次从固定代码重新启动，完整跑完。
+- `pnpm sdd:check`、`pnpm test:sdd`（13 项）、`pnpm docs:check`、`pnpm test:docs`（6 项）、`pnpm docs:build`（八语）与 Git 差异检查通过。
+- 启用条件测试所需的依赖后，单独以 `pnpm exec vitest run` 选中仅限 PostgreSQL 的 13 项用例（含结构协调、检索并发、插件数据库隔离），17 和 18 各 13 项通过。临时 Redis 7.4.12 下另跑 3 项跨实例协作、监控和实时事件测试，全部通过。见 `pg17-extra.log`、`pg18-extra.log` 和 `redis-extra.log`。
+- `pnpm --filter @doca/mobile typecheck` 通过。DSH 的 5 项独立 HTTP 合约测试用本地临时 Doca 服务和个人 MCP 授权补跑通过（`dsh-final.log`）。Apple Silicon 本机执行 Web 与桌面 Vite 构建，`cargo test --locked --lib` 32 项通过（`desktop-local.log`）。
+- 使用现有五类编辑器的公开查找约定，未逐一手工验证所有编辑器。同名标题可能定位到首个匹配。未测试实体手机、用户的生产索引、外部模型质量或大规模线上负载。
+
+- PR #326 首轮 PostgreSQL 17、18 在校验 0.2.29 升级后的 `search_settings` 整行时失败。SQLite 逐列复核显示原 10 列均保留，旧版夹具的预期行漏列 `rag_query_enabled: 0`。只补充校验脚本的预期值，保留完整行比对。以 `DOCA_QA_ISOLATED=1 pnpm exec tsx scripts/verify-mcp-execution-decoupling.mts <sqlite|postgres>` 在 SQLite 3.53.4、PostgreSQL 17.12 和 18.7 先复现再通过 138 张表、三次重复或并发启动与拒绝异常结构的校验。三种环境另跑问答开关、扫码登录结构和移动会话三个测试文件，各 5 项通过。见 `ci326/`。
+
 ## Contracts and compatibility
 
 - Phase 1 已更新 `docs/database-schema-evolution.md`、`docs/database-schema-evolution.zh-CN.md` 及数据库字段清单。Phase 2 同步更新数据库升级约束、API 与功能说明、SearchHost、文件检索和对账文档。MCP 工具维持原状。
 - 兼容性单独确认状态：**已确认**。停用旧远端 Embedding 状态机、禁止新旧混跑与直接降级的 Phase 2 具体决策见 [spec.md](./spec.md#compatibility-decision)。
 - Phase 3 更新八种语言的 API、MCP 文档和文件检索设计。引用仅由响应组装，复用已有 `rag_enabled` 与显式授权 ID。没有新增表列、改写历史锚点、重建旧索引或转换 MCP 服务配置。
+- Phase 4 按单独确认的兼容决定增加 `rag_query_enabled`，不改已有授权或自动指定模型。同步更新 API、MCP、部署、数据库文档和[待发布说明](../../docs/releases/pending-search-rag.zh-CN.md)。升级前备份并同步更新 Web 和后端。降级前单独保全新增数据，再恢复匹配的旧版本和备份。

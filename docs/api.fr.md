@@ -87,6 +87,27 @@ La réponse `{items}` fournit pour chaque passage `sourceKind`, `sourceId`, `tit
 
 Pour vérifier une citation, envoyez uniquement `{sourceKind, sourceId, anchor}` à `POST /rag/resolve`. Conservez les champs `heading`, `ordinal`, `content_hash` et `fingerprint` de l’ancre. Une correspondance unique et inchangée renvoie le passage actuel, même déplacé. Une source inaccessible donne une erreur 404. Une citation modifiée ou ambiguë donne une erreur 409 (`rag_reference_stale`). Relancez alors la recherche.
 
+## Résumés des résultats et suggestions
+
+À la phase 4 de la spécification 112, les administrateurs consultent ou modifient `{enabled: boolean}` avec `GET /admin/search/rag/query` et `PUT /admin/search/rag/query`. Cette option est indépendante de la recherche de passages, désactivée par défaut et auditée. Les routes de réponse exigent une session Doca. La génération et la vérification des citations exigent `ai.rag`, `rag.query` et `ai.create`. `GET /rag/query/status` renvoie `{enabled}` selon les droits et les modèles disponibles.
+
+`POST /rag/query` reprend `query` et le paramètre facultatif `mode` de la recherche. Pour limiter le résumé aux résultats affichés, envoyez ensemble `documentIds` et `fileIds` (100 identifiants par liste au maximum). Une liste vide exclut ce type de source. Omettre les deux étend la recherche à toutes les sources accessibles.
+
+Doca choisit le premier modèle d’inférence disponible en donnant la priorité au modèle par défaut de l’utilisateur, puis à celui du site. Avant d’envoyer la question, les titres et jusqu’à 8 passages (3 par source, 24 000 unités de code UTF-16 en tout), Doca revérifie les droits et le contenu. Le modèle traite ces données comme non fiables et ne dispose d’aucun outil. Sans passage, Doca ne lance pas la génération. Une troisième requête simultanée du même utilisateur sur un serveur renvoie 429. Fermez la connexion pour annuler. Le délai est de 60 secondes.
+
+Lisez le flux `application/x-ndjson` ligne par ligne selon le champ `type`.
+
+- `progress` indique `retrieving` ou `generating` dans `stage`.
+- `delta` contient le `text` avec des renvois comme `[1]` uniquement après la fin de la génération et la vérification des numéros de citation, des droits et des passages actuels.
+- `done` fournit `citations`, une liste de `{index, sourceKind, sourceId, title, anchor}`. Sans preuve, la liste est vide et aucun texte n’est émis. Envoyez uniquement `{sourceKind, sourceId, anchor}` à `POST /rag/query/resolve`. Les codes 404 et 409 ont le même sens que pour la recherche de passages.
+- En cas de message `error` avec un `code` ou de coupure avant `done`, supprimez le texte incomplet.
+
+`GET /admin/search/rag/rerank` renvoie `{models, modelId, revision}`. Choisissez un modèle `rerank` dédié avec un point d’accès `POST /rerank` fonctionnel (`compatible`, `siliconflow` ou `ollama`). Envoyez `{modelId, revision, confirmExternal}` à `PUT /admin/search/rag/rerank`. La sélection exige `confirmExternal=true`. Avant de changer de fournisseur, d’adresse ou de modèle, désactivez le reclassement en rétablissant `modelId` à `null` (valeur initiale). Une révision périmée donne une erreur 409.
+
+Même en mode `keyword`, la recherche de passages et le résumé peuvent transmettre la requête et jusqu’à 20 passages autorisés au modèle de reclassement. Doca applique la politique `ai.call` et comptabilise les appels de reclassement et de génération. En cas d’échec ou après deux secondes sans réponse, l’ordre initial est conservé.
+
+`GET /admin/search` inclut `progress.chunks`, `progress.vectors` et `progress.failed`. Si la recherche et un modèle d’embedding sont activés, `POST /knowledge/related` utilise `/similar` de Meilisearch pour les documents et fichiers. Doca vérifie les droits sur la source et les cibles, exclut les doublons et les éléments masqués, puis renvoie au plus six correspondances sémantiques avec les liens de classement `organize` déjà accessibles (40 liens au total au maximum). Un index indisponible entraîne une erreur 503. Dans ce mode, `GET /knowledge/graph` omet les anciennes recommandations `similar`.
+
 <a id="files-and-storage"></a>
 
 ## Fichiers et stockage

@@ -186,6 +186,9 @@ export function registerKnowledge(
       } else {
         if (req.body.kind === "document") await authorize(db, actor, req.body.id);
         else await authorizeFileItem(db, actor, req.body.id);
+        const recommendations = options.indexer?.recommendations;
+        if (recommendations && await recommendations.enabled())
+          return { links: await recommendations.links(actor, req.body.kind, req.body.id) };
         await rebuildKnowledge(db, req.body.kind, req.body.id, options.indexer);
       }
       const graph = await knowledgeGraph(db, actor.id);

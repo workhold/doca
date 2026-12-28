@@ -1,7 +1,7 @@
 # Feature Specification: 基于 Meilisearch 的统一搜索优化与轻量 RAG 系统
 
 **Level**: full
-**Status**: accepted
+**Status**: verified
 **Created**: 2026-12-28
 **Decision**: 用户要求将最终定稿方案写入文档作为 Phase 0 SDD 基线。技术方向已收敛：保留并升级 Meilisearch 作为搜索与轻量 RAG 主力引擎，不引入 `@mastra/rag`，与可拔插 AI 助手解耦，v1 不纳入知识册。所有者已明确批准下方“Compatibility decision”，后续按该兼容策略实施。
 
@@ -85,6 +85,12 @@
 - 最小管理员开关沿用 `search_settings.rag_enabled`，默认关闭。HTTP 使用站点会话和独立操作授权。助手与 MCP 的新增工具受开关和操作权限限制，MCP 还需逐项显式授权。旧工具不自动扩大读取范围。
 - Phase 4 再评审 `rag_query_enabled`（拟默认关闭）的独立持久化和兼容性。本期不创建该字段，不涉及问答生成、Rerank、知识册、安装器或助手切换。
 
+### Phase 4 · AC-011、AC-012 单独确认
+
+所有者明确同意在当前 0.3.39 兼容代际，通过最新 DDL 和 `schemaEvolution` 为 SQLite 与 PostgreSQL 增加 `search_settings.rag_query_enabled`（integer，非空，默认 0）。新旧站点均关闭问答。复用已有的 `rerank_model_id`，仅为 AI 模型配置增加可选 `rerank` 标记。已有模型不会自动获选，不改写已有模型配置、授权、数据或历史用量。不混跑两代 Web 和后端，备份、升级失败事务回滚、降级前保全新数据并恢复备份沿用下方约定。验证旧库留存、并发启动、重复启动及已安装列丢失时拒绝升级。
+
+宿主负责重排、问答、引用、相关推荐与管理界面。现有五类编辑器的公开查找接口足以定位匹配文字，不读取私有块，不改持久化锚点。问答仅使用当前用户有权访问的证据，模型无工具权限。搜索页仅对本页授权结果按需总结。继续沿用外部 Meilisearch 部署方式，知识册不在本期检索范围。
+
 ## Architecture and contracts
 
 - **编辑器归属结论**：本变更不涉及五种编辑器包（Slate / Markdown / Sheet / Slides / Canvas）的模型、交互或样式修改；全部检索、分块、ACL、RAG、MCP 与搜索界面均归属 **Doca 宿主仓库**。锚点跳转仅消费既有编辑器公开定位参数。
@@ -123,9 +129,9 @@
 
 ## Validation
 
-**Result**: partial
+**Result**: passed
 
-Phase 1 与 Phase 2 的本地验证、未覆盖项及后续阶段计划见 [validation.md](./validation.md)。截至 Phase 2，宿主已接入分块检索与可选向量模型，旧远端向量配置已停用。轻量 RAG 接口、MCP 新工具与重排仍在后续阶段。
+各阶段实际验证、隔离环境、未覆盖项和升级边界见 [validation.md](./validation.md)。Phase 4 在已有片段检索和显式授权 MCP 工具的基础上增加宿主问答、重排与语义相关推荐。验证范围限于本地，未部署。
 
 ## References
 

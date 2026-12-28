@@ -99,6 +99,27 @@ Administrators read or set `{enabled: boolean}` with `GET /admin/search/rag` and
 
 To verify a citation, send only the returned `{sourceKind, sourceId, anchor}` to `POST /rag/resolve`. Preserve all anchor fields (`heading`, `ordinal`, `content_hash`, `fingerprint`). A unique unchanged passage can move to a new ordinal. The response is the current passage. Inaccessible sources return 404. Changed or ambiguous citations return 409 (`rag_reference_stale`). Retrieve again before quoting.
 
+## Search summaries and related results
+
+In spec 112 Phase 4, administrators use `GET /admin/search/rag/query` and `PUT /admin/search/rag/query` with `{enabled: boolean}`. This audited switch defaults to off and is independent of retrieval. Query routes require a Doca session. Generating answers and resolving citations require `ai.rag`, `rag.query` and `ai.create`. `GET /rag/query/status` reports `{enabled}` based on access and model availability.
+
+`POST /rag/query` takes the same `query` and optional `mode` as retrieval. To limit the summary to listed results, pass both `documentIds` and `fileIds` (up to 100 each). An empty array excludes that type. If you omit both, Doca searches all readable sources.
+
+Doca picks the first available inference model from the user default, site default and remaining models. Before sending the question, titles and up to 8 passages (3 per source, 24,000 UTF-16 units total), it rechecks permissions and content. The model receives untrusted data and no tools. With no passages, Doca skips generation. A third concurrent request per user on one server returns 429. Disconnect to cancel. The timeout is 60 seconds.
+
+Read the `application/x-ndjson` stream one line at a time. Use `type` to identify each event.
+
+- `progress` reports `stage` as `retrieving` or `generating`.
+- `delta` carries `text` with labels such as `[1]` only after generation finishes and Doca checks citation IDs, permissions and current passages.
+- `done` supplies `citations` with `{index, sourceKind, sourceId, title, anchor}`. Without evidence, expect an empty list and no text. Send only `{sourceKind, sourceId, anchor}` to `POST /rag/query/resolve` for the same 404 and 409 checks as retrieval.
+- On `error` with a `code` or a stream ending before `done`, discard partial text.
+
+`GET /admin/search/rag/rerank` returns `{models, modelId, revision}`. Use a dedicated `rerank` model with a working `POST /rerank` endpoint (`compatible`, `siliconflow` or `ollama`). Send `{modelId, revision, confirmExternal}` to `PUT /admin/search/rag/rerank`. Selection requires `confirmExternal=true`. Set `modelId` to `null` (default) to disable it before changing the provider, address or model. A stale revision returns 409.
+
+Even in `keyword` mode, retrieval and summaries can send the query and up to 20 authorized passages to this model. Doca checks `ai.call` and meters both reranking and generation. A failure or two-second timeout preserves the original order.
+
+`GET /admin/search` includes `progress.chunks`, `progress.vectors` and `progress.failed`. With search and an embedding model enabled, `POST /knowledge/related` uses Meilisearch `/similar` for documents and files. Doca checks both ends, excludes hidden and duplicate results and returns up to six semantic matches alongside existing authorized `organize` links (40 links total at most). An unready index returns 503. In this mode, `GET /knowledge/graph` omits previous `similar` recommendations.
+
 ## Files and storage
 
 Asset upload uses `POST /assets?purpose=&filename=&resourceId=` with avatar/cover/attachment/comment_image and purpose-specific authorization. Download uses `GET /assets/:id/content`, with `?download=1` for attachment disposition. Avatar/cover/comment images allow 5 MiB; document attachments allow 20 MiB. Ordinary platform files use `/files` routes with separate limits and multipart workflows.

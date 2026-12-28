@@ -87,6 +87,27 @@ La respuesta `{items}` incluye `sourceKind`, `sourceId`, `title`, `format`, `tex
 
 Para verificar una cita, envíe solo `{sourceKind, sourceId, anchor}` a `POST /rag/resolve`. Conserve `heading`, `ordinal`, `content_hash` y `fingerprint` del ancla. Si hay una única coincidencia sin cambios, se devuelve el fragmento actual aunque haya cambiado de posición. Una fuente inaccesible devuelve 404. Si la cita cambió o es ambigua, se devuelve 409 (`rag_reference_stale`). Repita la búsqueda antes de citar.
 
+## Resúmenes de resultados y recomendaciones
+
+En la fase 4 de la especificación 112, los administradores consultan o cambian `{enabled: boolean}` con `GET /admin/search/rag/query` y `PUT /admin/search/rag/query`. La opción es independiente de la recuperación de fragmentos, está desactivada de forma predeterminada y sus cambios se auditan. Las rutas de respuestas requieren una sesión de Doca. Generar respuestas y verificar citas exige `ai.rag`, `rag.query` y `ai.create`. `GET /rag/query/status` devuelve `{enabled}` según los permisos y los modelos disponibles.
+
+`POST /rag/query` acepta el mismo `query` y el parámetro opcional `mode` de la recuperación. Para resumir solo los resultados de la lista, envíe juntos `documentIds` y `fileIds` (hasta 100 identificadores de cada tipo). Una lista vacía excluye ese tipo de fuente. Si omite ambas, se buscan todas las fuentes accesibles.
+
+Doca elige el primer modelo de inferencia disponible, dando prioridad al predeterminado del usuario y luego al del sitio. Antes de enviar la pregunta, los títulos y hasta 8 fragmentos (3 por fuente y 24 000 unidades de código UTF-16 en total), vuelve a verificar los permisos y el contenido. El modelo recibe datos no fiables y carece de herramientas. Sin fragmentos, Doca omite la generación. Una tercera solicitud simultánea del mismo usuario en un servidor devuelve 429. Cierre la conexión para cancelar. El tiempo de espera es de 60 segundos.
+
+Lea `application/x-ndjson` línea por línea según el campo `type`.
+
+- `progress` indica `retrieving` o `generating` en `stage`.
+- `delta` contiene `text` con referencias como `[1]` solo cuando termina la generación y Doca verifica los números de cita, los permisos y los fragmentos actuales.
+- `done` incluye `citations` con elementos `{index, sourceKind, sourceId, title, anchor}`. Si no hay evidencia, la lista está vacía y no se emite texto. Envíe solo `{sourceKind, sourceId, anchor}` a `POST /rag/query/resolve`. Los códigos 404 y 409 tienen el mismo significado que en la recuperación.
+- Si recibe `error` con un `code` o se corta la conexión antes de `done`, descarte el texto incompleto.
+
+`GET /admin/search/rag/rerank` devuelve `{models, modelId, revision}`. Elija un modelo `rerank` dedicado con un servicio `POST /rerank` operativo (`compatible`, `siliconflow` u `ollama`). Envíe `{modelId, revision, confirmExternal}` a `PUT /admin/search/rag/rerank`. La selección exige `confirmExternal=true`. Antes de cambiar de proveedor, dirección o modelo, desactive la reordenación restableciendo `modelId` a `null` (valor inicial). Una revisión obsoleta devuelve 409.
+
+Incluso en modo `keyword`, la recuperación y los resúmenes pueden enviar la consulta y hasta 20 fragmentos autorizados al modelo de reordenación. Doca aplica la política `ai.call` y registra el uso tanto para la reordenación como para la generación. Si falla la llamada o se agota el plazo de dos segundos, se conserva el orden inicial.
+
+`GET /admin/search` incluye `progress.chunks`, `progress.vectors` y `progress.failed`. Con la búsqueda y un modelo de vectores activos, `POST /knowledge/related` usa `/similar` de Meilisearch para documentos y archivos. Doca comprueba los permisos sobre el origen y los destinos, excluye elementos ocultos y duplicados y devuelve hasta seis coincidencias semánticas junto con los enlaces de organización `organize` ya autorizados (40 enlaces en total como máximo). Si el índice aún no está listo, devuelve 503. En este modo, `GET /knowledge/graph` omite las recomendaciones `similar` anteriores.
+
 <a id="files-and-storage"></a>
 
 ## Archivos y almacenamiento

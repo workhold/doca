@@ -201,7 +201,7 @@ export function registerFiles(
         .where("id", "=", objectId)
         .execute();
       const modelConfig = (await aiConfig(db)).models.find(
-        (item) => item.id === config.modelId && item.enabled && !item.embedding,
+        (item) => item.id === config.modelId && item.enabled && !item.embedding && !item.rerank,
       );
       if (!modelConfig) throw new Error("识别模型不可用");
       const recognition = await recognizeStoredFile(db, {
@@ -303,7 +303,7 @@ export function registerFiles(
       ...(row ? JSON.parse(row.config) : {}),
     };
     const models = (await aiConfig(db)).models
-      .filter((model) => model.enabled && !model.embedding)
+      .filter((model) => model.enabled && !model.embedding && !model.rerank)
       .map((model) => ({
         id: model.id,
         name: model.alias || model.model,
@@ -369,7 +369,7 @@ export function registerFiles(
       if (config.enabled && config.modelId) {
         const model = (await aiConfig(db)).models.find(
           (item) =>
-            item.id === config.modelId && item.enabled && !item.embedding,
+            item.id === config.modelId && item.enabled && !item.embedding && !item.rerank,
         );
         if (!model) fail(400, "所选识别模型不存在或未启用");
       }

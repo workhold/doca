@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { api } from "@web/shared/api.js";
 import { useI18n } from "@web/shared/i18n.js";
 
-const path = "/admin/search/rag";
 type Config = { enabled: boolean };
 
-export function SearchRagSettings() {
+export function SearchRagSettings({ kind }: { kind: "rag" | "query" }) {
+  const query = kind === "query";
+  const path = query ? "/admin/search/rag/query" : "/admin/search/rag";
+  const id = `search-${kind}`;
   const { t } = useI18n();
   const [config, setConfig] = useState<Config | null>(null);
   const [busy, setBusy] = useState(true);
@@ -31,14 +33,13 @@ export function SearchRagSettings() {
   }, []);
 
   return (
-    <section
-      className="search-settings-card"
-      aria-labelledby="search-rag-heading"
-    >
+    <section className="search-settings-card" aria-labelledby={`${id}-heading`}>
       <header className="search-card-heading">
         <div>
-          <h3 id="search-rag-heading">{t("searchAdmin.ragTitle")}</h3>
-          <p>{t("searchAdmin.ragHelp")}</p>
+          <h3 id={`${id}-heading`}>
+            {t(query ? "searchAdmin.queryTitle" : "searchAdmin.ragTitle")}
+          </h3>
+          <p>{t(query ? "searchAdmin.queryHelp" : "searchAdmin.ragHelp")}</p>
         </div>
         {config && (
           <span
@@ -52,13 +53,19 @@ export function SearchRagSettings() {
       {config ? (
         <label className="search-setting-toggle">
           <span>
-            <span id="search-rag-label">{t("searchAdmin.ragEnable")}</span>
-            <small id="search-rag-grants">{t("searchAdmin.ragGrants")}</small>
+            <span id={`${id}-label`}>
+              {t(query ? "searchAdmin.queryEnable" : "searchAdmin.ragEnable")}
+            </span>
+            <small id={`${id}-grants`}>
+              {t(
+                query ? "searchAdmin.queryDisclosure" : "searchAdmin.ragGrants",
+              )}
+            </small>
           </span>
           <input
             type="checkbox"
-            aria-labelledby="search-rag-label"
-            aria-describedby="search-rag-grants"
+            aria-labelledby={`${id}-label`}
+            aria-describedby={`${id}-grants`}
             checked={config.enabled}
             disabled={busy}
             onChange={(event) => void update(event.target.checked)}
@@ -68,7 +75,7 @@ export function SearchRagSettings() {
         <p role="status">{t("searchAdmin.loading")}</p>
       ) : (
         <div className="search-sync-error" role="alert">
-          <p>{t("searchAdmin.ragError")}</p>
+          <p>{t(query ? "searchAdmin.queryError" : "searchAdmin.ragError")}</p>
           <button type="button" onClick={() => void update()}>
             {t("searchAdmin.refresh")}
           </button>

@@ -62,10 +62,15 @@ it("keeps the existing DB-only path independent and never widens selected source
   expect(retrieve).not.toHaveBeenCalled();
   await toggle(true);
   await knowledge.retrieveForAssistant(db, ctx, input, rag);
-  expect(retrieve).toHaveBeenCalledWith(actor, input, {
-    documentIds: [doc.id],
-    fileIds: [],
-  });
+  expect(retrieve).toHaveBeenCalledWith(
+    actor,
+    input,
+    {
+      documentIds: [doc.id],
+      fileIds: [],
+    },
+    expect.objectContaining({ beforeSharing: expect.any(Function) }),
+  );
   retrieve.mockClear();
   expect(
     await knowledge.retrieveForAssistant(

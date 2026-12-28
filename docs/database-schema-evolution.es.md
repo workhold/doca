@@ -12,6 +12,10 @@ Este es el contrato de Doca a nivel de proyecto para los futuros cambios en la b
 
 <a id="one-current-target-structure"></a>
 
+## Respuestas de búsqueda después de 0.3.39
+
+El DDL actual y `schemaEvolution` añaden el entero no nulo `search_settings.rag_query_enabled` con valor predeterminado 0 en SQLite y PostgreSQL. Las respuestas empiezan desactivadas incluso si ya está habilitada la recuperación. El administrador debe seleccionar un modelo con el indicador opcional `rerank` mediante el campo existente `rerank_model_id`. Se conservan la generación, la configuración, las credenciales y los permisos. Si falta una columna instalada, se detiene el arranque. Antes de actualizar el servidor y la web juntos, guarde la base de datos, los archivos y la clave maestra. Un fallo revierte la transacción. Conserve las escrituras posteriores antes de restaurar el conjunto de copias.
+
 ## Una estructura objetivo actual
 
 La última DDL en `packages/db/src/create-schema.ts` Y sus ayudantes de estructura son la única estructura objetivo. Uso de inspección de creación y actualización fresca. `createCurrentStructure`No existe una secuencia de migraciones SQL por lanzamiento para los cambios aditivos ordinarios.

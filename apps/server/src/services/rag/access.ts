@@ -27,6 +27,18 @@ export async function requireRagAccess(
   );
 }
 
+export async function requireQueryAccess(db: DB, actor: Actor) {
+  const row = await db
+    .selectFrom("search_settings")
+    .select("rag_query_enabled")
+    .where("id", "=", "system")
+    .executeTakeFirstOrThrow();
+  if (row.rag_query_enabled !== 1)
+    fail(403, "检索问答已关闭", { code: "rag_query_disabled" });
+  for (const action of ["ai.rag", "rag.query", "ai.create"])
+    await requireCapability(db, actor.id, action);
+}
+
 /** A slow vector query may outlive the site switch or an account grant. */
 export async function withRagAccess<T>(
   db: DB,

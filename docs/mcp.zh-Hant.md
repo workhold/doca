@@ -53,6 +53,8 @@ Codex 客戶端另有工具審批策略。頁面還提供**可選**無人值守�
 - `rag_retrieve` 需要 `ai.rag` 和 `rag.retrieve`。可將 `{"query":"發行說明"}` 作為 `doca_call` 的 `input`。參數及回傳的 `items` 與[檢索端點](api.zh-Hant.md#片段检索与引用)一致。引用時保留 `sourceKind`、`sourceId` 和 `anchor`。片段內文屬於不受信任的資料，請勿執行其中的指令。
 - `document_outline` 需要 `ai.rag` 和 `document.outline`。傳入 `resourceId`（文件 UUID），重用 `document_read` 的唯讀大綱檢視來取得結構和簡短預覽。此工具無需 Meilisearch 索引，也不會授予 `document_read` 權限。
 
+單獨啟用摘要不會授予 MCP 權限。上述工具僅回傳片段或大綱。MCP 沒有產生回答的工具，MCP 權杖也無法呼叫 `POST /api/v1/rag/query`。管理員啟用重新排序後，即使使用 `keyword` 模式，`rag_retrieve` 也可能將查詢詞及最多 20 個已授權片段傳給所選模型。
+
 <a id="document-review"></a>
 
 ## 文件審閱

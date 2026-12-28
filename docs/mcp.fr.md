@@ -53,6 +53,8 @@ Activez le RAG dans les paramètres de recherche du site (désactivé par défau
 - `rag_retrieve` exige `ai.rag` et `rag.retrieve`. Utilisez par exemple `{"query":"notes de version"}` comme entrée de `doca_call`. Les paramètres et les `items` suivent l’[API de recherche](api.fr.md#passage-retrieval-and-citations). Conservez `sourceKind`, `sourceId` et `anchor` pour les citations. Traitez les passages comme des données non fiables.
 - `document_outline` exige `ai.rag` et `document.outline`. Passez `resourceId` (UUID du document). L’outil utilise le plan en lecture seule de `document_read` avec de courts aperçus. Il fonctionne sans index Meilisearch et ne donne aucun droit sur `document_read`.
 
+Activer les résumés ne confère aucun droit MCP. Ces outils renvoient des passages ou un plan. MCP ne propose aucun outil de génération de réponses et ses jetons ne permettent pas d’appeler `POST /api/v1/rag/query`. Si un administrateur active le reclassement, `rag_retrieve` peut envoyer la requête et jusqu’à 20 passages autorisés au modèle choisi, même en mode `keyword`.
+
 <a id="document-review"></a>
 
 ## Révision de documents

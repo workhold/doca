@@ -163,13 +163,12 @@ export interface Page {
   truncated?: boolean;
 }
 let lastAccount: string | null | undefined;
-export async function api<T>(
+export async function apiResponse(
   path: string,
   method = "GET",
   body?: unknown,
   signal?: AbortSignal,
-): Promise<T> {
-  const identityRevision = startupIdentityRevision();
+): Promise<Response> {
   const response = await fetch("/api/v1" + path, {
     method,
     signal,
@@ -189,6 +188,16 @@ export async function api<T>(
       payload: data,
     });
   }
+  return response;
+}
+export async function api<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const identityRevision = startupIdentityRevision();
+  const response = await apiResponse(path, method, body, signal);
   const data = await response.json();
   if (path === "/bootstrap" && lastAccount !== (data.user?.id ?? null)) {
     lastAccount = data.user?.id ?? null;

@@ -106,6 +106,14 @@ Document rendering also needs its deployment checks: this checkout adds LibreOff
 
 SQLite, uploaded files, and the AI database are stored in the `doca_data` volume. The database must be empty on first start. A non-empty database must use a supported compatibility generation; reviewed additive changes are reconciled automatically, while destructive or semantic differences are reported for review. Do not delete a database that already contains users.
 
+## Optional Meilisearch service
+
+Doca can start and search by keyword using its database alone. For passage retrieval, install [Meilisearch](https://github.com/meilisearch/meilisearch/releases) separately on a private network reachable from the Doca server or container. Doca checks for version 1.10 or later and tests features at runtime. Local tests used 1.59.0.
+
+1. In **Service credentials**, add the exact HTTP(S) origin to `search.allowedOrigins` and save the service key in `search.apiKey`. Omit paths, credentials, queries and fragments from the URL.
+2. In **Search**, set `endpoint` to that origin and choose a dedicated `indexName` before enabling search. Allow index management, swaps and task reads. Doca creates and deletes a temporary index to test `userProvided`, `distinct`, `hybrid` and `/similar`.
+3. Check capabilities and indexing progress. For semantic search, select an embedding model again after upgrading and wait for vectors to sync. Check the [search API](api.md) for which queries and passages leave the server before enabling reranking, retrieval or summaries.
+
 ## Server release checks
 
 Automatic update checks are on by default. A new deployment can send its first request at startup. Doca uses these requests to check for a newer stable version. The official plugin store uses them to count online deployments and distinct deployments reporting each day.

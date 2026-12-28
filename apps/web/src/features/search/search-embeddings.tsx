@@ -84,6 +84,7 @@ export function SearchEmbeddingSettings({
         </span>
       </header>
       {!config && !error && <p role="status">{t("embeddings.loading")}</p>}
+      {config && !config.modelId && <p>{t("embeddings.reselect")}</p>}
       {config && !config.enabled && <p>{t("embeddings.enableFirst")}</p>}
       {config?.enabled && (
         <form
@@ -108,7 +109,6 @@ export function SearchEmbeddingSettings({
             }
           }}
         >
-          {!config.modelId && <p>{t("embeddings.reselect")}</p>}
           <label>
             {t("embeddings.model")}
             <Select

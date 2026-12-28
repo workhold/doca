@@ -38,6 +38,7 @@ beforeEach(() => {
     if (url === "/admin/search")
       return {
         enabled: false,
+        progress: { chunks: 0, vectors: 0, failed: 0 },
         endpoint: "http://localhost:7700",
         index_name: "example",
         reconcile_interval_hours: 6,
@@ -51,6 +52,8 @@ beforeEach(() => {
         },
         embedding: { status: "disabled" },
       };
+    if (url === path + "/query")
+      return { enabled: method === "PUT" && body.enabled };
     if (url !== path) throw new Error(url);
     if (method === "PUT") enabled = body.enabled;
     return { enabled };
@@ -126,5 +129,42 @@ it.each(locales)(
     ].map((code) => systemErrorMessage(encodeSystemError({ code }), t));
     expect(new Set(states).size).toBe(3);
     expect(states).not.toContain(t("ai.error.unknown"));
+  },
+);
+
+it("allows explicit search summaries while retrieval tools remain disabled", async () => {
+  await render();
+  const query = document.querySelector<HTMLInputElement>(
+    '[aria-labelledby="search-query-heading"] input[type="checkbox"]',
+  );
+  expect(query?.checked).toBe(false);
+  await act(async () => query!.click());
+  expect(query!.checked).toBe(true);
+  expect(toggle()!.checked).toBe(false);
+  expect(request.mock.calls.filter(([, method]) => method === "PUT")).toEqual([
+    [path + "/query", "PUT", { enabled: true }],
+  ]);
+});
+
+it.each(locales)(
+  "distinguishes query, rerank and model failures in %s",
+  (locale) => {
+    const t = createTranslator(locale);
+    const codes = [
+      "rag_query_disabled",
+      "rag_answer_invalid",
+      "rag_query_failed",
+      "rag_rerank_invalid",
+      "rag_rerank_stale",
+      "rag_rerank_confirmation",
+      "model_rerank_invalid",
+      "model_rerank_test_failed",
+      "model_rerank_in_use",
+    ];
+    const messages = codes.map((code) =>
+      systemErrorMessage(encodeSystemError({ code }), t),
+    );
+    expect(messages).not.toContain(t("ai.error.unknown"));
+    expect(new Set(messages).size).toBe(codes.length);
   },
 );

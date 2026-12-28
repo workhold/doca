@@ -225,6 +225,7 @@ function searchPlugin() {
             get fetch() {
               return runtime.runtime.search.fetch;
             },
+            modelFetch: runtime.options.ai?.fetch,
             sources: {
               documents: false,
               files: false,

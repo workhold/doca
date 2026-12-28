@@ -3,10 +3,12 @@ import type { DB } from "../../../../db/src/index.js";
 import { transact } from "../../../../db/src/transactions.js";
 import { embeddingModelIssue } from "./embeddings.js";
 import { fail } from "../../shared/errors.js";
+import { requireCapability } from "../access/operation-policy.js";
 import { checkOperation } from "../../shared/plugin-services.js";
 import { emitIntegrationEvent } from "../automation/events.js";
 import {
   aiConfig,
+  rerankModel,
   lockAIUser,
   requireInferenceModel,
   requireImageModel,
@@ -26,7 +28,7 @@ const precise = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
 function ratedUsage(
   usage: Pick<ProviderUsage, "input" | "output" | "cached" | "images">,
   rates: UsageRates,
-  callKind: "chat" | "image" | "embedding",
+  callKind: "chat" | "image" | "embedding" | "rerank",
 ) {
   if (callKind === "image") {
     const image = precise((usage.images ?? 0) * rates.image);
@@ -100,8 +102,60 @@ export function beginEmbeddingCall(
     0,
     undefined,
     undefined,
-    revision,
+    { kind: "embedding", revision },
   );
+}
+
+type RerankPurpose = "retrieve" | "query";
+export function beginRerankCall(
+  db: DB,
+  userId: string,
+  modelId: string,
+  purpose: RerankPurpose,
+  inputUpper: number,
+  jobId?: string,
+) {
+  return reserveCall(
+    db,
+    userId,
+    modelId,
+    jobId ?? null,
+    inputUpper,
+    0,
+    undefined,
+    undefined,
+    {
+      kind: "rerank",
+      purpose,
+    },
+  );
+}
+
+async function requireRerankModel(
+  db: DB,
+  userId: string,
+  id: string,
+  purpose: RerankPurpose,
+) {
+  const selected = await db
+    .selectFrom("search_settings")
+    .select("rerank_model_id")
+    .where("id", "=", "system")
+    .where("enabled", "=", 1)
+    .where(purpose === "query" ? "rag_query_enabled" : "rag_enabled", "=", 1)
+    .executeTakeFirst();
+  const config = await aiConfig(db);
+  const model = rerankModel(config, id);
+  if (selected?.rerank_model_id !== id || !model)
+    fail(409, "重排模型配置已变化", { code: "model_config_changed" });
+  await requireCapability(db, userId, "ai.rag");
+  await requireCapability(
+    db,
+    userId,
+    purpose === "query" ? "rag.query" : "rag.retrieve",
+  );
+  if (purpose === "query") await requireCapability(db, userId, "ai.create");
+  return { config, model };
 }
 
 async function requireEmbeddingModel(db: DB, id: string, revision: number) {
@@ -133,17 +187,23 @@ async function reserveCall(
   outputUpper: number,
   imageCount?: number,
   imageSize?: string,
-  embeddingRevision?: number,
+  search?:
+    | { kind: "embedding"; revision: number }
+    | { kind: "rerank"; purpose: RerankPurpose },
 ) {
   const id = randomUUID();
   return transact(db, async (tx) => {
     if (userId !== searchIndexer) await lockAIUser(tx, userId);
     const { model, config } =
-      embeddingRevision !== undefined
-        ? await requireEmbeddingModel(tx, modelId, embeddingRevision)
-        : await (
-            imageCount === undefined ? requireInferenceModel : requireImageModel
-          )(tx, userId, modelId);
+      search?.kind === "rerank"
+        ? await requireRerankModel(tx, userId, modelId, search.purpose)
+        : search?.kind === "embedding"
+          ? await requireEmbeddingModel(tx, modelId, search.revision)
+          : await (
+              imageCount === undefined
+                ? requireInferenceModel
+                : requireImageModel
+            )(tx, userId, modelId);
     if (jobId) {
       const job = await tx
         .selectFrom("ai_jobs")
@@ -165,11 +225,7 @@ async function reserveCall(
     });
     const now = new Date().toISOString();
     const callKind =
-      embeddingRevision !== undefined
-        ? "embedding"
-        : imageCount === undefined
-          ? "chat"
-          : "image";
+      search?.kind ?? (imageCount === undefined ? "chat" : "image");
     const rates = modelUsageRates(model);
     await tx
       .insertInto("ai_calls")

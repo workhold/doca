@@ -2,6 +2,7 @@ import { setImmediate as yieldToIO } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { authorize } from "../access/queries.js";
+import type { Actor } from "../identity/passwords.js";
 import { documentRecords, fileRecords, folderReaderIds, type ChunkRecord } from "../discovery/search-acl.js";
 import { authorizeFileFolder, authorizeFileItem } from "../access/file-access.js";
 import { enqueueProjection, processProjections } from "../automation/jobs.js";
@@ -12,7 +13,7 @@ import {
   type ChunkFormat,
 } from "../discovery/chunking.js";
 
-import type { DB } from "../../../../db/src/index.js";
+import type { DB, Schema } from "../../../../db/src/index.js";
 
 export type KnowledgeKind = "document" | "file" | "folder" | "library";
 const segmenter = new Intl.Segmenter("zh-CN", { granularity: "word" });
@@ -23,6 +24,12 @@ const stopWords = new Set([
 ]);
 
 export type KnowledgeIndexer = {
+  recommendations?: {
+    enabled(): Promise<boolean>;
+    links(actor: Actor, kind: "document" | "file", id: string): Promise<
+      Array<Schema["knowledge_links"] & { fromTitle: string; toTitle: string }>
+    >;
+  };
   replace(
     removed: string[],
     docs: Array<{
@@ -210,6 +217,9 @@ async function clearSource(db: DB, kind: string, id: string, indexer?: Knowledge
 }
 
 const similarityCandidates = 300;
+// Semantic pairs keep a stable link ID for hide records. A stored score has
+// no reader or index revision and must never stand in for a live ranking.
+export const semanticSimilarityReason = "语义相近";
 
 async function rememberSimilar(
   db: DB, kind: string, id: string, title: string, text: string, readers: string[],
@@ -374,8 +384,21 @@ export async function rebuildKnowledge(
   const removed = existing.map((row) => row.id).filter((chunkId) => !kept.has(chunkId));
   await upsertKnowledgeChunks(db, docs);
   if (removed.length) await db.deleteFrom("knowledge_chunks").where("id", "in", removed).execute();
-  await db.deleteFrom("knowledge_links").where("from_kind", "=", kind).where("from_id", "=", id).where("relation", "=", "similar").execute();
-  await rememberSimilar(db, kind, id, record.title, docs.map((doc) => doc.text).join("\n"), record.readers, candidateTerms);
+  // Semantic links are computed on demand for the requesting reader. A
+  // background projection has no reader and must not undo link hides.
+  if (!(await indexer?.recommendations?.enabled())) {
+    // A semantic pair can become a keyword match under the same link ID.
+    // Deleting that ID cascades to every reader's hide. Keep referenced IDs,
+    // dropping obsolete evidence until rememberSimilar finds a current match.
+    const outgoing = { from_kind: kind, from_id: id, relation: "similar" };
+    const hidden = db.selectFrom("knowledge_link_hides").select("link_id");
+    await db.deleteFrom("knowledge_links").where((eb) => eb.and(outgoing))
+      .where("reason", "!=", semanticSimilarityReason).where("id", "not in", hidden).execute();
+    await db.updateTable("knowledge_links").set({ score: 0, reason: "" })
+      .where((eb) => eb.and(outgoing)).where("reason", "!=", semanticSimilarityReason)
+      .where("id", "in", hidden).execute();
+    await rememberSimilar(db, kind, id, record.title, docs.map((doc) => doc.text).join("\n"), record.readers, candidateTerms);
+  }
   await indexer?.replace(removed, docs.map((doc) => ({
     id: doc.id,
     title: doc.title,
@@ -619,6 +642,61 @@ async function sourceLabel(db: DB, kind: string, id: string) {
   return "";
 }
 
+async function visibleKnowledgeLinks(
+  db: DB,
+  userId: string,
+  sources: ReadonlyMap<string, { title: string }>,
+  endpoint?: { kind: string; id: string },
+) {
+  let query = db.selectFrom("knowledge_links").selectAll()
+    .where("id", "not in", db.selectFrom("knowledge_link_hides").select("link_id").where("user_id", "=", userId));
+  if (endpoint) {
+    const { kind, id } = endpoint;
+    query = query.where("relation", "!=", "similar").where((eb) => eb.or([
+      eb.and({ from_kind: kind, from_id: id }),
+      eb.and({ to_kind: kind, to_id: id }),
+    ]));
+  } else {
+    // Filter before pagination and topic clustering. Keyword links are only
+    // maintained when the site is not using vector recommendations.
+    query = query.where((eb) => eb.or([
+      eb("relation", "!=", "similar"),
+      eb.and([
+        eb("score", ">", 0),
+        eb("reason", "!=", semanticSimilarityReason),
+        eb.not(eb.exists(eb.selectFrom("search_settings").select("id")
+          .where("id", "=", "system").where("enabled", "=", 1).where("embedding_model_id", "is not", null))),
+      ]),
+    ]));
+  }
+  const links = await query.orderBy("score", "desc").limit(200).execute();
+  const visibleLinks = [];
+  for (const link of links) {
+    const fromVisible = sources.has(`${link.from_kind}:${link.from_id}`) || await endpointVisible(db, userId, link.from_kind, link.from_id);
+    const toVisible = sources.has(`${link.to_kind}:${link.to_id}`) || await endpointVisible(db, userId, link.to_kind, link.to_id);
+    if (!fromVisible || !toVisible) continue;
+    visibleLinks.push({
+      ...link,
+      fromTitle: sources.get(`${link.from_kind}:${link.from_id}`)?.title || await sourceLabel(db, link.from_kind, link.from_id),
+      toTitle: sources.get(`${link.to_kind}:${link.to_id}`)?.title || await sourceLabel(db, link.to_kind, link.to_id),
+    });
+  }
+  return visibleLinks;
+}
+
+export async function withRelatedLinks(
+  tx: DB,
+  userId: string,
+  source: KnowledgeChunk,
+  ranked: Array<Schema["knowledge_links"] & { fromTitle: string; toTitle: string }>,
+) {
+  const existing = await visibleKnowledgeLinks(
+    tx, userId, new Map([[`${source.kind}:${source.sourceId}`, source]]),
+    { kind: source.kind, id: source.sourceId },
+  );
+  return [...ranked, ...existing].slice(0, 40);
+}
+
 export async function knowledgeGraph(db: DB, userId: string) {
   const tokens = readerTokensFor(userId);
   const rows = await db.selectFrom("knowledge_chunks").selectAll().where((eb) => eb.or(tokens.map((token) => eb("reader_ids", "like", `%"${token}"%`)))).orderBy("updated_at", "desc").limit(500).execute();
@@ -630,20 +708,7 @@ export async function knowledgeGraph(db: DB, userId: string) {
     if (current) current.chunks += 1;
     else sources.set(key, { kind: row.source_kind, id: row.source_id, title: row.title, chunks: 1 });
   }
-  const links = await db.selectFrom("knowledge_links").selectAll().orderBy("score", "desc").limit(200).execute();
-  const hidden = new Set((await db.selectFrom("knowledge_link_hides").select("link_id").where("user_id", "=", userId).execute()).map((row) => row.link_id));
-  const visibleLinks = [];
-  for (const link of links) {
-    if (hidden.has(link.id)) continue;
-    const fromVisible = sources.has(`${link.from_kind}:${link.from_id}`) || await endpointVisible(db, userId, link.from_kind, link.from_id);
-    const toVisible = sources.has(`${link.to_kind}:${link.to_id}`) || await endpointVisible(db, userId, link.to_kind, link.to_id);
-    if (!fromVisible || !toVisible) continue;
-    visibleLinks.push({
-      ...link,
-      fromTitle: sources.get(`${link.from_kind}:${link.from_id}`)?.title || await sourceLabel(db, link.from_kind, link.from_id),
-      toTitle: sources.get(`${link.to_kind}:${link.to_id}`)?.title || await sourceLabel(db, link.to_kind, link.to_id),
-    });
-  }
+  const visibleLinks = await visibleKnowledgeLinks(db, userId, sources);
   const gaps = await db.selectFrom("knowledge_gaps").selectAll().where("user_id", "=", userId).orderBy("created_at", "desc").limit(20).execute();
   for (const gap of gaps) {
     if (gap.status !== "open") continue;

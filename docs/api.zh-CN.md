@@ -99,6 +99,27 @@ Doca 将片段和查询词发送给所选模型，通过 `userProvided` 向 Meil
 
 校验引用时，只将返回的 `{sourceKind, sourceId, anchor}` 发给 `POST /rag/resolve`。原样保留锚点中的 `heading`、`ordinal`、`content_hash`、`fingerprint`。即使序号改变，只要能唯一匹配原片段，仍会返回当前片段。来源不可访问时返回 404。内容变化或匹配不唯一时返回 409（`rag_reference_stale`），请重新检索后再引用。
 
+## 搜索结果总结与相关推荐
+
+规范 112 第四阶段中，管理员通过 `GET /admin/search/rag/query` 和 `PUT /admin/search/rag/query` 读取或设置 `{enabled: boolean}`。问答开关独立于检索，默认关闭，变更记入安全审计。问答接口只接受 Doca 会话，生成回答和校验引用都需要 `ai.rag`、`rag.query` 和 `ai.create`。`GET /rag/query/status` 根据权限和可用模型返回 `{enabled}`。
+
+`POST /rag/query` 的 `query` 和可选 `mode` 与检索接口相同。要限定在列表结果内总结，需同时传入 `documentIds` 和 `fileIds`，每类最多 100 项。空数组排除该类来源，同时省略两项则搜索全部可读来源。
+
+Doca 按用户默认、站点默认、其余推理模型的顺序选取第一个可用模型。发送问题、标题及最多 8 个片段（每个来源最多 3 个，正文合计最多 24,000 个 UTF-16 码元）前会复核权限和原文。模型将这些内容作为不可信数据处理，不能使用工具。没有片段时跳过生成。单台服务器上同一用户的第 3 个并发请求返回 429。断开连接可取消请求，超时为 60 秒。
+
+按行解析 `application/x-ndjson`，根据 `type` 处理事件。
+
+- `progress` 的 `stage` 为 `retrieving` 或 `generating`。
+- 模型完成生成且 Doca 核验引用编号、权限和当前原文后，`delta` 才会返回带 `[1]` 等标记的 `text`。
+- `done` 的 `citations` 每项包含 `{index, sourceKind, sourceId, title, anchor}`。没有证据时引用为空数组，无正文。校验时只将 `{sourceKind, sourceId, anchor}` 发给 `POST /rag/query/resolve`，404 和 409 的含义与检索引用相同。
+- 收到带 `code` 的 `error` 或在 `done` 前断流时，丢弃未完成的正文。
+
+`GET /admin/search/rag/rerank` 返回 `{models, modelId, revision}`。请选择支持 `POST /rerank` 的独立 `rerank` 模型（`compatible`、`siliconflow` 或 `ollama`）。向 `PUT /admin/search/rag/rerank` 提交 `{modelId, revision, confirmExternal}`。选用模型须以 `confirmExternal=true` 确认外发。更换厂商、地址或模型前，先将 `modelId` 设为 `null` 关闭重排（默认值）。版本过期返回 409。
+
+开启重排后，即使在 `keyword` 模式下，检索和总结也可能将查询词及最多 20 个已授权片段发给重排模型。重排和回答生成均受 `ai.call` 策略控制并记录用量。失败或超时（2 秒）时保留原排序。
+
+`GET /admin/search` 提供 `progress.chunks`、`progress.vectors` 和 `progress.failed`。启用搜索并选择向量模型后，`POST /knowledge/related` 通过 Meilisearch `/similar` 为文档和文件查找相关内容。Doca 复核来源与目标权限，排除已隐藏项并去重，返回最多 6 条语义推荐以及已有且有权查看的 `organize` 整理关联，合计最多 40 条。索引未就绪时返回 503。此模式下，`GET /knowledge/graph` 不返回历史 `similar` 推荐。
+
 ## 文件与存储
 
 资产上传：`POST /assets?purpose=&filename=&resourceId=`，支持 avatar/cover/attachment/comment_image，按用途校验权限。下载：`GET /assets/:id/content`；强制下载加 `?download=1`。头像/封面/评论图片最大 5 MiB，正文附件最大 20 MiB。普通平台文件通过 `/files` 系列接口上传，使用独立限额及分片流程。

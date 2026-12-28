@@ -4,7 +4,7 @@ import { createContent } from "@core/workflows/resources.js";
 import { searchIntent } from "@core/modules/discovery/search-intent.js";
 import { documentReadPayload } from "@core/modules/ai/document-read.js";
 import { withRagAccess } from "../rag/access.js";
-import type { RagInput, RagService } from "../rag/contract.js";
+import type { RagInput, RagService, RagChunk } from "../rag/contract.js";
 import {
   aiSearchHit,
   checkJob,
@@ -44,22 +44,27 @@ export async function retrieveForAssistant(
       return { items: [] };
     if (!rag)
       fail(503, "检索索引暂未就绪，请稍后重试", { code: "rag_unavailable" });
+    // A user may still be able to read a document that left a selected library.
+    const checkSelection = async (items: RagChunk[]) => {
+      if (documentIds) {
+        const checked = new Set<string>();
+        for (const item of items) {
+          if (item.sourceKind !== "document")
+            fail(403, "文件不在本次授权范围内");
+          if (checked.has(item.sourceId)) continue;
+          await checkScope(db, ctx, item.sourceId);
+          checked.add(item.sourceId);
+        }
+      }
+      await checkJob(db, ctx);
+    };
     const result = await rag.retrieve(
       ctx.actor,
       input,
       documentIds ? { documentIds, fileIds: [] } : undefined,
+      { beforeSharing: checkSelection, jobId: ctx.jobId },
     );
-    // A user may still be able to read a document that left a selected library.
-    if (documentIds) {
-      const checked = new Set<string>();
-      for (const item of result.items) {
-        if (item.sourceKind !== "document") fail(403, "文件不在本次授权范围内");
-        if (checked.has(item.sourceId)) continue;
-        await checkScope(db, ctx, item.sourceId);
-        checked.add(item.sourceId);
-      }
-    }
-    await checkJob(db, ctx);
+    await checkSelection(result.items);
     return result;
   });
 }

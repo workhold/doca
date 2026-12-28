@@ -181,10 +181,10 @@ export function createChunkMeili({
         return Response.json({ hits });
       }
       if (action === "similar" && docs.has(body.id)) {
-        const hits = [...docs.values()]
-          .filter((row) => row.id !== body.id)
-          .slice(0, body.limit)
-          .map(({ id }) => ({ id }));
+        const hits = search(
+          [...docs.values()].filter((row) => row.id !== body.id),
+          body,
+        );
         return Response.json({ hits });
       }
       throw new Error(`Unhandled Meilisearch request ${method} ${path}`);

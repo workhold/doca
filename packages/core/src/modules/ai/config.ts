@@ -2,10 +2,10 @@ import { defaultOfficialSkills } from "./skills.js";
 import { z } from "zod";
 import { sql } from "kysely";
 import type { DB } from "../../../../db/src/index.js";
-import { transact } from "../../../../db/src/transactions.js";
+import { databaseDriver, transact } from "../../../../db/src/transactions.js";
 import { fail } from "../../shared/errors.js";
 import { requireCapability } from "../access/operation-policy.js";
-import { aiProviders, embeddingSource } from "./providers.js";
+import { aiProviders, embeddingSource, supportsRerank } from "./providers.js";
 import { defaultImageProfile, imageProfileForModel, imageOperations, validImageSize, type ImageOperation } from "./image-model-catalog.js";
 
 function emptyToUndefined(value: unknown) {
@@ -57,6 +57,7 @@ export const modelSchema = z
     imageGeneration: z.boolean().optional(),
     imageProfile: z.string().max(160).optional(),
     embedding: z.boolean().optional(),
+    rerank: z.boolean().optional(),
     embeddingApi: z.enum(["openai", "doubao-multimodal"]).optional(),
     embeddingDimensions: z.number().int().min(1).max(65536).optional(),
     imageSize: z
@@ -153,6 +154,44 @@ export type AIConfig = Omit<
   "models" | "vendors"
 > & { models: AIModel[]; vendors: AIVendor[] };
 export type AIModel = z.infer<typeof modelSchema>;
+
+function validRanker(model: AIModel) {
+  return (
+    model.rerank === true && supportsRerank(model.provider) &&
+    !model.embedding && !model.imageGeneration &&
+    !model.tools && !model.vision && !model.pdf
+  );
+}
+
+/** Only the search administrator's explicit selection can activate a ranker. */
+export function rerankModel(config: AIConfig, id: string | null): AIModel | null {
+  const model = config.models.find((m) => m.id === id);
+  if (
+    !model?.enabled || !validRanker(model) ||
+    !config.vendors.some((v) => v.id === model.vendorId && v.enabled) ||
+    (!model.apiKey?.trim() && model.provider !== "ollama")
+  ) return null;
+  return model;
+}
+
+async function checkRerankTarget(db: DB, old: AIConfig, next: AIConfig) {
+  if (!old.models.some((m) => m.rerank) && !next.models.some((m) => m.rerank)) return;
+  const query = db.selectFrom("search_settings")
+    .select("rerank_model_id").where("id", "=", "system");
+  const row = await (databaseDriver(db) === "postgres" ? query.forUpdate() : query)
+    .executeTakeFirstOrThrow();
+  if (!row.rerank_model_id) return;
+  const before = old.models.find((m) => m.id === row.rerank_model_id);
+  const after = next.models.find((m) => m.id === row.rerank_model_id);
+  // The administrator confirmed sending excerpts to this target. Rotating
+  // credentials is safe, but changing the destination requires fresh consent.
+  if (
+    !before?.rerank || !after?.rerank || before.vendorId !== after.vendorId ||
+    before.provider !== after.provider || before.model !== after.model ||
+    before.baseUrl !== after.baseUrl
+  ) fail(409, "请先在搜索设置中关闭重排", { code: "model_rerank_in_use" });
+}
+
 export function modelUsageRates(
   model: Pick<AIModel, "inputRate" | "outputRate" | "imageRate">,
 ) {
@@ -319,6 +358,9 @@ export async function saveAIConfig(db: DB, input: unknown, revision: number) {
   const ids = new Set<string>();
   const aliases = new Set<string>();
   for (const model of config.models) {
+    if (
+      model.rerank && (!validRanker(model) || model.id === config.defaultModel || model.id === config.mediaModel)
+    ) fail(400, "请选择独立的重排模型和支持重排的厂商", { code: "model_rerank_invalid" });
     if (!model.embedding && model.imageGeneration) {
       const profile = imageProfileForModel(model);
       if (!profile) fail(400, "请从适配器支持清单选择图片模型", { code: model.imageProfile ? "image_profile_invalid" : "image_profile_required" });
@@ -376,6 +418,7 @@ export async function saveAIConfig(db: DB, input: unknown, revision: number) {
   return transact(db, async (tx) => {
     const old = await aiConfig(tx);
     if (old.revision !== revision) fail(409, "配置已变化，请刷新");
+    await checkRerankTarget(tx, old, config);
     if (config.webSearch?.apiKey === null)
       config.webSearch.apiKey =
         old.webSearch?.provider === config.webSearch.provider
@@ -446,6 +489,7 @@ export async function availableModels(db: DB, userId: string) {
     (m) =>
       m.enabled &&
       !m.embedding &&
+      !m.rerank &&
       m.tools &&
       config.vendors.some((v) => v.id === m.vendorId && v.enabled) &&
       (!!m.apiKey || m.provider === "ollama"),
@@ -458,11 +502,20 @@ export async function requireModel(db: DB, userId: string, id: string) {
   if (!model) fail(403, "所选模型未启用或尚未配置", { code: "model_not_enabled" });
   return { config, model };
 }
-/** Reading and verification do not need tool calling; agent selection still does. */
-export async function requireInferenceModel(db: DB, userId: string, id: string) {
+/** Reading and verification do not need tool calling. Agent selection still does. */
+export async function availableInferenceModels(db: DB, userId: string) {
   await requireCapability(db, userId, "ai.create");
   const config = await aiConfig(db);
-  const model = config.models.find(m => m.id === id && m.enabled && !m.embedding && !m.imageGeneration && config.vendors.some(v => v.id === m.vendorId && v.enabled) && (!!m.apiKey || m.provider === "ollama"));
+  const models = config.models.filter((m) =>
+    m.enabled && !m.embedding && !m.rerank && !m.imageGeneration &&
+    config.vendors.some((v) => v.id === m.vendorId && v.enabled) &&
+    (!!m.apiKey || m.provider === "ollama")
+  );
+  return { config, models };
+}
+export async function requireInferenceModel(db: DB, userId: string, id: string) {
+  const { config, models } = await availableInferenceModels(db, userId);
+  const model = models.find((m) => m.id === id);
   if (!model) fail(403, "所选推理模型未启用或尚未配置", { code: "model_inference_not_enabled" });
   return {config,model};
 }
@@ -473,6 +526,7 @@ export async function requireImageModel(db: DB, userId: string, id: string, oper
   if (
     !model?.enabled ||
     model.embedding ||
+    model.rerank ||
     !model.imageGeneration ||
     !model.apiKey ||
     !config.vendors.some((v) => v.id === model.vendorId && v.enabled)

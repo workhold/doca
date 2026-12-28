@@ -2,6 +2,10 @@
 
 [English](database-schema-evolution.md) · **简体中文** · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## 0.3.39 之后的检索问答
+
+经单独确认，SQLite 与 PostgreSQL 在当前 DDL 和 `schemaEvolution` 增加非空整数列 `search_settings.rag_query_enabled`，默认 0。新旧站点均默认关闭问答，已启用片段检索的站点也需单独开启。重排复用 `rerank_model_id`，AI 模型新增可选标记 `rerank`，管理员须明确选用。旧配置、凭据和授权保持原值，不回填，兼容代际不变。已安装列丢失时停止启动。升级前备份数据库、文件和凭据主密钥，同步升级宿主与 Web。结构协调失败会事务回滚。降级前先保全新增写入，再恢复配套备份。
+
 ## 版本化模板包（0.3.38 之后）
 
 经单独确认，当前代际在最新 DDL 和 `schemaEvolution` 中增加空表 `template_sources` 与 `template_checks`。前者将外部 UUID 一对一关联到系统模板，记录来源版本和上次导入内容摘要。管理员首次手动关联只插入映射，版本为 0、摘要为空，首次覆盖需确认。后者只存官方清单与检查结果。保留所有旧行，不回填或按名称绑定。已安装表丢失需停止审查。

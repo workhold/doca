@@ -159,7 +159,7 @@ export function createChatHost(
       });
     },
     model(
-      beforeCall: ModelArgs[5],
+      beforeCall: (() => Promise<void>) | undefined,
       scopePrompt?: ModelArgs[7],
       scopeTools?: ModelArgs[8],
       prepared?: ModelArgs[9],

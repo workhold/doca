@@ -22,7 +22,7 @@ import {
   promptPayloadBytes,
 } from "./context-budget.js";
 
-export function usageOf(usage: any) {
+export function usageOf(usage: any, countsOnly = false) {
   const raw = usage?.raw;
   if (
     raw?.prompt_tokens !== undefined &&
@@ -58,7 +58,9 @@ export function usageOf(usage: any) {
     input,
     output,
     cached: Math.min(input, cached),
-    raw: usage,
+    // A compatible provider can include arbitrary strings in its raw usage.
+    // Evidence queries only record normalized counts.
+    raw: countsOnly ? undefined : usage,
   };
 }
 export type ScopedModelPrompt = {
@@ -71,7 +73,8 @@ export async function meteredModel(
   modelId: string,
   jobId: string | null,
   fetcher?: typeof fetch,
-  beforeCall?: () => Promise<void>,
+  beforeCall?:
+    (() => Promise<void>) | { check: () => Promise<void>; countsOnly: true },
   cacheKey?: string,
   scopePrompt?: (prompt: any[]) => ScopedModelPrompt,
   scopeTools?: (tools: any) => any,
@@ -93,7 +96,10 @@ export async function meteredModel(
         options = promptCacheOptions(model, options, cacheKey);
         if (scopeTools)
           options = { ...options, tools: scopeTools(options.tools) };
-        await beforeCall?.();
+        const countsOnly =
+          typeof beforeCall === "object" && beforeCall.countsOnly;
+        if (typeof beforeCall === "function") await beforeCall();
+        else await beforeCall?.check();
         const current = await requireInferenceModel(db, userId, modelId);
         if (
           current.model.model !== model.model ||
@@ -119,11 +125,21 @@ export async function meteredModel(
           const hoisted = hoistToolImages(scoped.prompt, 4, (frame) =>
             selected.push(frame),
           );
-          const normalized = normalizePromptImages === modelPromptImages
-            ? await modelPromptImages(hoisted, new Set(selected
-                .filter(frame => frame.toolName === "image_mask_region_view" || frame.toolName === "image_candidate_region_view")
-                .map(frame => frame.part.data)))
-            : await normalizePromptImages(hoisted);
+          const normalized =
+            normalizePromptImages === modelPromptImages
+              ? await modelPromptImages(
+                  hoisted,
+                  new Set(
+                    selected
+                      .filter(
+                        (frame) =>
+                          frame.toolName === "image_mask_region_view" ||
+                          frame.toolName === "image_candidate_region_view",
+                      )
+                      .map((frame) => frame.part.data),
+                  ),
+                )
+              : await normalizePromptImages(hoisted);
           const bound = bindToolImageFrames(selected, normalized);
           options = {
             ...options,
@@ -192,7 +208,7 @@ export async function meteredModel(
               ...options,
               maxOutputTokens: maxOutput,
             });
-            await settleCall(db, call.id, usageOf(result.usage));
+            await settleCall(db, call.id, usageOf(result.usage, countsOnly));
             confirm(result.finishReason);
             return result;
           }
@@ -230,7 +246,11 @@ export async function meteredModel(
                     held.length = 0;
                   }
                   if (next.value.type === "finish") {
-                    await settleCall(db, call.id, usageOf(next.value.usage));
+                    await settleCall(
+                      db,
+                      call.id,
+                      usageOf(next.value.usage, countsOnly),
+                    );
                     ended = true;
                     finishReason = next.value.finishReason;
                     if (observation) {

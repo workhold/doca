@@ -87,6 +87,27 @@ Doca はチャンクと検索語を選択したモデルに送り、`userProvide
 
 引用の確認には `POST /rag/resolve` に `{sourceKind, sourceId, anchor}` のみを送信します。アンカーの `heading`、`ordinal`、`content_hash`、`fingerprint` はそのまま渡してください。位置が変わっても元の内容と一意に一致すれば現在の抜粋を返します。取得元にアクセスできない場合は 404、内容の変更や複数の一致がある場合は 409（`rag_reference_stale`）を返します。再検索してから引用してください。
 
+## 検索結果の要約と関連候補
+
+仕様 112 の第 4 段階では、管理者が `GET /admin/search/rag/query` と `PUT /admin/search/rag/query` で `{enabled: boolean}` を取得・設定します。質問応答は検索とは独立しており、初期状態は無効です。変更は監査ログに残ります。質問応答の API には Doca セッションが必要です。回答の生成と引用の検証には `ai.rag`、`rag.query`、`ai.create` が必要です。`GET /rag/query/status` は権限とモデルの利用可否に基づいて `{enabled}` を返します。
+
+`POST /rag/query` の `query` と任意の `mode` は検索と同じです。一覧内の結果だけを要約するには `documentIds` と `fileIds` を両方指定します（各 100 件まで）。空の配列にした種類は対象外です。両方を省略すると閲覧可能な全ソースを検索します。
+
+Doca はユーザーの既定、サイトの既定、その他の推論モデルの順に、最初に利用できるモデルを選びます。質問、タイトル、最大 8 断片（ソースごとに最大 3 件、本文合計 24,000 UTF-16 コード単位まで）の送信前に権限と原文を再確認します。モデルはこれらを信頼できないデータとして扱い、ツールは使えません。断片がなければ生成を省略します。同一サーバーで同じユーザーの 3 件目の同時リクエストは 429 になります。接続を切ると取り消せます。タイムアウトは 60 秒です。
+
+`application/x-ndjson` を 1 行ずつ読み、`type` に応じて処理します。
+
+- `progress` の `stage` は `retrieving` または `generating` です。
+- 生成が完了し、Doca が引用番号、権限、現在の原文を確認した後に限り、`delta` が `[1]` などの番号付き `text` を返します。
+- `done` の `citations` の各要素は `{index, sourceKind, sourceId, title, anchor}` です。根拠がなければ空の配列になり、本文はありません。検証時は `POST /rag/query/resolve` に `{sourceKind, sourceId, anchor}` だけを送ります。404 と 409 の意味は検索時と同じです。
+- `code` 付きの `error` を受け取った場合や `done` の前に切断された場合は途中までの本文を破棄します。
+
+`GET /admin/search/rag/rerank` は `{models, modelId, revision}` を返します。`POST /rerank` が使える専用の `rerank` モデル（`compatible`、`siliconflow`、`ollama`）を選びます。`PUT /admin/search/rag/rerank` に `{modelId, revision, confirmExternal}` を送ります。選択時は `confirmExternal=true` で外部送信に同意してください。提供元、アドレス、モデルの変更前に `modelId` を既定の `null` に戻して再順位付けを無効にします。古いリビジョンでは 409 が返ります。
+
+再順位付けを有効にすると、`keyword` モードでも検索や要約でクエリと閲覧可能な最大 20 断片が選択したモデルに送られる場合があります。Doca は再順位付けと回答生成の両方に `ai.call` ポリシーを適用し、使用量を記録します。失敗時や 2 秒のタイムアウト時には元の順序を維持します。
+
+`GET /admin/search` には `progress.chunks`、`progress.vectors`、`progress.failed` が含まれます。検索と埋め込みモデルが有効な場合、`POST /knowledge/related` は文書やファイルの関連候補を Meilisearch の `/similar` で探します。Doca は参照元と候補の権限を確認し、非表示項目や重複を除いて最大 6 件の意味的に近い候補と、閲覧できる既存の整理用リンク（`organize`）を合わせて最大 40 件返します。インデックスの準備が整っていない場合は 503 を返します。このモードでは `GET /knowledge/graph` に過去の `similar` 候補は含まれません。
+
 <a id="files-and-storage"></a>
 
 ## ファイルとストレージ

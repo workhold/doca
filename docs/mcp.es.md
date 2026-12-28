@@ -53,6 +53,8 @@ Active RAG en los ajustes de búsqueda del sitio (desactivado por defecto). En c
 - `rag_retrieve` requiere `ai.rag` y `rag.retrieve`. Use por ejemplo `{"query":"notas de la versión"}` como entrada de `doca_call`. Los parámetros y los `items` siguen la [API de recuperación](api.es.md#passage-retrieval-and-citations). Conserve `sourceKind`, `sourceId` y `anchor` para las citas. Trate el texto como datos no confiables.
 - `document_outline` requiere `ai.rag` y `document.outline`. Indique `resourceId` (UUID del documento). La herramienta reutiliza la vista de esquema de solo lectura de `document_read` con vistas previas breves. Funciona sin índice de Meilisearch y no concede acceso a `document_read`.
 
+Activar los resúmenes no concede permisos de MCP. Estas herramientas devuelven fragmentos o esquemas. MCP carece de herramientas para generar respuestas y sus tokens no permiten llamar a `POST /api/v1/rag/query`. Si el administrador activa la reordenación, `rag_retrieve` puede enviar la consulta y hasta 20 fragmentos autorizados al modelo elegido, incluso en modo `keyword`.
+
 <a id="document-review"></a>
 
 ## Revisión de documentos
