@@ -33,6 +33,33 @@ beforeEach(async () => {
 afterEach(async () => {
   await db.destroy();
 });
+it("intersects DB-only assistant filters with the selected document IDs", async () => {
+  const content = createContent(db);
+  const doc = await content.create(actor, {
+    kind: "document", format: "markdown", title: "Excellent feedback",
+  });
+  await content.create(actor, {
+    kind: "document", format: "markdown", title: "Excellent feedback outside the selection",
+  });
+  const ctx = { actor, allowedResources: [doc.id], exactResources: true, writable: false };
+  const filters = {
+    query: "excellent", format: "markdown", ownerIds: [actor.id], scope: "owned", mode: "keyword",
+  } as const;
+  const input = knowledge.knowledgeSearchInput.parse(filters);
+  expect(await knowledge.searchKnowledge(db, ctx, input)).toMatchObject({
+    items: [{ id: doc.id }], engine: "database", mode: "keyword", nextOffset: null,
+  });
+  expect((await knowledge.searchKnowledge(db, ctx, { ...input, offset: 1 })).items).toEqual([]);
+  const page = await knowledge.searchKnowledge(db, ctx, { ...input, offset: 100 },
+    async () => ({ items: [{ id: doc.id }], nextCursor: "more" }));
+  expect(page.nextOffset).toBe(101);
+  expect((await knowledge.searchKnowledge(db, ctx, {
+    ...input, format: "spreadsheet",
+  })).items).toEqual([]);
+  expect((await knowledge.searchKnowledge(db, {
+    ...ctx, allowedResources: [],
+  }, input)).items).toEqual([]);
+});
 it("keeps the existing DB-only path independent and never widens selected source scope", async () => {
   const doc = await createContent(db).create(actor, {
     kind: "document",

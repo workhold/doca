@@ -69,6 +69,10 @@
 
 仕様 112 の第 2 段階では、サーバーと Web クライアントを同時に更新します。`GET /search/documents` と `GET /files/search` は各結果のアクセス権を再確認します。チャンクに一致した項目には `matchedHeading` と `matchedAnchor` が付くことがあります。ハイブリッド検索では文字列が一致しなくても同義語を検索できます。Meilisearch が利用できないときや再構築中は、データベースの全文検索でキーワードを検索します。ベクトルを利用できない場合、ファイルはキーワード検索に切り替わり、文書検索で `mode=ai` を明示すると HTTP 503 が返ります。
 
+キーワード検索とセマンティック検索では `profile`、`Word`、`Excel` などを含む検索語をそのまま使います。対象のタブと `format`、`scope` などの条件で絞り込みます。AI 要約は別の操作です。
+
+ログイン後に `GET /search/status` で設定とインデックスの準備状況を確認できます。応答は `status`（`disabled`, `pending`, `building`, `ready`, `unavailable`）だけです。どちらの検索も結果が 0 件でも実際の `mode`（`keyword` または `ai`）を返します。ファイル検索がキーワードに切り替わると `notice="semantic_fallback"` も返します。対象ごとに表示し、旧サービスからモードが返らない場合は表示を省きます。
+
 `GET /admin/search` は `capabilities` 内の `ready` と `version` または `error`、および `indexing`、`lastError`、`embedding.status` を返します。Meilisearch は機能確認に合格する必要があります。`PUT /admin/search` で設定を保存し、`POST /admin/search/reindex` で再構築、`POST /admin/search/reconcile` で照合、`PUT /admin/search/relevance` で関連度のしきい値を設定します。画像認識の設定は OCR を実行しません。
 
 `GET /admin/search/embeddings` は秘密情報を除いたモデルの候補と、選択した `modelId`、`generation`、`aiRevision`、`minScore` を返します。更新後は既存モデルを選択し直してください。`PUT /admin/search/embeddings` が受け付けるのは `{generation, aiRevision, modelId}` のみです。`modelId` を `null` にするとキーワード検索のみに切り替わります。保存後は新しい世代と選択結果を返し、再構築を要求します。設定のリビジョンが古い場合や再構築中は HTTP 409 が返ります。従来のリモート埋め込みテンプレート、削除 API、タスクのポーリングは廃止されました。

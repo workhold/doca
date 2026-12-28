@@ -139,18 +139,22 @@ it.runIf(endpoint)(
         "keyword",
         { scope: "owned" },
       );
-      expect(files).toMatchObject([
+      expect(files?.items).toMatchObject([
         { fileId: "f", fileIds: ["f"], objectId: "o" },
       ]);
-      expect(await service.searchFileChunks(owner, "opal", "keyword")).toEqual(
-        [],
-      );
+      expect(await service.searchFileChunks(owner, "opal", "keyword")).toEqual({
+        mode: "keyword",
+        items: [],
+      });
       expect(
         await service.searchFileChunks(reader, "sapphire", "keyword"),
-      ).toEqual([]);
+      ).toEqual({ mode: "keyword", items: [] });
       expect(
         await service.searchFileChunks(reader, "opal", "keyword"),
-      ).toMatchObject([{ fileId: "g", fileIds: ["g"] }]);
+      ).toMatchObject({
+        mode: "keyword",
+        items: [{ fileId: "g", fileIds: ["g"] }],
+      });
       const { id: chunkId } = await db
         .selectFrom("knowledge_chunks")
         .select("id")

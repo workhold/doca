@@ -83,6 +83,10 @@ Android 0.3.4 在 `POST /auth/login` 上发送 `x-doca-client: mobile` 和 `x-do
 
 规范 112 第二阶段要求服务端与 Web 同步升级。`GET /search/documents` 和 `GET /files/search` 逐项复核访问权限。分块命中时，结果项可包含 `matchedHeading` 和 `matchedAnchor`。混合检索支持同义表达，不强制字面命中。Meilisearch 不可用或重建时，关键词搜索使用数据库全文检索。向量不可用时，文件搜索回退到关键词，显式指定 `mode=ai` 的文档搜索返回 HTTP 503。
 
+「关键词」和「语义」均保留完整搜索词，包括 `profile`、`Word` 和 `Excel`。请通过来源标签以及 `format`、`scope` 等显式条件缩小范围。AI 总结是独立操作。
+
+登录后可用 `GET /search/status` 查看本地配置和索引就绪状态。响应只含 `status`，取值为 `disabled`, `pending`, `building`, `ready`, `unavailable`。两个搜索接口即使没有命中也返回实际执行的 `mode`（`keyword` 或 `ai`）。文件搜索从语义回退到关键词时还会返回 `notice="semantic_fallback"`。请按来源分别标注。旧服务未提供模式时不显示匹配方式。
+
 `GET /admin/search` 返回 `capabilities` 下的 `ready`、`version` 或 `error`，以及 `indexing`、`lastError` 和 `embedding.status`。Meilisearch 须通过能力检查。`PUT /admin/search` 保存配置，`POST /admin/search/reindex` 重建索引，`POST /admin/search/reconcile` 发起对账，`PUT /admin/search/relevance` 调整相关度门槛。图片识别偏好不触发 OCR。
 
 `GET /admin/search/embeddings` 返回不含密钥的模型选项、当前 `modelId`、`generation`、`aiRevision` 和 `minScore`。升级后需重新选择已有模型。`PUT /admin/search/embeddings` 仅接收 `{generation, aiRevision, modelId}`，将 `modelId` 设为 `null` 可切换到纯关键词搜索。保存成功返回新代次和所选模型，并发起重建。配置版本过期或正在重建时返回 HTTP 409。旧远端向量模板、删除接口和任务轮询均已停用。

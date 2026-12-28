@@ -69,6 +69,10 @@
 
 사양 112의 2단계에서는 서버와 Web 클라이언트를 함께 업데이트해야 합니다. `GET /search/documents`와 `GET /files/search`는 결과별로 접근 권한을 다시 확인합니다. 일치하는 조각이 있는 항목에는 `matchedHeading`과 `matchedAnchor`가 포함될 수 있습니다. 하이브리드 검색은 문자열이 일치하지 않아도 동의어를 찾습니다. Meilisearch를 사용할 수 없거나 색인을 다시 만드는 동안에는 데이터베이스 전체 텍스트 검색으로 키워드를 찾습니다. 벡터를 사용할 수 없으면 파일 검색은 키워드 방식으로 전환하며, 문서 검색에서 `mode=ai`를 지정하면 HTTP 503을 반환합니다.
 
+키워드 검색과 의미 검색은 `profile`, `Word`, `Excel` 등을 포함한 검색어를 그대로 사용합니다. 대상 탭과 `format`, `scope` 등의 필터로 범위를 좁힐 수 있습니다. AI 요약은 별도 기능입니다.
+
+로그인한 사용자는 `GET /search/status`로 설정 및 색인 준비 상태를 확인합니다. 응답에는 `status`(`disabled`, `pending`, `building`, `ready`, `unavailable`)만 포함됩니다. 두 API 모두 결과가 없어도 실제 `mode`(`keyword` 또는 `ai`)를 반환합니다. 파일 검색이 키워드로 전환되면 `notice="semantic_fallback"`도 반환합니다. 대상별로 표시하고 이전 서비스에서 모드를 제공하지 않으면 표시를 생략하세요.
+
 `GET /admin/search`는 `capabilities`의 `ready`, `version` 또는 `error`와 함께 `indexing`, `lastError`, `embedding.status`를 반환합니다. Meilisearch는 기능 검사를 통과해야 합니다. `PUT /admin/search`로 설정을 저장하고, `POST /admin/search/reindex`로 색인을 다시 만들며, `POST /admin/search/reconcile`로 대조하고, `PUT /admin/search/relevance`로 관련성 기준을 조정합니다. 이미지 인식 설정은 OCR을 실행하지 않습니다.
 
 `GET /admin/search/embeddings`는 인증 정보를 제외한 모델 목록과 선택한 `modelId`, `generation`, `aiRevision`, `minScore`를 반환합니다. 업데이트한 후 기존 모델을 다시 선택하세요. `PUT /admin/search/embeddings`는 `{generation, aiRevision, modelId}`만 받습니다. `modelId`를 `null`로 설정하면 키워드 검색만 사용합니다. 저장하면 새 세대와 선택한 모델을 반환하고 색인 재구축을 요청합니다. 설정 버전이 오래되었거나 재구축 중인 경우 HTTP 409를 반환합니다. 기존 원격 임베딩 템플릿, 삭제 API와 작업 상태 폴링은 지원을 종료했습니다.

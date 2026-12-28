@@ -1,7 +1,9 @@
+import { z } from "zod";
 import type { DB } from "@db/index.js";
 import { fail } from "@core/shared/errors.js";
 import { createContent } from "@core/workflows/resources.js";
-import { searchIntent } from "@core/modules/discovery/search-intent.js";
+import { documentSearchScopes } from "@core/modules/discovery/search-intent.js";
+import { documentFormats } from "@core/modules/ai/edit-schema.js";
 import { documentReadPayload } from "@core/modules/ai/document-read.js";
 import { withRagAccess } from "../rag/access.js";
 import type { RagInput, RagService, RagChunk } from "../rag/contract.js";
@@ -96,25 +98,34 @@ export async function outlineForAssistant(
   });
 }
 
+export const knowledgeSearchInput = z.object({
+  query: z.string().trim().min(1).max(500),
+  mode: z.enum(["auto", "keyword", "ai"]).default("auto"),
+  libraryId: z.string().uuid().optional(),
+  format: z.enum(documentFormats).optional(),
+  scope: z.enum(documentSearchScopes).optional(),
+  ownerIds: z.array(z.string().uuid()).min(1).max(10)
+    .refine((ids) => new Set(ids).size === ids.length).optional(),
+  offset: z.number().int().min(0).max(100000).default(0),
+});
+
 export async function searchKnowledge(
   db: DB,
   ctx: ToolContext,
-  input: {
-    query: string;
-    mode?: "auto" | "keyword" | "ai";
-    libraryId?: string;
-    offset?: number;
-  },
+  input: z.input<typeof knowledgeSearchInput>,
   search?: (actor: any, query: any) => Promise<any>,
 ) {
   if (input.libraryId) await checkScope(db, ctx, input.libraryId);
   const matchedIds = await scopedDocumentIds(db, ctx);
   if (!search && input.mode === "ai")
-    fail(503, "AI 搜索尚未配置，请使用关键词搜索");
-  const topic = searchIntent(input.query).topic || input.query;
+    fail(503, "语义搜索尚未配置，请使用关键词搜索");
+  const topic = input.query.trim();
   const query = {
-    q: search ? input.query : topic,
-    kind: "document",
+    q: topic,
+    kind: "document" as const,
+    format: input.format,
+    scope: input.scope,
+    ownerIds: input.ownerIds,
     mode: input.mode ?? "auto",
     libraryIds: input.libraryId ? [input.libraryId] : undefined,
     offset: input.offset ?? 0,
@@ -132,7 +143,8 @@ export async function searchKnowledge(
   }
   return {
     items,
-    nextOffset: page.nextOffset,
+    // Tool callers paginate by offset, including when the database returns a cursor.
+    nextOffset: page.nextOffset ?? (page.nextCursor ? query.offset + page.items.length : null),
     engine: page.engine ?? "database",
     mode: page.mode ?? "keyword",
     notice:

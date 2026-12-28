@@ -81,11 +81,17 @@ it("ranks before paginating and preserves date and id ordering across equal scor
       cursor: first.nextCursor!,
     });
     expect(second.nextCursor).toBeTruthy();
+    const byOffset = await queryResourcePage(db, actor, { ...input, offset: 100 });
+    expect(byOffset.items.map((r) => r.id)).toEqual(second.items.map((r) => r.id));
     const third = await queryResourcePage(db, actor, {
       ...input,
       cursor: second.nextCursor!,
     });
     expect(third.nextCursor).toBeNull();
+    const continued = await queryResourcePage(db, actor, {
+      ...input, offset: 100, cursor: byOffset.nextCursor!,
+    });
+    expect(continued.items.map((r) => r.id)).toEqual(third.items.map((r) => r.id));
     const expected = [...tied].sort(
       (a, b) =>
         b.title.length - a.title.length ||

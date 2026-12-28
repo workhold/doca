@@ -17,7 +17,7 @@ type Reference = {
 type Citation = Reference & { index: number; title: string };
 type Request = {
   query: string;
-  mode: "keyword" | "ai";
+  mode: "keyword" | "ai" | "auto";
   documentIds: string[];
   fileIds: string[];
 };

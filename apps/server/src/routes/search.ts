@@ -31,16 +31,7 @@ import {
 } from "./search-embeddings.js";
 import { searchSummaries } from "../services/search/search-summary.js";
 import { resetSearchReconciliation } from "@core/modules/discovery/search-reconciliation.js";
-import {
-  constrainedDocumentIds,
-  searchIntent,
-  titleMatchTier,
-} from "@core/modules/discovery/search-intent.js";
-import {
-  textMentionsTopic,
-  topicMatchTerms,
-} from "@core/modules/discovery/search-excerpts.js";
-import { releaseDocumentFileIfUnused } from "@core/modules/documents/live-media.js";
+import { titleMatchTier } from "@core/modules/discovery/search-intent.js";
 import {
   createBuiltinSearchSources,
   type SearchQueryContext,
@@ -476,69 +467,6 @@ export async function registerSearch(
     await stop();
     await searchHost.dispose();
   });
-  async function documentIdsForFileTopic(
-    actor: Actor,
-    intent: ReturnType<typeof searchIntent>,
-    query: Parameters<typeof content.list>[1],
-  ) {
-    const terms = topicMatchTerms(intent.topic).filter(
-      (term) => term.length >= 2,
-    );
-    if (!terms.length) return [] as string[];
-    let rowsQuery = db
-      .selectFrom("file_items as f")
-      .innerJoin("file_storage_objects as o", "o.id", "f.storage_object_id")
-      .select([
-        "f.id",
-        "f.parent_id",
-        "f.name",
-        "f.ai_description_override",
-        "o.ai_description",
-      ])
-      .where("f.deleted_at", "is", null)
-      .where("f.parent_type", "=", "document")
-      .where((eb) =>
-        eb.or(
-          terms.flatMap((term) => {
-            const pattern = "%" + term.replace(/[%_]/g, "\\$&") + "%";
-            return [
-              eb("f.name", "like", pattern),
-              eb("f.ai_description_override", "like", pattern),
-              eb("o.ai_description", "like", pattern),
-            ];
-          }),
-        ),
-      );
-    if (intent.media === "image")
-      rowsQuery = rowsQuery.where("f.mime", "like", "image/%");
-    const rows = await rowsQuery.limit(200).execute();
-    const mediaCache = new Map<
-      string,
-      Promise<{ ids: Set<string> | null; updatedAt: string }>
-    >();
-    const ids: string[] = [];
-    for (const row of rows)
-      if (
-        textMentionsTopic(
-          [row.name, row.ai_description_override, row.ai_description]
-            .filter(Boolean)
-            .join("\n"),
-          intent.topic,
-        ) &&
-        (await releaseDocumentFileIfUnused(db, row.id, mediaCache))
-      )
-        ids.push(row.parent_id);
-    const uniqueIds = [...new Set(ids)];
-    if (!uniqueIds.length) return [];
-    const page = await content.list(actor, {
-      ...query,
-      q: undefined,
-      cursor: undefined,
-      kind: "document",
-      matchedIds: uniqueIds,
-    });
-    return page.items.map((item) => item.id);
-  }
   const knowledgeIndex = {
     recommendations: createRecommendations(db, {
       host: searchHost,
@@ -612,7 +540,7 @@ export async function registerSearch(
     try {
       const c = await config();
       if (!(await sync.ready(c))) return null;
-      const retrievalQuery = searchIntent(query).topic || query;
+      const retrievalQuery = query.trim();
       const vector =
         mode === "ai"
           ? await embeddings.queryVector(retrievalQuery, actor)
@@ -660,10 +588,11 @@ export async function registerSearch(
           )))
       )
         return null;
-      return result.items.map((item) => ({
-        ...item.value,
-        semantic: !!vector,
-      }));
+      // Carry mode on the page, including an empty successful hybrid search.
+      return {
+        mode: vector ? ("ai" as const) : ("keyword" as const),
+        items: result.items.map((item) => item.value),
+      };
     } catch {
       return null;
     }
@@ -672,6 +601,10 @@ export async function registerSearch(
     stop,
     drain,
     searchHost,
+    async semanticStatus() {
+      const { status } = await embeddings.refreshStatus();
+      return { status };
+    },
     rag: createRagService(
       db,
       new MeilisearchRagProvider({
@@ -704,13 +637,12 @@ export async function registerSearch(
         fileIds.length,
         fileIds,
       );
-      return hits?.flatMap((item) => item.fileIds) ?? null;
+      return hits?.items.flatMap((item) => item.fileIds) ?? null;
     },
     async search(
       actor: Actor,
       query: Parameters<typeof content.list>[1] & {
         mode?: "keyword" | "ai" | "auto";
-        offset?: number;
       },
     ) {
       if (query.scope === "discover" || query.scope === "collected")
@@ -719,121 +651,87 @@ export async function registerSearch(
           engine: "database" as const,
           mode: "keyword",
         };
-      const c = await config();
-      const intent = searchIntent(query.q ?? "");
-      const inferredFormat =
-        intent.format && !/插入(?:一?个)?表格/u.test(query.q ?? "")
-          ? intent.format
-          : undefined;
-      const scoped = {
-        ...query,
-        ...(inferredFormat && !query.format ? { format: inferredFormat } : {}),
-      };
-      const highlight = intent.topic || query.q;
-      const empty = (mode: string) => ({
-        items: [] as Awaited<ReturnType<typeof searchSummaries>>,
-        total: 0,
-        nextOffset: null as number | null,
-        engine: "database" as const,
-        mode,
-      });
+      const text = query.q?.trim() ?? "";
+      // Title and coverage boosts reorder a page. Apply a partial offset
+      // after those boosts so that offset 1 really skips the top result.
+      const pageSize = 100;
+      const offset = query.offset ?? 0;
+      const start = offset - (offset % pageSize);
+      const skip = query.cursor ? 0 : offset - start;
       const fallback = async (reason?: string) => {
-        if (intent.requireEvidence) {
-          const evidenced = await documentIdsForFileTopic(
-            actor,
-            intent,
-            scoped,
-          );
-          if (!evidenced.length)
-            return empty(query.mode === "ai" ? "ai" : "keyword");
-          const page = await content.list(actor, {
-            ...scoped,
-            q: undefined,
-            kind: "document",
-            matchedIds: evidenced,
-          });
-          return {
-            ...page,
-            items: publicSummaries(
-              await searchSummaries(db, actor, page.items, highlight),
-            ),
-            engine: "database",
-            mode: query.mode === "ai" ? "ai" : "keyword",
-            ...(reason ? { notice: reason } : {}),
-          };
-        }
-        if (query.mode === "ai" && query.q?.trim())
+        if (query.mode === "ai" && text)
           fail(
             503,
             reason ??
-              "AI 搜索尚未就绪，请管理员配置并应用向量模型，或切换关键词搜索",
+              "语义搜索尚未就绪，请切换关键词搜索",
           );
         const page = await content.list(actor, {
-          ...scoped,
-          q: highlight,
+          ...query,
+          ...(offset !== start ? { offset: start } : {}),
+          q: text,
           kind: "document",
         });
+        const items = publicSummaries(
+          await searchSummaries(db, actor, page.items, text),
+        );
+        items.sort(
+          (a, b) =>
+            titleMatchTier(b.title ?? "", text) -
+            titleMatchTier(a.title ?? "", text),
+        );
         return {
           ...page,
-          items: publicSummaries(
-            await searchSummaries(db, actor, page.items, highlight),
-          ).sort(
-            (a, b) =>
-              titleMatchTier(b.title ?? "", highlight ?? "") -
-              titleMatchTier(a.title ?? "", highlight ?? ""),
-          ),
+          items: items.slice(skip),
           engine: "database",
           mode: "keyword",
           ...(reason ? { notice: reason } : {}),
         };
       };
-      if (!query.q?.trim() || intent.requireEvidence) return fallback();
+      if (!text) return fallback();
+      const c = await config();
       if (!c.enabled)
         return fallback(
           query.mode === "auto"
-            ? "未启用 AI 搜索，已使用关键词搜索"
+            ? "未启用语义搜索，已使用关键词搜索"
             : undefined,
         );
       try {
         if (indexing || !(await sync.ready(c)))
-          return fallback("搜索索引尚未就绪，关键词搜索使用本地全文索引");
+          return fallback(
+            query.mode === "ai"
+              ? "语义索引尚未就绪，请切换关键词搜索"
+              : "搜索索引尚未就绪，关键词搜索使用本地全文索引",
+          );
         let vector: number[] | undefined;
         let semanticFailed = false;
-        const retrievalQuery = intent.topic || query.q;
         if (query.mode === "ai" || query.mode === "auto") {
           try {
-            vector = await embeddings.queryVector(retrievalQuery, actor);
+            vector = await embeddings.queryVector(text, actor);
           } catch (error) {
             if (query.mode === "ai") throw error;
             semanticFailed = true;
           }
         }
-        const fromFiles =
-          intent.focus === "mixed"
-            ? await documentIdsForFileTopic(actor, intent, scoped)
-            : [];
-
         if (query.mode === "ai" && !vector) return fallback();
         // Fetch one extra authorized parent for pagination. Never expose a
         // provider hit count which may include revoked or out-of-scope rows.
-        const start = query.offset ?? 0;
         const retrieve = () =>
           generation.run(c.generation, () =>
             searchHost.query<ChunkDocumentResult>({
-              query: retrievalQuery,
+              query: text,
               context: {
                 kind: "chunks",
                 sourceKind: "document",
                 actor,
-                scoped,
-                retrievalQuery,
-                highlight,
+                scoped: query,
+                retrievalQuery: text,
+                highlight: text,
                 vector,
                 minScore: c.ai_min_score,
               },
               sources: [chunkSearchSource],
               offset: start,
-              limit: 101,
+              limit: pageSize + 1,
             }),
           );
         let result = await retrieve();
@@ -851,36 +749,9 @@ export async function registerSearch(
             )))
         )
           throw new Error("文档搜索来源失败");
-        const pageItems = result.items.slice(0, 100);
-        const ranked = pageItems.map((item) => item.value.id);
-        const values = new Map(
-          pageItems.map((item) => [item.value.id, item.value]),
-        );
-        const relevant = new Set(
-          pageItems
-            .filter((item) => item.value.searchRelevant)
-            .map((item) => item.value.id),
-        );
-        const evidenced = fromFiles.filter((id) => values.has(id));
-        const ids: string[] = constrainedDocumentIds(
-          ranked,
-          evidenced,
-          intent,
-          relevant,
-          !!vector,
-        );
-        if (!ids.length)
-          return {
-            items: [],
-            total: 0,
-            nextOffset: null,
-            engine: "meilisearch",
-            mode: vector ? "ai" : "keyword",
-          };
-        const summarized = ids.flatMap((id) => {
-          const value = values.get(id);
-          return value ? [value] : [];
-        });
+        const pageItems = result.items.slice(0, pageSize);
+        // Chunk hydration already verifies access and literal evidence for keyword hits.
+        const summarized = pageItems.map((item) => item.value);
         if (vector) {
           const scores = new Map<string, number>(
             pageItems.map((item) => [item.value.id, item.providerScore]),
@@ -896,13 +767,13 @@ export async function registerSearch(
         }
         summarized.sort(
           (a, b) =>
-            titleMatchTier(b.title ?? "", highlight ?? "") -
-            titleMatchTier(a.title ?? "", highlight ?? ""),
+            titleMatchTier(b.title ?? "", text) -
+            titleMatchTier(a.title ?? "", text),
         );
         return {
-          items: publicSummaries(summarized),
+          items: publicSummaries(summarized.slice(skip)),
           total: start + result.items.length,
-          nextOffset: result.items.length > 100 ? start + 100 : null,
+          nextOffset: result.items.length > pageSize ? start + pageSize : null,
           engine: "meilisearch",
           mode: vector ? "ai" : "keyword",
           ...(query.mode === "auto" && !vector
@@ -916,7 +787,7 @@ export async function registerSearch(
       } catch {
         return fallback(
           query.mode === "ai"
-            ? "AI 搜索暂不可用，请检查向量模型服务，或切换关键词搜索"
+            ? "语义搜索暂不可用，请检查向量模型服务，或切换关键词搜索"
             : "Meilisearch 暂不可用，已使用基础搜索",
         );
       }

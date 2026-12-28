@@ -88,6 +88,25 @@ it("configures Meilisearch only as admin, indexes documents, filters stale/priva
         url: "/api/v1/search/documents?q=搜索",
         headers: aliceHeaders,
       });
+    const statusUrl = "/api/v1/search/status";
+    expect(
+      (
+        await app.inject({
+          url: statusUrl,
+          headers: { host: "localhost:39130" },
+        })
+      ).statusCode,
+    ).toBe(401);
+    const semanticStatus = () =>
+      app.inject({ url: statusUrl, headers: aliceHeaders });
+    const readiness = await semanticStatus();
+    expect(readiness.headers["cache-control"]).toBe("no-store");
+    expect(readiness.json()).toEqual({ status: "disabled" });
+    const disabled = await app.inject({
+      url: "/api/v1/search/documents?q=profile&mode=ai",
+      headers: aliceHeaders,
+    });
+    expect(disabled.statusCode).toBe(503);
     const before = await search();
     expect(before.json().engine).toBe("database");
     expect(before.json().total).toBe(1);
@@ -146,6 +165,7 @@ it("configures Meilisearch only as admin, indexes documents, filters stale/priva
           ),
       ),
     ).toBe(true);
+    expect((await semanticStatus()).json()).toEqual({ status: "disabled" });
     const indexed = await search();
     expect(indexed.json()).toMatchObject({ engine: "meilisearch", total: 1 });
     expect(indexed.json().items[0]).toMatchObject({

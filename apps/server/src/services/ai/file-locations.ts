@@ -12,7 +12,6 @@ const myFiles = new Set([
   "我的文件",
   "我的文件夹",
 ]);
-const rootQueries = /^(我的)?(文件|文件夹|目录|文件夹根目录)$|^(my )?files?$|^(my )?folders?$|^home$|^root$/i;
 
 export type FileParentType = "system" | "folder" | "document";
 export type FileParent = { type: FileParentType; id: string };
@@ -92,10 +91,6 @@ export function looksLikeTruncatedUuid(value: string) {
     !isFileUuid(value) &&
     !systemFolderIds.has(value)
   );
-}
-
-export function isRootFolderQuery(query: string) {
-  return rootQueries.test(query.trim());
 }
 
 export function isPersonalRootFolderParent(id: string | null | undefined) {

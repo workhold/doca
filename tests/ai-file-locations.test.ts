@@ -10,7 +10,6 @@ import {
   interpretFileParent,
   isCopyOnlyParent,
   isPersonalRootFolderParent,
-  isRootFolderQuery,
   normalizeFolderParentId,
   parseFolderId,
   preferDisplayLocation,
@@ -85,8 +84,6 @@ it("describes the system folders and file tools", () => {
     path: "我的文件夹",
     inMyFilesRoot: true,
   });
-  expect(isRootFolderQuery("文件夹")).toBe(true);
-  expect(isRootFolderQuery("猫猫图片")).toBe(false);
   expect(
     preferFileCopyId([
       { fileId: "doc-copy", parentType: "document" },

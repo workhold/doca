@@ -165,6 +165,10 @@
   color: light-dark(#667084, var(--doca-dark-blue, #9db3ff));
   font-size: 12px;
 }
+.search-mode-switch button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .search-mode-switch button[aria-selected="true"] {
   color: light-dark(#2f65dc, var(--doca-dark-blue, #9db3ff));
   background: light-dark(#fff, var(--doca-dark-hover, #2a2e35));
@@ -173,8 +177,19 @@
 .search-ai-hint {
   margin: 0;
   padding: 8px 24px 0;
-  color: light-dark(#8b94a2, var(--doca-dark-muted, #a3aab7));
+  color: var(--text-muted);
   font-size: 12px;
+  line-height: 1.5;
+}
+.search-ai-hint button,
+.search-inline-error button {
+  margin-inline-start: 6px;
+  padding: 2px 4px;
+  color: var(--brand);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-decoration: underline;
 }
 .search-inline-error {
   margin: 12px 4px;
@@ -329,8 +344,8 @@
   background: light-dark(var(--bg-subtle, #f7f8fa), var(--doca-dark-bg, #121314));
 }
 .search-result-heading {
-  height: 46px;
-  flex: 0 0 46px;
+  min-height: 46px;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -608,15 +623,32 @@
 }
 /* On a phone the query field takes the row it needs; the mode switch moves below it. */
 @media (max-width: 480px) {
-  .global-search .search-input {
+  .global-search .search-input:has(.search-mode-switch) {
+    flex-basis: auto;
     flex-wrap: wrap;
-    row-gap: 8px;
+    gap: 4px 8px;
+    padding-bottom: 8px;
   }
-  .global-search .search-input > input {
-    flex: 1 1 140px;
+  .global-search .search-input:has(.search-mode-switch) > input {
+    flex-basis: calc(100% - 36px);
   }
   .global-search .search-input .search-mode-switch {
-    margin-left: auto;
+    min-width: 0;
+    flex: 0 1 auto;
+    max-width: 100%;
+    margin-inline-end: auto;
+  }
+  .search-mode-switch button {
+    padding-inline: 7px;
+    white-space: normal;
+  }
+  .global-search .search-input > button {
+    padding-inline: 10px;
+  }
+  .search-result-heading {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding-block: 8px;
   }
 }
 

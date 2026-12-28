@@ -13,11 +13,8 @@ import { api, assetUrl, fileUrl, type FileItem, type Page, type Resource } from 
 import { Dialog } from "@web/features/documents/dialogs.js";
 import { Select } from "antd";
 import { FileIcon } from "@web/features/documents/document-controls.js";
-import {
-  searchIntent,
-  searchResultLayout,
-} from "@core/modules/discovery/search-intent.js";
-import { textMentionsTopic } from "@core/modules/discovery/search-excerpts.js";
+import { searchResultLayout } from "@core/modules/discovery/search-intent.js";
+import { searchMatchLabel, semanticSearchHint } from "@core/modules/discovery/search-presentation.js";
 import { FileGlyph, type FileLocation } from "@web/features/files/files.js";
 import { readErrorMessage, readWorkspacePage } from "@web/shared/workspace-read.js";
 import { useI18n } from "@web/shared/i18n.js";
@@ -59,9 +56,11 @@ type SearchPage = Omit<Page, "items"> & {
     titleMatches?: SearchMatch[];
   })[];
   notice?: string;
+  engine?: string;
   mode?: string;
   nextOffset?: number | null;
 };
+type FileSearchPage = { items: FileSearchResult[]; mode?: string; notice?: string };
 type SearchMatch = { start: number; length: number };
 type FileSearchResult = ChunkHit & {
   storageObjectId: string;
@@ -145,11 +144,8 @@ function documentIdsOf(file: FileSearchResult) {
     .map((location) => location.parentId);
 }
 function CompactResultText({ text, query }: { text: string; query: string }) {
-  const normalized = query.toLocaleLowerCase()
-    .replace(/(图片|照片|图像|文件|文档|帮我|搜索|查找|找一下|找一张|找一个|一张|一只|一个|关于|相关)/g, " ")
-    .replace(/(.)\1+/gu, "$1")
-    .trim();
-  const terms = [...new Set([query.trim().toLocaleLowerCase(), normalized, ...normalized.split(/[\s,，。！？、]+/u)].filter(Boolean))].sort((a, b) => b.length - a.length);
+  const normalized = query.trim().toLocaleLowerCase();
+  const terms = [...new Set([normalized, ...normalized.split(/[\s,，。！？、]+/u)].filter(Boolean))].sort((a, b) => b.length - a.length);
   const lower = text.toLocaleLowerCase();
   const hit = terms.map((term) => lower.indexOf(term)).filter((index) => index >= 0).sort((a, b) => a - b)[0] ?? -1;
   const max = 128;
@@ -255,12 +251,25 @@ export function SearchPanel({
     [librariesLoading, setLibrariesLoading] = useState(true),
     [libraryRetry, setLibraryRetry] = useState(0),
     [data, setData] = useState<SearchPage>(empty),
-    [fileResults, setFileResults] = useState<FileSearchResult[]>([]),
+    [filePage, setFilePage] = useState<FileSearchPage>({ items: [] }),
     [documentError, setDocumentError] = useState(""),
     [fileError, setFileError] = useState(""),
     [filesLoading, setFilesLoading] = useState(false),
-    [aiUnavailable, setAiUnavailable] = useState(""),
+    [readinessHint, setReadinessHint] = useState<MessageKey | null>("common.loading"),
+    [statusAttempt, setStatusAttempt] = useState(0),
     [documentsLoading, setDocumentsLoading] = useState(false);
+  const fileResults = filePage.items;
+  const hintId = useId();
+  useEffect(() => {
+    const controller = new AbortController();
+    setReadinessHint("common.loading");
+    void semanticSearchHint(() =>
+      readWorkspacePage<{ status: string }>("/search/status", controller.signal),
+    ).then(hint => {
+      if (!controller.signal.aborted) setReadinessHint(hint);
+    });
+    return () => controller.abort();
+  }, [statusAttempt]);
   const [contentResults, setContentResults] = useState<ContentItem[]>([]);
   const [contentSearchError, setContentSearchError] = useState("");
   const [contentSources, setContentSources] = useState<ContentSourceDescriptor[]>([]);
@@ -319,22 +328,22 @@ export function SearchPanel({
     setLikedOnly(false);
     setFavoritesOnly(false);
   }
-  const searchText = aiSearch ? submitted : q;
-  const intent = searchIntent(searchText);
+  const searchText = aiSearch ? submitted : q.trim();
   const layout = selectedSourceId
-    ? { nestFiles: false, showDocuments: false, showFileHits: false, format: "", formatConflict: false }
-    : searchResultLayout(intent, contentMode, format);
+    ? { nestFiles: false, showDocuments: false, showFileHits: false, format: "" }
+    : searchResultLayout(contentMode, format);
   const selectedType = selectedSourceId ? `source:${selectedSourceId}` : contentMode;
   function selectType(type: (typeof types)[number]) {
     setSelectedSourceId(type.sourceId ?? null);
     setContentMode(type.sourceId ? "all" : type.value as "all" | "documents" | "files");
     setFormat("");
     if (type.sourceId) {
+      setAiSearch(false);
+      setSubmitted("");
       resetFilters();
       setFiltersOpen(false);
     }
   }
-  const retrievalText = intent.topic || searchText;
   const recent =
     !selectedSourceId &&
     !aiSearch &&
@@ -361,7 +370,7 @@ export function SearchPanel({
   owners.forEach((u) => params.append("ownerIds", u.id));
   libraryIds.forEach((id) => params.append("libraryIds", id));
   const fileParams = new URLSearchParams({
-    q: retrievalText,
+    q: searchText,
     limit: "50",
     mode: aiSearch ? "ai" : "keyword",
     ...(scope !== "all" ? { scope } : {}),
@@ -407,9 +416,8 @@ export function SearchPanel({
     setFilesLoading(fetchFiles);
     setDocumentError("");
     setFileError("");
-    setAiUnavailable("");
     setData(empty);
-    setFileResults([]);
+    setFilePage({ items: [] });
     if (resultList.current) resultList.current.scrollTop = 0;
     const timer = setTimeout(() => {
       if (fetchDocuments) {
@@ -417,14 +425,13 @@ export function SearchPanel({
           .then(page => { if (!signal.aborted) setData(page); })
           .catch(e => {
             if (signal.aborted) return;
-            if (aiSearch) setAiUnavailable(readErrorMessage(e, t));
-            else setDocumentError(readErrorMessage(e, t));
+            setDocumentError(aiSearch && e?.status === 503 ? t("search.aiDown") : readErrorMessage(e, t));
           })
           .finally(() => { if (!signal.aborted) setDocumentsLoading(false); });
       }
       if (fetchFiles) {
-        void readSearchPage<{ items: FileSearchResult[] }>("/files/search?" + fileQuery, signal, aiSearch)
-          .then(files => { if (!signal.aborted) setFileResults(files.items); })
+        void readSearchPage<FileSearchPage>("/files/search?" + fileQuery, signal, aiSearch)
+          .then(files => { if (!signal.aborted) setFilePage(files); })
           .catch(e => { if (!signal.aborted) setFileError(readErrorMessage(e, t)); })
           .finally(() => { if (!signal.aborted) setFilesLoading(false); });
       }
@@ -485,17 +492,10 @@ export function SearchPanel({
     }
   }
   const { nestFiles, showFileHits } = layout;
-  const matchesEvidence = (file: FileSearchResult) =>
-    (!intent.media || intent.media !== "image" || file.mime.startsWith("image/")) &&
-    (!intent.requireEvidence || textMentionsTopic(
-      [file.name, file.description].filter(Boolean).join("\n"),
-      intent.topic || searchText,
-    ));
   const filesByDocument = new Map<string, FileSearchResult[]>();
   if (nestFiles) {
     const docIds = new Set(data.items.map((item) => item.id));
     for (const file of fileResults) {
-      if (!matchesEvidence(file)) continue;
       const parents = documentIdsOf(file).filter((id) => docIds.has(id));
       if (!parents.length) continue;
       for (const id of parents) {
@@ -507,20 +507,42 @@ export function SearchPanel({
     }
   }
   const leftoverFiles = showFileHits
-    ? fileResults.filter((file) => {
-        if (!matchesEvidence(file)) return false;
-        return !documentIdsOf(file).some((id) => filesByDocument.has(id));
-      })
+    ? fileResults.filter(file => !documentIdsOf(file).some(id => filesByDocument.has(id)))
     : [];
   // Keep the exact authorized copy and the visible result scope. Never
   // broaden an empty side of a query or include plugin results.
   const summaryDocs = data.items.filter(item => item.kind === "document" && !item.knowledgeBook);
-  const fallbackFind = aiSearch ? "" : searchText.trim();
+  const fallbackFind = aiSearch && data.mode !== "keyword" ? "" : searchText;
   const summaryFiles = [
     ...leftoverFiles,
     ...Array.from(filesByDocument.values()).flatMap(group => group.slice(0, 4)),
   ];
+  // A fallback on an empty source must not suppress semantic matches in the
+  // summary. For mixed results let RAG try hybrid retrieval with keyword fallback.
+  const summaryModes = [
+    summaryDocs.length ? data.mode : undefined,
+    summaryFiles.length ? filePage.mode : undefined,
+  ];
+  const summaryMode = !aiSearch ? "keyword"
+    : !summaryModes.includes("keyword") ? "ai"
+    : summaryModes.includes("ai") ? "auto"
+    : "keyword";
   const resultCount = data.items.length + leftoverFiles.length + contentResults.length;
+  const documentLabel = searchText && searchMatchLabel(data, aiSearch, "documents");
+  const fileLabel = searchText && searchMatchLabel(filePage, aiSearch, "files");
+  const keywordFallback = aiSearch && (data.mode === "keyword" || filePage.mode === "keyword");
+  // Only show one shared label when it describes every visible hit. A source
+  // can fall back without returning hits, so always show that independently.
+  const commonLabel = !searchLoading && !contentResults.length && !keywordFallback &&
+    !documentError && !fileError && (
+      data.items.length && fileResults.length
+        ? documentLabel === fileLabel && documentLabel
+        : documentLabel || fileLabel
+    );
+  function useKeyword() {
+    setAiSearch(false);
+    setSubmitted("");
+  }
   return (
     <div className={`global-search ${compact ? "search-panel-compact" : ""} ${aiSearch ? "search-ai" : "search-keyword"}`}>
       <form
@@ -543,18 +565,17 @@ export function SearchPanel({
           placeholder={aiSearch ? t("search.placeholderAi") : t("search.placeholder")}
           maxLength={500}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            if (aiSearch) setSubmitted("");
+          }}
         />
-        <div className="search-mode-switch" role="tablist" aria-label={t("search.mode")}>
+        {!selectedSourceId && <div className="search-mode-switch" role="tablist" aria-label={t("search.mode")}>
           <button
             type="button"
             role="tab"
             aria-selected={!aiSearch}
-            onClick={() => {
-              setAiSearch(false);
-              setSubmitted("");
-              setAiUnavailable("");
-            }}
+            onClick={useKeyword}
           >
             {t("search.keyword")}
           </button>
@@ -562,16 +583,17 @@ export function SearchPanel({
             type="button"
             role="tab"
             aria-selected={aiSearch}
+            disabled={!!readinessHint}
+            aria-describedby={readinessHint || aiSearch ? hintId : undefined}
             onClick={() => {
               setAiSearch(true);
               setSubmitted("");
-              setAiUnavailable("");
             }}
           >
             <Sparkles size={13} />
-            AI
+            {t("search.semantic")}
           </button>
-        </div>
+        </div>}
         <button
           type="submit"
           className="primary"
@@ -580,9 +602,12 @@ export function SearchPanel({
           {t("search.ai")}
         </button>
       </form>
-      {aiSearch && (
-        <p className="search-ai-hint">
-          {t("search.aiHint")}
+      {!selectedSourceId && (readinessHint || aiSearch) && (
+        <p id={hintId} className="search-ai-hint" role="status">
+          {t(readinessHint ?? "search.aiHint")}
+          {readinessHint && readinessHint !== "common.loading" && readinessHint !== "search.semanticDisabled" && (
+            <button type="button" onClick={() => setStatusAttempt(n => n + 1)}>{t("shell.retry")}</button>
+          )}
         </p>
       )}
       <div className="search-type-bar">
@@ -640,7 +665,7 @@ export function SearchPanel({
                 ? t("search.lookingAi")
                 : searchLoading
                   ? t("search.looking")
-                  : !resultCount && (documentError || fileError || aiUnavailable)
+                  : !resultCount && (documentError || fileError)
                     ? t("search.title")
                   : recent
                     ? t("search.recentHeading")
@@ -653,13 +678,7 @@ export function SearchPanel({
                     : t("search.foundItems", { count: resultCount })}
             </span>
             <span>
-              {waitingForAiQuery
-                ? ""
-                : aiSearch && searchText.trim()
-                  ? t("search.sortSemantic")
-                  : searchText.trim()
-                    ? t("search.sortKeyword")
-                    : t("search.permittedOnly")}
+              {commonLabel ? t(commonLabel) : recent ? t("search.permittedOnly") : null}
             </span>
           </div>
           <div
@@ -674,7 +693,7 @@ export function SearchPanel({
                 <SearchSummary
                   key={JSON.stringify([query, fileQuery, contentMode, searchAttempt])}
                   query={searchText.trim()}
-                  mode={aiSearch ? "ai" : "keyword"}
+                  mode={summaryMode}
                   documentIds={[...new Set(summaryDocs.map(item => item.id))]}
                   fileIds={[...new Set(summaryFiles.map(item => item.id))]}
                   open={({ sourceKind, sourceId, anchor, title }) => {
@@ -694,16 +713,15 @@ export function SearchPanel({
             {documentError && (
               <div className="search-inline-error" role="alert">
                 <strong>{t("workspace.kind.document")}</strong> · {documentError}
-                {!searchText.trim() && (
-                  <button type="button" onClick={() => setSearchAttempt(n => n + 1)}>
-                    {t("shell.retry")}
-                  </button>
-                )}
+                <button type="button" onClick={() => setSearchAttempt(n => n + 1)}>
+                  {t("shell.retry")}
+                </button>
               </div>
             )}
             {fileError && (
               <p className="search-inline-error" role="alert">
                 <strong>{t("search.type.files")}</strong> · {fileError}
+                <button type="button" onClick={() => setSearchAttempt(n => n + 1)}>{t("shell.retry")}</button>
               </p>
             )}
             {contentCatalogError && <p role="status">{contentCatalogError}</p>}
@@ -712,25 +730,22 @@ export function SearchPanel({
               <strong>{item.title}</strong>
               <span><CompactResultText text={item.excerpt ?? ""} query={searchText} /></span>
             </button>)}
-            {aiUnavailable && (
-              <div className="search-ai-empty" role="status">
-                <Sparkles size={22} />
-                <strong>{t("search.aiDown")}</strong>
-                <p>{t("search.aiDownHint")}</p>
-                {fileResults.length ? (
-                  <p>{t("search.aiDownFiles")}</p>
-                ) : null}
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => {
-                    setAiSearch(false);
-                    setAiUnavailable("");
-                  }}
-                >
-                  {t("search.useKeyword")}
-                </button>
-              </div>
+            {!searchLoading && !commonLabel && documentLabel && (
+              <p className="search-notice" role="status">
+                {documentLabel !== "search.documentFallback" && <>{t("workspace.kind.document")} · </>}
+                {t(documentLabel)}
+              </p>
+            )}
+            {!searchLoading && !commonLabel && fileLabel && (
+              <p className="search-notice" role="status">
+                {fileLabel !== "search.fileFallback" && <>{t("search.type.files")} · </>}
+                {t(fileLabel)}
+              </p>
+            )}
+            {aiSearch && (documentError || fileError || keywordFallback) && (
+              <button type="button" className="secondary" onClick={useKeyword}>
+                {t("search.useKeyword")}
+              </button>
             )}
             {waitingForAiQuery && (
               <div className="search-ai-empty" role="status">
@@ -741,7 +756,7 @@ export function SearchPanel({
             )}
             {data.notice && (
               <p className="search-notice" role="status">
-                {data.notice}
+                {data.engine === "database" ? t("search.databaseFallback") : data.notice}
               </p>
             )}
             {layout.showDocuments && data.items.map((r) => {
@@ -845,12 +860,11 @@ export function SearchPanel({
               !documentError &&
               !fileError &&
               !waitingForAiQuery &&
-              !aiUnavailable &&
               !contentCatalogError &&
               !contentSearchError &&
               !resultCount && (
               <p className="empty">
-                {aiSearch
+                {aiSearch && !keywordFallback
                   ? t("search.emptyAi")
                   : t("search.empty")}
               </p>

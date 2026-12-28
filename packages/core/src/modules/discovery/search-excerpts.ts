@@ -54,18 +54,9 @@ const topicParticles = new Set([
 const normalizeTerm = (value: string) =>
   value
     .toLowerCase()
-    .replace(/(.)\1+/gu, "$1")
+    // Only fold repeated Han characters (猫猫 → 猫). Keep "book" intact.
+    .replace(/(\p{Script=Han})\1+/gu, "$1")
     .trim();
-/** Concrete topic tokens used as hard filters, including single Han characters like 猫/狗. */
-export function topicMatchTerms(topic: string) {
-  const terms = searchTerms(topic).filter((term) => !topicParticles.has(term));
-  if (/^[\p{Script=Han}]+$/u.test(topic) && topic.length <= 6) {
-    for (const char of topic) {
-      if (!topicParticles.has(char) && !terms.includes(char)) terms.push(char);
-    }
-  }
-  return terms.slice(0, 8);
-}
 export function textMentionsTopic(text: string, topic: string) {
   if (!topic.trim()) return true;
   const normalize = (value: string) => value.normalize("NFKC").toLowerCase();
