@@ -65,6 +65,10 @@ Doca keeps model routing, actor authorization, resource ACLs, usage facts and as
 
 Search keeps explicit keyword or semantic modes, explicit filters and user-requested AI summaries. It does not add a large-model intent classifier before retrieval. Meilisearch and external model gateways remain independently deployed services. The four official deployment paths do not start those services or add a separate optional-service installer. Future cross-document graph retrieval belongs in an external GraphRAG provider rather than a new heavy graph engine inside `knowledge_links`.
 
+## CPU model profiles
+
+The documented CPU-first profile uses `BAAI/bge-small-zh-v1.5` for embeddings and `BAAI/bge-reranker-base` for reranking. The quality profile uses `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3`. Profile A is the current smoke-test choice. A model is not considered configured until the selected zq upstream exposes its ID and Doca verifies the protocol, embedding dimension, latency and resource budget.
+
 ## Current limits and acceptance
 
 Comment threads and notifications have dedicated paginated endpoints; document detail is not a complete comment export. Persistent local replicas and outboxes are implemented; a complete offline application shell is unavailable. Native device integration, live identity/AI providers, production S3/CDN, and target-infrastructure failover require separate acceptance. Automated isolated tests demonstrate their stated scope; a build does not prove all external services are operational.

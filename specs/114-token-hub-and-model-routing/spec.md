@@ -15,6 +15,17 @@ The catalog uses built-in provider presets plus a versioned offline snapshot of 
 
 The proposal includes Magpie, New API, Bifrost, LiteLLM and a generic OpenAI-compatible gateway preset. The integration uses only standard endpoints and configured allowlists, including `/v1/models`, chat or Responses, `/v1/embeddings` and a compatible rerank endpoint when declared. Provider-specific management APIs, gateway installation, personal keys and personal assistant selection are out of scope.
 
+## CPU model profiles
+
+The owner selected two documented profiles for small-team deployments. Profile A is the first test and default candidate for the current CPU smoke environment. Profile B is the higher-quality comparison profile.
+
+| Profile | Embedding | Rerank | Intended use |
+| --- | --- | --- | --- |
+| **A · light** | `BAAI/bge-small-zh-v1.5`, expected 512 dimensions pending endpoint probe | `BAAI/bge-reranker-base` | CPU-first Chinese and bilingual search with lower memory and latency |
+| **B · quality** | `BAAI/bge-m3`, 1024 dimensions | `BAAI/bge-reranker-v2-m3` | Multilingual retrieval and stronger reranking where CPU budget permits |
+
+Both profiles require the selected zq upstream to expose the model IDs through its model catalog and provide the standard embedding and rerank routes used by Doca. Doca must not save an unverified model ID as a successful assignment. Dimension, latency, resident memory, concurrency and the two-second rerank timeout must be measured on the target CPU before rollout. Profile A is the active test choice. Profile B remains a comparison option and is not enabled by this document.
+
 ### Exclusions
 
 - No gateway process, sidecar, installer or Compose service is added by this document.

@@ -41,6 +41,10 @@ Resolve `chat`, `embedding`, `rerank`, `vision` and `search_summary` independent
 
 The host owns actor checks, resource ACLs, approval policy, cancellation, timeout, retry and usage settlement. Prompts, selected document text, file extracts and search passages leave Doca only after the existing caller has authorized that operation and the UI has shown the configured externalization notice. A gateway never supplies an authority token or usage total as trusted data.
 
+### CPU profile selection
+
+The first controlled smoke uses Profile A from the spec. The test harness records the endpoint model ID, probed embedding dimension, cold and warm latency, peak resident memory, concurrent request behavior and rerank timeout rate. Profile B is tested only after the same zq upstream contract is available and is compared on the same sanitized corpus. A profile change does not authorize a vector rebuild or persisted compatibility change.
+
 ### Vector compatibility
 
 The implementation must define a canonical embedding fingerprint before any vector reuse or index cutover. At minimum it includes provider family, model ID, dimensions, normalization, input mode and preprocessing version. A mismatch blocks reuse. Rebuild, dual-index operation and atomic alias switching require a separate compatibility agreement and a documented recovery plan.

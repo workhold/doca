@@ -10,6 +10,12 @@ All tasks are proposed. This documentation-only change does not mark implementat
 - [ ] T002 Obtain separate compatibility agreement for persisted catalog fields, credential references, vector fingerprints, index rebuild and rollback before changing any stored data. AC-007, AC-008.
 - [ ] T003 Define redacted catalog, capability, slot and gateway DTOs and update authoritative contracts in the same implementation PR. AC-001, AC-003, AC-004.
 
+## CPU profile smoke
+
+- [ ] T004A Verify zq exposes the Profile A model IDs and standard `/v1/embeddings` and `/rerank` responses. Record the actual embedding dimension and reject unknown IDs. AC-003, AC-004, AC-006.
+- [ ] T004B Run Profile A on the sanitized corpus and record cold/warm latency, peak resident memory, concurrency and rerank timeout rate. AC-005, AC-006, AC-009.
+- [ ] T004C Compare Profile B on the same corpus only after zq exposes both models. Keep it disabled in the test site unless its measured budget is accepted. AC-004, AC-007, AC-008.
+
 ## Catalog and direct routing
 
 - [ ] T004 Add built-in provider presets and a pinned offline `models.dev` metadata snapshot with explicit refresh and stale-snapshot behavior. AC-001, AC-002.

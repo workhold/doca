@@ -7,6 +7,10 @@
 
 Documentation-only planning on Doca `ce7ec0fc`, 2026-12-28. No source code, database structure, credentials, index or deployment was changed. Future evidence belongs under `artifacts/verification/114-token-hub-and-model-routing/`.
 
+## CPU profile smoke record
+
+Profile A is the active test choice. Profile B is a documented comparison only. No model has been enabled by this document. The target zq upstream must first return the profile IDs and pass protocol probes. Raw measurements belong under `artifacts/verification/114-token-hub-and-model-routing/`.
+
 ## Acceptance results
 
 | Acceptance ID | Planned evidence | Result and limits |
