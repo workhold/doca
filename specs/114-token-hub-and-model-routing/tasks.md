@@ -2,7 +2,7 @@
 
 **Spec**: [SDD 114](spec.md) · [Plan](plan.md) · [Validation](validation.md)
 
-#332 covers T003–T006. The second implementation covers T007–T009. Vector lifecycle and UI remain separate.
+#332 covers T003–T006. #333 covers T007–T009. T010 and T011 share a single host and database change. Administrator UI remains in T012.
 
 ## Preparation and contracts
 
@@ -30,8 +30,8 @@
 
 ## Embedding compatibility and rollout
 
-- [ ] T010 Define and persist the canonical embedding fingerprint only after compatibility approval. AC-007, AC-008.
-- [ ] T011 Implement rebuild, validation, atomic alias cutover and old-index retention without deleting data on failure. AC-007, AC-008.
+- [x] T010 Implement the approved canonical fingerprint and isolated recognition of historical spaces. AC-007, AC-008, AC-013.
+- [x] T011 Implement journaled rebuild, catch-up, validation, atomic alias cutover, recovery and guarded cleanup. AC-007, AC-008, AC-010, AC-014, AC-015.
 - [ ] T012 Add administrator UI, externalization notices and slot revision conflict handling. AC-004, AC-009, AC-010.
 - [ ] T013 Validate SQLite, PostgreSQL 17/18, direct providers, controlled gateways, Meilisearch and supported deployment paths. Record versions and limitations. AC-011, AC-012.
 - [ ] T014 Update release and deployment documentation only after the supported behavior is implemented and verified. AC-011, AC-012.

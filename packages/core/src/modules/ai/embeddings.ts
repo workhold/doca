@@ -25,18 +25,75 @@ export function embeddingModelIssue(config: AIConfig, model: AIModel) {
   return embeddingDimensions(model) ? "" : "dimensions";
 }
 
-/** Only changes that affect vector space invalidate the index, never credentials. */
+function digest(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+/** A v2 index must keep its original model identity, including the local ID. */
+export function legacyEmbeddingFingerprint(model: AIModel) {
+  return digest([
+    model.id,
+    model.provider,
+    model.baseUrl,
+    embeddingApi(model),
+    model.model,
+    embeddingDimensions(model),
+  ]);
+}
+
+/** Stable across credential rotation. Bump the input/schema versions with changes
+ * to discovery/chunking or the indexed chunk representation respectively. */
 export function embeddingFingerprint(model: AIModel) {
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        model.id,
-        model.provider,
-        model.baseUrl,
-        embeddingApi(model),
-        model.model,
-        embeddingDimensions(model),
-      ]),
-    )
-    .digest("hex");
+  const url = new URL(model.baseUrl);
+  const api = embeddingApi(model);
+  return (
+    "v3:" +
+    digest({
+      domain: "doca.embedding-fingerprint.v1",
+      version: 3,
+      source: model.gateway ? "gateway" : "direct",
+      provider: model.provider ?? "compatible",
+      origin: url.origin,
+      basePath: url.pathname.replace(/\/+$/, ""),
+      api,
+      model: model.model,
+      apiVersion: model.apiVersion || null,
+      dimensions: embeddingDimensions(model),
+      normalization: "none",
+      input:
+        api === "doubao-multimodal" ? "multimodal-text" : "text-array-float",
+      preprocessing: 1,
+      indexSchema: 1,
+    })
+  );
+}
+
+export function embeddingFingerprintVersion(fingerprint: string) {
+  if (/^v3:[0-9a-f]{64}$/.test(fingerprint)) return "v3";
+  if (/^[0-9a-f]{64}$/.test(fingerprint)) return "v2";
+  throw new Error("Invalid embedding fingerprint");
+}
+
+export function embeddingIndexVersion(fingerprint?: string) {
+  if (fingerprint === undefined) return "v2-keyword";
+  return embeddingFingerprintVersion(fingerprint) === "v3"
+    ? "v3-" + fingerprint.slice(3, 32)
+    : "v2-" + fingerprint.slice(0, 28);
+}
+
+/** Select v2 only on an exact match. Callers must check the returned identity
+ * against the stored version before using an existing index. */
+export function runtimeEmbeddingFingerprint(
+  model: AIModel,
+  version: string | null,
+) {
+  if (version?.startsWith("v2-")) {
+    const legacy = legacyEmbeddingFingerprint(model);
+    if (version === embeddingIndexVersion(legacy)) return legacy;
+  }
+  return embeddingFingerprint(model);
+}
+
+export function embeddingEndpointHash(endpoint: string, indexName: string) {
+  return digest([endpoint, indexName]);
 }

@@ -399,3 +399,39 @@ export async function checkHubAdmin(tx: DB, actor: string) {
   )
     fail(403, "ai_hub_admin_required");
 }
+
+/** Shared CAS for a direct bind and the final transaction of a vector cutover. */
+export async function commitHubBinding(
+  tx: DB,
+  actor: string,
+  slot: HubSlot,
+  modelId: string | null,
+  revision: number,
+) {
+  const data = {
+    model_id: modelId,
+    revision: revision + 1,
+    updated_at: new Date().toISOString(),
+  };
+  const changed =
+    revision === 0
+      ? (
+          await tx
+            .insertInto("ai_hub_slots")
+            .values({ slot, ...data })
+            .onConflict((c) => c.column("slot").doNothing())
+            .executeTakeFirst()
+        ).numInsertedOrUpdatedRows
+      : (
+          await tx
+            .updateTable("ai_hub_slots")
+            .set(data)
+            .where("slot", "=", slot)
+            .where("revision", "=", revision)
+            .executeTakeFirst()
+        ).numUpdatedRows;
+  if (!changed) fail(409, "ai_hub_revision_conflict");
+  const result = { slot, modelId, revision: data.revision };
+  await securityAudit(tx, actor, null, "ai.hub_slot_updated", result);
+  return result;
+}

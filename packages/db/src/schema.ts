@@ -113,6 +113,32 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     revision: number;
     updated_at: string;
   };
+  ai_hub_embedding_rebuilds: {
+    id: string;
+    status: string;
+    active_key: string | null;
+    actor_id: string;
+    lease_token: string | null;
+    lease_until: string | null;
+    old_model_id: string | null;
+    old_fingerprint: string | null;
+    target_model_id: string;
+    target_fingerprint: string;
+    dimensions: number;
+    target_version: string;
+    generation: number;
+    slot_revision: number;
+    endpoint_hash: string;
+    active_index: string;
+    staging_index: string;
+    retained_index: string | null;
+    swap_task_uid: number | null;
+    validation_json: string | null;
+    swap_confirmed: number;
+    last_error: string | null;
+    created_at: string;
+    updated_at: string;
+  };
   ai_users: {
     user_id: string;
     default_model: string | null;

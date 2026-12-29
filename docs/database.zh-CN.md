@@ -70,6 +70,7 @@ MCP 使用四张独立表记录用户开关、服务凭据哈希与授权、执�
 | `ai_hub_credentials` | `id`, `sealed`, `revision`, `created_at` |
 | `ai_hub_catalog` | `id`, `schema_version`, `catalog_version`, `source`, `fetched_at`, `expires_at`, `status`, `payload_hash`, `payload`, `revision`, `updated_at`, `credential_ref` |
 | `ai_hub_slots` | `slot`, `model_id`, `revision`, `updated_at` |
+| `ai_hub_embedding_rebuilds` | `id`, `status`, `active_key`, `actor_id`, `lease_token`, `lease_until`, `old_model_id`, `old_fingerprint`, `target_model_id`, `target_fingerprint`, `dimensions`, `target_version`, `generation`, `slot_revision`, `endpoint_hash`, `active_index`, `staging_index`, `retained_index`, `swap_task_uid`, `validation_json`, `swap_confirmed`, `last_error`, `created_at`, `updated_at` |
 | `ai_users` | `user_id`, `default_model`, `memory_enabled`, `memory_revision`, `lock_version` |
 | `ai_notes` | `user_id`, `content`, `updated_at` |
 | `ai_secrets` | `user_id`, `key`, `value`, `updated_at` |

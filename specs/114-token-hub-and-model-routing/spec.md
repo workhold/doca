@@ -92,16 +92,24 @@ The [administrator contract](../../docs/ai-runtime-contract.md) and [database co
 4. Authorize normalized HTTP(S) origins separately from gateway base paths such as /v1 or /api/v1. Reject userinfo, query, fragment, traversal and management endpoints.
 5. Keep old AI JSON, member preferences, search settings and grants. Absent bindings follow the existing path. Unbound search_summary in /rag/query follows chat then the existing inference default. Local searchSummaries stays unchanged.
 6. One active target per slot. Validate and probe before committing, check revisions, retain previous selection on failure. Different slots may switch independently within the same host version.
-7. Keep existing vector identity until T010. A versioned canonical fingerprint will include provider, endpoint, protocol, model, dimensions, normalization, input and preprocessing, chunk and index versions. Exclude secrets. Never reuse unknown or mixed spaces.
-8. T011 will stage, verify and atomically switch SearchHost aliases with previous index retention. Preserve both indexes on ambiguous acknowledgment. Block incompatible live switches until then. Back up DB, files, master key and indexes before coordinated upgrades. Preserve later writes separately before restoring matching versions. No mixed host releases or automatic downgrade. Verify SQLite and PostgreSQL 17/18 with populated old schemas, repeat and concurrent startup and failure rollback.
+7. Keep existing v2 identity for matching assignments. The v3 fingerprint includes provider, endpoint, protocol, model, dimensions, normalization, input and preprocessing, chunk and index versions. Exclude secrets. Never reuse unknown or mixed spaces.
+8. T011 stages, verifies and atomically switches SearchHost aliases with previous index retention. Preserve both indexes on ambiguous acknowledgment. Block incompatible live switches without explicit confirmation. Back up DB, files, master key and indexes before coordinated upgrades. Preserve later writes separately before restoring matching versions. No mixed host releases or automatic downgrade. Verify SQLite and PostgreSQL 17/18 with populated old schemas, repeat and concurrent startup and failure rollback.
+
+### T010–T011 approved implementation
+
+The owner approved a new empty `ai_hub_embedding_rebuilds` journal in the existing compatibility generation, through the reconciler with no historical rewrites. The owner also approved preserving both physical indexes when a swap outcome is uncertain. A retry must identify the original task and physical contents before any publication or cleanup. This batch starts from `a6977ef5` (#333) and is a full change to host persistence, verification, model admission and search coordination. Doca owns these behaviors. It reuses the SearchHost public interface without changing the SDK, editor packages, UI, deployment paths or release artifacts.
+
+- **AC-013**: Use a versioned canonical embedding fingerprint, including the normalized inference path. Key rotation and catalog identity do not change it. Recognize historical v2 separately and never silently rebuild an unknown or mismatched vector space.
+- **AC-014**: Keep the prior model available during staging. Catch up content and ACL changes, fence writers, validate actual physical contents and sample retrieval, then publish the new slot and vector receipts only after the atomic swap is verified.
+- **AC-015**: Coordinate across hosts, recover interrupted operations without repeating a possibly applied swap, and permit explicit cleanup only of an identified retained non-active index. Keep keyword fallback when identity cannot be confirmed.
 
 ## Design summary
 
 1. Catalog and presets are host-owned and versioned.
 2. Direct mode is the default path.
 3. Gateway mode is a standard upstream with an origin allowlist and slot-specific protocol checks.
-4. The host resolves the active target at request time and snapshots its identity and usage rates. The versioned embedding fingerprint follows in T010.
-5. Embedding changes create an explicit compatibility gate. Rebuild and index cutover are separate tasks with old-index retention until validation completes.
+4. The host resolves the active target at request time and snapshots its identity and usage rates. The embedding resolver checks the versioned vector identity.
+5. Embedding changes create an explicit compatibility gate. Rebuild and cutover share one durable operation. Only explicit cleanup can release a confirmed previous index.
 6. Rerank is optional and remains disabled unless an administrator selects a model. Search summaries remain an explicit, user-visible action.
 
 ## Tasks

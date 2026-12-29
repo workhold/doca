@@ -1,8 +1,16 @@
-import { routeModels } from "./hub.js";
+import { checkHubAdmin, hubBindings, hubModel, routeModels } from "./hub.js";
+import { readsPaused, writesPaused } from "./embedding-rebuild.js";
 import { randomUUID } from "node:crypto";
 import type { DB } from "../../../../db/src/index.js";
-import { transact } from "../../../../db/src/transactions.js";
-import { embeddingModelIssue } from "./embeddings.js";
+import { databaseDriver, transact } from "../../../../db/src/transactions.js";
+import {
+  embeddingDimensions,
+  embeddingEndpointHash,
+  embeddingFingerprint,
+  embeddingIndexVersion,
+  embeddingModelIssue,
+  runtimeEmbeddingFingerprint,
+} from "./embeddings.js";
 import { fail } from "../../shared/errors.js";
 import { requireCapability } from "../access/operation-policy.js";
 import { checkOperation } from "../../shared/plugin-services.js";
@@ -87,11 +95,18 @@ export async function beginCall(
 // Indexing is a site operation. It must never charge a document owner or
 // create an ai_users profile. Query calls keep the requesting user's identity.
 const searchIndexer = "site:search-index";
+type ActiveEmbedding = {
+  revision: number;
+  generation: number;
+  fingerprint: string;
+};
+type CandidateLease = { operationId: string; leaseToken: string };
+
 export function beginEmbeddingCall(
   db: DB,
   userId: string | null,
   modelId: string,
-  revision: number,
+  active: ActiveEmbedding,
   inputUpper: number,
 ) {
   return reserveCall(
@@ -103,7 +118,75 @@ export function beginEmbeddingCall(
     0,
     undefined,
     undefined,
-    { kind: "embedding", revision },
+    { kind: "embedding", active },
+  );
+}
+
+function staleEmbedding(): never {
+  return fail(409, "向量模型配置已变化", { code: "search_embedding_stale" });
+}
+
+/** Only the active rebuild worker may use a model outside the live slot.
+ * Revalidate inside every reservation transaction and before returning work. */
+export async function candidateEmbeddingModel(db: DB, lease: CandidateLease) {
+  const query = db
+    .selectFrom("ai_hub_embedding_rebuilds")
+    .selectAll()
+    .where("id", "=", lease.operationId)
+    .where("active_key", "=", "system")
+    .where("lease_token", "=", lease.leaseToken)
+    .where("status", "in", ["building", "draining"]);
+  const row = await (
+    db.isTransaction && databaseDriver(db) === "postgres"
+      ? query.forShare()
+      : query
+  ).executeTakeFirst();
+  if (!row?.lease_until || !lease.leaseToken) staleEmbedding();
+  await checkHubAdmin(db, row.actor_id);
+  const settings = await db
+    .selectFrom("search_settings")
+    .select(["endpoint", "index_name", "embedding_model_id"])
+    .where("id", "=", "system")
+    .where("enabled", "=", 1)
+    .where("generation", "=", row.generation)
+    .executeTakeFirst();
+  const { embedding } = await hubBindings(db, ["embedding"]);
+  if (
+    !settings ||
+    embeddingEndpointHash(settings.endpoint, settings.index_name) !==
+      row.endpoint_hash ||
+    embedding?.revision !== row.slot_revision ||
+    (embedding.modelId ?? settings.embedding_model_id) !== row.old_model_id
+  )
+    staleEmbedding();
+  const model = await hubModel(db, row.target_model_id, "embedding");
+  const fingerprint = embeddingFingerprint(model);
+  if (
+    fingerprint !== row.target_fingerprint ||
+    embeddingIndexVersion(fingerprint) !== row.target_version ||
+    embeddingDimensions(model) !== row.dimensions ||
+    !(Date.parse(row.lease_until) > Date.now())
+  )
+    staleEmbedding();
+  return model;
+}
+
+export function beginCandidateEmbeddingCall(
+  db: DB,
+  lease: CandidateLease,
+  modelId: string,
+  inputUpper: number,
+) {
+  return reserveCall(
+    db,
+    searchIndexer,
+    modelId,
+    null,
+    inputUpper,
+    0,
+    undefined,
+    undefined,
+    { kind: "embedding", lease },
   );
 }
 
@@ -147,7 +230,11 @@ async function requireRerankModel(
     .executeTakeFirst();
   const config = await routeModels(db, await aiConfig(db), ["rerank"]);
   const model = rerankModel(config, id);
-  if (!selected || (config.bindings.rerank?.modelId ?? selected.rerank_model_id) !== id || !model)
+  if (
+    !selected ||
+    (config.bindings.rerank?.modelId ?? selected.rerank_model_id) !== id ||
+    !model
+  )
     fail(409, "重排模型配置已变化", { code: "model_config_changed" });
   await requireCapability(db, userId, "ai.rag");
   await requireCapability(
@@ -159,23 +246,46 @@ async function requireRerankModel(
   return { config, model };
 }
 
-async function requireEmbeddingModel(db: DB, id: string, revision: number) {
+type EmbeddingAttempt =
+  | { kind: "embedding"; active: ActiveEmbedding }
+  | { kind: "embedding"; lease: CandidateLease };
+
+async function requireEmbeddingModel(
+  db: DB,
+  id: string,
+  attempt: EmbeddingAttempt,
+  indexing: boolean,
+) {
+  if ("lease" in attempt) {
+    if (!indexing) staleEmbedding();
+    const model = await candidateEmbeddingModel(db, attempt.lease);
+    if (model.id !== id) staleEmbedding();
+    return { model, config: await aiConfig(db) };
+  }
+  if (await (indexing ? writesPaused(db) : readsPaused(db))) staleEmbedding();
+  const { revision, generation, fingerprint } = attempt.active;
   const config = await routeModels(db, await aiConfig(db), ["embedding"]);
   const model = config.models.find((item) => item.id === id);
   const selected = await db
     .selectFrom("search_settings")
-    .select("embedding_model_id")
+    .select(["embedding_model_id", "chunk_index_version"])
     .where("id", "=", "system")
     .where("enabled", "=", 1)
+    .where("generation", "=", generation)
     .executeTakeFirst();
   if (
     !model ||
     config.revision !== revision ||
-    !selected || (config.bindings.embedding?.modelId ?? selected.embedding_model_id) !== id ||
+    !selected ||
+    (config.bindings.embedding?.modelId ?? selected.embedding_model_id) !==
+      id ||
+    runtimeEmbeddingFingerprint(model, selected.chunk_index_version) !==
+      fingerprint ||
+    (selected.chunk_index_version !== null &&
+      selected.chunk_index_version !== embeddingIndexVersion(fingerprint)) ||
     embeddingModelIssue(config, model)
-  ) {
-    fail(409, "向量模型配置已变化", { code: "search_embedding_stale" });
-  }
+  )
+    staleEmbedding();
   return { config, model };
 }
 
@@ -188,9 +298,7 @@ async function reserveCall(
   outputUpper: number,
   imageCount?: number,
   imageSize?: string,
-  search?:
-    | { kind: "embedding"; revision: number }
-    | { kind: "rerank"; purpose: RerankPurpose },
+  search?: EmbeddingAttempt | { kind: "rerank"; purpose: RerankPurpose },
 ) {
   const id = randomUUID();
   return transact(db, async (tx) => {
@@ -199,7 +307,12 @@ async function reserveCall(
       search?.kind === "rerank"
         ? await requireRerankModel(tx, userId, modelId, search.purpose)
         : search?.kind === "embedding"
-          ? await requireEmbeddingModel(tx, modelId, search.revision)
+          ? await requireEmbeddingModel(
+              tx,
+              modelId,
+              search,
+              userId === searchIndexer,
+            )
           : await (
               imageCount === undefined
                 ? requireInferenceModel

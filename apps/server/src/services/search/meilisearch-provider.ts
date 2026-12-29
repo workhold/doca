@@ -10,6 +10,17 @@ import {
   type SearchSourceDescriptor,
   type SearchTombstone,
 } from "@smartdoca/search-host";
+import {
+  embeddingInventory,
+  embeddingSwapState,
+  type EmbeddingReceipt,
+} from "./meilisearch-embedding.js";
+
+export class EmbeddingSwapNotSent extends Error {}
+interface EmbeddingStage {
+  dimensions: number;
+  onTask: (uid: number) => Promise<void>;
+}
 
 export interface MeilisearchConnection {
   readonly endpoint: string;
@@ -43,6 +54,7 @@ export interface MeilisearchSearchProviderOptions<
   ) => Promise<any>;
   readonly waitTask: (config: TConnection, task: any) => Promise<void>;
   readonly dimensions?: () => Promise<number | undefined>;
+  readonly vectorSpace?: () => Promise<string | undefined>;
 }
 
 export interface MeilisearchChunk {
@@ -50,6 +62,7 @@ export interface MeilisearchChunk {
   readonly content_hash?: string;
   readonly acl_hash?: string;
   readonly vector_fingerprint?: string | null;
+  readonly space_id?: string | null;
   readonly parent_key?: string;
   readonly source_kind?: string;
   readonly source_id?: string;
@@ -69,6 +82,7 @@ const chunkFields = [
   "content_hash",
   "acl_hash",
   "vector_fingerprint",
+  "space_id",
   "parent_key",
   "title",
   "heading",
@@ -116,6 +130,7 @@ export class MeilisearchSearchProvider<
   // A configuration change on another replica must never redirect a staged
   // write, swap or cleanup to a different Meilisearch installation.
   readonly #chunkVersions = new Map<string, TConnection>();
+  readonly #embeddingStages = new Map<string, EmbeddingStage>();
   readonly #configuredSources = new Set<string>();
   readonly #physicalOverrides = new Map<string, string>();
   readonly #initializedConfiguredTargets = new Set<string>();
@@ -128,6 +143,60 @@ export class MeilisearchSearchProvider<
 
   constructor(options: MeilisearchSearchProviderOptions<TConnection>) {
     this.#options = options;
+  }
+
+  stageEmbedding(name: string, stage: EmbeddingStage) {
+    if (this.#embeddingStages.has(name) || this.#aliasDescriptors.has(name))
+      throw new Error("Invalid embedding stage");
+    this.#embeddingStages.set(name, stage);
+    return () => {
+      if (this.#embeddingStages.get(name) === stage)
+        this.#embeddingStages.delete(name);
+    };
+  }
+
+  async physicalName(name: string) {
+    return this.#physical(await this.#options.config(), name);
+  }
+
+  async #inventory(
+    name: string,
+    verify?: Parameters<typeof embeddingInventory>[1],
+  ) {
+    const config = await this.#options.config();
+    const path = "/indexes/" + encoded(this.#physical(config, name));
+    return embeddingInventory(
+      (suffix, method, body) =>
+        this.#options.request(config, path + suffix, method, body),
+      verify,
+    );
+  }
+
+  embeddingSnapshot(name: string) {
+    return this.#inventory(name);
+  }
+
+  async embeddingInventory(name: string) {
+    return (await this.embeddingSnapshot(name)).records;
+  }
+
+  async verifyEmbedding(
+    name: string,
+    dimensions: number,
+    expected: ReadonlyMap<string, EmbeddingReceipt>,
+    space: string,
+  ) {
+    await this.#inventory(name, { dimensions, expected, space });
+  }
+
+  async embeddingSwapState(alias: string, staging: string, uid: number | null) {
+    const config = await this.#options.config();
+    return embeddingSwapState(
+      (path) => this.#options.request(config, path),
+      this.#physical(config, alias),
+      this.#physical(config, staging),
+      uid,
+    );
   }
 
   bindAlias(
@@ -285,7 +354,12 @@ export class MeilisearchSearchProvider<
       );
     }
     try {
-      await this.#configureIndex(config, physical, descriptor);
+      await this.#configureIndex(
+        config,
+        physical,
+        descriptor,
+        this.#embeddingStages.get(name)?.dimensions,
+      );
     } catch (error) {
       // createIndex has not returned, so the host cannot clean up this staging index.
       if (!exists && isChunkSource(descriptor))
@@ -320,7 +394,9 @@ export class MeilisearchSearchProvider<
         ),
       );
     } catch (error) {
-      if (!this.#notFound(error)) throw error;
+      // DELETE can return a task even for an already missing index. A failed
+      // poll is safe to ignore only when this same target is confirmed absent.
+      if (await this.#exists(config, physical)) throw error;
     }
     this.#chunkVersions.delete(name);
     this.#metadata.delete(this.#logicalKey(config, name));
@@ -359,6 +435,12 @@ export class MeilisearchSearchProvider<
     const targetDescriptor = this.#metadata.get(
       this.#logicalKey(config, indexName),
     );
+    const stage = this.#embeddingStages.get(indexName);
+    if (
+      stage &&
+      (!isChunkSource(targetDescriptor) || aliasPhysical === indexPhysical)
+    )
+      throw new EmbeddingSwapNotSent("Invalid embedding swap target");
     if (aliasPhysical === indexPhysical) {
       if (targetDescriptor)
         this.#metadata.set(
@@ -370,6 +452,8 @@ export class MeilisearchSearchProvider<
 
     const aliasExists = await this.#exists(config, aliasPhysical);
     if (!aliasExists) {
+      if (stage)
+        throw new EmbeddingSwapNotSent("Missing active embedding index");
       await this.#options.waitTask(
         config,
         await this.#options.request(config, "/indexes", "POST", {
@@ -382,12 +466,15 @@ export class MeilisearchSearchProvider<
       if (!isChunkSource(targetDescriptor))
         await this.#configureIndex(config, aliasPhysical, targetDescriptor);
     }
-    await this.#options.waitTask(
-      config,
-      await this.#options.request(config, "/swap-indexes", "POST", [
-        { indexes: [aliasPhysical, indexPhysical] },
-      ]),
-    );
+    const task = await this.#options.request(config, "/swap-indexes", "POST", [
+      { indexes: [aliasPhysical, indexPhysical] },
+    ]);
+    if (stage) {
+      if (!Number.isSafeInteger(task?.taskUid) || task.taskUid < 0)
+        throw new Error("Invalid embedding swap acknowledgement");
+      await stage.onTask(task.taskUid);
+    }
+    await this.#options.waitTask(config, task);
 
     const previousDescriptor =
       this.#metadata.get(this.#logicalKey(config, alias)) ??
@@ -527,9 +614,14 @@ export class MeilisearchSearchProvider<
       : undefined;
     if (candidates && !candidates.length) return [];
     const ids = candidates ? `id IN ${JSON.stringify(candidates)}` : undefined;
-    const filter = request.filter?.length
-      ? [...request.filter, ...(ids ? [ids] : [])]
-      : ids;
+    const space =
+      vector && this.#chunks(config, indexName)
+        ? await this.#options.vectorSpace?.()
+        : undefined;
+    const filters = [...(request.filter ?? [])];
+    if (space?.startsWith("v3:"))
+      filters.push("space_id = " + JSON.stringify(space));
+    const filter = filters.length ? [...filters, ...(ids ? [ids] : [])] : ids;
     const data = await this.#options.request(
       config,
       `/indexes/${encoded(physical)}/search`,
@@ -824,9 +916,12 @@ export class MeilisearchSearchProvider<
     config: TConnection,
     physical: string,
     descriptor?: SearchSourceDescriptor,
+    candidateDimensions?: number,
   ): Promise<void> {
     const chunks = isChunkSource(descriptor);
-    const dimensions = chunks ? await this.#options.dimensions?.() : undefined;
+    const dimensions = chunks
+      ? (candidateDimensions ?? (await this.#options.dimensions?.()))
+      : undefined;
     if (
       dimensions !== undefined &&
       (!Number.isSafeInteger(dimensions) || dimensions < 1)
@@ -851,6 +946,7 @@ export class MeilisearchSearchProvider<
                 "owner_id",
                 "updated_at_ts",
                 "acl_hash",
+                "space_id",
               ]
             : ["id", "reader_ids"],
           searchableAttributes: ["title", "text"],

@@ -253,10 +253,10 @@ it("checks revisions, excludes running rebuilds and resets only derived state be
   expect(await service.dimensions()).toBe(3);
   expect((await service.refreshStatus()).status).toBe("pending");
   const fp = await service.modelFingerprint();
-  expect(fp).toMatch(/^[0-9a-f]{64}$/);
+  expect(fp).toMatch(/^v3:[0-9a-f]{64}$/);
   await db
     .updateTable("search_settings")
-    .set({ chunk_index_version: "v2-" + fp!.slice(0, 28) })
+    .set({ chunk_index_version: "v3-" + fp!.slice(3, 32) })
     .execute();
   expect((await service.refreshStatus()).status).toBe("ready");
   indexing = true;
@@ -288,9 +288,10 @@ it("batches changed chunks on the host, respects response indices and records on
   });
   expect(requests[0]!.init?.headers).not.toHaveProperty("Authorization");
   expect(vectors.get("one")?.fingerprint).toBe(
-    createHash("sha256")
-      .update((await service.modelFingerprint())! + chunks[0]!.content_hash)
-      .digest("hex"),
+    "v3:" +
+      createHash("sha256")
+        .update((await service.modelFingerprint())! + chunks[0]!.content_hash)
+        .digest("hex"),
   );
   expect(vectors.get("one")?.vector).toEqual([1, 2, 3]);
   expect(vectors.get("two")?.vector).toEqual([1, 2, 4]);
