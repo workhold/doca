@@ -29,7 +29,7 @@ Keep the existing registry, Mastra adapter, scheduler, host pause operations, MC
 
 1. Define a manifest with immutable package identity, contract range, capabilities, endpoint declaration, tool namespaces, model slots, deployment mode, readiness requirements and data-externalization text.
 2. Define a standard single-turn stream with request metadata, progress or text deltas, host-approved tool requests, cited references, terminal result, bounded error and cancellation events.
-3. Add a host adapter that validates manifest and endpoint policy, obtains short-lived Token Hub credentials when needed, translates stream events and fences late callbacks.
+3. Add a host adapter that validates manifest and endpoint policy, obtains short-lived AI Hub credentials when needed, translates stream events and fences late callbacks.
 4. Reuse host handlers for `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read`. Recheck ACL and content hash at read and delivery time.
 5. Test a controlled external endpoint and an optional approved staging assistant. A protocol double proves adapter behavior only and cannot establish deployment readiness.
 

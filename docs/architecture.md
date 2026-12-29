@@ -67,7 +67,7 @@ Search keeps explicit keyword or semantic modes, explicit filters and user-reque
 
 ## CPU model profiles
 
-The documented CPU-first profile uses `BAAI/bge-small-zh-v1.5` for embeddings and `BAAI/bge-reranker-base` for reranking. The quality profile uses `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3`. Profile A is the current smoke-test choice. A model is not considered configured until the selected zq upstream exposes its ID and Doca verifies the protocol, embedding dimension, latency and resource budget.
+The documented CPU-first profile uses `BAAI/bge-small-zh-v1.5` for embeddings and `BAAI/bge-reranker-base` for reranking. The quality profile uses `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3`. Profile A is the current smoke-test choice. For a lightweight local CPU reference service, prefer a pinned Infinity Python v2 release under the MIT license. Do not use an unfixed `latest` tag or a restricted-license variant. Doca depends only on the standard `/embeddings` and `/rerank` interfaces and remains independent of any particular inference engine. A model is not considered configured until the configured compatible model upstream or inference service exposes its ID and Doca verifies the protocol, embedding dimension, latency and resource budget.
 
 ## Current limits and acceptance
 

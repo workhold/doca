@@ -20,7 +20,7 @@ The implementation must define and test the following before activation:
 
 1. A manifest and package trust rule that can reject unsupported SDK ranges, signatures, capabilities and endpoint declarations without importing package code.
 2. A standard one-turn streaming protocol with bounded event types, request identity, cancellation and cited references.
-3. A host adapter that obtains short-lived Token Hub credentials, applies an endpoint allowlist and never exposes raw database connections, Doca leases or bearer tokens.
+3. A host adapter that obtains short-lived AI Hub credentials, applies an endpoint allowlist and never exposes raw database connections, Doca leases or bearer tokens.
 4. A tool gateway limited to `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read`, with discovery and invocation using one policy.
 5. Readiness, rollback, disable generation, two-instance revision coordination and member store filtering.
 
@@ -35,7 +35,7 @@ The earlier SDD 111 draft proposed a hosted local Codex process, App Server or C
 - External assistant package trust and distribution policy
 - Exact stream schema and protocol versioning
 - Endpoint and egress allowlist semantics
-- Token Hub credential scope and expiry
+- AI Hub credential scope and expiry
 - Persisted team policy and binding compatibility
 - Supported isolation and deployment requirements
 

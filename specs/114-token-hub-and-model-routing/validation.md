@@ -1,4 +1,4 @@
-# Validation: Doca Token Hub and model routing
+# Validation: Doca AI Hub and model routing
 
 **Spec**: [SDD 114](spec.md)
 **Result**: pending
@@ -9,7 +9,7 @@ Documentation-only planning on Doca `ce7ec0fc`, 2026-12-28. No source code, data
 
 ## CPU profile smoke record
 
-Profile A is the active test choice. Profile B is a documented comparison only. No model has been enabled by this document. The target zq upstream must first return the profile IDs and pass protocol probes. Raw measurements belong under `artifacts/verification/114-token-hub-and-model-routing/`.
+Profile A is the active test choice. Profile B is a documented comparison only. No model has been enabled by this document. The configured compatible model upstream or inference service must first return the profile IDs and pass protocol probes. Raw measurements belong under `artifacts/verification/114-token-hub-and-model-routing/`.
 
 ## Acceptance results
 

@@ -67,7 +67,7 @@ Doca 宿主继续负责模型路由、成员身份、资源 ACL、用量事实�
 
 ## CPU 模型配置档
 
-文档中的 CPU 轻量档使用 `BAAI/bge-small-zh-v1.5` 生成向量，使用 `BAAI/bge-reranker-base` 重排。效果档使用 `BAAI/bge-m3` 和 `BAAI/bge-reranker-v2-m3`。当前冒烟测试选择方案 A。只有 zq 上游提供对应模型 ID，且 Doca 完成协议、向量维度、延迟和资源预算检测后，模型才算配置成功。
+文档中的 CPU 轻量档使用 `BAAI/bge-small-zh-v1.5` 生成向量，使用 `BAAI/bge-reranker-base` 重排。效果档使用 `BAAI/bge-m3` 和 `BAAI/bge-reranker-v2-m3`。当前冒烟测试选择方案 A。轻量本地 CPU 推理参考服务优先使用锁定版本的 Infinity Python v2，并采用 MIT 许可版本，不使用未固定的 `latest` 标签或受限许可版本。Doca 只依赖标准 `/embeddings` 和 `/rerank` 接口，不绑定特定推理引擎。只有配置的兼容模型上游或推理服务提供对应模型 ID，且 Doca 完成协议、向量维度、延迟和资源预算检测后，模型才算配置成功。
 
 ## 当前限制与验收
 

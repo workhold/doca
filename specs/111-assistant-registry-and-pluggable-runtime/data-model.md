@@ -32,7 +32,7 @@ The host validates shape, signature or trusted source, SDK range, endpoint allow
 
 ### Site policy
 
-A future versioned administrator policy records enabled assistant package IDs, the selected team default, a revision, disable generation and readiness snapshot. It contains references to host-managed credentials or Token Hub slots, never raw secrets. A failed readiness check leaves the previous policy unchanged. A stale revision conflicts. Only administrators can write it.
+A future versioned administrator policy records enabled assistant package IDs, the selected team default, a revision, disable generation and readiness snapshot. It contains references to host-managed credentials or AI Hub slots, never raw secrets. A failed readiness check leaves the previous policy unchanged. A stale revision conflicts. Only administrators can write it.
 
 ### Session and job binding
 

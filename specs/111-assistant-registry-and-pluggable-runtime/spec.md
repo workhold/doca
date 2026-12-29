@@ -11,7 +11,7 @@ Doca keeps Mastra as the official default assistant. A site administrator may la
 
 A third-party assistant is an application-store plugin that declares an immutable manifest, supported runtime contract, capabilities, tool namespaces, model requirements, external endpoint and readiness checks. The host communicates through a standard external streaming single-turn protocol. The host owns actor identity, resource authorization, tool gateway, cancellation, revocation fencing, citation verification, audit and usage facts.
 
-The allowed assistant tools are `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read`, each with explicit host-side authorization. The external assistant cannot import Doca source, access the database, receive a bearer token, or choose a broader scope from model output. When a site model is reused, the runtime obtains a short-lived restricted credential through the future Token Hub contract in [SDD 114](../114-token-hub-and-model-routing/spec.md).
+The allowed assistant tools are `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read`, each with explicit host-side authorization. The external assistant cannot import Doca source, access the database, receive a bearer token, or choose a broader scope from model output. When a site model is reused, the runtime obtains a short-lived restricted credential through the future AI Hub contract in [SDD 114](../114-token-hub-and-model-routing/spec.md).
 
 Personal application-store entries do not include assistant replacement. Members and external agents use the standard [MCP service](../../docs/mcp.md) and its explicit grants. The existing PR A Mastra lifecycle, registry, memory, delivery and MCP separation remain in scope and remain the current implementation baseline.
 
@@ -60,13 +60,13 @@ A member's external agent uses a manually granted MCP service. The application s
 
 The current [AI runtime contract](../../docs/ai-runtime-contract.md) is the source for the implemented Mastra boundary and PR A exports. Future work adds a host-owned `ExternalAssistantRuntime` adapter and application-store trust contract. The adapter translates the standard external stream into host-owned events and never hands raw database, credentials, leases or authorization handles to the external assistant.
 
-Doca owns identity, ACLs, tool policy, model admission, Token Hub credentials, usage facts, job leases, cancellation, citation validation, audit and final delivery. The third-party plugin owns its remote assistant implementation and receives only the protocol data admitted by the host. The application store owns package distribution metadata, while the host validates signatures, SDK range, endpoint policy and readiness before activation.
+Doca owns identity, ACLs, tool policy, model admission, AI Hub credentials, usage facts, job leases, cancellation, citation validation, audit and final delivery. The third-party plugin owns its remote assistant implementation and receives only the protocol data admitted by the host. The application store owns package distribution metadata, while the host validates signatures, SDK range, endpoint policy and readiness before activation.
 
 No editor package is involved. No new public SDK export is claimed in this revision. Any exported runtime or store interface must update the plugin and AI contracts in the same implementation PR.
 
 ## Compatibility decision
 
-**Proposed, awaiting separate agreement.** The affected formats include assistant manifests, administrator selection, session and job runtime bindings, stream checkpoints, package archives and any Token Hub credential reference. Before implementation changes persisted settings or resumes an old job under a new runtime, the owner must approve affected versions, reject/retain/convert behavior, preservation, validation, mixed-worker handling, backup and recovery. This document does not grant that approval.
+**Proposed, awaiting separate agreement.** The affected formats include assistant manifests, administrator selection, session and job runtime bindings, stream checkpoints, package archives and any AI Hub credential reference. Before implementation changes persisted settings or resumes an old job under a new runtime, the owner must approve affected versions, reject/retain/convert behavior, preservation, validation, mixed-worker handling, backup and recovery. This document does not grant that approval.
 
 ## Review guide
 

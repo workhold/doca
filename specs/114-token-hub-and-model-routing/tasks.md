@@ -1,4 +1,4 @@
-# Tasks: Doca Token Hub and model routing
+# Tasks: Doca AI Hub and model routing
 
 **Spec**: [SDD 114](spec.md) · [Plan](plan.md) · [Validation](validation.md)
 
@@ -12,9 +12,9 @@ All tasks are proposed. This documentation-only change does not mark implementat
 
 ## CPU profile smoke
 
-- [ ] T004A Verify zq exposes the Profile A model IDs and standard `/v1/embeddings` and `/rerank` responses. Record the actual embedding dimension and reject unknown IDs. AC-003, AC-004, AC-006.
+- [ ] T004A Verify the configured compatible model upstream or inference service exposes the Profile A model IDs and standard `/embeddings` and `/rerank` responses. Record the actual embedding dimension and reject unknown IDs. AC-003, AC-004, AC-006.
 - [ ] T004B Run Profile A on the sanitized corpus and record cold/warm latency, peak resident memory, concurrency and rerank timeout rate. AC-005, AC-006, AC-009.
-- [ ] T004C Compare Profile B on the same corpus only after zq exposes both models. Keep it disabled in the test site unless its measured budget is accepted. AC-004, AC-007, AC-008.
+- [ ] T004C Compare Profile B on the same corpus only after the configured compatible model upstream or inference service exposes both models. Keep it disabled in the test site unless its measured budget is accepted. AC-004, AC-007, AC-008.
 
 ## Catalog and direct routing
 
