@@ -100,7 +100,33 @@ Doca는 데이터베이스만으로도 시작하고 키워드를 검색할 수 �
 
 1. **서비스 자격 증명**에서 정확한 HTTP(S) 출처를 `search.allowedOrigins`에 추가하고 서비스 키를 `search.apiKey`에 저장하세요. URL에서 경로, 자격 증명, 쿼리와 프래그먼트를 제외하세요.
 2. **검색**에서 `endpoint`를 같은 출처로 지정하고 전용 `indexName`을 설정한 후 검색을 켜세요. 키에 색인 관리와 교체, 작업 조회 권한을 부여하세요. Doca는 별도 임시 색인을 만들어 `userProvided`, `distinct`, `hybrid`, `/similar`를 검사한 뒤 삭제합니다.
-3. 기능 검사 결과와 색인 진행 상황을 확인하세요. 의미 검색을 사용하려면 업그레이드 후 임베딩 모델을 다시 선택하고 벡터 동기화가 끝날 때까지 기다리세요. 재정렬, 본문 검색 또는 요약을 켜기 전에 [검색 API](api.ko.md)에서 어떤 검색어와 조각이 외부로 전송되는지 확인하세요.
+3. 기능 검사 결과와 색인 진행 상황을 확인하세요. 의미 검색을 사용하려면 현재 사용 중인 임베딩 모델을 확인하고 벡터 동기화가 끝날 때까지 기다리세요. 재정렬, 본문 검색 또는 요약을 켜기 전에 [검색 API](api.ko.md)에서 어떤 검색어와 조각이 외부로 전송되는지 확인하세요.
+
+## Doca AI Hub
+
+Doca AI Hub가 포함된 동일 버전의 서버와 웹 클라이언트를 사용하세요. 배포 파일의 이미지 태그가 해당 버전인지 확인하세요. 업그레이드 전에 데이터베이스, 파일, 설정, 기존 `DOCA_CREDENTIAL_MASTER_KEY` 및 검색 색인을 함께 백업하세요. Meilisearch, Infinity, 모델 게이트웨이는 필요에 따라 별도로 배포하세요.
+
+공급자 프리셋의 HTTPS 출처에 직접 연결할 때는 추가 허용 설정이 필요 없습니다. 게이트웨이나 사용자 지정 주소를 사용할 때는 모든 Doca 호스트에서 정확한 HTTP(S) 출처를 허용하세요. 여러 값은 쉼표로 구분하고 출처에 경로, 자격 증명, 쿼리, 프래그먼트를 포함하지 마세요. 표준 `/v1`에는 첫 번째 설정만 필요합니다. 리버스 프록시에서 `/edge/v1`을 사용하는 경우 두 번째 설정에 전체 기본 URL도 추가하고 Hub의 API 접두사에 `/edge/v1`을 입력하세요. 신뢰할 수 있는 네트워크 외부에서는 HTTPS를 사용하고 추론 경로만 허용하세요. Hub는 비공개 관리 경로와 리디렉션을 거부합니다.
+
+```dotenv
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+Linux 기본 설치에서는 `/etc/doca/doca.env`에 변수를 추가하고 `doca.service`를 다시 시작하세요. 소스의 Compose 파일, 오프라인 배포 패키지 또는 `compose.yaml`로 저장한 단일 YAML을 사용하는 경우 `.env`에 값을 작성한 후 컨테이너에 명시적으로 전달해야 합니다. 다음 재정의 설정을 `hub.yaml`로 저장하세요.
+
+```yaml
+services:
+  doca:
+    environment:
+      DOCA_AI_HUB_ALLOWED_ORIGINS: "${DOCA_AI_HUB_ALLOWED_ORIGINS}"
+      DOCA_AI_HUB_GATEWAY_BASES: "${DOCA_AI_HUB_GATEWAY_BASES:-}"
+```
+
+`docker compose -f compose.yaml -f hub.yaml config --quiet`로 설정을 확인하세요. Doca 컨테이너를 다시 만들 때도 두 파일을 함께 사용하세요. 모델 키는 예제 파일에 적지 말고 Hub에서 입력하세요.
+
+1. **관리자 → AI → Doca AI Hub**에서 직접 연결 또는 게이트웨이 모델을 추가하세요. 모델 검색은 ID를 가져오기 위해 게이트웨이에 키를 전송합니다. 저장만 하면 할당은 바뀌지 않습니다. 샘플 데이터로 각 기능을 테스트하고 수신처, 전송 내용 및 예상 비용을 확인한 후 모델을 할당하세요.
+2. 벡터 공간을 변경할 때는 색인 대상 텍스트를 다시 처리하도록 별도로 승인해야 합니다. **벡터 색인 재구축**에서 진행 상황을 확인할 수 있으며 전환 전에는 취소할 수 있습니다. **전환 미확인**(`ambiguous`) 상태에서는 두 색인을 모두 유지하고 키워드 검색을 사용하면서 원래 Meilisearch 작업 기록에 대한 접근을 복구하세요. 수동으로 다시 교체하지 마세요. 완료 후 의미 검색 결과와 백업을 확인하고 **이전 색인 삭제**를 승인하세요. [복구 절차](ai-runtime-contract.md#embedding-replacement-and-recovery)를 참조하세요.
 
 ## 서버 버전 확인
 

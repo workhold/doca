@@ -107,11 +107,36 @@ SQLite、上传文件和 AI 数据库保存在 `doca_data` 卷。首次启动时
 ## 可选的 Meilisearch 服务
 
 Doca 可以仅依靠数据库启动并进行关键词搜索。如需片段检索，请在 Doca 服务器或容器可访问的内网中单独安装[官方发布的 Meilisearch](https://github.com/meilisearch/meilisearch/releases)。Doca 要求版本至少为 1.10，并在运行时检测实际能力。本地测试使用 1.59.0。
-外部模型网关遵循相同边界。它们是由管理员配置的独立上游服务，官方 Compose 文件和部署包不会安装、启动或管理网关进程。
 
 1. 在「服务凭据」中将准确的 HTTP(S) 来源加入 `search.allowedOrigins`，在 `search.apiKey` 中保存服务密钥。地址中不要包含路径、凭据、查询参数或片段。
 2. 在「搜索与发现」中将 `endpoint` 设为同一来源，设置专用索引名称 `indexName` 后启用搜索。密钥需允许管理和交换索引、读取任务状态。Doca 会创建并删除独立的临时索引，验证 `userProvided`、`distinct`、`hybrid` 和 `/similar`。
-3. 查看能力检测结果和建索引进度。使用语义搜索时，升级后需重新选择向量模型并等待向量同步完成。开启重排、检索或总结前，请先查阅[搜索接口](api.zh-CN.md)，确认哪些查询词和片段会外发。
+3. 查看能力检测结果和建索引进度。使用语义搜索时，请核对当前生效的向量模型并等待向量同步完成。开启重排、检索或总结前，请先查阅[搜索接口](api.zh-CN.md)，确认哪些查询词和片段会外发。
+
+## Doca AI Hub
+
+请使用包含 Doca AI Hub 的配套服务端和 Web 版本，核对部署文件中的镜像标签是否对应该版本。升级前，一并备份数据库、文件、配置、原有的 `DOCA_CREDENTIAL_MASTER_KEY` 和搜索索引。Meilisearch、Infinity 和模型网关均按需独立部署。
+
+直连供应商预设的 HTTPS 来源无需额外放行。使用网关或自定义地址时，在每台 Doca 主机上列出准确的 HTTP(S) 来源。多个值用逗号分隔，来源中不要带路径、凭据、查询参数或片段。网关使用标准前缀 `/v1` 时只需第一项。若反向代理使用 `/edge/v1`，还要在第二项写入完整的基础地址，并在 Hub 中单独填写接口前缀 `/edge/v1`。跨越可信网络边界时使用 HTTPS。只放行推理接口。Hub 会拒绝私有管理路径和重定向。
+
+```dotenv
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+Linux 原生安装时，将变量写入 `/etc/doca/doca.env`，然后重启 `doca.service`。使用源码 Compose、离线部署包或另存为 `compose.yaml` 的单文件 YAML 时，将变量写入 `.env` 后，还需显式传给容器。可将以下覆盖配置保存为 `hub.yaml`。
+
+```yaml
+services:
+  doca:
+    environment:
+      DOCA_AI_HUB_ALLOWED_ORIGINS: "${DOCA_AI_HUB_ALLOWED_ORIGINS}"
+      DOCA_AI_HUB_GATEWAY_BASES: "${DOCA_AI_HUB_GATEWAY_BASES:-}"
+```
+
+运行 `docker compose -f compose.yaml -f hub.yaml config --quiet` 检查配置。重建 Doca 容器时也要同时使用这两个文件。模型密钥在 Hub 中录入，请勿写入示例文件。
+
+1. 进入「管理中心 → AI 能力 → Doca AI Hub」，添加直连或网关模型。发现模型时会将密钥发给网关以读取模型 ID。保存只会新增目录条目。用样例数据测试所需能力，核对接收方、外发内容和可能的费用，再确认绑定。
+2. 切换向量空间需单独确认重新处理索引文本。可在「向量索引重建」中查看进度，切换前可取消。若显示「切换结果待核实」（`ambiguous`），请保留两个索引，使用关键词搜索，恢复对原 Meilisearch 实例及任务历史的访问。切勿手动重复交换。完成后先核对语义检索结果和备份，再确认「清理旧索引」。详见[恢复说明](ai-runtime-contract.md#embedding-replacement-and-recovery)。
 
 ## 服务端版本检查
 

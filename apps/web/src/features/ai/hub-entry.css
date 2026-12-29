@@ -1,0 +1,53 @@
+.ai-hub-entry fieldset {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.ai-hub-entry fieldset legend {
+  font-size: 13px;
+  padding: 0;
+  margin-bottom: 7px;
+}
+.ai-hub-entry label,
+.ai-hub-entry .hub-entry-auth {
+  min-width: 0;
+  margin: 0;
+}
+.ai-hub-entry .ant-select,
+.ai-hub-entry input[type="number"] {
+  width: 100%;
+  max-width: 100%;
+}
+.ai-hub-entry .hub-entry-auth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.ai-hub-entry .hub-entry-auth label {
+  flex: 1 1 180px;
+  flex-direction: column;
+  align-items: stretch;
+}
+.ai-hub-entry .hub-entry-advanced summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.ai-hub-entry footer {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ai-hub-entry footer small {
+  flex: 1 1 170px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ai-hub-entry footer small {
+    flex-basis: 100%;
+  }
+}

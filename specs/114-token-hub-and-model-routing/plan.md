@@ -18,7 +18,7 @@ The first implementation is based on `6ae54ac8` (#331). T003–T006 cover host-o
 ## Constitution check
 
 - `full` is required because this work crosses credentials, persisted settings, public or internal service contracts, AI authorization and deployment boundaries.
-- The current administrator HTTP contract describes the implemented subset. Discovery is in T008. UI and rollout remain future work.
+- The administrator HTTP contract includes discovery and online embedding replacement. T012 consumes the existing endpoints. T013 and T014 cover local verification and operator guidance. Deployment is a separate decision.
 - The owner approved all eight T002 decisions, including the base-path and search-summary clarifications recorded in the spec.
 - No editor package is changed. Doca owns routing, authorization, storage, transport, host chrome and usage policy.
 - No generated verification output belongs in tracked files. Future runs use `artifacts/verification/114-token-hub-and-model-routing/`.
@@ -67,7 +67,11 @@ T010–T011 use the existing SearchHost version naming, rebuild callback and ret
 2. **Direct slot routing**. Move existing direct model callers behind the host resolver without changing their behavior.
 3. **Gateway upstreams**. Add one standard adapter and controlled tests for discovery, chat, embeddings and rerank. Add additional presets without private APIs.
 4. **Vector and index lifecycle**. Add fingerprint persistence and rebuild or alias workflows only after compatibility approval.
-5. **UI, audit and rollout**. Add administrator controls, externalization notices, usage views and release verification.
+5. **UI, audit and rollout**. Add administrator controls and externalization notices. Verify the existing usage ledger and document the release boundary.
+
+### Administrator work in T012–T014
+
+Use the existing AI administrator settings tabs and shared dialogs. Load Hub catalog, local diagnostics and operation status only for the Hub view. Match capability declarations before binding. Scope confirmations to a selected model and revision. Refresh state after writes without silently replaying a failed operation. Poll unfinished rebuilds, stop polling on unmount and refresh the binding after publication. Verify narrow layouts and language changes with isolated services and local fixtures. Document which setup paths were rendered, exercised locally or left unexecuted.
 
 ## Acceptance mapping
 
@@ -78,7 +82,8 @@ T010–T011 use the existing SearchHost version naming, rebuild callback and ret
 | AC-005, AC-009 | Host authorization, metering and externalization | Existing AI, search and RAG tests plus audit assertions |
 | AC-007–008, AC-013–015 | Vector fingerprint and cutover | Identity and rotation, live swaps, cancellation, lost acknowledgments, retained index guards, database recovery and concurrent hosts |
 | AC-010–011 | Revision coordination and deployment boundaries | Two-instance test and deployment documentation check |
-| AC-012 | Release verification | SQLite, PostgreSQL 17/18, provider doubles and approved staging gateway |
+| AC-016–018 | Administrator flows and operator guidance | Web interaction tests, browser smoke, eight languages and the installation matrix |
+| AC-012 | Release verification | SQLite, PostgreSQL 17/18 and controlled HTTP upstreams. Record any outstanding live interoperability checks separately. |
 
 ## Validation and recovery
 

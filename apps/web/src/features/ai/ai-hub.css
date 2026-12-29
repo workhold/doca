@@ -1,0 +1,165 @@
+.ai-hub {
+  container-type: inline-size;
+  font-size: 14px;
+  padding-bottom: 20px;
+}
+.ai-management-heading:has(+ .settings-tabs-column + .ai-hub) {
+  margin-bottom: 16px;
+}
+.ai-hub > .ai-section-heading:first-child {
+  margin-top: 4px;
+}
+.ai-hub .ai-section-heading > .hub-actions {
+  flex: 0 1 auto;
+}
+.hub-probe[aria-disabled="true"],
+.hub-discover[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.65;
+}
+.hub-list {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.hub-actions,
+.hub-row,
+.hub-task,
+.hub-test {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.hub-row {
+  padding: 14px 16px;
+  gap: 16px;
+}
+.hub-row + .hub-row {
+  border-top: 1px solid var(--line);
+}
+.hub-task {
+  width: min(30%, 220px);
+  flex-wrap: nowrap;
+  overflow-wrap: anywhere;
+}
+.hub-task svg,
+.hub-row > svg {
+  flex-shrink: 0;
+  color: light-dark(#7953ad, var(--doca-dark-purple, #c2a8ff));
+}
+.hub-info,
+.hub-endpoint {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.hub-info small,
+.hub-info span,
+.hub-endpoint small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.hub-info strong,
+.hub-task strong {
+  font-weight: 550;
+}
+.hub-row button,
+.hub-actions button,
+.hub-assign-dialog footer button,
+.hub-confirm-dialog footer button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hub-info .hub-alert,
+.hub-test [role="alert"],
+.hub-warning,
+.hub-clear,
+.hub-cleanup {
+  color: light-dark(#9a4a15, #ffc481);
+}
+.hub-warning,
+.hub-success,
+.hub-endpoint {
+  font-size: 13px;
+  padding: 12px 14px;
+  line-height: 1.55;
+  border-radius: 9px;
+  background: light-dark(#fcf4e8, #382f26);
+  margin: 8px 0;
+}
+.ai-hub > .hub-warning {
+  margin-bottom: 16px;
+}
+.hub-endpoint {
+  background: light-dark(#f7f7fa, var(--doca-dark-raised, #22252a));
+}
+.hub-success,
+.hub-test [role="status"] {
+  color: light-dark(#246c4a, #7bd3a5);
+}
+.hub-success {
+  background: light-dark(#ecf7f0, #1b352a);
+}
+.hub-assign-dialog .modal-body,
+.hub-confirm-dialog .modal-body {
+  overflow-wrap: anywhere;
+}
+.hub-assign-dialog .ant-select {
+  width: 100%;
+  min-width: 0;
+}
+.hub-assign-dialog label {
+  min-width: 0;
+}
+.hub-assign-dialog .modal-body .hub-consent {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: row;
+  gap: 9px;
+  line-height: 1.5;
+}
+.hub-assign-dialog .hub-consent input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 2px 0 0;
+}
+.hub-assign-dialog footer,
+.hub-confirm-dialog footer {
+  flex-wrap: wrap;
+}
+.hub-assign-dialog .hub-clear {
+  margin-right: auto;
+}
+.hub-test {
+  font-size: 13px;
+  margin: 14px 0 6px;
+}
+@container (max-width:550px) {
+  .hub-row {
+    padding: 12px;
+    gap: 9px;
+  }
+  .hub-task {
+    width: 100%;
+  }
+  .hub-info {
+    flex-basis: 50%;
+  }
+  .hub-info small,
+  .hub-info span {
+    font-size: 12px;
+  }
+  .hub-actions {
+    gap: 6px;
+  }
+  .hub-actions button {
+    font-size: 13px;
+  }
+  .hub-row > button {
+    margin-left: auto;
+  }
+}

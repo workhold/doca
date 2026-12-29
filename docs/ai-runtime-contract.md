@@ -99,6 +99,10 @@ The assistant runtime phase leaves job and memory formats unchanged. The indepen
 
 [SDD 114](../specs/114-token-hub-and-model-routing/spec.md) T003–T011 add a host-only HTTP surface under `/api/v1/admin/ai/hub`. Use the existing administrator session and same-origin request rules. The [routes](../apps/server/src/routes/ai-hub.ts) and [strict catalog schema](../packages/core/src/modules/ai/hub.ts) define the wire fields. The plugin SDK, MCP grants and assistant runtime registry are unchanged.
 
+The [Web administrator view](../apps/web/src/features/ai/ai-hub.tsx) uses this contract in Admin → AI → Doca AI Hub. Opening the tab reads the catalog, local diagnostics and recent rebuilds. Discovery, metadata refresh, testing and assignment require separate actions. Discovery returns IDs, so administrators still select capabilities and supply a key for each new entry. Changing the endpoint clears the typed key. The interface shows local status and safe error messages without displaying credentials or upstream error bodies.
+
+Assignment consent covers one selected model and capability. Changing the selection resets it. A stale write requires a configuration refresh and fresh confirmation. Incompatible vectors require an additional rebuild confirmation. The view polls unfinished operations and offers cleanup for confirmed, completed operations with a retained index when no operation is active. The view lists the latest 100 operations. For older ones, keep the operation ID and check its status with the individual endpoint before requesting cleanup. See [operator settings](deployment.md#doca-ai-hub) and [pending release notes](releases/pending-ai-hub.md).
+
 | Method and suffix | Input | Result |
 | --- | --- | --- |
 | GET root | None | Provider and gateway presets, metadata, configured models and five slot bindings. Initial bindings have a null model ID and revision zero. |

@@ -1,3 +1,4 @@
+import { aiHubCatalogs } from "./ai-hub.js";
 import { en, type MessageKey } from "./en";
 import { zh } from "./zh";
 import { desktopCatalogs } from "./desktop";
@@ -12,10 +13,10 @@ import { localeMessages, type Locale } from "../locales";
 export const catalogs = {
   en,
   zh,
-  "zh-Hant": { ...zhHant, ...desktopCatalogs["zh-Hant"], ...localeMessages },
-  ja: { ...ja, ...desktopCatalogs.ja, ...localeMessages },
-  fr: { ...fr, ...desktopCatalogs.fr, ...localeMessages },
-  ko: { ...ko, ...desktopCatalogs.ko, ...localeMessages },
-  es: { ...es, ...desktopCatalogs.es, ...localeMessages },
-  ru: { ...ru, ...desktopCatalogs.ru, ...localeMessages },
+  "zh-Hant": { ...zhHant, ...aiHubCatalogs["zh-Hant"], ...desktopCatalogs["zh-Hant"], ...localeMessages },
+  ja: { ...ja, ...aiHubCatalogs.ja, ...desktopCatalogs.ja, ...localeMessages },
+  fr: { ...fr, ...aiHubCatalogs.fr, ...desktopCatalogs.fr, ...localeMessages },
+  ko: { ...ko, ...aiHubCatalogs.ko, ...desktopCatalogs.ko, ...localeMessages },
+  es: { ...es, ...aiHubCatalogs.es, ...desktopCatalogs.es, ...localeMessages },
+  ru: { ...ru, ...aiHubCatalogs.ru, ...desktopCatalogs.ru, ...localeMessages },
 } satisfies Record<Locale, Readonly<Record<MessageKey, string>>>;

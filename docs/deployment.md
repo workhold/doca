@@ -109,11 +109,36 @@ SQLite, uploaded files, and the AI database are stored in the `doca_data` volume
 ## Optional Meilisearch service
 
 Doca can start and search by keyword using its database alone. For passage retrieval, install [Meilisearch](https://github.com/meilisearch/meilisearch/releases) separately on a private network reachable from the Doca server or container. Doca checks for version 1.10 or later and tests features at runtime. Local tests used 1.59.0.
-External model gateways follow the same boundary. They are independent upstream services configured by an administrator. The official Compose files and deployment bundle do not install, start or manage a gateway process.
 
 1. In **Service credentials**, add the exact HTTP(S) origin to `search.allowedOrigins` and save the service key in `search.apiKey`. Omit paths, credentials, queries and fragments from the URL.
 2. In **Search**, set `endpoint` to that origin and choose a dedicated `indexName` before enabling search. Allow index management, swaps and task reads. Doca creates and deletes a temporary index to test `userProvided`, `distinct`, `hybrid` and `/similar`.
-3. Check capabilities and indexing progress. For semantic search, select an embedding model again after upgrading and wait for vectors to sync. Check the [search API](api.md) for which queries and passages leave the server before enabling reranking, retrieval or summaries.
+3. Check capabilities and indexing progress. For semantic search, check the active embedding model and wait for vectors to sync. Check the [search API](api.md) for which queries and passages leave the server before enabling reranking, retrieval or summaries.
+
+## Doca AI Hub
+
+Use matching server and Web builds that include Doca AI Hub. Check the actual build behind the image tag in your deployment file. Before upgrading, back up the databases, files, configuration, original `DOCA_CREDENTIAL_MASTER_KEY` and search indexes together. Doca leaves Meilisearch, Infinity and model gateways to separate services.
+
+Direct connections to a provider’s preset HTTPS origin need no extra permission. For every gateway or custom endpoint, list its exact HTTP(S) origin on every Doca host. Separate multiple entries with commas. Omit paths, credentials, queries and fragments. A gateway using `/v1` needs only the first setting below. A reverse proxy exposing `/edge/v1` also requires the second setting with the full base URL. Enter `/edge/v1` separately as the API prefix in the Hub. Use HTTPS outside a trusted network. Only allow inference routes. The Hub rejects private management paths and redirects.
+
+```dotenv
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+For native Linux, add these variables to `/etc/doca/doca.env` and restart `doca.service`. For source Compose, the offline bundle or a standalone YAML saved as `compose.yaml`, put the values in `.env` and explicitly pass them to the container. Save this override as `hub.yaml`.
+
+```yaml
+services:
+  doca:
+    environment:
+      DOCA_AI_HUB_ALLOWED_ORIGINS: "${DOCA_AI_HUB_ALLOWED_ORIGINS}"
+      DOCA_AI_HUB_GATEWAY_BASES: "${DOCA_AI_HUB_GATEWAY_BASES:-}"
+```
+
+Check with `docker compose -f compose.yaml -f hub.yaml config --quiet`. Use the same two files when recreating the Doca container. Keep model keys out of these examples and enter them in the Hub.
+
+1. Open **Admin → AI → Doca AI Hub**. Save a direct or gateway model. Discovery sends the key to the gateway for model IDs. Saving leaves assignments unchanged. Test each capability with sample data, then review the destination, data sent and possible charges before confirming the assignment.
+2. Changing vector spaces requires separate approval to reprocess indexed text. Follow **Embedding rebuilds**. You can cancel before the switch. If the state is **Switch unconfirmed** (`ambiguous`), keep both indexes, use keyword search and restore access to the original Meilisearch task history. Never repeat the swap manually. After completion, check semantic results and backups before confirming **Delete previous index**. See [recovery details](ai-runtime-contract.md#embedding-replacement-and-recovery).
 
 ## Server release checks
 

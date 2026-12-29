@@ -5,7 +5,7 @@
 
 ## Scope
 
-The original planning and CPU measurements predate the host implementation. T003–T006 are based on `6ae54ac8` (#331). Per-run logs stay under `artifacts/verification/114-token-hub-and-model-routing/`.
+T003–T014 have locally verified results below. The overall record stays partial because the conditional Profile B benchmark (T004C) has not run. The original planning and CPU measurements predate the host implementation. T003–T006 are based on `6ae54ac8` (#331). Per-run logs stay under `artifacts/verification/114-token-hub-and-model-routing/`.
 
 ## CPU profile smoke record
 
@@ -186,3 +186,46 @@ The embedding upstream was a controlled HTTP transport with synthetic vectors. T
 - `pnpm check` passed with Node 24.22.3, pnpm 11.25.0 and WeasyPrint 70.0. The main suite passed 4,272 and skipped 20. DSH passed 337 and skipped five HTTP contract tests. An additional `pnpm typecheck` on the final source passed.
 - `pnpm exec vitest run tests/ai-hub*.test.ts tests/embedding-rebuild-guards.test.ts tests/meilisearch-embedding*.test.ts tests/search-embeddings.test.ts tests/search-chunk-sync.test.ts tests/knowledge-similar.test.ts tests/schema-reconciliation*.test.ts --maxWorkers=1` used `TEST_DOCA_CHUNK_MEILI` and `DOCA_TEST_MEILISEARCH_URL` for the isolated engine. SQLite passed 115 and skipped three PostgreSQL-only tests. With `DOCA_TEST_POSTGRES`, PostgreSQL 17 and 18 each passed all 118. The targeted results overlap the main suite.
 - `pnpm sdd:check`, `pnpm docs:check`, `pnpm test:sdd` (13), `pnpm test:docs` (6), `pnpm docs:build` (874 editions) and whitespace checks passed.
+
+## T012–T014 administrator UI and installation matrix
+
+This run uses #334 (`c5e13f3c`) plus the administrator UI on macOS arm64, Node 24.22.3 and pnpm 11.25.0. Paths below are relative to the ignored directory `artifacts/verification/114-token-hub-and-model-routing/admin/`. The host HTTP, storage and authorization contracts are unchanged. T004C remains a separate conditional CPU comparison. No site or external model was configured.
+
+### Administrator controls · AC-004, AC-009, AC-010, AC-016, AC-017
+
+- The [entry tests](../../tests/ai-hub-entry-ui.test.ts) and [administrator tests](../../tests/ai-hub-admin-ui.test.ts) exercise one-way key input, switching endpoints, transient and stored discovery, snapshot refresh, probe failures, consent, revision conflicts, publication, polling and explicit cancellation and cleanup. With the i18n and rerank UI suites, all 43 tests passed (`ui-final.log`).
+- The first interaction tests failed against the missing view. Later tests reproduced a delayed metadata conflict discarding an unrelated draft and the risk of reading an old assignment before a completed swap. The catalog now handles its conflict locally. The UI reads operation history before bindings, then re-reads bindings when a running job finishes. A probe also lost keyboard focus while busy. After the fix, Escape closed the dialog after all five gateway probes.
+- Chrome 159.0.8154.113 exercised the production Web build with a real Doca server and temporary SQLite. The browser suite passed 18 flows and 8 additional provider checks. It covered offline refresh and recovery, five independent assignments, unbinding, competing revisions, cancellation, lost swap acknowledgment, recovery and guarded cleanup. No synthetic secret appeared in rendered text, browser storage, URLs, response bodies or console output. The 27 layout checks at 1440×960 and 390×844 covered light and dark themes and all eight locales at narrow width. See `browser/ui.json` and `browser/catalog.json`. Browser upstreams, including the search transport, were controlled fixtures.
+
+### T013 service checks · AC-001–008, AC-010–015, AC-018
+
+| Environment | Result | Evidence and scope |
+| --- | --- | --- |
+| SQLite 3.53.4 | 115 passed, 3 PostgreSQL-only cases skipped | `matrix-sqlite.log` |
+| PostgreSQL 17.12 | 118 passed | `matrix-pg-17.log` |
+| PostgreSQL 18.7 | 118 passed | `matrix-pg-18.log` |
+| Meilisearch 1.59.0 | Disposable loopback instance used in all three lanes | [Engine cutover](../../tests/meilisearch-embedding-cutover.test.ts), including real swap tasks and recovery, with synthetic vectors. See `meili.log`. |
+| Two separate host processes on each PostgreSQL version | One 200 and one 409 on competing assignments. Both hosts observed revision 1. Concurrent settlement recorded 13 tokens and one usage event. | `process-hosts-17.log`, `process-hosts-18.log`. A third process without the origin grant returned 400 with zero outbound attempts. |
+| Direct and gateway HTTP | Both named-tool chat probes passed. One discovery retry after 503, no redirect traffic, aborted discovery closed the upstream connection. | `loopback.log`. Local HTTP listeners and synthetic credentials. The initial fixture lacked a file-store ID and was rerun with an isolated store. |
+
+To repeat the 20-file command under T010–T011, use the same database and search variables and exclude the two new UI files with `--exclude "tests/ai-hub-*-ui.test.ts"`. Run the two UI suites separately. The [protocol](../../tests/ai-hub-protocols.test.ts) and [discovery](../../tests/ai-hub-discovery.test.ts) checks cover Responses, Chat Completions, embedding, explicit reranking, redaction and request limits. Browser checks exercised Magpie, New API, Bifrost, LiteLLM and OpenAI-compatible presets. These results establish local protocol behavior. Live vendor versions, paid inference, vendor-managed keys and physical multi-machine failover remain unverified.
+
+### Four installation paths · AC-011, AC-012, AC-018
+
+| Path | Local check |
+| --- | --- |
+| Native Linux | Bash 3.2.57 syntax, installer help, systemd unit and environment inspection, native configuration and administrator bootstrap in a temporary directory |
+| Source Compose | Render the repository YAML with and without an explicit Hub environment override. Check its build stanza, loopback port and data volume. |
+| Deployment bundle | Generate temporary configuration fixtures, verify both checksums and the seven-file archive, then render its image-only Compose configuration. |
+| Standalone YAML | Substitute a synthetic origin and key into the fresh-install example and render both variants. |
+
+Docker CLI 29.9.3 and standalone Docker Compose 5.7.0 were available. All six renders kept one Doca service. Exporting a variable on the host alone left it absent from the container. Explicit service environment mappings passed. For each path, the current host started against isolated SQLite using the resolved environment. Unauthenticated access returned 401. Administrator reads returned 200 with five unbound slots. An approved custom prefix was accepted and an unapproved one rejected. No external service started. The native and HTTP deployment tests passed 10/10. See `paths/readback.md`, `paths/paths.json` and `paths/paths-smoke.log`.
+
+No package was published, Debian machine provisioned, system service started, container launched or released image pulled. The 0.3.39 image tag in the templates identifies the configuration input only. Use matching builds containing the Hub feature.
+
+### T014 release guidance and final checks · AC-011, AC-012, AC-018
+
+- The [operator instructions](../../docs/deployment.md#doca-ai-hub) in eight languages use matching UI labels and two identical configuration examples. The documented Compose override was checked in six additional renders across the three container variants, with standard and custom prefixes. All preserved the original master key and a single Doca service. See `paths/t014-snippets.log` and the pending release notes in [English](../../docs/releases/pending-ai-hub.md) and [Chinese](../../docs/releases/pending-ai-hub.zh-CN.md).
+- `pnpm check` passed with WeasyPrint 70.0. The main run passed 4,288 tests with 20 skips. DSH passed 337 with five opt-in HTTP contract skips. These counts overlap the focused tests. Root type checking, browser extension, Canvas renderer, Web and DSH builds succeeded. Vite 8.2.2 reported chunk size and future configuration loader warnings (`check.log`).
+- Mobile type checking passed. Expo 53.0.27 exported iOS and Android production Hermes bundles for the 0.3.19 mobile client (`mobile-final.log`). The first export rejected an output directory outside the mobile project. The successful run used a temporary in-project artifact directory and moved the results under `mobile-final/`. This checks JS bundle production only. No device, signed application, release or deployment was tested.
+- `pnpm sdd:check`, `pnpm docs:check`, `pnpm test:sdd` (13), `pnpm test:docs` (6), `pnpm docs:build` (874 editions in eight languages) and whitespace checks passed. See `docs.log`.

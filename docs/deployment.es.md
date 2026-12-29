@@ -100,7 +100,33 @@ Doca puede iniciarse y buscar por palabras clave solo con su base de datos. Para
 
 1. En **Credenciales de servicio**, añada el origen HTTP(S) exacto a `search.allowedOrigins` y guarde la clave del servicio en `search.apiKey`. Omita rutas, credenciales, parámetros y fragmentos en la URL.
 2. En **Buscar**, asigne el mismo origen a `endpoint` y elija un `indexName` exclusivo antes de activar la búsqueda. Autorice la gestión y el intercambio de índices y la lectura de tareas. Doca crea y elimina un índice temporal aislado para comprobar `userProvided`, `distinct`, `hybrid` y `/similar`.
-3. Compruebe las funciones disponibles y el progreso de la indexación. Para la búsqueda semántica, vuelva a seleccionar el modelo de vectores tras actualizar y espere a que se sincronicen los vectores. Antes de activar la reordenación, la recuperación o los resúmenes, consulte la [API de búsqueda](api.es.md) para saber qué consultas y fragmentos salen del servidor.
+3. Compruebe las funciones disponibles y el progreso de la indexación. Para la búsqueda semántica, compruebe el modelo de vectores activo y espere a que se sincronicen los vectores. Antes de activar la reordenación, la recuperación o los resúmenes, consulte la [API de búsqueda](api.es.md) para saber qué consultas y fragmentos salen del servidor.
+
+## Doca AI Hub
+
+Use la misma versión del servidor y del cliente web con Doca AI Hub. Compruebe que la etiqueta de la imagen del archivo de despliegue corresponda a esa versión. Antes de actualizar, haga una copia conjunta de las bases de datos, los archivos, la configuración, la clave `DOCA_CREDENTIAL_MASTER_KEY` original y los índices de búsqueda. Despliegue Meilisearch, Infinity y las pasarelas de modelos por separado según sea necesario.
+
+La conexión directa al origen HTTPS predefinido del proveedor no requiere permisos adicionales. En cada servidor Doca, autorice el origen HTTP(S) exacto de cada pasarela o servicio personalizado. Separe los valores con comas y omita rutas, credenciales, consultas y fragmentos del origen. Para `/v1` basta con la primera variable. Si el proxy inverso expone `/edge/v1`, indique también la URL base completa en la segunda variable e introduzca `/edge/v1` como prefijo de API en el Hub. Fuera de la red de confianza, use HTTPS. Autorice solo rutas de inferencia. El Hub rechaza las rutas privadas de administración y las redirecciones.
+
+```dotenv
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+En una instalación nativa de Linux, añada las variables a `/etc/doca/doca.env` y reinicie `doca.service`. Si usa el archivo Compose del repositorio, el paquete sin conexión o el YAML independiente guardado como `compose.yaml`, escriba los valores en `.env` y pase las variables al contenedor de forma explícita. Guarde esta configuración adicional en `hub.yaml`.
+
+```yaml
+services:
+  doca:
+    environment:
+      DOCA_AI_HUB_ALLOWED_ORIGINS: "${DOCA_AI_HUB_ALLOWED_ORIGINS}"
+      DOCA_AI_HUB_GATEWAY_BASES: "${DOCA_AI_HUB_GATEWAY_BASES:-}"
+```
+
+Verifique la configuración con `docker compose -f compose.yaml -f hub.yaml config --quiet`. Use ambos archivos al volver a crear el contenedor de Doca. Introduzca las claves de los modelos en el Hub y manténgalas fuera de los archivos de ejemplo.
+
+1. En **Administrador → IA → Doca AI Hub**, guarde un modelo directo o de pasarela. La detección envía la clave a la pasarela para obtener los identificadores. Guardar el modelo conserva las asignaciones. Pruebe cada capacidad con datos de ejemplo y revise el destinatario, la información enviada y los posibles costes antes de confirmar la asignación.
+2. Para cambiar de espacio vectorial, autorice por separado el procesamiento del texto ya indexado. Siga el progreso en **Reconstrucciones del índice vectorial**. Puede cancelar antes del cambio. Si aparece **Cambio sin confirmar** (`ambiguous`), conserve ambos índices, busque por palabras clave y restablezca el acceso al historial de tareas de la instancia original de Meilisearch. No repita el intercambio manualmente. Al terminar, verifique los resultados semánticos y las copias de seguridad antes de confirmar **Eliminar índice anterior**. Consulte el [procedimiento de recuperación](ai-runtime-contract.md#embedding-replacement-and-recovery).
 
 ## Comprobación de la versión del servidor
 

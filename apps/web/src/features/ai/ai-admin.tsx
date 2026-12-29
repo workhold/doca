@@ -42,6 +42,7 @@ import { api } from "@web/shared/api.js";
 import { Feedback } from "@web/shared/components/feedback.js";
 import { Dialog } from "@web/features/documents/dialogs.js";
 import { SettingsTabs } from "@web/features/settings/settings-tabs.js";
+import { AIHub } from "./ai-hub.js";
 import "@web/features/ai/ai.css";
 
 function Choice({
@@ -400,9 +401,9 @@ export function AIAdmin() {
       <div className="ai-management-heading">
         <div>
           <h2>{t("aiAdmin.title")}</h2>
-          <p className="subtle">{t("aiAdmin.lead")}</p>
+          <p className="subtle">{t(tab === "hub" ? "aiHub.lead" : "aiAdmin.lead")}</p>
         </div>
-        <button
+        {tab !== "hub" && <button
           onClick={() =>
             open("general", {
               memoryEnabled: config.memoryEnabled,
@@ -417,9 +418,9 @@ export function AIAdmin() {
         >
           <SlidersHorizontal size={16} />
           {t("aiAdmin.basicSettings")}
-        </button>
+        </button>}
       </div>
-      <div className="ai-management-status">
+      {tab !== "hub" && <div className="ai-management-status">
         <span>
           {t("aiAdmin.inventory", {
             vendors: config.vendors.length,
@@ -427,18 +428,19 @@ export function AIAdmin() {
           })}
         </span>
         <span>{t("aiusage.rateSummary")}</span>
-      </div>
+      </div>}
       <SettingsTabs
         label={t("aiAdmin.tabs")}
         value={tab}
         onChange={setTab}
         items={[
           ["models", t("aiAdmin.tab.models")],
+          ["hub", t("aiHub.title")],
           ["skills", t("aiAdmin.tab.skills")],
           ["tools", t("aiAdmin.tab.tools")],
         ]}
       />
-      {!edit && (
+      {!edit && tab !== "hub" && (
         <>
           <Feedback message={error?.message ?? ""} tone="error" />
           <Feedback message={notice ? adminNotice(notice, t, locale) : ""} />
@@ -449,7 +451,7 @@ export function AIAdmin() {
           )}
         </>
       )}
-      {tab === "tools" ? (
+      {tab === "hub" ? <AIHub /> : tab === "tools" ? (
         <>
           <div className="ai-section-heading">
             <div>

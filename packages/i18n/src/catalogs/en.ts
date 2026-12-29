@@ -1,3 +1,4 @@
+import { aiHubCatalogs } from "./ai-hub.js";
 import { browserClipperEn } from "./browser-clipper.js";
 import { desktopEn } from "./desktop.js";
 import { handoverEn } from "./resource-handover.js";
@@ -5,6 +6,7 @@ import { groupsEn } from "./groups.js";
 import { localeMessages } from "../locales.js";
 /** English copy is the source catalog. Every other locale must provide these keys. */
 export const en = {
+  ...aiHubCatalogs.en,
   ...browserClipperEn,
   ...desktopEn,
   ...handoverEn,

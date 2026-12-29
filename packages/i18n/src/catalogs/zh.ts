@@ -1,3 +1,4 @@
+import { aiHubCatalogs } from "./ai-hub.js";
 import { browserClipperZh } from "./browser-clipper.js";
 import { desktopZh } from "./desktop.js";
 import { handoverZh } from "./resource-handover.js";
@@ -6,6 +7,7 @@ import { localeMessages } from "../locales.js";
 import type { MessageKey } from "./en";
 
 export const zh = {
+  ...aiHubCatalogs.zh,
   ...browserClipperZh,
   ...desktopZh,
   ...handoverZh,

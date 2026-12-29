@@ -98,7 +98,33 @@ Doca 可以只靠資料庫啟動及搜尋關鍵字。如需片段檢索，請在
 
 1. 在「服務憑據」中將確切的 HTTP(S) 來源加入 `search.allowedOrigins`，在 `search.apiKey` 中儲存服務金鑰。網址不得包含路徑、憑證、查詢參數或片段。
 2. 在「搜尋與發現」中將 `endpoint` 設為相同來源，設定專用索引名稱 `indexName` 後啟用搜尋。金鑰須允許管理和交換索引、讀取工作狀態。Doca 會建立並刪除獨立的暫存索引，驗證 `userProvided`、`distinct`、`hybrid` 和 `/similar`。
-3. 查看能力檢測結果和索引建立進度。使用語意搜尋時，升級後須重新選擇向量模型並等待向量同步完成。啟用重新排序、檢索或摘要前，請先查閱[搜尋介面](api.zh-Hant.md)，確認哪些查詢詞和片段會傳送至外部。
+3. 查看能力檢測結果和索引建立進度。使用語意搜尋時，請確認目前生效的向量模型並等待向量同步完成。啟用重新排序、檢索或摘要前，請先查閱[搜尋介面](api.zh-Hant.md)，確認哪些查詢詞和片段會傳送至外部。
+
+## Doca AI Hub
+
+請使用包含 Doca AI Hub 的配套伺服器與 Web 版本，確認部署檔中的映像標籤對應該版本。升級前，請一併備份資料庫、檔案、設定、原本的 `DOCA_CREDENTIAL_MASTER_KEY` 與搜尋索引。Meilisearch、Infinity 和模型閘道皆可依需要獨立部署。
+
+直接連線至供應商預設的 HTTPS 來源時，無須額外授權。使用閘道或自訂位址時，請在每台 Doca 主機上列出確切的 HTTP(S) 來源。多個值以逗號分隔，來源不可包含路徑、憑證、查詢參數或片段。閘道使用標準前綴 `/v1` 時只需第一項。若反向代理使用 `/edge/v1`，還要在第二項填入完整的基底網址，並在 Hub 中另行填入 API 前綴 `/edge/v1`。跨越信任邊界時請使用 HTTPS。只允許推論介面。Hub 會拒絕私有管理路徑和重新導向。
+
+```dotenv
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+Linux 原生安裝請將變數寫入 `/etc/doca/doca.env`，再重新啟動 `doca.service`。若使用原始碼中的 Compose、離線部署套件或另存為 `compose.yaml` 的單檔 YAML，將變數寫入 `.env` 後，還需明確傳給容器。可將下列覆寫設定儲存為 `hub.yaml`。
+
+```yaml
+services:
+  doca:
+    environment:
+      DOCA_AI_HUB_ALLOWED_ORIGINS: "${DOCA_AI_HUB_ALLOWED_ORIGINS}"
+      DOCA_AI_HUB_GATEWAY_BASES: "${DOCA_AI_HUB_GATEWAY_BASES:-}"
+```
+
+執行 `docker compose -f compose.yaml -f hub.yaml config --quiet` 檢查設定。重建 Doca 容器時也要同時使用這兩個檔案。請在 Hub 輸入模型金鑰，勿寫入範例檔。
+
+1. 前往「管理中心 → AI 能力 → Doca AI Hub」，新增直連或閘道模型。探索模型時會將金鑰傳給閘道以取得模型 ID。儲存只會新增目錄項目。使用範例資料測試所需能力，確認接收方、傳送內容及可能的費用，再指派模型。
+2. 切換向量空間時，須另外確認重新處理索引文字。可在「向量索引重建」查看進度，切換前可取消。若顯示「切換結果待確認」（`ambiguous`），請保留兩個索引，使用關鍵字搜尋，恢復對原 Meilisearch 執行個體及工作記錄的存取。切勿手動重複交換。完成後請先檢查語意搜尋結果與備份，再確認「清理舊索引」。詳見[復原說明](ai-runtime-contract.md#embedding-replacement-and-recovery)。
 
 ## 伺服器版本檢查
 

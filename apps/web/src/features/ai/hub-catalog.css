@@ -1,0 +1,50 @@
+.hub-catalog .hub-snapshot,
+.hub-catalog-toolbar,
+.hub-catalog-model {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hub-catalog .hub-snapshot,
+.hub-catalog .ai-section-heading p {
+  font-size: 12px;
+}
+.hub-catalog-stale {
+  color: light-dark(#995410, #f9bf74);
+}
+.hub-catalog-toolbar {
+  margin-bottom: 12px;
+}
+.hub-catalog-toolbar > .ant-select {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+.hub-catalog-toolbar > .ant-input-affix-wrapper {
+  flex: 2 1 190px;
+  min-width: 0;
+}
+.hub-catalog-model {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+.hub-catalog-model > div {
+  min-width: 0;
+  flex: 1 1 175px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.hub-catalog-model small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.hub-catalog button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hub-catalog .hub-more {
+  width: 100%;
+}

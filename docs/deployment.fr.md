@@ -100,7 +100,33 @@ Doca peut démarrer et rechercher par mots-clés avec sa seule base de données.
 
 1. Dans les identifiants de service, ajoutez l’origine HTTP(S) exacte à `search.allowedOrigins` et enregistrez la clé de service dans `search.apiKey`. Excluez de l’URL tout chemin, identifiant, paramètre ou fragment.
 2. Dans **Rechercher**, renseignez cette origine dans `endpoint` et choisissez un `indexName` dédié avant d’activer la recherche. Autorisez la gestion et la permutation des index ainsi que la lecture des tâches. Doca crée puis supprime un index temporaire isolé pour tester `userProvided`, `distinct`, `hybrid` et `/similar`.
-3. Vérifiez les résultats des tests et la progression de l’indexation. Pour la recherche sémantique, sélectionnez à nouveau le modèle d’embedding après la mise à niveau et attendez la synchronisation des vecteurs. Avant d’activer le reclassement, la recherche de passages ou les résumés, consultez [l’API de recherche](api.fr.md) pour savoir quelles requêtes et quels passages quittent le serveur.
+3. Vérifiez les résultats des tests et la progression de l’indexation. Pour la recherche sémantique, vérifiez le modèle d’embedding actif et attendez la synchronisation des vecteurs. Avant d’activer le reclassement, la recherche de passages ou les résumés, consultez [l’API de recherche](api.fr.md) pour savoir quelles requêtes et quels passages quittent le serveur.
+
+## Doca AI Hub
+
+Utilisez la même version du serveur et du client Web avec Doca AI Hub. Vérifiez que l’étiquette de l’image dans le fichier de déploiement correspond à cette version. Avant la mise à niveau, sauvegardez ensemble les bases de données, les fichiers, la configuration, la clé `DOCA_CREDENTIAL_MASTER_KEY` d’origine et les index de recherche. Déployez séparément Meilisearch, Infinity et les passerelles de modèles selon vos besoins.
+
+La connexion directe à l’origine HTTPS prédéfinie du fournisseur ne demande aucune autorisation supplémentaire. Sur chaque hôte Doca, autorisez l’origine HTTP(S) exacte de chaque passerelle ou service personnalisé. Séparez les valeurs par des virgules. Excluez de l’origine les chemins, identifiants, paramètres de requête et fragments. Pour `/v1`, la première variable suffit. Si le proxy inverse expose `/edge/v1`, indiquez aussi l’URL de base complète dans la seconde variable et saisissez `/edge/v1` comme préfixe d’API dans le Hub. En dehors du réseau de confiance, utilisez HTTPS. Autorisez uniquement les routes d’inférence. Le Hub rejette les chemins de gestion privés et les redirections.
+
+```dotenv
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+Pour une installation native sous Linux, ajoutez ces variables à `/etc/doca/doca.env` et redémarrez `doca.service`. Avec le fichier Compose du dépôt, le paquet hors ligne ou le fichier YAML autonome enregistré sous `compose.yaml`, renseignez `.env` et transmettez explicitement les variables au conteneur. Enregistrez la surcharge suivante dans `hub.yaml`.
+
+```yaml
+services:
+  doca:
+    environment:
+      DOCA_AI_HUB_ALLOWED_ORIGINS: "${DOCA_AI_HUB_ALLOWED_ORIGINS}"
+      DOCA_AI_HUB_GATEWAY_BASES: "${DOCA_AI_HUB_GATEWAY_BASES:-}"
+```
+
+Vérifiez la configuration avec `docker compose -f compose.yaml -f hub.yaml config --quiet`. Utilisez les mêmes fichiers pour recréer le conteneur Doca. Saisissez les clés des modèles dans le Hub et gardez-les hors des fichiers d’exemple.
+
+1. Dans **Administrateur → IA → Doca AI Hub**, enregistrez un modèle en connexion directe ou via une passerelle. La découverte envoie la clé à la passerelle pour obtenir les identifiants. L’enregistrement laisse les affectations inchangées. Testez chaque fonction avec des données d’exemple et vérifiez le destinataire, les données transmises et les frais éventuels avant de confirmer l’affectation.
+2. Un changement d’espace vectoriel nécessite une autorisation distincte pour retraiter le texte indexé. Suivez la **Reconstruction de l’index vectoriel** et annulez-la si nécessaire avant le basculement. En cas de **Basculement non confirmé** (`ambiguous`), conservez les deux index, utilisez la recherche par mots-clés et rétablissez l’accès à l’historique des tâches de l’instance Meilisearch d’origine. Ne relancez jamais la permutation manuellement. Une fois l’opération terminée, vérifiez la recherche sémantique et les sauvegardes avant de confirmer **Supprimer l’ancien index**. Consultez la [procédure de récupération](ai-runtime-contract.md#embedding-replacement-and-recovery).
 
 ## Vérification de la version du serveur
 

@@ -7,9 +7,9 @@
 
 ## Scope
 
-Doca currently configures chat, embedding, reranking, image understanding and search summaries through separate paths. This proposal creates one host-owned model catalog and assigns models independently to business slots. The first implementation must preserve direct provider calls as the default and treat an external model gateway as a standard upstream. Doca never embeds a gateway process in its container and never calls a gateway's private administration API.
+Doca AI Hub provides one host-owned catalog alongside existing settings. Administrators can assign models independently to business slots. Direct provider calls are the default. External model gateways use the same standard inference protocols. Doca never embeds a gateway process in its container and never calls a gateway's private administration API.
 
-The proposed slots are `chat`, `embedding`, `rerank`, `vision`, and `search_summary`. A slot may use a direct provider or an OpenAI-compatible gateway. Slot changes are independent, administrator-controlled and hot-reloadable after validation. Existing assistant, search and RAG entry points continue to enforce their own actor permissions, data authorization and cancellation rules.
+The five slots are `chat`, `embedding`, `rerank`, `vision`, and `search_summary`. A slot may use a direct provider or an OpenAI-compatible gateway. Slot changes are independent, administrator-controlled and hot-reloadable after validation. Existing assistant, search and RAG entry points continue to enforce their own actor permissions, data authorization and cancellation rules.
 
 The catalog uses built-in provider presets plus a versioned offline snapshot of `models.dev` metadata. Refresh is explicitly requested by an administrator and cannot replace a saved model capability declaration without validation. Metadata is advisory. A provider response and the host's capability checks remain authoritative.
 
@@ -111,6 +111,14 @@ The owner approved a new empty `ai_hub_embedding_rebuilds` journal in the existi
 4. The host resolves the active target at request time and snapshots its identity and usage rates. The embedding resolver checks the versioned vector identity.
 5. Embedding changes create an explicit compatibility gate. Rebuild and cutover share one durable operation. Only explicit cleanup can release a confirmed previous index.
 6. Rerank is optional and remains disabled unless an administrator selects a model. Search summaries remain an explicit, user-visible action.
+
+### T012–T014 administrator controls and verification
+
+This full change starts from #334 (`c5e13f3c`). The Doca Web administrator page owns the controls, translations and confirmation flows. The host API owns credential handling, validation, metering, revisions and index retention. These tasks consume the approved contracts without changing storage, public APIs, editor packages or the four deployment paths.
+
+- **AC-016**: Administrators can browse presets, inspect and explicitly refresh snapshot metadata, register direct or gateway models and request standard gateway discovery. The eight locales cover the controls. Stored credentials and raw upstream errors never appear in the interface.
+- **AC-017**: Each capability exposes eligible models, a test, the destination and data sent, explicit assignment consent, revision conflict handling and its unbound behavior. Replacement of an incompatible space needs separate confirmation. Administrators can monitor a queued rebuild, cancel before swap, recognize ambiguity and explicitly confirm cleanup of a verified previous index.
+- **AC-018**: Record the actual local database, model transport, Meilisearch, client and installation-path checks. Publish version-scoped setup and pending release notes after verification. Keep optional upstream services external.
 
 ## Tasks
 
