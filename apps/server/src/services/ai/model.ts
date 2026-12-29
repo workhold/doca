@@ -97,7 +97,8 @@ export async function meteredModel(
         if (scopeTools)
           options = { ...options, tools: scopeTools(options.tools) };
         const countsOnly =
-          typeof beforeCall === "object" && beforeCall.countsOnly;
+          modelId.startsWith("hub:") ||
+          (typeof beforeCall === "object" && beforeCall.countsOnly);
         if (typeof beforeCall === "function") await beforeCall();
         else await beforeCall?.check();
         const current = await requireInferenceModel(db, userId, modelId);

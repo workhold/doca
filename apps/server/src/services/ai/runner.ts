@@ -1,3 +1,4 @@
+import { routeModels } from "@core/modules/ai/hub.js";
 import { executionJobIds, recordExecutionResource, requireConversationJob, type ConversationJob } from "@core/modules/ai/execution.js";
 import { currentAssistantSkills } from "./skill-catalog.js";
 import { createToolPolicy, type SkipApprovals, type ExternalToolOptions, type AssistantToolRuntime } from "./external-tools.js";
@@ -705,7 +706,7 @@ export function createAIRunner(
     }
     // External clients execute the same tools and supply their own reasoning/vision.
     // Ordinary document/file tools do not require a configured Doca language model.
-    const externalConfig = external ? await aiConfig(db) : undefined;
+    const externalConfig = external ? await routeModels(db, await aiConfig(db), ["vision"]) : undefined;
     const { config, model } = externalConfig ? {
       config: externalConfig,
       model: { ...(externalConfig.models.find(item => item.id === externalConfig.defaultModel && item.enabled) ?? {

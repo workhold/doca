@@ -67,6 +67,9 @@ MCP 使用四张独立表记录用户开关、服务凭据哈希与授权、执�
 | `file_operation_receipts` | `plugin_id`, `user_id`, `operation`, `operation_key`, `request_hash`, `status`, `result`, `object_id`, `profile_id`, `object_key`, `cleanup_at`, `created_at` |
 | `ai_session_resources` | `session_id`, `kind`, `resource_id`, `title`, `href`, `touched_at` |
 | `ai_sessions` | `approved_resource_ids`, `mentioned_resource_ids`, `id`, `user_id`, `title`, `model_id`, `resource_ids`, `archived`, `revision`, `created_at`, `updated_at` |
+| `ai_hub_credentials` | `id`, `sealed`, `revision`, `created_at` |
+| `ai_hub_catalog` | `id`, `schema_version`, `catalog_version`, `source`, `fetched_at`, `expires_at`, `status`, `payload_hash`, `payload`, `revision`, `updated_at`, `credential_ref` |
+| `ai_hub_slots` | `slot`, `model_id`, `revision`, `updated_at` |
 | `ai_users` | `user_id`, `default_model`, `memory_enabled`, `memory_revision`, `lock_version` |
 | `ai_notes` | `user_id`, `content`, `updated_at` |
 | `ai_secrets` | `user_id`, `key`, `value`, `updated_at` |

@@ -5,7 +5,7 @@
 
 ## Scope
 
-Documentation-only planning on Doca `ce7ec0fc`, 2026-12-28. No source code, database structure, credentials, index or deployment was changed. Future evidence belongs under `artifacts/verification/114-token-hub-and-model-routing/`.
+The original planning and CPU measurements predate the host implementation. T003–T006 are based on `6ae54ac8` (#331). Per-run logs stay under `artifacts/verification/114-token-hub-and-model-routing/`.
 
 ## CPU profile smoke record
 
@@ -108,25 +108,34 @@ This host can run local Embedding as a test-only service, with batch 1 giving th
 
 The temporary Infinity container, image, model files, cache and scripts were removed after measurement. The Doca container remained healthy and the independently deployed Meilisearch container remained running. No Doca data was deleted or changed.
 
-## Acceptance results
+## T003–T006 host verification
 
-| Acceptance ID | Planned evidence | Result and limits |
+| Acceptance | Exercised behavior | Limits |
 | --- | --- | --- |
-| AC-001–003 | Catalog DTO, preset snapshot and gateway allowlist tests | Pending implementation |
-| AC-004–006 | Five slot tests, protocol health checks and redacted diagnostics | Pending implementation |
-| AC-005, AC-009 | Host ACL, usage, cancellation and externalization tests | Pending implementation |
-| AC-007–008 | Embedding fingerprint, rebuild, alias cutover and rollback on retained indexes | Pending compatibility agreement and implementation |
-| AC-010–011 | Two-instance revision test and deployment-path review | Pending implementation |
-| AC-012 | SQLite, PostgreSQL 17/18 and controlled provider verification | Pending implementation |
+| AC-001–003 | [Catalog and binding](../../tests/ai-hub.test.ts) and [metadata](../../tests/ai-hub-metadata.test.ts) cover encrypted references, allowlisted origins, rejected paths, failed refresh, expiry and competing writers. | The pinned 11-record subset matches the captured models.dev response. No provider credentials or destinations are imported from metadata. Presets use existing inference protocols. Discovery and vendor interoperability are deferred. |
+| AC-004–006 | [Chat](../../tests/ai-hub-chat.test.ts) runs a member session with a tool call, two billed attempts and revocation. [Search summary](../../tests/ai-hub-summary.test.ts) checks summary, chat, member and site fallback, evidence and access denial. [Synthetic probes](../../tests/ai-hub-probe.test.ts) cover five capabilities, fixed inputs, cancellation, timeouts and redacted accounting. | Controlled HTTP fixtures exercise actual host and SDK paths. No live model traffic, browser UI, or commercial billing plugin acceptance. |
+| AC-005, AC-009 | Unauthenticated and non-admin calls denied. Probe-time demotion prevents activation. The slot write requires externalization confirmation. No endpoint, key or upstream error body is returned in local diagnostics. | Administrator UI is T012. A synthetic probe does not measure production workload latency. |
+| AC-007–008 | Existing vendor JSON remains byte-identical. Incompatible embedding replacement is blocked. Indexing charges the site and queries charge the requesting actor. Unbinding stops new vector requests. | T010–T011 own the new fingerprint, staged full rebuild and verified rollback under swap failures. |
+| AC-010–011 | Concurrent writes yield one winner. Clearing a slot preserves revision. Rebinding the same model cannot revive a stale chat ID. All four deployment paths are unchanged. | Multi-host end-to-end switching and release packaging are deferred. |
+| AC-012 | [Schema reconciliation](../../tests/schema-reconciliation-ai-hub.test.ts) covers retained values, optional bindings, foreign keys, repeat and concurrent startup, unknown objects and lost installed tables. | This batch validates supported databases locally. It does not approve deployment. |
 
-## Evidence and exclusions
+### Database evidence
 
-No Doca provider assignment, gateway, Meilisearch instance or production deployment was exercised in this documentation phase. The local Infinity profile smoke is isolated evidence for T004A/T004B and does not prove existing Doca behavior or enable a provider. A real Doca provider or gateway staging run is required before any rollout claim.
+The isolated matrix used SQLite 3.53.4, PostgreSQL 17.12 and PostgreSQL 18.7. For each engine, setup used the database code from the released 0.3.39 source at `3aecfca5` and the pre-Hub tree of #331 at `43d9f5bf`. The latter tree matches the squash commit `6ae54ac8`. For both sources the test opened the populated database twice concurrently, validated it, closed both connections and reopened it. All six combinations preserved existing values in settings, users, resources, document states, chunks, search settings, both deprecated embedding tables, AI preferences and calls. All three Hub tables were empty. Evidence is recorded in `upgrade.log`. The PostgreSQL processes used private Unix sockets.
+
+The database workflow runs these Hub fixtures with `DOCA_TEST_POSTGRES`. Run the same Vitest selection on SQLite by omitting that variable. The PostgreSQL inventory check uses the PostgreSQL derived text table and verifies the active schema only. SQLite retains its FTS5 check.
+
+### Local results on the implementation branch
+
+- `pnpm check` passed with Node 24.22.3, pnpm 11.25.0 and WeasyPrint 70.0. The main Vitest run passed 4,218 tests and skipped 19. DSH passed 337 and skipped five HTTP contract tests. Type checking and the browser extension, canvas renderer, Web and DSH builds completed. The final run supersedes an intermediate run with two failing Hub cases during integration.
+- `pnpm exec vitest run tests/ai-hub*.test.ts tests/{schema-reconciliation-ai-hub,database-schema,schema-reconciliation,schema-reconciliation-postgres,schema-column-alignment,rag-query-schema}.test.ts --maxWorkers=1` with `DOCA_TEST_POSTGRES` passed 42 tests and skipped three on **each** PostgreSQL version. The separate schema suite passed 17 and skipped three per engine. The skips are excluded from the pass counts.
+- A separate SQLite host exercise used the actual search worker and a controlled Meilisearch and embedding transport. The keyword index switched to a vector index and back after clearing the binding. The old index remained present, keyword results stayed readable and the model saw no further requests after clearing. This covers first activation and removal only. See `host-rebuild.log`, `pg-hub-{17,18}.log`, `check.log` and `docs-final.log` in the local evidence directory.
+- `pnpm sdd:check`, `pnpm docs:check`, `pnpm test:sdd` (13), `pnpm test:docs` (6) and `pnpm docs:build` (874 editions) passed.
 
 ## Contracts and compatibility
 
-The [AI runtime contract](../../docs/ai-runtime-contract.md), [deployment guide](../../docs/deployment.md), [plugin SDK contract](../../docs/plugin-sdk-contract.md) and [file/RAG design](../../docs/file-rag-wiki-design.md) remain authoritative. Compatibility approval for persisted model settings, credential references and embedding indexes is separate and still pending.
+The owner approved the eight T002 decisions in [the spec](spec.md), including canonical origin plus an independent base path and unbound summary fallback. See the [AI runtime contract](../../docs/ai-runtime-contract.md) for DTOs, [upgrade contract](../../docs/database-schema-evolution.md) for recovery and [plugin SDK contract](../../docs/plugin-sdk-contract.md) for the unchanged host boundary. No deployment, credential import or application release was performed.
 
 ## Process observation
 
-Investigation effort and documentation maintenance cost were not measured for this planning-only change. The implementation PR should record review omissions, rework and validation duration as required by the SDD workflow.
+The initial slot integration used one ID for concurrent chat and vision assignments. A revocation regression showed that a second slot could keep an obsolete ID usable. The host now scopes inference selection to the binding revision and opens only the requested credential. A separate negative test caught an overly broad guard that prevented stopping vector requests after indexing. Both cases are covered in the binding tests.

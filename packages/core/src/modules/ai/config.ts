@@ -1,3 +1,4 @@
+import { routeModels } from "./hub.js";
 import { defaultOfficialSkills } from "./skills.js";
 import { z } from "zod";
 import { sql } from "kysely";
@@ -484,7 +485,7 @@ export async function lockAIUser(db: DB, userId: string) {
 }
 export async function availableModels(db: DB, userId: string) {
   await requireCapability(db, userId, "ai.create");
-  const config = await aiConfig(db);
+  const config = await routeModels(db, await aiConfig(db), ["chat", "vision"]);
   const models = config.models.filter(
     (m) =>
       m.enabled &&
@@ -492,7 +493,7 @@ export async function availableModels(db: DB, userId: string) {
       !m.rerank &&
       m.tools &&
       config.vendors.some((v) => v.id === m.vendorId && v.enabled) &&
-      (!!m.apiKey || m.provider === "ollama"),
+      (!!m.apiKey || m.provider === "ollama" || m.id.startsWith("hub:")),
   );
   return { config, models };
 }
@@ -503,18 +504,23 @@ export async function requireModel(db: DB, userId: string, id: string) {
   return { config, model };
 }
 /** Reading and verification do not need tool calling. Agent selection still does. */
-export async function availableInferenceModels(db: DB, userId: string) {
+export async function availableInferenceModels(db: DB, userId: string, target?: string) {
   await requireCapability(db, userId, "ai.create");
-  const config = await aiConfig(db);
+  const config = await routeModels(
+    db,
+    await aiConfig(db),
+    target ? ["chat", "vision", "search_summary"] : ["chat", "search_summary"],
+    target,
+  );
   const models = config.models.filter((m) =>
     m.enabled && !m.embedding && !m.rerank && !m.imageGeneration &&
     config.vendors.some((v) => v.id === m.vendorId && v.enabled) &&
-    (!!m.apiKey || m.provider === "ollama")
+    (!!m.apiKey || m.provider === "ollama" || m.id.startsWith("hub:"))
   );
   return { config, models };
 }
 export async function requireInferenceModel(db: DB, userId: string, id: string) {
-  const { config, models } = await availableInferenceModels(db, userId);
+  const { config, models } = await availableInferenceModels(db, userId, id);
   const model = models.find((m) => m.id === id);
   if (!model) fail(403, "所选推理模型未启用或尚未配置", { code: "model_inference_not_enabled" });
   return {config,model};

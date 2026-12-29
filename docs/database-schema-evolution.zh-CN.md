@@ -2,6 +2,10 @@
 
 [English](database-schema-evolution.md) · **简体中文** · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## Doca AI Hub
+
+经单独确认，SQLite 与 PostgreSQL 17/18 在当前兼容代际通过最新 DDL 和 `schemaEvolution` 增加三张空表。`ai_hub_catalog` 保存目录元数据，可引用 `ai_hub_credentials` 中的加密凭据。`ai_hub_slots` 保存槽位修订号和可空的模型引用。启动时保留既有 AI 配置、供应商密钥、搜索索引和用量记录，不导入密钥，不自动选用模型。已安装的表缺失时停止启动。同步升级全部服务端和 Web 前备份数据库、文件、搜索索引和凭据主密钥。回滚前单独保全后续写入，再恢复配套备份和应用版本。
+
 ## 0.3.39 之后的检索问答
 
 经单独确认，SQLite 与 PostgreSQL 在当前 DDL 和 `schemaEvolution` 增加非空整数列 `search_settings.rag_query_enabled`，默认 0。新旧站点均默认关闭问答，已启用片段检索的站点也需单独开启。重排复用 `rerank_model_id`，AI 模型新增可选标记 `rerank`，管理员须明确选用。旧配置、凭据和授权保持原值，不回填，兼容代际不变。已安装列丢失时停止启动。升级前备份数据库、文件和凭据主密钥，同步升级宿主与 Web。结构协调失败会事务回滚。降级前先保全新增写入，再恢复配套备份。

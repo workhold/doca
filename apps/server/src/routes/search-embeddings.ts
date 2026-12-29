@@ -1,3 +1,4 @@
+import { routeModels, hubBindings } from "@core/modules/ai/hub.js";
 import { randomUUID } from "node:crypto";
 import { Type, type Static } from "@sinclair/typebox";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -56,12 +57,13 @@ export async function registerSearchEmbeddings(
 
   async function refreshStatus() {
     const current = await config(db);
-    const settings = await aiConfig(db);
+    const settings = await routeModels(db, await aiConfig(db), ["embedding"]);
+    const modelId = settings.bindings.embedding?.modelId ?? current.embedding_model_id;
     const selected = settings.models.find(
-      (m) => m.id === current.embedding_model_id,
+      (m) => m.id === modelId,
     );
     const status =
-      !current.enabled || !current.embedding_model_id
+      !current.enabled || !modelId
         ? "disabled"
         : !selected || embeddingModelIssue(settings, selected)
           ? "unavailable"
@@ -82,11 +84,12 @@ export async function registerSearchEmbeddings(
   api.get(path, async (req) => {
     admin(req);
     const current = await config(db);
-    const settings = await aiConfig(db);
+    const settings = await routeModels(db, await aiConfig(db), ["embedding"]);
+    const modelId = settings.bindings.embedding?.modelId ?? current.embedding_model_id;
     return {
       generation: current.generation,
       enabled: !!current.enabled,
-      modelId: current.embedding_model_id,
+      modelId,
       aiRevision: settings.revision,
       minScore: current.ai_min_score,
       models: settings.models
@@ -114,6 +117,7 @@ export async function registerSearchEmbeddings(
         });
       await transact(db, async (tx) => {
         const current = await config(tx);
+        if ((await hubBindings(tx, ["embedding"])).embedding?.modelId) fail(409, "ai_hub_slot_bound");
         const settings = await aiConfig(tx);
         if (
           current.generation !== generation ||

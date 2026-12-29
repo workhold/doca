@@ -1,3 +1,4 @@
+import { hubBindings } from "@core/modules/ai/hub.js";
 import {
   searchSourceKey,
   type SearchHost,
@@ -192,6 +193,12 @@ export function createChunkSync(
   };
   async function rebuild(c: SearchConfig, renew: () => Promise<void>) {
     const v = await version();
+    // Disabling a Hub binding must stop outbound queries immediately. Keep
+    // the displaced physical index when publishing the keyword-only successor.
+    const retainVectors =
+      v === "v2-keyword" &&
+      c.chunk_index_version !== v &&
+      !!(await hubBindings(db, ["embedding"])).embedding?.revision;
     const guard = async () => {
       await renew();
       await check(c, v);
@@ -235,7 +242,7 @@ export function createChunkSync(
         if (!done.numUpdatedRows) throw new Error("重建期间搜索配置已变化");
         await resetSearchReconciliation(tx, c.generation);
       });
-      if (result.previousIndex && result.previousIndex !== result.indexName)
+      if (!retainVectors && result.previousIndex && result.previousIndex !== result.indexName)
         await provider.deleteIndex(result.previousIndex).catch(() => {}); // Swap already verified. Never retry a successful build for cleanup.
     } finally {
       build = undefined;
@@ -281,13 +288,14 @@ export function createChunkSync(
     const prior = new Map(previous.map((row) => [row.id, row]));
     const keys = new Set(rows.map((row) => row.id));
     const deleted = previous.filter((r) => !keys.has(r.id)).map((r) => r.id);
+    const usesVectors = !!(await embeddings.modelFingerprint());
     const pending = rows.filter((row) => {
       const remote = prior.get(row.id);
       return (
         !remote ||
         chunkInventoryHash({ ...remote }) !==
           chunkInventoryHash(row.metadata) ||
-        (!!c.embedding_model_id && !row.metadata.vector_fingerprint)
+        (usesVectors && !row.metadata.vector_fingerprint)
       );
     });
     const guard = async () => {

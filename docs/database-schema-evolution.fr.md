@@ -10,6 +10,10 @@ L’ajout de groupe utilisateur approuvé conserve ce contrat et cette compatibi
 
 C’est le contrat de Doca à l’échelle du projet pour les futurs changements dans la base de données centrale. Le développement et l’examen doivent se conformer à celui-ci ; il ne s’applique pas uniquement aux versions publiées dans les dossiers partagés. Lisez-le avant de modifier les tables, les champs, les index, les contraintes, les initialisations ou les formats de données persistées. [AGENTS.md](../AGENTS.md) Il est nécessaire que le plan de compatibilité concrète soit approuvé avant la mise en œuvre, y compris la définition des défauts historiques, la conservation des données, la validation et la restauration. Le mécanisme de réconciliation mentionné ci-dessous a déjà été convenu ; chaque décision de compatibilité commerciale nouvelle nécessite encore son propre accord.
 
+## Doca AI Hub
+
+Le DDL approuvé et `schemaEvolution` ajoutent trois tables vides dans la génération actuelle sous SQLite et PostgreSQL 17/18. `ai_hub_catalog` stocke les métadonnées et une référence facultative aux identifiants chiffrés de `ai_hub_credentials`. Chaque ligne de `ai_hub_slots` contient une révision et une référence de modèle facultative. Le démarrage préserve les réglages IA, les clés, les index de recherche et les données de consommation sans importer de clés ni sélectionner de modèle. Il échoue si une table installée manque. Sauvegardez les bases, les fichiers, les index et la clé maîtresse avant de mettre à jour tous les serveurs et le client Web ensemble. Conservez les écritures ultérieures à part avant de restaurer la sauvegarde et la version correspondantes.
+
 <a id="one-current-target-structure"></a>
 
 ## Réponses de recherche après la version 0.3.39

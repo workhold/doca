@@ -1,3 +1,4 @@
+import { routeModels, hubBindings } from "@core/modules/ai/hub.js";
 import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -31,14 +32,14 @@ const rerank = z
 type Authenticate = (req: FastifyRequest) => Actor;
 
 async function rankSettings(db: DB) {
-  const config = await aiConfig(db);
-  const { rerank_model_id: modelId } = await db
+  const config = await routeModels(db, await aiConfig(db), ["rerank"]);
+  const { rerank_model_id } = await db
     .selectFrom("search_settings")
     .select("rerank_model_id")
     .where("id", "=", "system")
     .executeTakeFirstOrThrow();
   return {
-    modelId,
+    modelId: config.bindings.rerank?.modelId ?? rerank_model_id,
     revision: config.revision,
     models: config.models
       .filter((m) => rerankModel(config, m.id))
@@ -110,6 +111,7 @@ export function registerRag(
       const previous = await (
         databaseDriver(tx) === "postgres" ? read.forUpdate() : read
       ).executeTakeFirstOrThrow();
+      if ((await hubBindings(tx, ["rerank"])).rerank?.modelId) fail(409, "ai_hub_slot_bound");
       const config = await aiConfig(tx);
       if (config.revision !== revision)
         fail(409, "模型配置已改变", { code: "rag_rerank_stale" });

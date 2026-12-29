@@ -3,7 +3,7 @@
 **Level**: full
 **Status**: accepted
 **Created**: 2026-12-28
-**Decision**: The owner approved documenting the proposed host-owned model pool and capability-slot routing before implementation. This acceptance covers scope and direction only. It does not authorize schema changes, credential migration, provider activation or deployment.
+**Decision**: The owner separately approved T002 decisions 1–8 for T003–T006. Doca owns this full change to storage, credentials, routing, authorization and accounting. No editor behavior, provider activation, release or deployment is authorized.
 
 ## Scope
 
@@ -11,7 +11,7 @@ Doca currently configures chat, embedding, reranking, image understanding and se
 
 The proposed slots are `chat`, `embedding`, `rerank`, `vision`, and `search_summary`. A slot may use a direct provider or an OpenAI-compatible gateway. Slot changes are independent, administrator-controlled and hot-reloadable after validation. Existing assistant, search and RAG entry points continue to enforce their own actor permissions, data authorization and cancellation rules.
 
-The catalog uses built-in provider presets plus a versioned offline snapshot of `models.dev` metadata. Refresh is explicit or scheduled by an administrator and cannot replace a saved model capability declaration without validation. Metadata is advisory. A provider response and the host's capability checks remain authoritative.
+The catalog uses built-in provider presets plus a versioned offline snapshot of `models.dev` metadata. Refresh is explicitly requested by an administrator and cannot replace a saved model capability declaration without validation. Metadata is advisory. A provider response and the host's capability checks remain authoritative.
 
 The proposal includes Magpie, New API, Bifrost, LiteLLM and a generic OpenAI-compatible gateway preset. The integration uses only standard endpoints and configured allowlists, including `/v1/models`, chat or Responses, `/v1/embeddings` and a compatible rerank endpoint when declared. Provider-specific management APIs, gateway installation, personal keys and personal assistant selection are out of scope.
 
@@ -21,7 +21,7 @@ The owner selected two documented profiles for small-team deployments. Profile A
 
 | Profile | Embedding | Rerank | Intended use |
 | --- | --- | --- | --- |
-| **A · light** | `BAAI/bge-small-zh-v1.5`, expected 512 dimensions pending endpoint probe | `BAAI/bge-reranker-base` | CPU-first Chinese and bilingual search with lower memory and latency |
+| **A · light** | `BAAI/bge-small-zh-v1.5`, 512 dimensions in the Profile A probe | `BAAI/bge-reranker-base` | CPU-first Chinese and bilingual search with lower memory and latency |
 | **B · quality** | `BAAI/bge-m3`, 1024 dimensions | `BAAI/bge-reranker-v2-m3` | Multilingual retrieval and stronger reranking where CPU budget permits |
 
 For Profile A, the preferred lightweight local CPU inference reference service is a pinned Infinity Python v2 release under the MIT license. Do not use an unfixed `latest` tag or a restricted-license variant. Doca depends only on the standard `POST /embeddings` and `POST /rerank` interfaces and does not bind the product to a particular inference engine.
@@ -32,7 +32,7 @@ Both profiles require the configured compatible model upstream or inference serv
 
 - No gateway process, sidecar, installer or Compose service is added by this document.
 - No `@mastra/rag` dependency or framework-owned retrieval layer is introduced.
-- No change to the existing database, persisted model configuration or vector index is made in this documentation phase.
+- T003 adds empty host tables. No automatic rewrite of vendor JSON, slot selections or existing vector spaces.
 - No automatic conversion of existing provider settings or embedding vectors is implied.
 - No personal model-key vault or personal in-product assistant selector is introduced.
 - Knowledge books remain outside the planned search and light-RAG surface. Their separate lifecycle is not redesigned here.
@@ -68,26 +68,35 @@ Before an embedding assignment changes, the host compares a stable vector finger
 - **AC-009**: Administrators receive a clear data-externalization notice for gateway and model calls. The host applies existing resource ACLs before any search, RAG, summary, rerank or vision content leaves Doca.
 - **AC-010**: Two host instances sharing the supported configuration source observe the same committed slot assignments and revision conflicts. A stale update cannot overwrite a newer assignment.
 - **AC-011**: The official four deployment paths remain valid. External Meilisearch and external model gateways remain independently deployed and are not started by Doca's official Compose or installation flow.
-- **AC-012**: The implementation is independently verified for SQLite and PostgreSQL 17/18 where persistence is changed, plus direct and controlled gateway protocol tests. This documentation phase records the Profile A local CPU smoke evidence separately. Implementation, persistence and gateway acceptance remain pending.
+- **AC-012**: The implementation is independently verified for SQLite and PostgreSQL 17/18 where persistence is changed, plus direct and controlled gateway protocol tests. Keep Profile A CPU measurements separate from the host integration results. Record remaining gateway and release checks in validation.md.
 
 ## Architecture and contracts
 
 Doca owns model admission, endpoint normalization, credentials, capability declarations, actor authorization, ACL checks, cancellation, retries, audit and usage facts. A provider or gateway only supplies model responses through a standard protocol. The existing [AI runtime contract](../../docs/ai-runtime-contract.md) remains the host boundary for assistant execution.
 
-The planned catalog and slot resolver are host services. They may call a direct provider or a standard external gateway adapter, but the adapter must not import gateway administration APIs. The planned AI Hub does not replace [SearchHost](../../packages/search-host/README.md), the database keyword fallback or the existing MCP authorization model. Search and RAG callers pass explicit filters and consume authorized results.
+The catalog and slot resolver are host services. They may call a direct provider or a standard external gateway adapter, but the adapter must not import gateway administration APIs. Doca AI Hub does not replace [SearchHost](../../packages/search-host/README.md), the database keyword fallback or the existing MCP authorization model. Search and RAG callers pass explicit filters and consume authorized results.
 
-The current package exports and database contracts are unchanged. Any public route, SDK export, persisted setting or credential format introduced by implementation must update the affected contract in the same PR.
+The [administrator contract](../../docs/ai-runtime-contract.md) and [database contract](../../docs/database-schema-evolution.md) cover the new routes and empty Hub tables. Plugin and runtime SDK exports are unchanged.
 
 ## Compatibility decision
 
-**Proposed, awaiting separate agreement before implementation.** The affected data includes current AI provider settings, credential references, model identifiers, embedding metadata and external search index state. Before implementation changes any persisted field, reads an old configuration under a new rule, migrates credentials or changes vector interpretation, the owner must approve the concrete retain, reject, convert or rebuild behavior, supported versions, backup, validation and rollback. This SDD does not provide that approval.
+**Approved for the current compatibility generation**. The owner approved the eight T002 decisions, with canonical origin plus normalized optional base path and a summary fallback clarification.
+
+1. Add independent host catalog storage, slot bindings and encrypted credentials via current DDL reconciliation. Preserve existing rows. Install empty tables without seeding model selections.
+2. Pin a verified offline models.dev snapshot. An explicit failed refresh retains the last verified payload and reports stale. Metadata never activates a model.
+3. Store new keys only as encrypted records bound to their host references. No migration, copying or dual writes of legacy vendor keys.
+4. Authorize normalized HTTP(S) origins separately from gateway base paths such as /v1 or /api/v1. Reject userinfo, query, fragment, traversal and management endpoints.
+5. Keep old AI JSON, member preferences, search settings and grants. Absent bindings follow the existing path. Unbound search_summary in /rag/query follows chat then the existing inference default. Local searchSummaries stays unchanged.
+6. One active target per slot. Validate and probe before committing, check revisions, retain previous selection on failure. Different slots may switch independently within the same host version.
+7. Keep existing vector identity until T010. A versioned canonical fingerprint will include provider, endpoint, protocol, model, dimensions, normalization, input and preprocessing, chunk and index versions. Exclude secrets. Never reuse unknown or mixed spaces.
+8. T011 will stage, verify and atomically switch SearchHost aliases with previous index retention. Preserve both indexes on ambiguous acknowledgment. Block incompatible live switches until then. Back up DB, files, master key and indexes before coordinated upgrades. Preserve later writes separately before restoring matching versions. No mixed host releases or automatic downgrade. Verify SQLite and PostgreSQL 17/18 with populated old schemas, repeat and concurrent startup and failure rollback.
 
 ## Design summary
 
 1. Catalog and presets are host-owned and versioned.
 2. Direct mode is the default path.
 3. Gateway mode is a standard upstream with an origin allowlist and slot-specific protocol checks.
-4. The host resolves a slot at request time and records the selected model fingerprint with the usage attempt.
+4. The host resolves the active target at request time and snapshots its identity and usage rates. The versioned embedding fingerprint follows in T010.
 5. Embedding changes create an explicit compatibility gate. Rebuild and index cutover are separate tasks with old-index retention until validation completes.
 6. Rerank is optional and remains disabled unless an administrator selects a model. Search summaries remain an explicit, user-visible action.
 
