@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { databaseDriver, transact } from "@db/transactions.js";
+import { databaseDriver, readSnapshot, transact } from "@db/transactions.js";
 import type { DB } from "@db/index.js";
 import { fail } from "@core/shared/errors.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
@@ -25,6 +25,7 @@ import {
   refreshHubMetadata,
 } from "../services/ai/hub-metadata.js";
 import { probeHubModel } from "../services/ai/hub-probe.js";
+import { discoverHubModels } from "../services/ai/hub-discovery.js";
 
 const revision = z.number().int().min(0).max(2147483646);
 const slotInput = z
@@ -121,20 +122,35 @@ export function registerAIHub(
   api.get(path, async (req, reply) => {
     admin(req);
     reply.header("Cache-Control", "no-store");
-    const rows = await db
-      .selectFrom("ai_hub_catalog")
-      .selectAll()
-      .where("id", "!=", "models.dev")
-      .orderBy("updated_at")
-      .orderBy("id")
-      .execute();
-    return {
-      providers: aiProviders,
-      gateways,
-      metadata: await hubMetadata(db),
-      models: rows.map(catalogDTO),
-      slots: await hubBindings(db, hubSlots),
-    };
+    return readSnapshot(db, async (tx) => {
+      const rows = await tx
+        .selectFrom("ai_hub_catalog")
+        .selectAll()
+        .where("id", "!=", "models.dev")
+        .orderBy("updated_at")
+        .orderBy("id")
+        .execute();
+      return {
+        providers: aiProviders,
+        gateways,
+        metadata: await hubMetadata(tx),
+        models: rows.map(catalogDTO),
+        slots: await hubBindings(tx, hubSlots),
+      };
+    });
+  });
+  api.post(path + "/discover", { bodyLimit: 32 * 1024 }, async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const actor = admin(req);
+    const controller = new AbortController();
+    reply.raw.once("close", () => controller.abort());
+    return discoverHubModels(
+      db,
+      actor.id,
+      req.body,
+      fetcher,
+      controller.signal,
+    );
   });
   // Inspect only local readiness. No upstream request, raw exception, URL or
   // model input crosses this diagnostic boundary.
@@ -170,11 +186,13 @@ export function registerAIHub(
     }
     return { slots };
   });
-  api.post(path + "/models", { bodyLimit: 32 * 1024 }, async (req) => {
+  api.post(path + "/models", { bodyLimit: 32 * 1024 }, async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
     const actor = admin(req);
     return addHubEntry(db, actor.id, read(createHubEntry, req.body));
   });
-  api.post(path + "/metadata/refresh", async (req) => {
+  api.post(path + "/metadata/refresh", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
     const actor = admin(req);
     const input = read(z.object({ revision }).strict(), req.body);
     return refreshHubMetadata(db, input.revision, fetcher, actor.id);
@@ -195,6 +213,7 @@ export function registerAIHub(
     return result;
   }
   api.post(path + "/probe", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
     const actor = admin(req);
     const input = read(probeInput, req.body);
     const controller = new AbortController();
@@ -204,6 +223,7 @@ export function registerAIHub(
   api.put<{ Params: { slot: string } }>(
     path + "/slots/:slot",
     async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
       const actor = admin(req);
       const slot = read(hubSlot, req.params.slot);
       const input = read(slotInput, req.body);

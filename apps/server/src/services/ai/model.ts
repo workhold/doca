@@ -41,6 +41,9 @@ export function usageOf(usage: any, countsOnly = false) {
   if (
     !Number.isSafeInteger(input) ||
     !Number.isSafeInteger(output) ||
+    // ai_calls uses signed 32-bit integer columns on PostgreSQL.
+    input > 2147483647 ||
+    output > 2147483647 ||
     input < 0 ||
     output < 0
   )
@@ -218,6 +221,7 @@ export async function meteredModel(
             maxOutputTokens: maxOutput,
           });
           let ended = false;
+          let cancelled = false;
           let finishReason: any;
           const held: any[] = [];
           const reader = result.stream.getReader();
@@ -228,6 +232,7 @@ export async function meteredModel(
                 // Retain either executable boundary and its tail until success.
                 while (true) {
                   const next = await reader.read();
+                  if (cancelled) return;
                   if (next.done) {
                     if (!ended) {
                       abortObservation();
@@ -253,6 +258,7 @@ export async function meteredModel(
                       usageOf(next.value.usage, countsOnly),
                     );
                     ended = true;
+                    if (cancelled) return;
                     finishReason = next.value.finishReason;
                     if (observation) {
                       held.push(next.value);
@@ -274,14 +280,18 @@ export async function meteredModel(
                   return;
                 }
               } catch (e) {
+                if (cancelled) return;
                 abortObservation();
                 await settleCall(db, call.id, null);
                 controller.error(e);
               }
             },
             async cancel(reason) {
+              cancelled = true;
               abortObservation();
-              await reader.cancel(reason);
+              // A remote producer may stall or reject cancellation. Release the
+              // reader immediately and never let cleanup block the usage ledger.
+              void reader.cancel(reason).catch(() => {});
               if (!ended) await settleCall(db, call.id, null);
             },
           });

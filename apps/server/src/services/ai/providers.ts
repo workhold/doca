@@ -4,6 +4,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createAzure } from "@ai-sdk/azure";
 import type { AIModel } from "@core/modules/ai/config.js";
+import { gatewayTransport } from "@core/modules/ai/gateway.js";
 import { providerPreset } from "@core/modules/ai/providers.js";
 import { AppError, fail, systemErrorReason } from "@core/shared/errors.js";
 import type { SystemErrorReason } from "@doca/i18n";
@@ -191,13 +192,17 @@ export function createAIModel(
     fail(400, "向量模型不能用于聊天或 Agent 调用", {
       code: "model_embedding_chat",
     });
+  fetcher = gatewayTransport(model, fetcher);
   const settings = {
     baseURL: model.baseUrl.replace(/\/$/, ""),
     apiKey: model.apiKey || (model.provider === "ollama" ? "ollama" : ""),
     fetch: ((input, init) =>
       fetcher(input, { ...init, redirect: "error" })) as typeof fetch,
   };
-  const protocol = providerPreset(model.provider).protocol;
+  const protocol =
+    model.gateway && model.apiMode === "responses"
+      ? "openai"
+      : providerPreset(model.provider).protocol;
   const build = (apiMode?: "chat" | "responses") => {
     switch (protocol) {
       case "openai": {
@@ -228,9 +233,9 @@ export function createAIModel(
         }).chatModel(model.model);
     }
   };
-  // Administrators only configure address, key and model. The Responses API is
-  // preferred where it exists (the only OpenAI interface returning reasoning);
-  // endpoints without it fall back to Chat Completions once and are remembered.
+  const bound = build(model.apiMode);
+  // Legacy vendors with no explicit mode prefer Responses and remember
+  // when an endpoint requires Chat Completions.
   const adaptable =
     !model.apiMode && (protocol === "openai" || protocol === "azure");
   const key = [
@@ -246,6 +251,9 @@ export function createAIModel(
     // A native runtime default, outside the old optional-summary adaptation.
     // Rejection of this effort is an error; it is never retried without it.
     options = defaultNativeReasoningOptions(model, options);
+    // Each Hub invocation owns one usage reservation. It uses the bound
+    // protocol once, isolated from legacy capability hints and retries.
+    if (model.id.startsWith("hub:")) return bound[method](options);
     const state = adaptation.get(key);
     const apiMode =
       protocol === "openai" || protocol === "azure"
@@ -280,7 +288,7 @@ export function createAIModel(
       return invoke(method, options);
     }
   };
-  return new Proxy(build(model.apiMode), {
+  return new Proxy(bound, {
     get(target, property) {
       if (property === "doGenerate" || property === "doStream")
         return (options: any) => invoke(property, options);

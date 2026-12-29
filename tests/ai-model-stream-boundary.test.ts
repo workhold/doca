@@ -3,7 +3,7 @@ import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import type { DB } from "@db/index.js";
-import { meteredModel } from "../apps/server/src/services/ai/model.js";
+import { meteredModel, usageOf } from "../apps/server/src/services/ai/model.js";
 
 const fixture = vi.hoisted(() => ({
   model: {
@@ -312,4 +312,29 @@ it("keeps ordinary no-observer tool-input-end streaming behavior unchanged", asy
   controller.close();
   expect((await reader.read()).value?.type).toBe("finish");
   expect((await reader.read()).done).toBe(true);
+});
+
+it("treats unrepresentable provider token counts as unknown", () => {
+  expect(usageOf({inputTokens: 2147483648, outputTokens: 2}, true)).toBeNull();
+  expect(usageOf({inputTokens: 1, outputTokens: 2147483648}, true)).toBeNull();
+});
+
+it.each(["reject", "hang"])("settles a cancelled stream even if provider cancellation fails (%s)", async (mode) => {
+  const { model } = await setup(false);
+  fixture.base.doStream.mockResolvedValueOnce({
+    stream: new ReadableStream({
+      start(controller) {
+        controller.enqueue({ type: "stream-start", warnings: [] });
+      },
+      async cancel() {
+        if (mode === "hang") return new Promise<void>(() => {});
+        throw new Error("upstream cancellation failed");
+      },
+    }),
+  });
+  const reader = (await model.doStream({ prompt: [] })).stream.getReader();
+  await reader.read();
+  await reader.cancel();
+  expect(fixture.settle).toHaveBeenCalledWith(expect.anything(), "call", null);
+  expect(fixture.settle).toHaveBeenCalledTimes(1);
 });

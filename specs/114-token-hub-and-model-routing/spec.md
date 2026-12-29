@@ -3,7 +3,7 @@
 **Level**: full
 **Status**: accepted
 **Created**: 2026-12-28
-**Decision**: The owner separately approved T002 decisions 1–8 for T003–T006. Doca owns this full change to storage, credentials, routing, authorization and accounting. No editor behavior, provider activation, release or deployment is authorized.
+**Decision**: The owner separately approved T002 decisions 1–8. T007–T009 extend the approved gateway boundary to operator-allowlisted reverse proxy prefixes. Doca owns this full change to storage, credentials, routing, authorization and accounting. No editor behavior, provider activation, release or deployment is authorized.
 
 ## Scope
 
@@ -13,7 +13,11 @@ The proposed slots are `chat`, `embedding`, `rerank`, `vision`, and `search_summ
 
 The catalog uses built-in provider presets plus a versioned offline snapshot of `models.dev` metadata. Refresh is explicitly requested by an administrator and cannot replace a saved model capability declaration without validation. Metadata is advisory. A provider response and the host's capability checks remain authoritative.
 
-The proposal includes Magpie, New API, Bifrost, LiteLLM and a generic OpenAI-compatible gateway preset. The integration uses only standard endpoints and configured allowlists, including `/v1/models`, chat or Responses, `/v1/embeddings` and a compatible rerank endpoint when declared. Provider-specific management APIs, gateway installation, personal keys and personal assistant selection are out of scope.
+The host supports the standard protocol surface for Magpie, New API, Bifrost, LiteLLM and a generic OpenAI-compatible gateway preset. The integration uses only standard endpoints and configured allowlists, including `/v1/models`, chat or Responses, `/v1/embeddings` and a compatible rerank endpoint when declared. Provider-specific management APIs, gateway installation, personal keys and personal assistant selection are out of scope.
+
+### Standard gateway scope
+
+T007–T009 extend the administrator contract from #332. Discovery reads standard model IDs with a temporary credential or an immutable gateway entry. Each attempt must pass endpoint and administrator checks. A gateway response cannot grant a capability. Custom inference prefixes require an exact additional operator grant. The host limits model calls to the selected protocol and checks assignment revisions across instances. The existing developer and deployment contracts remain unchanged outside AI Hub. No new storage, automatic migration, installation, vendor-specific API or provider credential is required by the upgrade.
 
 ## CPU model profiles
 

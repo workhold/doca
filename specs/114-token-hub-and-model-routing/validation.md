@@ -139,3 +139,28 @@ The owner approved the eight T002 decisions in [the spec](spec.md), including ca
 ## Process observation
 
 The initial slot integration used one ID for concurrent chat and vision assignments. A revocation regression showed that a second slot could keep an obsolete ID usable. The host now scopes inference selection to the binding revision and opens only the requested credential. A separate negative test caught an overly broad guard that prevented stopping vector requests after indexing. Both cases are covered in the binding tests.
+
+## T007–T009 standard gateway verification
+
+The second implementation started from `c1a50734` (#332). Doca owns the administrator contract, transport, actor checks, receipts and slot coordination. The test hosts use synthetic data and credentials. Logs are local to `artifacts/verification/114-token-hub-and-model-routing/gateways/`.
+
+| Acceptance | Checks and observations |
+| --- | --- |
+| AC-003, AC-009 | [Gateway policy](../../tests/ai-hub-gateway.test.ts) and [administrator HTTP](../../tests/ai-hub.test.ts) require the origin plus an exact operator grant for custom prefixes. They exercise case and port normalization, invalid paths, denied verbs, target substitution and revoked grants. A catalog read uses one consistent snapshot. |
+| AC-003, AC-006 | [Discovery](../../tests/ai-hub-discovery.test.ts) exercises the five preset names, temporary and stored credentials, size and ID caps, audit redaction, revocation, retry, timeout and cancellation. [Protocol tests](../../tests/ai-hub-protocols.test.ts) check each preset over Chat Completions, Responses, embedding and explicit rerank, including exact named tool choice and failure when ignored or rejected. |
+| AC-005 | The initial fixture reproduced two physical requests under a single Hub invocation after a 400 or 422. The final SDK path sends one. Legacy provider adaptation remains separate. An intermediate run changed the state of known usage for malformed vectors. The existing [embedding regression](../../tests/search-embeddings.test.ts) established that confirmed means known consumption here. The final implementation preserves that behavior for direct and gateway entries and rejects the invalid vector with HTTP 502. A stopped or timed-out rerank retains the original order on timeout and propagates explicit cancellation. Unavailable usage remains pending. [Stream tests](../../tests/ai-model-stream-boundary.test.ts) cover rejected or stalled cleanup and counts outside PostgreSQL integer range. |
+| AC-010 | [Two hosts](../../tests/ai-hub-hosts.test.ts) run independent Fastify apps and database connections in one process. Simultaneous initial probes yield one successful assignment and one 409. Both observe subsequent changes. A stale selection stays invalid after A → B → A. Concurrent settlement of the same call emits one usage event at the original rate. This verifies host accounting, not a third-party billing system. |
+
+### Transport and database runs
+
+A loopback HTTP exercise used the registered administrator routes with a fixed synthetic administrator, native fetch and two local upstream listeners. A 503 during discovery caused one retry, the next directory projected one model ID, and a named-tool chat probe succeeded under `/gateway/v1`. The host rejected a 307 and the redirect listener received zero requests. Disconnecting the client closed the pending upstream connection. Three discovery audit entries contained no credential. The first test harness needed explicit socket cleanup after its assertions. The repeat with forced fixture shutdown exited cleanly. See `loopback.log`.
+
+The same 18-file Vitest selection ran on SQLite 3.53.4, PostgreSQL 17.12 and PostgreSQL 18.7. Each run passed 134 tests and skipped three specific to the other database. It covered `tests/ai-hub*.test.ts`, model stream, provider and embedding tests, Hub and general schema reconciliation, database inventory, column alignment and RAG query schema. See `final-sqlite.log`, `final-pg-hub-17.log` and `final-pg-hub-18.log`. The two temporary PostgreSQL processes used isolated Unix sockets and were stopped.
+
+Both PostgreSQL versions also ran an independent-process exercise. Two Node processes hosted the registered Fastify routes with a synthetic administrator, independent connections and a shared test key. A barrier held both successful probes before the competing writes. The two HTTP responses were 200 and 409, both hosts observed the winning assignment and two settlements produced one event with 13 rated tokens. A third host with no origin grant refused the same gateway before any transport call. The first harness omitted the origin grant on its coordinating process and failed closed before reservation. After granting that process the fixture origin the complete runs passed. See `process-hosts-17.log` and `process-hosts-18.log`.
+
+The upstreams were controlled fixtures. No vendor deployment, production key, live-model interoperability, multi-machine failover or release was tested. This batch leaves the four installation paths, schema and current vector index lifecycle unchanged. T010–T012 retain index cutover and administrator UI.
+
+### Final local checks
+
+`pnpm check` passed on Node 24.22.3 with pnpm 11.25.0 and WeasyPrint 70.0. Main Vitest passed 4,244 with 19 skips and DSH passed 337 with five HTTP contract skips. Type checking and the browser extension, canvas renderer, Web and DSH builds passed. The desktop frontend build and `cargo test --locked --lib` on macOS passed all 32 tests. The 24 focused embedding and Hub tests passed after restoring the existing consumption semantics. The final run supersedes the initial embedding regression. See `check.log`, `desktop.log` and `embedding-final.log`.
