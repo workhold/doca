@@ -6,6 +6,12 @@ import { fail } from "../../shared/errors.js";
 import { securityAudit } from "../identity/accounts.js";
 import type { AIModel, AIConfig } from "./config.js";
 import {
+  allowedOrigin,
+  canonicalOrigin,
+  gatewayBase,
+  standardBase,
+} from "./gateway.js";
+import {
   aiProviders,
   embeddingSource,
   supportsRerank,
@@ -36,6 +42,12 @@ const rate = z
   .min(0)
   .max(1000)
   .refine((v) => Math.abs(v * 1e6 - Math.round(v * 1e6)) < 0.000001);
+export const hubUpstreamId = z
+  .string()
+  .min(1)
+  .max(160)
+  .regex(/^[a-zA-Z0-9_][a-zA-Z0-9._:/@+-]*$/)
+  .refine((s) => !s.split("/").some((v) => !v || v === "." || v === ".."));
 const entry = z
   .object({
     source: z.enum(["direct", "gateway"]),
@@ -43,12 +55,7 @@ const entry = z
     provider: z.enum(aiProviders.map((p) => p.id)),
     origin: z.string().max(512),
     basePath: z.string().max(200).optional(),
-    model: z
-      .string()
-      .min(1)
-      .max(160)
-      .regex(/^[a-zA-Z0-9_][a-zA-Z0-9._:/@+-]*$/)
-      .refine((s) => !s.split("/").some((v) => !v || v === "." || v === "..")),
+    model: hubUpstreamId,
     alias: z.string().trim().min(1).max(80),
     capabilities: z.array(hubSlot).min(1).max(5),
     dimensions: z.number().int().min(1).max(65536).optional(),
@@ -83,15 +90,6 @@ export type HubBinding = { modelId: string | null; revision: number };
 function invalid(): never {
   return fail(400, "ai_hub_invalid_model");
 }
-function canonicalOrigin(raw: string) {
-  // Inspect raw input before URL can erase dot segments, empty ?/# or userinfo.
-  if (!/^https?:\/\/[A-Za-z0-9.:\[\]-]+\/?$/i.test(raw)) return;
-  try {
-    return new URL(raw).origin;
-  } catch {
-    return;
-  }
-}
 function validate(data: Entry, hasKey: boolean) {
   const origin = canonicalOrigin(data.origin);
   const preset = providerPreset(data.provider);
@@ -106,18 +104,15 @@ function validate(data: Entry, hasKey: boolean) {
     !gateway && preset.baseUrl.startsWith("https:")
       ? new URL(preset.baseUrl)
       : undefined;
-  const allowed = (process.env.DOCA_AI_HUB_ALLOWED_ORIGINS ?? "")
-    .split(",")
-    .map((v) => canonicalOrigin(v.trim()));
-  if (origin !== builtin?.origin && !allowed.includes(origin)) invalid();
-  const basePath = (
-    data.basePath ?? (gateway ? "/v1" : (builtin?.pathname ?? ""))
-  ).replace(/\/$/, "");
-  // Only inference prefixes. Do not let a configurable suffix select an admin API.
+  const basePath = gateway
+    ? gatewayBase(origin, data.basePath).basePath
+    : (data.basePath ?? builtin?.pathname ?? "").replace(/\/$/, "");
   if (
-    basePath !== "" &&
-    !/^\/(?:api\/)?v[1-9]\d*(?:beta)?$/.test(basePath) &&
-    (gateway || basePath !== builtin?.pathname)
+    !gateway &&
+    ((origin !== builtin?.origin && !allowedOrigin(origin)) ||
+      (basePath &&
+        !standardBase.test(basePath) &&
+        basePath !== builtin?.pathname))
   )
     invalid();
   const { capabilities: c, provider } = data;
@@ -132,6 +127,7 @@ function validate(data: Entry, hasKey: boolean) {
     (rerank && !supportsRerank(provider)) ||
     (data.apiVersion && provider !== "azure") ||
     (data.apiMode === "responses" &&
+      !gateway &&
       !["openai", "azure"].includes(preset.protocol))
   )
     invalid();
@@ -226,24 +222,19 @@ export async function addHubEntry(
     return catalogDTO(row);
   });
 }
-export async function hubModel(
-  db: DB,
-  id: string,
-  slot: HubSlot,
-  metadataOnly = false,
-): Promise<AIModel> {
+async function loadEntry(db: DB, id: string) {
   const row = await db
     .selectFrom("ai_hub_catalog")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
   if (!row) fail(404, "ai_hub_model_missing");
-  const d = metadataOnly
-    ? decoded(row)
-    : validate(decoded(row), !!row.credential_ref);
-  if (!d.capabilities.includes(slot)) invalid();
+  return row;
+}
+
+async function openKey(db: DB, row: Row) {
   let apiKey: string | null = null;
-  if (!metadataOnly && row.credential_ref) {
+  if (row.credential_ref) {
     const key = await db
       .selectFrom("ai_hub_credentials")
       .selectAll()
@@ -252,7 +243,7 @@ export async function hubModel(
     const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
     try {
       apiKey = cipher.open(
-        binding(id, row.payload_hash, key.id),
+        binding(row.id, row.payload_hash, key.id),
         JSON.parse(key.sealed),
       );
     } catch {
@@ -261,9 +252,54 @@ export async function hubModel(
       cipher.dispose();
     }
   }
+  return apiKey;
+}
+
+const discoveryTarget = z.union([
+  z.object({ modelId: hubId }).strict(),
+  z
+    .object({
+      gateway: z.enum(gateways),
+      origin: entry.shape.origin,
+      basePath: entry.shape.basePath,
+      apiKey: createHubEntry.shape.apiKey.unwrap(),
+    })
+    .strict(),
+]);
+
+/** Internal only. A stored key can only accompany its own authenticated base. */
+export async function resolveGatewayAccess(db: DB, input: unknown) {
+  const parsed = discoveryTarget.safeParse(input);
+  if (!parsed.success) invalid();
+  const data = parsed.data;
+  if ("modelId" in data) {
+    const row = await loadEntry(db, data.modelId);
+    const desc = validate(decoded(row), !!row.credential_ref);
+    if (desc.source !== "gateway") invalid();
+    const apiKey = await openKey(db, row);
+    if (!apiKey) invalid();
+    return { baseUrl: desc.origin + desc.basePath, apiKey };
+  }
+  const { origin, basePath } = gatewayBase(data.origin, data.basePath);
+  return { baseUrl: origin + basePath, apiKey: data.apiKey };
+}
+
+export async function hubModel(
+  db: DB,
+  id: string,
+  slot: HubSlot,
+  metadataOnly = false,
+): Promise<AIModel> {
+  const row = await loadEntry(db, id);
+  const d = metadataOnly
+    ? decoded(row)
+    : validate(decoded(row), !!row.credential_ref);
+  if (!d.capabilities.includes(slot)) invalid();
+  const apiKey = metadataOnly ? null : await openKey(db, row);
   return {
     id,
     vendorId: id,
+    gateway: d.source === "gateway",
     provider: d.provider,
     baseUrl: d.origin + d.basePath,
     apiKey,

@@ -154,7 +154,8 @@ export type AIConfig = Omit<
   z.infer<typeof aiConfigSchema>,
   "models" | "vendors"
 > & { models: AIModel[]; vendors: AIVendor[] };
-export type AIModel = z.infer<typeof modelSchema>;
+// Transport marker for resolved catalog entries only. Never accepted in vendor JSON.
+export type AIModel = z.infer<typeof modelSchema> & { gateway?: boolean };
 
 function validRanker(model: AIModel) {
   return (

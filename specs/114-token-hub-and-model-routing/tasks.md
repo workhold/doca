@@ -2,7 +2,7 @@
 
 **Spec**: [SDD 114](spec.md) · [Plan](plan.md) · [Validation](validation.md)
 
-First implementation scope covers T003–T006. Later gateway, vector lifecycle and UI tasks remain separate.
+#332 covers T003–T006. The second implementation covers T007–T009. Vector lifecycle and UI remain separate.
 
 ## Preparation and contracts
 
@@ -24,9 +24,9 @@ First implementation scope covers T003–T006. Later gateway, vector lifecycle a
 
 ## Standard gateways
 
-- [ ] T007 Implement canonical origin normalization and administrator allowlists for standard gateway endpoints. AC-003, AC-009.
-- [ ] T008 Implement controlled discovery, chat or Responses, embeddings and declared rerank protocol adapters. Reject private management API calls and unsupported capabilities. AC-003, AC-006.
-- [ ] T009 Add failure, timeout, cancellation, retry, audit and usage tests for direct and gateway calls across two host instances. AC-005, AC-010.
+- [x] T007 Implement canonical origin normalization and administrator allowlists for standard gateway endpoints. AC-003, AC-009.
+- [x] T008 Implement controlled discovery, chat or Responses, embeddings and declared rerank protocol adapters. Reject private management API calls and unsupported capabilities. AC-003, AC-006.
+- [x] T009 Add failure, timeout, cancellation, retry, audit and usage tests for direct and gateway calls across two host instances. AC-005, AC-010.
 
 ## Embedding compatibility and rollout
 

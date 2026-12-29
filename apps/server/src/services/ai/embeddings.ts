@@ -1,3 +1,4 @@
+import { gatewayTransport } from "@core/modules/ai/gateway.js";
 import { readSearchModelResponse } from "./search-model-response.js";
 import type { AIModel } from "@core/modules/ai/config.js";
 import { embeddingApi, embeddingSource } from "@core/modules/ai/providers.js";
@@ -26,7 +27,7 @@ export async function requestEmbeddingVectors(
     (multimodal ? "/embeddings/multimodal" : "/embeddings");
   signal?.throwIfAborted();
   const timeout = AbortSignal.timeout(15000);
-  const res = await fetcher(url, {
+  const res = await gatewayTransport(model, fetcher)(url, {
     method: "POST",
     redirect: "error",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,

@@ -1,3 +1,4 @@
+import { gatewayTransport } from "@core/modules/ai/gateway.js";
 import type { AIModel } from "@core/modules/ai/config.js";
 import { beginRerankCall, settleCall } from "@core/modules/ai/usage.js";
 import type { DB } from "@db/index.js";
@@ -119,7 +120,7 @@ async function requestOrder(
 ) {
   if (!model.rerank || !supportsRerank(model.provider))
     throw new Error("Invalid reranker");
-  const response = await fetcher(
+  const response = await gatewayTransport(model, fetcher)(
     model.baseUrl.replace(/\/+$/, "") + "/rerank",
     {
       method: "POST",

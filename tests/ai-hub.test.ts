@@ -1,3 +1,4 @@
+import { rerankPassages } from "@server/services/ai/rerank.js";
 import { randomUUID } from "node:crypto";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createApp } from "@server/app/create-app.js";
@@ -24,6 +25,10 @@ let db: DB,
 let calls: string[], unhealthy: boolean;
 let beforeResponse: (() => Promise<void>) | undefined;
 const provider: typeof fetch = async (url, init) => {
+  if (init?.method === "GET") {
+    calls.push(String(url));
+    return Response.json({ data: [{ id: "fixture-chat", apiKey: secret }] });
+  }
   const body = JSON.parse(String(init?.body));
   calls.push(String(url));
   await beforeResponse?.();
@@ -260,6 +265,31 @@ it("rejects invalid origin and traversal before any probe, uses canonical gatewa
   );
   expect(calls).toHaveLength(1);
 });
+it("discovers through a trusted proxy using only the bound credential and no implicit grants", async () => {
+  const base = upstream + "/gateway/v1";
+  vi.stubEnv("DOCA_AI_HUB_GATEWAY_BASES", base);
+  const id = await add({
+    source: "gateway",
+    gateway: "new-api",
+    basePath: "/gateway/v1",
+  });
+  const body = { modelId: id };
+  expect((await call("/discover", body, "POST", "")).statusCode).toBe(401);
+  expect(
+    (await call("/discover", { ...body, origin: upstream })).statusCode,
+  ).toBe(400);
+  const result = await call("/discover", body);
+  expect(result.headers["cache-control"]).toContain("no-store");
+  expect(result.json()).toEqual({
+    models: [{ id: "fixture-chat" }],
+    truncated: false,
+  });
+  expect((await call("")).json().slots.chat.modelId).toBeNull();
+  expect((await bind("chat", id)).statusCode).toBe(200);
+  vi.stubEnv("DOCA_AI_HUB_GATEWAY_BASES", "");
+  expect((await call("/discover", body)).statusCode).toBe(400);
+  expect(calls).toEqual([base + "/models", base + "/chat/completions"]);
+});
 it("meters embedding as site or member, gates rerank by RAG and protects active vector spaces", async () => {
   const embedding = await add({
     model: "embed",
@@ -428,3 +458,77 @@ it("diagnoses local credentials and inherited summary routing without probing or
   expect(broken.body).not.toContain(upstream);
   expect(calls).toHaveLength(1);
 });
+
+it.each(["direct", "gateway"])(
+  "accounts for failed %s vectors and interrupted reranking exactly once per attempt",
+  async (source) => {
+    const options = source === "direct" ? {} : { source, gateway: "bifrost" };
+    const embedding = await add({
+      ...options,
+      model: "embed",
+      capabilities: ["embedding"],
+      dimensions: 3,
+    });
+    const rerank = await add({
+      ...options,
+      model: "rank",
+      capabilities: ["rerank"],
+    });
+    expect((await bind("embedding", embedding)).statusCode).toBe(200);
+    expect((await bind("rerank", rerank)).statusCode).toBe(200);
+    await db
+      .updateTable("search_settings")
+      .set({ enabled: 1, rag_enabled: 1 })
+      .execute();
+    const attempts: string[] = [];
+    const embedder = createChunkEmbedder(db, async (url) => {
+      attempts.push(String(url));
+      return Response.json({
+        data: [{ embedding: [1] }],
+        usage: { total_tokens: 9, extra: secret },
+      });
+    });
+    await expect(
+      embedder.queryVector("invalid dimensions", actor),
+    ).rejects.toMatchObject({ status: 502 });
+    const rank = {
+      userId: actor.id,
+      modelId: rerank,
+      query: "query",
+      documents: ["one", "two"],
+    };
+    const cancelled = new AbortController();
+    await expect(
+      rerankPassages(db, { ...rank, signal: cancelled.signal }, async (url) => {
+        attempts.push(String(url));
+        cancelled.abort();
+        return new Promise<Response>(() => {});
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    const fallback = await rerankPassages(db, rank, async (url) => {
+      attempts.push(String(url));
+      return new Promise<Response>(() => {});
+    });
+    expect(fallback).toEqual({ status: "timeout", order: [0, 1] });
+    expect(attempts.map((url) => new URL(url).pathname)).toEqual([
+      "/api/v1/embeddings",
+      "/api/v1/rerank",
+      "/api/v1/rerank",
+    ]);
+    const rows = await db
+      .selectFrom("ai_calls")
+      .selectAll()
+      .where("state", "!=", "site_test")
+      .execute();
+    expect(rows).toHaveLength(3);
+    expect(JSON.stringify(rows)).not.toContain(secret);
+    expect(
+      rows.filter((r) => r.model_id === rerank).map((r) => r.state),
+    ).toEqual(["pending", "pending"]);
+    expect(rows.find((r) => r.model_id === embedding)).toMatchObject({
+      // Known provider consumption remains confirmed despite the rejected vector.
+      state: "confirmed",
+      input_tokens: 9,
+    });
+  },
+);
