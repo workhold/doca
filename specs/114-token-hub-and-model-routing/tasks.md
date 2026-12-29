@@ -1,4 +1,4 @@
-# Tasks: Doca Token Hub and model routing
+# Tasks: Doca AI Hub and model routing
 
 **Spec**: [SDD 114](spec.md) · [Plan](plan.md) · [Validation](validation.md)
 
@@ -9,6 +9,12 @@ All tasks are proposed. This documentation-only change does not mark implementat
 - [ ] T001 Re-read current AI model configuration, usage ledger, search/RAG callers, plugin contract and deployment paths on the implementation baseline. Record actual exports and ownership. AC-001, AC-005, AC-011.
 - [ ] T002 Obtain separate compatibility agreement for persisted catalog fields, credential references, vector fingerprints, index rebuild and rollback before changing any stored data. AC-007, AC-008.
 - [ ] T003 Define redacted catalog, capability, slot and gateway DTOs and update authoritative contracts in the same implementation PR. AC-001, AC-003, AC-004.
+
+## CPU profile smoke
+
+- [x] T004A Verify the configured compatible model upstream or inference service exposes the Profile A model IDs and standard `/embeddings` and `/rerank` responses. Record the actual embedding dimension and reject unknown IDs. AC-003, AC-004, AC-006. Local Infinity Python v2 probes are recorded in `validation.md`; this does not activate a Doca provider.
+- [x] T004B Run Profile A on the sanitized corpus and record cold/warm latency, peak resident memory, concurrency and rerank timeout rate. AC-005, AC-006, AC-009. The isolated CPU measurements and their operating limits are recorded in `validation.md`.
+- [ ] T004C Compare Profile B on the same corpus only after the configured compatible model upstream or inference service exposes both models. Keep it disabled in the test site unless its measured budget is accepted. AC-004, AC-007, AC-008.
 
 ## Catalog and direct routing
 

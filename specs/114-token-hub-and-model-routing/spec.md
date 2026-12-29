@@ -1,4 +1,4 @@
-# Feature Specification: Doca Token Hub and model routing
+# Feature Specification: Doca AI Hub and model routing
 
 **Level**: full
 **Status**: accepted
@@ -14,6 +14,19 @@ The proposed slots are `chat`, `embedding`, `rerank`, `vision`, and `search_summ
 The catalog uses built-in provider presets plus a versioned offline snapshot of `models.dev` metadata. Refresh is explicit or scheduled by an administrator and cannot replace a saved model capability declaration without validation. Metadata is advisory. A provider response and the host's capability checks remain authoritative.
 
 The proposal includes Magpie, New API, Bifrost, LiteLLM and a generic OpenAI-compatible gateway preset. The integration uses only standard endpoints and configured allowlists, including `/v1/models`, chat or Responses, `/v1/embeddings` and a compatible rerank endpoint when declared. Provider-specific management APIs, gateway installation, personal keys and personal assistant selection are out of scope.
+
+## CPU model profiles
+
+The owner selected two documented profiles for small-team deployments. Profile A is the first test and default candidate for the current CPU smoke environment. Profile B is the higher-quality comparison profile.
+
+| Profile | Embedding | Rerank | Intended use |
+| --- | --- | --- | --- |
+| **A · light** | `BAAI/bge-small-zh-v1.5`, expected 512 dimensions pending endpoint probe | `BAAI/bge-reranker-base` | CPU-first Chinese and bilingual search with lower memory and latency |
+| **B · quality** | `BAAI/bge-m3`, 1024 dimensions | `BAAI/bge-reranker-v2-m3` | Multilingual retrieval and stronger reranking where CPU budget permits |
+
+For Profile A, the preferred lightweight local CPU inference reference service is a pinned Infinity Python v2 release under the MIT license. Do not use an unfixed `latest` tag or a restricted-license variant. Doca depends only on the standard `POST /embeddings` and `POST /rerank` interfaces and does not bind the product to a particular inference engine.
+
+Both profiles require the configured compatible model upstream or inference service to expose the model IDs through its model catalog and provide the standard embedding and rerank routes used by Doca. Doca must not save an unverified model ID as a successful assignment. Dimension, latency, resident memory, concurrency and the two-second rerank timeout must be measured on the target CPU before rollout. Profile A is the active test choice. Profile B remains a comparison option and is not enabled by this document.
 
 ### Exclusions
 
@@ -55,13 +68,13 @@ Before an embedding assignment changes, the host compares a stable vector finger
 - **AC-009**: Administrators receive a clear data-externalization notice for gateway and model calls. The host applies existing resource ACLs before any search, RAG, summary, rerank or vision content leaves Doca.
 - **AC-010**: Two host instances sharing the supported configuration source observe the same committed slot assignments and revision conflicts. A stale update cannot overwrite a newer assignment.
 - **AC-011**: The official four deployment paths remain valid. External Meilisearch and external model gateways remain independently deployed and are not started by Doca's official Compose or installation flow.
-- **AC-012**: The implementation is independently verified for SQLite and PostgreSQL 17/18 where persistence is changed, plus direct and controlled gateway protocol tests. This documentation phase records the plan only and leaves all results pending.
+- **AC-012**: The implementation is independently verified for SQLite and PostgreSQL 17/18 where persistence is changed, plus direct and controlled gateway protocol tests. This documentation phase records the Profile A local CPU smoke evidence separately. Implementation, persistence and gateway acceptance remain pending.
 
 ## Architecture and contracts
 
 Doca owns model admission, endpoint normalization, credentials, capability declarations, actor authorization, ACL checks, cancellation, retries, audit and usage facts. A provider or gateway only supplies model responses through a standard protocol. The existing [AI runtime contract](../../docs/ai-runtime-contract.md) remains the host boundary for assistant execution.
 
-The planned catalog and slot resolver are host services. They may call a direct provider or a standard external gateway adapter, but the adapter must not import gateway administration APIs. The planned Token Hub does not replace [SearchHost](../../packages/search-host/README.md), the database keyword fallback or the existing MCP authorization model. Search and RAG callers pass explicit filters and consume authorized results.
+The planned catalog and slot resolver are host services. They may call a direct provider or a standard external gateway adapter, but the adapter must not import gateway administration APIs. The planned AI Hub does not replace [SearchHost](../../packages/search-host/README.md), the database keyword fallback or the existing MCP authorization model. Search and RAG callers pass explicit filters and consume authorized results.
 
 The current package exports and database contracts are unchanged. Any public route, SDK export, persisted setting or credential format introduced by implementation must update the affected contract in the same PR.
 

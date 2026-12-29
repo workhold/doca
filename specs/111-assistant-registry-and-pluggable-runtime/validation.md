@@ -38,7 +38,7 @@ Run two workers against the supported shared configuration. Test administrator i
 
 ## Contracts and compatibility
 
-PR A changed no database structure or public SDK. The [AI runtime contract](../../docs/ai-runtime-contract.md) records the implemented Mastra boundary. The external manifest, stream, site policy and binding are proposed. Compatibility approval for those formats, package archives and Token Hub credentials is still pending. No claim of installation, staging, production or deployment acceptance is made here.
+PR A changed no database structure or public SDK. The [AI runtime contract](../../docs/ai-runtime-contract.md) records the implemented Mastra boundary. The external manifest, stream, site policy and binding are proposed. Compatibility approval for those formats, package archives and AI Hub credentials is still pending. No claim of installation, staging, production or deployment acceptance is made here.
 
 ## Process observation
 

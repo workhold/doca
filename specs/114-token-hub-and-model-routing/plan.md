@@ -1,4 +1,4 @@
-# Implementation Plan: Doca Token Hub and model routing
+# Implementation Plan: Doca AI Hub and model routing
 
 **Spec**: [SDD 114](spec.md)
 **Date**: 2026-12-28
@@ -40,6 +40,10 @@ Resolve `chat`, `embedding`, `rerank`, `vision` and `search_summary` independent
 ### Usage and security
 
 The host owns actor checks, resource ACLs, approval policy, cancellation, timeout, retry and usage settlement. Prompts, selected document text, file extracts and search passages leave Doca only after the existing caller has authorized that operation and the UI has shown the configured externalization notice. A gateway never supplies an authority token or usage total as trusted data.
+
+### CPU profile selection
+
+The first controlled smoke uses Profile A from the spec. The test harness records the endpoint model ID, probed embedding dimension, cold and warm latency, peak resident memory, concurrent request behavior and rerank timeout rate. Profile B is tested only after the same configured compatible model upstream or inference service contract is available and is compared on the same sanitized corpus. A profile change does not authorize a vector rebuild or persisted compatibility change.
 
 ### Vector compatibility
 
