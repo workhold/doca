@@ -1,3 +1,12 @@
+import { registerEmbeddingRebuilds } from "./embedding-rebuilds.js";
+import { processEmbeddingRebuild } from "../services/search/embedding-rebuild.js";
+import {
+  activeRebuild,
+  lockSearchSettings,
+  readsPaused,
+  requireNoRebuild,
+  writesPaused,
+} from "@core/modules/ai/embedding-rebuild.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { waitForSearchTask } from "../services/search/wait-task.js";
 import {
@@ -144,23 +153,37 @@ export async function registerSearch(
   // Every provider operation in one search or worker run belongs to a
   // single connection generation, even across async tasks and replicas.
   const generation = new AsyncLocalStorage<number>();
-  const provider = new MeilisearchSearchProvider({
-    config: async () => {
-      const c = await config(),
-        expected = generation.getStore();
-      if (expected !== undefined && (!c.enabled || c.generation !== expected))
-        throw new Error("搜索配置已变化");
-      return c;
-    },
-    request,
-    dimensions: embeddings.dimensions,
-    waitTask: (c, task) =>
-      waitForSearchTask(
-        task,
-        (path) => request(c, path),
-        () => stopping,
-      ),
-  });
+  const createProvider = (privateStage = false) =>
+    new MeilisearchSearchProvider({
+      config: async () => {
+        const c = await config(),
+          expected = generation.getStore();
+        if (expected !== undefined && (!c.enabled || c.generation !== expected))
+          throw new Error("搜索配置已变化");
+        return c;
+      },
+      request,
+      dimensions: embeddings.dimensions,
+      vectorSpace: async () => {
+        const fingerprint = await embeddings.modelFingerprint();
+        if (
+          !fingerprint ||
+          (await readsPaused(db)) ||
+          (await config()).generation !== generation.getStore()
+        )
+          throw new Error("Embedding search changed");
+        return fingerprint;
+      },
+      waitTask: (c, task) => {
+        const deadline = privateStage ? Date.now() + 120_000 : Infinity;
+        return waitForSearchTask(
+          task,
+          (path) => request(c, path),
+          () => stopping || Date.now() >= deadline,
+        );
+      },
+    });
+  const provider = createProvider();
   const searchHost = createSearchHost<SearchQueryContext>(provider);
   const registerSource = (
     source: Parameters<typeof searchHost.registry.register>[0],
@@ -185,6 +208,38 @@ export async function registerSearch(
   );
   registerSource(sync.chunks);
   const { reconciler } = sync;
+  const cutover = {
+    db,
+    provider,
+    embeddings,
+    enabled: sync.enabled,
+    stopping: () => stopping,
+  };
+  registerEmbeddingRebuilds(api, admin, cutover, (g, fn) =>
+    generation.run(g, fn),
+  );
+  let rebuilding: Promise<void> | undefined;
+  function pollCutover() {
+    if (!rebuilding && !stopping)
+      rebuilding = processEmbeddingRebuild(
+        db,
+        (g, fn) => generation.run(g, fn),
+        () => {
+          const stageProvider = createProvider(true);
+          stageProvider.bindAlias(
+            searchHost.indexNames(chunkSearchSource).alias,
+            chunkSearchSource,
+          );
+          return { ...cutover, provider: stageProvider };
+        },
+      )
+        .catch(() => {
+          lastError = "ai_hub_rebuild_pending";
+        })
+        .finally(() => {
+          rebuilding = undefined;
+        });
+  }
   const errorText = (error: unknown) =>
     safeEmbeddingError(
       error instanceof Error ? error.message : String(error),
@@ -195,7 +250,12 @@ export async function registerSearch(
     job = (async () => {
       const enqueue =
         reason === "requested" ? enqueueProjection : enqueueProjectionOnce;
-      if (reason !== "retry") await enqueue(db, "search-rebuild", "system", {});
+      await transact(db, async (tx) => {
+        await lockSearchSettings(tx);
+        await requireNoRebuild(tx);
+        if (reason !== "retry")
+          await enqueue(tx, "search-rebuild", "system", {});
+      });
       await processProjections(
         db,
         "search-rebuild",
@@ -267,9 +327,13 @@ export async function registerSearch(
       .where("parent_key", "is not", null)
       .select(({ fn }) => [
         fn.countAll().as("chunks"),
-        fn.count("vector_synced_at").filterWhere("vector_error", "is", null).as("vectors"),
+        fn
+          .count("vector_synced_at")
+          .filterWhere("vector_error", "is", null)
+          .as("vectors"),
         fn.count("vector_error").as("failed"),
-      ]).executeTakeFirstOrThrow();
+      ])
+      .executeTakeFirstOrThrow();
     let capabilities: { ready: boolean; version?: string; error?: string } = {
       ready: false,
     };
@@ -351,11 +415,8 @@ export async function registerSearch(
         }
       }
       const rebuild = await transact(db, async (tx) => {
-        const previous = await tx
-          .selectFrom("search_settings")
-          .selectAll()
-          .where("id", "=", "system")
-          .executeTakeFirstOrThrow();
+        const previous = await lockSearchSettings(tx);
+        await requireNoRebuild(tx);
         const targetChanged =
           previous.endpoint !== c.endpoint ||
           previous.index_name !== c.index_name;
@@ -417,19 +478,25 @@ export async function registerSearch(
     admin(req);
     const c = await config();
     if (!c.enabled) fail(409, "请先启用 Meilisearch");
+    await requireNoRebuild(db);
+    if (c.chunk_index_version !== null && !(await sync.ready(c)))
+      fail(409, "ai_hub_rebuild_required");
     void reindex("requested");
     return { accepted: true };
   });
   let processing: Promise<void> | null = null;
   const drain = async () => {
+    pollCutover();
     if (processing) return processing;
     if (stopping) return;
     processing = (async () => {
       await publishIntegrationEvents(db);
       const c = await config();
       if (!c.enabled || indexing || stopping) return;
+      if (await writesPaused(db)) return;
       if (!(await sync.ready(c))) {
-        await reindex("missing");
+        if (c.chunk_index_version === null && !(await activeRebuild(db)))
+          await reindex("missing");
         return;
       }
       const pending = await db
@@ -462,6 +529,7 @@ export async function registerSearch(
     if (timer) clearInterval(timer);
     if (job) await job;
     if (processing) await processing;
+    if (rebuilding) await rebuilding;
   };
   api.addHook("preClose", async () => {
     await stop();
@@ -513,6 +581,7 @@ export async function registerSearch(
           ),
         );
         if (
+          (await readsPaused(db)) ||
           (await config()).generation !== c.generation ||
           batches.some((r) => r.failures.length)
         )
@@ -581,6 +650,7 @@ export async function registerSearch(
       }
       if (
         result.failures.length ||
+        (await readsPaused(db)) ||
         (await config()).generation !== c.generation ||
         (!result.items.length &&
           !(await provider.resolveAlias(
@@ -614,9 +684,14 @@ export async function registerSearch(
         queryVector: embeddings.queryVector,
         ready: async (c) => !stopping && !indexing && sync.ready(c),
         indexRevision: () =>
-          provider.chunkRevision(searchHost.indexNames(chunkSearchSource).alias),
+          provider.chunkRevision(
+            searchHost.indexNames(chunkSearchSource).alias,
+          ),
         indexedHashes: (ids) =>
-          provider.chunkHashes(searchHost.indexNames(chunkSearchSource).alias, ids),
+          provider.chunkHashes(
+            searchHost.indexNames(chunkSearchSource).alias,
+            ids,
+          ),
       }),
       runtime.modelFetch,
     ),
@@ -660,11 +735,7 @@ export async function registerSearch(
       const skip = query.cursor ? 0 : offset - start;
       const fallback = async (reason?: string) => {
         if (query.mode === "ai" && text)
-          fail(
-            503,
-            reason ??
-              "语义搜索尚未就绪，请切换关键词搜索",
-          );
+          fail(503, reason ?? "语义搜索尚未就绪，请切换关键词搜索");
         const page = await content.list(actor, {
           ...query,
           ...(offset !== start ? { offset: start } : {}),
@@ -742,6 +813,7 @@ export async function registerSearch(
         }
         if (
           result.failures.length ||
+          (await readsPaused(db)) ||
           (await config()).generation !== c.generation ||
           (!result.items.length &&
             !(await provider.resolveAlias(

@@ -4,7 +4,9 @@
 
 ## Doca AI Hub
 
-The approved DDL and `schemaEvolution` add three empty tables in the current generation on SQLite and PostgreSQL 17/18. `ai_hub_catalog` stores catalog metadata and an optional reference to encrypted `ai_hub_credentials`. Each `ai_hub_slots` row records a revision and a nullable model reference. Startup leaves existing AI settings, vendor keys, search indexes and usage records untouched. It neither imports keys nor selects models. A missing previously installed table stops startup. Back up databases, files, search indexes and the credential master key before updating all hosts and Web together. Preserve later writes separately before restoring the matching backup and application version.
+The approved DDL and `schemaEvolution` add four empty tables in the current generation on SQLite and PostgreSQL 17/18. `ai_hub_catalog` stores catalog metadata and an optional reference to encrypted `ai_hub_credentials`. Each `ai_hub_slots` row records a revision and a nullable model reference. Startup leaves existing AI settings, vendor keys, search indexes and usage records untouched. It neither imports keys nor selects models. A missing previously installed table stops startup. Back up databases, files, search indexes and the credential master key before updating all hosts and Web together. Preserve later writes separately before restoring the matching backup and application version.
+
+`ai_hub_embedding_rebuilds` records leases, model fingerprints, physical index names, swap task IDs and verification results. Only one unresolved operation can hold `active_key` = `system`. Completed operations release the key by setting it to NULL. Upgrading the schema does not start a rebuild or convert v2 vectors. If a swap outcome is uncertain, keep both indexes and use database keyword search until ownership is verified. Never repeat an unconfirmed swap. A failed schema update rolls back in the same transaction.
 
 ## Opt-in search answers after 0.3.39
 

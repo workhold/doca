@@ -11,6 +11,7 @@ import {
 } from "@core/modules/ai/config.js";
 import { beginRerankCall, settleCall } from "@core/modules/ai/usage.js";
 import { createChunkEmbedder } from "@server/services/search/chunk-embedder.js";
+import { embeddingIndexVersion } from "@core/modules/ai/embeddings.js";
 import type { DB } from "@db/index.js";
 import { openTestDatabase } from "./database.js";
 import { completionResponse } from "./ai-mock.js";
@@ -419,6 +420,20 @@ it("keeps site indexing separate and lets an admin stop outbound embedding witho
     .set({ enabled: 1, chunk_index_version: "v2-old" })
     .execute();
   const embed = createChunkEmbedder(db, provider);
+  await expect(
+    embed.embedChunks(
+      [{ id: "chunk", text: "sample", content_hash: "a" }],
+      true,
+    ),
+  ).rejects.toMatchObject({ status: 409 });
+  await db
+    .updateTable("search_settings")
+    .set({
+      chunk_index_version: embeddingIndexVersion(
+        await embed.modelFingerprint(),
+      ),
+    })
+    .execute();
   const rows = await embed.embedChunks(
     [{ id: "chunk", text: "sample", content_hash: "a" }],
     true,

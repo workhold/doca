@@ -1,4 +1,10 @@
-import { hubBindings } from "@core/modules/ai/hub.js";
+import { embeddingIndexVersion } from "@core/modules/ai/embeddings.js";
+import {
+  lockSearchSettings,
+  readsPaused,
+  requireNoRebuild,
+  writesPaused,
+} from "@core/modules/ai/embedding-rebuild.js";
 import {
   searchSourceKey,
   type SearchHost,
@@ -25,7 +31,10 @@ import {
   createChunkSource,
   type ChunkProjection,
 } from "./chunk-source.js";
-import type { createChunkEmbedder } from "./chunk-embedder.js";
+import {
+  chunkVectorFingerprint,
+  type createChunkEmbedder,
+} from "./chunk-embedder.js";
 import type {
   MeilisearchSearchProvider,
   MeilisearchChunk,
@@ -83,18 +92,22 @@ export function createChunkSync(
     list: (_c, offset, limit) => provider.listDocuments(alias(), offset, limit),
   });
   const version = async () =>
-    "v2-" + ((await embeddings.modelFingerprint())?.slice(0, 28) ?? "keyword");
+    embeddingIndexVersion(await embeddings.modelFingerprint());
   async function ready(c: SearchConfig) {
     return !!(
       c.enabled &&
       c.chunk_index_version &&
-      c.chunk_index_version === (await version())
+      c.chunk_index_version === (await version()) &&
+      !(await readsPaused(db))
     );
   }
   async function check(c: SearchConfig, v: string, incremental = false) {
+    if (!incremental) await requireNoRebuild(db);
     const current = await config();
     if (
-      (incremental && current.chunk_index_version !== v) ||
+      ((incremental || current.chunk_index_version !== null) &&
+        current.chunk_index_version !== v) ||
+      (incremental && (await writesPaused(db))) ||
       stopping() ||
       !current.enabled ||
       current.generation !== c.generation ||
@@ -102,11 +115,18 @@ export function createChunkSync(
     )
       throw new Error("搜索配置已变化，已中止索引写入");
   }
-  async function record(receipts: Receipt[]) {
+  async function record(c: SearchConfig, receipts: Receipt[]) {
     // The body may have changed while Meilisearch was applying an asynchronous task.
     const now = new Date().toISOString();
     for (let i = 0; i < receipts.length; i += 100) {
       await transact(db, async (tx) => {
+        const current = await lockSearchSettings(tx);
+        if (
+          current.generation !== c.generation ||
+          !current.enabled ||
+          (await writesPaused(tx))
+        )
+          throw new Error("搜索配置已变化，已中止索引写入");
         for (const row of receipts.slice(i, i + 100))
           await tx
             .updateTable("knowledge_chunks")
@@ -122,6 +142,8 @@ export function createChunkSync(
     }
   }
   async function prepare(
+    c: SearchConfig,
+    space: string | undefined,
     rows: ChunkProjection[],
     receipts: Receipt[],
     prior?: Map<string, MeilisearchChunk>,
@@ -134,6 +156,7 @@ export function createChunkSync(
         content_hash: m.content_hash,
         vector_fingerprint:
           remote?.content_hash === m.content_hash &&
+          (!space?.startsWith("v3:") || remote.space_id === space) &&
           remote.vector_fingerprint === m.vector_fingerprint
             ? m.vector_fingerprint
             : null,
@@ -143,6 +166,11 @@ export function createChunkSync(
       .embedChunks(inputs, !prior)
       .catch(async (error) => {
         await transact(db, async (tx) => {
+          if (
+            (await lockSearchSettings(tx)).generation !== c.generation ||
+            (await writesPaused(tx))
+          )
+            return;
           for (const row of inputs)
             await tx
               .updateTable("knowledge_chunks")
@@ -157,13 +185,19 @@ export function createChunkSync(
       const m = row.metadata,
         fresh = vectors.get(row.id);
       const fingerprint =
-        fresh?.fingerprint ?? (prior ? m.vector_fingerprint : null);
+        fresh?.fingerprint ?? (prior && space ? m.vector_fingerprint : null);
+      if (
+        space &&
+        fingerprint !== chunkVectorFingerprint(space, m.content_hash)
+      )
+        throw new Error("向量与索引指纹不匹配");
       if (fresh || fingerprint !== m.vector_fingerprint)
         receipts.push({ id: row.id, hash: m.content_hash, fingerprint });
       return {
         ...row,
         metadata: {
           ...m,
+          ...(space?.startsWith("v3:") ? { space_id: space } : {}),
           vector_fingerprint: fingerprint,
           ...(fresh
             ? {
@@ -176,7 +210,14 @@ export function createChunkSync(
       };
     });
   }
-  let build: { receipts: Receipt[]; guard: () => Promise<void> } | undefined;
+  let build:
+    | {
+        config: SearchConfig;
+        space: string | undefined;
+        receipts: Receipt[];
+        guard: () => Promise<void>;
+      }
+    | undefined;
   const chunks = createChunkSource(db, enabled);
   chunks.projections = async function* () {
     if (!build) throw new Error("分块索引需要重建租约");
@@ -188,17 +229,51 @@ export function createChunkSync(
         searchSourceKey(source),
         batch.map((row) => row.id),
       );
-      yield await prepare(batch, build.receipts);
+      yield await prepare(build.config, build.space, batch, build.receipts);
     }
   };
+
+  // A count alone cannot distinguish two equally large vector spaces. Read
+  // just the inventory (no body or vector values) before committing receipts.
+  async function verifyPublished(
+    count: number,
+    space: string | undefined,
+    receipts: Receipt[],
+    guard: () => Promise<void>,
+  ) {
+    const expected = new Map(receipts.map((row) => [row.id, row]));
+    const invalid = () => new Error("无法确认分块索引切换结果");
+    if (space && expected.size !== count) throw invalid();
+    const limit = space ? 200 : 1;
+    for (let offset = 0; ; offset += limit) {
+      await guard();
+      const page = (await provider.listDocuments(alias(), offset, limit)) as {
+        results: MeilisearchChunk[];
+        total: number;
+      };
+      if (page.total !== count) throw invalid();
+      if (!space) return;
+      for (const row of page.results) {
+        const receipt = expected.get(row.id);
+        if (
+          !receipt ||
+          receipt.hash !== row.content_hash ||
+          receipt.fingerprint !== row.vector_fingerprint ||
+          (space.startsWith("v3:") && row.space_id !== space)
+        )
+          throw invalid();
+        expected.delete(row.id);
+      }
+      if (offset + limit >= count) break;
+    }
+    if (expected.size) throw invalid();
+  }
+
   async function rebuild(c: SearchConfig, renew: () => Promise<void>) {
-    const v = await version();
-    // Disabling a Hub binding must stop outbound queries immediately. Keep
-    // the displaced physical index when publishing the keyword-only successor.
-    const retainVectors =
-      v === "v2-keyword" &&
-      c.chunk_index_version !== v &&
-      !!(await hubBindings(db, ["embedding"])).embedding?.revision;
+    const space = await embeddings.modelFingerprint();
+    const v = embeddingIndexVersion(space);
+    if (c.chunk_index_version !== null && c.chunk_index_version !== v)
+      throw new Error("向量索引与模型配置不匹配");
     const guard = async () => {
       await renew();
       await check(c, v);
@@ -208,30 +283,38 @@ export function createChunkSync(
     await guard();
     const receipts: Receipt[] = [];
 
-    // Rebuild into a private physical index. Readers on every instance use FTS until publication.
-    await db
-      .updateTable("search_settings")
-      .set({ chunk_index_version: null })
-      .where("id", "=", "system")
-      .where("generation", "=", c.generation)
-      .execute();
+    // A matched legacy marker selects the v2 digest algorithm. Clearing it
+    // would change vector identity in the middle of an ordinary rebuild.
+    if (!space || space.startsWith("v3:")) {
+      await transact(db, async (tx) => {
+        const current = await lockSearchSettings(tx);
+        await requireNoRebuild(tx);
+        if (
+          current.generation !== c.generation ||
+          current.chunk_index_version !== c.chunk_index_version
+        )
+          throw new Error("重建期间搜索配置已变化");
+        await tx
+          .updateTable("search_settings")
+          .set({ chunk_index_version: null })
+          .where("id", "=", "system")
+          .execute();
+      });
+    }
     try {
-      build = { receipts, guard };
+      build = { config: c, space, receipts, guard };
       const result = await host.rebuild({
         source,
         context: { kind: "system" },
         retainPrevious: true,
         beforeSwap: guard,
       });
-      await guard();
-      const inventory = (await provider.listDocuments(alias(), 0, 1)) as {
-        total: number;
-      };
-      if (inventory.total !== result.projectionCount)
-        throw new Error("无法确认分块索引切换结果");
-      await record(receipts);
+      await verifyPublished(result.projectionCount, space, receipts, guard);
+      await record(c, receipts);
       await guard();
       await transact(db, async (tx) => {
+        await lockSearchSettings(tx);
+        await requireNoRebuild(tx);
         const done = await tx
           .updateTable("search_settings")
           .set({ chunk_index_version: v })
@@ -242,8 +325,6 @@ export function createChunkSync(
         if (!done.numUpdatedRows) throw new Error("重建期间搜索配置已变化");
         await resetSearchReconciliation(tx, c.generation);
       });
-      if (!retainVectors && result.previousIndex && result.previousIndex !== result.indexName)
-        await provider.deleteIndex(result.previousIndex).catch(() => {}); // Swap already verified. Never retry a successful build for cleanup.
     } finally {
       build = undefined;
     }
@@ -288,14 +369,17 @@ export function createChunkSync(
     const prior = new Map(previous.map((row) => [row.id, row]));
     const keys = new Set(rows.map((row) => row.id));
     const deleted = previous.filter((r) => !keys.has(r.id)).map((r) => r.id);
-    const usesVectors = !!(await embeddings.modelFingerprint());
+    const space = await embeddings.modelFingerprint();
     const pending = rows.filter((row) => {
       const remote = prior.get(row.id);
       return (
         !remote ||
         chunkInventoryHash({ ...remote }) !==
           chunkInventoryHash(row.metadata) ||
-        (usesVectors && !row.metadata.vector_fingerprint)
+        (space?.startsWith("v3:") && remote.space_id !== space) ||
+        (space &&
+          row.metadata.vector_fingerprint !==
+            chunkVectorFingerprint(space, row.metadata.content_hash))
       );
     });
     const guard = async () => {
@@ -310,6 +394,8 @@ export function createChunkSync(
       const receipts: Receipt[] = [];
       await guard();
       const projections = await prepare(
+        c,
+        space,
         pending.slice(i, i + 100),
         receipts,
         prior,
@@ -317,7 +403,7 @@ export function createChunkSync(
       await guard();
       await host.upsertProjections({ source, projections });
       await guard();
-      await record(receipts);
+      await record(c, receipts);
     }
   }
   async function replace(removed: string[], docs: readonly { id: string }[]) {
@@ -344,13 +430,22 @@ export function createChunkSync(
       await enqueueProjectionOnce(db, "search-repair", id, { chunkId: id });
   }
   async function drain(c: SearchConfig) {
+    if (!(await ready(c)) || (await writesPaused(db))) return;
     if (!(await provider.resolveAlias(alias()))) {
-      await db
-        .updateTable("search_settings")
-        .set({ chunk_index_version: null })
-        .where("id", "=", "system")
-        .where("generation", "=", c.generation)
-        .execute();
+      await transact(db, async (tx) => {
+        const current = await lockSearchSettings(tx);
+        await requireNoRebuild(tx);
+        if (
+          current.generation !== c.generation ||
+          current.chunk_index_version !== c.chunk_index_version
+        )
+          return;
+        await tx
+          .updateTable("search_settings")
+          .set({ chunk_index_version: null })
+          .where("id", "=", "system")
+          .execute();
+      });
       return;
     }
     await reconciler.tick(c);
@@ -413,6 +508,7 @@ export function createChunkSync(
     );
   }
   return {
+    enabled,
     chunks,
     reconciler,
     drain,

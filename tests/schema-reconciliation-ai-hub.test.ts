@@ -1,8 +1,11 @@
 import { expect, it } from "vitest";
+import { sql } from "kysely";
+import { databaseDriver } from "@db/transactions.js";
 import { createSchema, validateSchema } from "@db/create-schema.js";
 import { openTestDatabase, testTableColumns } from "./database.js";
 
 const tables = [
+  "ai_hub_embedding_rebuilds",
   "ai_hub_slots",
   "ai_hub_catalog",
   "ai_hub_credentials",
@@ -108,4 +111,119 @@ it("installs empty AI Hub tables without rewriting model settings, then guards t
   } finally {
     await db.destroy();
   }
+});
+
+it("rolls back an interrupted embedding journal install and preserves an unresolved swap across startup", async ({
+  onTestFinished,
+}) => {
+  const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
+  onTestFinished(() => db.destroy());
+  const journal = "ai_hub_embedding_rebuilds";
+  const now = "2026-12-30T00:00:00Z";
+  const slot = {
+    slot: "embedding",
+    model_id: null,
+    revision: 8,
+    updated_at: now,
+  };
+  await db.insertInto("ai_hub_slots").values(slot).execute();
+  const footprint = () =>
+    db.selectFrom("schema_baseline").selectAll().executeTakeFirstOrThrow();
+  const current = await footprint();
+  const prior = JSON.parse(current.structure_json!);
+  expect(prior[journal]).toContain("swap_task_uid");
+  delete prior[journal];
+  await db.schema.dropTable(journal).execute();
+  await db
+    .updateTable("schema_baseline")
+    .set({ structure_json: JSON.stringify(prior) })
+    .execute();
+  const previous = await footprint();
+
+  // Fail the final footprint write, after the reconciler has created and checked the table.
+  const pg = databaseDriver(db) === "postgres";
+  if (pg) {
+    await sql`create function interrupt_install() returns trigger language plpgsql as $$
+      begin raise exception 'interrupted journal install'; end $$`.execute(db);
+    await sql`create trigger interrupt_install before update of structure_json on schema_baseline
+      for each row execute function interrupt_install()`.execute(db);
+  } else {
+    await sql`create temp trigger interrupt_install before update of structure_json on schema_baseline
+      begin select raise(abort, 'interrupted journal install'); end`.execute(
+      db,
+    );
+  }
+  await expect(createSchema(db)).rejects.toThrow(/interrupted journal install/);
+  expect((await testTableColumns(db)).some((t) => t.name === journal)).toBe(
+    false,
+  );
+  expect(await footprint()).toEqual(previous);
+  if (pg) {
+    await sql`drop trigger interrupt_install on schema_baseline`.execute(db);
+    await sql`drop function interrupt_install()`.execute(db);
+  } else await sql`drop trigger interrupt_install`.execute(db);
+  await Promise.all([createSchema(db), createSchema(db)]);
+  await validateSchema(db);
+  expect(await footprint()).toEqual(current);
+  expect(await db.selectFrom(journal).selectAll().execute()).toEqual([]);
+  expect(await db.selectFrom("ai_hub_slots").selectAll().execute()).toEqual([
+    slot,
+  ]);
+
+  const operation = {
+    id: "ambiguous",
+    status: "ambiguous",
+    active_key: "system",
+    actor_id: "owner",
+    lease_token: null,
+    lease_until: null,
+    old_model_id: null,
+    old_fingerprint: null,
+    target_model_id: "candidate",
+    target_fingerprint: "v3-" + "a".repeat(64),
+    dimensions: 512,
+    target_version: "v3-" + "a".repeat(29),
+    generation: 19,
+    slot_revision: 8,
+    endpoint_hash: "b".repeat(64),
+    active_index: "active",
+    staging_index: "staging",
+    retained_index: null,
+    swap_task_uid: 3_000_000_000,
+    validation_json: "{}",
+    swap_confirmed: 0,
+    last_error: null,
+    created_at: now,
+    updated_at: now,
+  };
+  const insert = (id: string, active_key: string | null) =>
+    db
+      .insertInto(journal)
+      .values({
+        ...operation,
+        id,
+        active_key,
+        status: active_key ? "queued" : "failed",
+      })
+      .execute();
+  await db.insertInto(journal).values(operation).execute();
+  await expect(insert("duplicate", "system")).rejects.toThrow(/unique/i);
+  await expect(insert("alternate", "other")).rejects.toThrow(/check/i);
+  await insert("history-1", null);
+  await insert("history-2", null);
+  await createSchema(db);
+  const rows = await db.selectFrom(journal).selectAll().execute();
+  expect(rows).toHaveLength(3);
+  const active = rows.find((row) => row.active_key === "system")!;
+  // pg returns int8 as a decimal string.
+  expect({ ...active, swap_task_uid: Number(active.swap_task_uid) }).toEqual(
+    operation,
+  );
+  await db.schema.dropTable(journal).execute();
+  await expect(createSchema(db)).rejects.toThrow(
+    /previously installed structure is missing/,
+  );
+  expect((await testTableColumns(db)).some((t) => t.name === journal)).toBe(
+    false,
+  );
 });

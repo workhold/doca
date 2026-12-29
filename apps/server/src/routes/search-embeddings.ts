@@ -8,9 +8,15 @@ import { fail } from "@core/shared/errors.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { aiConfig } from "@core/modules/ai/config.js";
 import {
+  lockSearchSettings,
+  readsPaused,
+  requireNoRebuild,
+} from "@core/modules/ai/embedding-rebuild.js";
+import {
   embeddingDimensions,
-  embeddingFingerprint,
+  embeddingIndexVersion,
   embeddingModelIssue,
+  runtimeEmbeddingFingerprint,
 } from "@core/modules/ai/embeddings.js";
 import { resetSearchReconciliation } from "@core/modules/discovery/search-reconciliation.js";
 import { createChunkEmbedder } from "../services/search/chunk-embedder.js";
@@ -58,10 +64,9 @@ export async function registerSearchEmbeddings(
   async function refreshStatus() {
     const current = await config(db);
     const settings = await routeModels(db, await aiConfig(db), ["embedding"]);
-    const modelId = settings.bindings.embedding?.modelId ?? current.embedding_model_id;
-    const selected = settings.models.find(
-      (m) => m.id === modelId,
-    );
+    const modelId =
+      settings.bindings.embedding?.modelId ?? current.embedding_model_id;
+    const selected = settings.models.find((m) => m.id === modelId);
     const status =
       !current.enabled || !modelId
         ? "disabled"
@@ -70,7 +75,12 @@ export async function registerSearchEmbeddings(
           : options.indexing()
             ? "building"
             : current.chunk_index_version ===
-                "v2-" + embeddingFingerprint(selected).slice(0, 28)
+                  embeddingIndexVersion(
+                    runtimeEmbeddingFingerprint(
+                      selected,
+                      current.chunk_index_version,
+                    ),
+                  ) && !(await readsPaused(db))
               ? "ready"
               : "pending";
     return {
@@ -85,7 +95,8 @@ export async function registerSearchEmbeddings(
     admin(req);
     const current = await config(db);
     const settings = await routeModels(db, await aiConfig(db), ["embedding"]);
-    const modelId = settings.bindings.embedding?.modelId ?? current.embedding_model_id;
+    const modelId =
+      settings.bindings.embedding?.modelId ?? current.embedding_model_id;
     return {
       generation: current.generation,
       enabled: !!current.enabled,
@@ -116,8 +127,10 @@ export async function registerSearchEmbeddings(
           code: "search_embedding_stale",
         });
       await transact(db, async (tx) => {
-        const current = await config(tx);
-        if ((await hubBindings(tx, ["embedding"])).embedding?.modelId) fail(409, "ai_hub_slot_bound");
+        const current = await lockSearchSettings(tx);
+        await requireNoRebuild(tx);
+        if ((await hubBindings(tx, ["embedding"])).embedding?.modelId)
+          fail(409, "ai_hub_slot_bound");
         const settings = await aiConfig(tx);
         if (
           current.generation !== generation ||

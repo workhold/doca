@@ -1,3 +1,4 @@
+import { lockSearchSettings, requireNoRebuild } from "./embedding-rebuild.js";
 import { routeModels } from "./hub.js";
 import { defaultOfficialSkills } from "./skills.js";
 import { z } from "zod";
@@ -420,6 +421,12 @@ export async function saveAIConfig(db: DB, input: unknown, revision: number) {
   return transact(db, async (tx) => {
     const old = await aiConfig(tx);
     if (old.revision !== revision) fail(409, "配置已变化，请刷新");
+    // A live legacy embedder must remain available until the new Hub
+    // target has been proven. Independent Hub slot changes stay available.
+    const search = await lockSearchSettings(tx);
+    if (search.embedding_model_id && !(await tx.selectFrom("ai_hub_slots")
+      .select("model_id").where("slot", "=", "embedding").executeTakeFirst())?.model_id)
+      await requireNoRebuild(tx);
     await checkRerankTarget(tx, old, config);
     if (config.webSearch?.apiKey === null)
       config.webSearch.apiKey =

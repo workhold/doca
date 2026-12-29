@@ -45,6 +45,7 @@ it.each(engines)(
     const mock = createChunkMeili();
     const wire = engine === "live" ? fetch : mock.fetch;
     let rejectWrites = false;
+    let staleInventory = false;
     const client: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const body = init?.body ? JSON.parse(String(init.body)) : null;
@@ -72,6 +73,11 @@ it.each(engines)(
         return new Response("failed", { status: 503 });
       const response = await wire(input, { ...init, redirect: "error" });
       if (create && response.ok) created.add(body.uid);
+      if (staleInventory && url.pathname.endsWith("/documents") && !body) {
+        const page = await response.json();
+        for (const row of page.results) row.space_id = "v3:" + "0".repeat(64);
+        return Response.json(page);
+      }
       return response;
     };
     try {
@@ -111,7 +117,13 @@ it.each(engines)(
         allowedOrigins: [endpoint],
         fetch: client,
       });
-      registerRag(server, db, () => actor, () => actor, service.rag);
+      registerRag(
+        server,
+        db,
+        () => actor,
+        () => actor,
+        service.rag,
+      );
       registerFiles(
         server,
         db,
@@ -159,7 +171,7 @@ it.each(engines)(
       expect(enabled.statusCode, enabled.body).toBe(200);
       expect(await wait()).toMatchObject({
         lastError: "",
-        chunk_index_version: expect.stringMatching(/^v2-[0-9a-f]+$/),
+        chunk_index_version: expect.stringMatching(/^v3-[0-9a-f]{29}$/),
       });
       expect(await service.semanticStatus()).toEqual({ status: "ready" });
       const doc = () =>
@@ -169,7 +181,14 @@ it.each(engines)(
           .where("source_id", "=", "car")
           .executeTakeFirstOrThrow();
       const initial = await doc();
-      expect(initial.vector_fingerprint).toBeTruthy();
+      expect(initial.vector_fingerprint).toMatch(/^v3:[a-f0-9]{64}$/);
+      if (engine === "fixture") {
+        const indexed = [...mock.indexes.values()]
+          .map((index) => index.get(initial.id))
+          .find(Boolean);
+        expect(indexed.space_id).toMatch(/^v3:[a-f0-9]{64}$/);
+        expect(indexed.vector_fingerprint).toBe(initial.vector_fingerprint);
+      }
       expect(
         (await service.search(actor, { q: "vehicle", mode: "keyword" })).items,
       ).toHaveLength(0);
@@ -290,11 +309,49 @@ it.each(engines)(
         await service.search(actor, { q: "Published", mode: "keyword" }),
       ).toMatchObject({ engine: "database", items: [{ id: "car" }] });
       rejectWrites = false;
+      if (engine === "fixture") {
+        // An equally large index from another space must never become ready.
+        staleInventory = true;
+        await server.inject({ method: "POST", url: path + "/reindex" });
+        expect(await wait()).toMatchObject({
+          lastError: expect.stringMatching(/.+/),
+          chunk_index_version: null,
+        });
+        staleInventory = false;
+      }
       await server.inject({ method: "POST", url: path + "/reindex" });
       expect((await wait()).lastError).toBe("");
       expect(
         await service.search(actor, { q: "vehicle", mode: "ai" }),
       ).toMatchObject({ engine: "meilisearch", items: [{ id: "car" }] });
+      if (engine === "fixture") {
+        // A matching content digest and vector receipt cannot make a remote
+        // chunk from a different vector space safe to reuse.
+        const active = [...mock.indexes.entries()].find(
+          ([uid, index]) => uid.endsWith("__current") && index.has(initial.id),
+        )![1];
+        const expected = active.get(initial.id).space_id;
+        active.get(initial.id).space_id = "v3:" + "0".repeat(64);
+        const beforeRepair = requests.length;
+        await enqueue();
+        await flush();
+        await vi.waitFor(() =>
+          expect(active.get(initial.id).space_id).toBe(expected),
+        );
+        expect(requests.slice(beforeRepair)).toEqual([["Published"]]);
+        // Unknown formats must remain intact for an explicit recovery decision.
+        const attempts = requests.length;
+        const indexes = [...mock.indexes.keys()];
+        await db
+          .updateTable("search_settings")
+          .set({ chunk_index_version: "v4-unknown" })
+          .execute();
+        await service.drain();
+        await wait();
+        expect((await status()).chunk_index_version).toBe("v4-unknown");
+        expect([...mock.indexes.keys()]).toEqual(indexes);
+        expect(requests).toHaveLength(attempts);
+      }
     } finally {
       await server.close();
       await db.destroy();

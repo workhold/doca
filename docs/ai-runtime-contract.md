@@ -97,7 +97,7 @@ The assistant runtime phase leaves job and memory formats unchanged. The indepen
 
 ## Doca AI Hub administrator API
 
-[SDD 114](../specs/114-token-hub-and-model-routing/spec.md) T003–T009 add a host-only HTTP surface under `/api/v1/admin/ai/hub`. Use the existing administrator session and same-origin request rules. The [routes](../apps/server/src/routes/ai-hub.ts) and [strict catalog schema](../packages/core/src/modules/ai/hub.ts) define the wire fields. The plugin SDK, MCP grants and assistant runtime registry are unchanged.
+[SDD 114](../specs/114-token-hub-and-model-routing/spec.md) T003–T011 add a host-only HTTP surface under `/api/v1/admin/ai/hub`. Use the existing administrator session and same-origin request rules. The [routes](../apps/server/src/routes/ai-hub.ts) and [strict catalog schema](../packages/core/src/modules/ai/hub.ts) define the wire fields. The plugin SDK, MCP grants and assistant runtime registry are unchanged.
 
 | Method and suffix | Input | Result |
 | --- | --- | --- |
@@ -107,7 +107,10 @@ The assistant runtime phase leaves job and memory formats unchanged. The indepen
 | POST `/metadata/refresh` | Current metadata `revision` | Verified projection or last verified projection marked stale. Either result advances the revision. Stale writers get 409. |
 | GET `/diagnostics` | None | Per-slot revision, source (hub, chat or legacy), and local status (configured, unbound or unavailable). Checks local policy and credential access only. |
 | POST `/probe` | `modelId` and `slot` | Synthetic upstream attempt. Returns only `ok`, `code`, `elapsedMs` and successful embedding `dimensions`. No binding changes. |
-| PUT `/slots/{slot}` | `modelId` or null, current slot `revision`, boolean `confirmExternal` | Non-null targets require confirmation and a successful fresh slot probe. Returns the slot, catalog ID and next revision. Clear with null to resume the previous selection rules. |
+| PUT `/slots/{slot}` | `modelId` or null, current slot `revision`, boolean `confirmExternal`, optional `confirmRebuild` for a non-null embedding target | Non-null targets require confirmation and a successful fresh slot probe. An immediate change returns the slot, catalog ID and next revision. A staged change returns HTTP 202 with `operationId` and status `queued`. |
+| GET `/embedding-rebuilds` or `/embedding-rebuilds/{id}` | None | Latest 100 operations under `items`, or one operation. Includes status, target model ID, dimensions, timestamps, a bounded error code, `swapConfirmed` and `retained`. |
+| POST `/embedding-rebuilds/{id}/cancel` | None | Requests cancellation before swap intent. Returns 409 once the swap may have begun. |
+| DELETE `/embedding-rebuilds/{id}/retained` | JSON body `{"confirm":true}` | Explicitly remove only this operation's confirmed previous index. The caller cannot provide an index name. |
 
 ### Model descriptors and trust
 
@@ -135,9 +138,19 @@ Before binding, explain that a chat model receives prompts and authorized tool c
 
 - A chat binding supplies the site default. Explicit valid member preferences and authorized per-turn selections remain available. Vision overrides attachment recognition only within existing feature and resource controls. Image generation remains separate. Inference IDs include slot and revision to invalidate stale selections after reassignment.
 - `/rag/query` picks search_summary, then chat, then the prior member, site and first-available inference sequence. Existing RAG switches, ACLs and citation validation still apply. Local `searchSummaries` uses no LLM. Reranking remains optional and preserves order on failure.
-- Existing search model IDs stay untouched. While a search slot is bound, legacy setters for that slot return 409. First embedding activation invalidates the keyword generation and schedules the existing search worker. A conflicting existing vector space requires the later rebuild workflow. Clearing the binding stops new embedding requests and the keyword rebuild retains the displaced index. No automatic fingerprint conversion is offered here.
+- Existing search model IDs stay untouched. While a search slot is bound, legacy setters for that slot return 409. First embedding activation invalidates the keyword generation and schedules the existing search worker. Clearing a Hub embedding binding stops new embedding requests and retains the displaced index on keyword rebuild. A dormant legacy embedding selection blocks clearing to prevent unintended reactivation.
 - The host still reserves and settles business calls using current actor authorization, job checks and frozen rates. Site indexing uses `site:search-index`. New credentials use the host master key, a distinct authenticated encryption domain and a reference bound to the entry and payload digest. Rotate by creating and probing a new entry, then switching each desired binding. Old encrypted entries remain available for rollback. No import, dual write or deletion of legacy keys occurs.
 - The [offline snapshot](../apps/server/src/services/ai/hub-metadata-snapshot.ts) is a pinned subset of [models.dev](https://models.dev/). Refresh contacts only its public catalog, with a 16 MiB limit, a 30-second timeout and at most 2048 projected rows. A failed refresh or age of 30 days marks metadata stale. Metadata never supplies a key, destination, billing policy or active assignment. See the [database upgrade contract](database-schema-evolution.md) for recovery.
+
+### Embedding replacement and recovery
+
+The [fingerprint](../packages/core/src/modules/ai/embeddings.ts) uses the `doca.embedding-fingerprint.v1` domain. A v3 digest covers direct versus gateway routing, provider, canonical origin, normalized base path, embedding protocol, upstream model and API version, actual dimensions, normalization, input mode, preprocessing and index schema. Credentials, catalog IDs, prices, aliases and revisions are excluded. A matching v3 credential rotation keeps the index. An exact historical v2 assignment uses the original algorithm. Unknown or mismatched versions block vector use and automatic rebuild. Keyword search falls back to database full text.
+
+For an incompatible target, first obtain consent to send indexed text to that target. Send `confirmExternal: true` and `confirmRebuild: true` on the embedding slot request. Without rebuild confirmation the host returns 409. Poll the operation by ID. A queued change does not advance the slot revision. During `building`, the previous assignment serves queries and incremental writes. Only the leased operation can send candidate batches, metered to `site:search-index`. During `draining`, live index writes pause and the host catches up bodies, titles, ACLs and deletions. It checks the physical inventory, dimensions, space and chunk fingerprints, positive and negative ACL filters and a sample vector query where rows exist.
+
+The [worker](../apps/server/src/services/search/embedding-rebuild.ts) persists swap intent and the returned task UID before polling. During `swapping`, `verifying` or `ambiguous`, use database keywords. Explicit semantic requests are unavailable. Recovery checks the specific terminal task and both physical inventories, including for empty indexes. Missing evidence leaves both indexes in place and retries verification only. Never manually repeat the swap. Restore access to the original engine and task history for diagnosis. A verified swap commits the slot revision, generation, index version, unchanged-content receipts and previous-index registration in one database transaction. Pending writes then resume.
+
+A cancelled or failed build can remove only a confirmed private stage. Keep completed previous indexes until an administrator requests cleanup. Cleanup rechecks the endpoint, operation-derived UID, current alias, task and displaced inventory. A confirmed missing retained UID allows an interrupted cleanup to finish. A retained index alone cannot roll back the database. Back up the database, credentials and index set together before upgrading and preserve subsequent writes before restoring a matched backup.
 
 ## Future work
 

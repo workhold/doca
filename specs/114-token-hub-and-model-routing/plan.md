@@ -53,9 +53,15 @@ The first controlled smoke uses Profile A from the spec. The test harness record
 
 ### Vector compatibility
 
-The implementation must define a canonical embedding fingerprint before any vector reuse or index cutover. At minimum it includes provider family, model ID, dimensions, normalization, input mode and preprocessing version. A mismatch blocks reuse. T002 approved the safety constraints for T010–T011. Until those steps, block replacement of an existing space, keep the existing fingerprint and retain displaced vectors when reverting to keywords.
+The `doca.embedding-fingerprint.v1` domain separates the canonical v3 identity from the original v2 digest. Hash the normalized source family, provider, origin, base path, protocol, upstream model, API version, dimension, normalization, input mode, chunk preprocessing and index schema. Store the 29-hex compact v3 prefix in the existing version field, the full identity in projected `space_id`, and the versioned content receipt in the existing chunk field. Reuse only on exact agreement. A v2 assignment continues to use its own digest. A mismatch requires explicit rebuild consent.
+
+A unique active key, renewable lease and conditional state transitions coordinate hosts. The shared projection queue schedules work. Each operation gets a private SearchHost and Meilisearch provider so a live host's local tombstones cannot affect a restored source. During catch-up, fence new live index writers and wait for outstanding leases. Re-read canonical sources, discard vanished IDs, resend changed content and update metadata without regenerating unchanged vectors. Keep new receipts outside active chunks until publication.
+
+Record durable ownership after private index creation. Validate staging and capture a digest of the prior physical inventory before sending swap intent. Persist the returned UID immediately. Use the exact task or unique physical pair in index-swap history as evidence. A matching count alone is insufficient. Compare the old and new manifests and verify actual vectors on the new alias. A failure before publication permits cleanup only of an owned stage. Uncertain outcomes keep both copies, suspend semantic queries and retry evidence collection. Preserve the old index after commit until explicit administrator cleanup. See the [HTTP contract](../../docs/ai-runtime-contract.md#embedding-replacement-and-recovery).
 
 ## Delivery phases
+
+T010–T011 use the existing SearchHost version naming, rebuild callback and retention. Bind candidate dimensions and metered embedding calls to the pending operation, leaving the live slot untouched. A durable operation records both targets, fingerprints, configuration generation, slot revision, operator, lease, task identity and verification. Compare the staged inventory to current sources and finish pending updates before publishing. Persist intent before the remote swap and the task ID before polling. Reconcile uncertain outcomes without replay or deletion. Commit matching receipts and slot identity together. Verify retained-row upgrades and recovery on isolated SQLite and PostgreSQL 17/18 and exercise real Meilisearch.
 
 1. **Catalog and contract**. Define records, redacted DTOs, capability checks, preset snapshot and admin diagnostics.
 2. **Direct slot routing**. Move existing direct model callers behind the host resolver without changing their behavior.
@@ -70,7 +76,7 @@ The implementation must define a canonical embedding fingerprint before any vect
 | AC-001–003 | Catalog, preset snapshot and gateway normalization | Unit tests plus controlled HTTP endpoint |
 | AC-004–006 | Slot resolver and capability health checks | Per-slot tests and failure injection |
 | AC-005, AC-009 | Host authorization, metering and externalization | Existing AI, search and RAG tests plus audit assertions |
-| AC-007–008 | Vector fingerprint and cutover | Isolated old/new index tests in T010–T011 |
+| AC-007–008, AC-013–015 | Vector fingerprint and cutover | Identity and rotation, live swaps, cancellation, lost acknowledgments, retained index guards, database recovery and concurrent hosts |
 | AC-010–011 | Revision coordination and deployment boundaries | Two-instance test and deployment documentation check |
 | AC-012 | Release verification | SQLite, PostgreSQL 17/18, provider doubles and approved staging gateway |
 

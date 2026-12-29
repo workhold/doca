@@ -61,6 +61,7 @@ export function createChunkMeili({
   version = "1.16.0",
 }: { version?: string } = {}): ChunkMeili {
   let taskUid = 0;
+  const swaps = new Map<number, unknown>();
   const task = () => Response.json({ taskUid: ++taskUid });
   const missing = () =>
     Response.json({ code: "index_not_found" }, { status: 404 });
@@ -77,8 +78,16 @@ export function createChunkMeili({
       if (mock.broken) return new Response("down", { status: 503 });
       if (path === "/health") return Response.json({ status: "available" });
       if (path === "/version") return Response.json({ pkgVersion: version });
+      if (path === "/tasks" && searchParams.get("types") === "indexSwap")
+        return Response.json({
+          results: [...swaps.values()].reverse(),
+          total: swaps.size,
+          next: null,
+        });
       if (path.startsWith("/tasks/"))
-        return Response.json({ status: "succeeded" });
+        return Response.json(
+          swaps.get(Number(path.slice(7))) ?? { status: "succeeded" },
+        );
       const { indexes, settings } = mock;
       if (path === "/indexes" && method === "POST") {
         if (indexes.has(body.uid))
@@ -99,7 +108,14 @@ export function createChunkMeili({
           settings.set(left, settings.get(right));
           settings.set(right, previous);
         }
-        return task();
+        const response = task();
+        swaps.set(taskUid, {
+          uid: taskUid,
+          type: "indexSwap",
+          status: "succeeded",
+          details: { swaps: body },
+        });
+        return response;
       }
       const [, , uid = "", action, id] = path
         .split("/")
@@ -178,7 +194,12 @@ export function createChunkMeili({
           mock.hits && !uid.includes("__probe_")
             ? mock.hits(rows, body)
             : search(rows, body);
-        return Response.json({ hits });
+        return Response.json({
+          hits,
+          ...(body.hybrid?.semanticRatio === 1 && {
+            semanticHitCount: hits.length,
+          }),
+        });
       }
       if (action === "similar" && docs.has(body.id)) {
         const hits = search(

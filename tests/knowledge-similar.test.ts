@@ -171,7 +171,7 @@ async function setup(
     .selectFrom("search_settings")
     .select("chunk_index_version")
     .executeTakeFirstOrThrow();
-  expect(current.chunk_index_version).toMatch(/^v2-[a-f0-9]+$/);
+  expect(current.chunk_index_version).toMatch(/^v3-[a-f0-9]{29}$/);
   const post = (path: string, payload: object) =>
     server.inject({
       method: "POST",
