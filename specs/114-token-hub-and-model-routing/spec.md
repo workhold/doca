@@ -68,7 +68,7 @@ Before an embedding assignment changes, the host compares a stable vector finger
 - **AC-009**: Administrators receive a clear data-externalization notice for gateway and model calls. The host applies existing resource ACLs before any search, RAG, summary, rerank or vision content leaves Doca.
 - **AC-010**: Two host instances sharing the supported configuration source observe the same committed slot assignments and revision conflicts. A stale update cannot overwrite a newer assignment.
 - **AC-011**: The official four deployment paths remain valid. External Meilisearch and external model gateways remain independently deployed and are not started by Doca's official Compose or installation flow.
-- **AC-012**: The implementation is independently verified for SQLite and PostgreSQL 17/18 where persistence is changed, plus direct and controlled gateway protocol tests. This documentation phase records the plan only and leaves all results pending.
+- **AC-012**: The implementation is independently verified for SQLite and PostgreSQL 17/18 where persistence is changed, plus direct and controlled gateway protocol tests. This documentation phase records the Profile A local CPU smoke evidence separately. Implementation, persistence and gateway acceptance remain pending.
 
 ## Architecture and contracts
 

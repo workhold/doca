@@ -1,7 +1,7 @@
 # Validation: Doca AI Hub and model routing
 
 **Spec**: [SDD 114](spec.md)
-**Result**: pending
+**Result**: partial
 
 ## Scope
 
@@ -76,7 +76,7 @@ No container was created for this run. The local Infinity process and its tempor
 
 ## Evidence and exclusions
 
-No provider, gateway, Meilisearch instance, model or production deployment was exercised in this documentation phase. Existing Doca behavior must not be inferred from this proposal. A fake gateway can prove protocol handling only. A real provider or gateway staging run is required before any rollout claim.
+No Doca provider assignment, gateway, Meilisearch instance or production deployment was exercised in this documentation phase. The local Infinity profile smoke is isolated evidence for T004A/T004B and does not prove existing Doca behavior or enable a provider. A real Doca provider or gateway staging run is required before any rollout claim.
 
 ## Contracts and compatibility
 
