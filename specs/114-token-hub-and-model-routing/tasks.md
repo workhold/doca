@@ -2,13 +2,13 @@
 
 **Spec**: [SDD 114](spec.md) · [Plan](plan.md) · [Validation](validation.md)
 
-All tasks are proposed. This documentation-only change does not mark implementation tasks complete.
+First implementation scope covers T003–T006. Later gateway, vector lifecycle and UI tasks remain separate.
 
 ## Preparation and contracts
 
-- [ ] T001 Re-read current AI model configuration, usage ledger, search/RAG callers, plugin contract and deployment paths on the implementation baseline. Record actual exports and ownership. AC-001, AC-005, AC-011.
-- [ ] T002 Obtain separate compatibility agreement for persisted catalog fields, credential references, vector fingerprints, index rebuild and rollback before changing any stored data. AC-007, AC-008.
-- [ ] T003 Define redacted catalog, capability, slot and gateway DTOs and update authoritative contracts in the same implementation PR. AC-001, AC-003, AC-004.
+- [x] T001 Re-read current AI model configuration, usage ledger, search/RAG callers, plugin contract and deployment paths on the implementation baseline. Record actual exports and ownership. AC-001, AC-005, AC-011.
+- [x] T002 Obtain separate compatibility agreement for persisted catalog fields, credential references, vector fingerprints, index rebuild and rollback before changing any stored data. AC-007, AC-008.
+- [x] T003 Define redacted catalog, capability, slot and gateway DTOs and update authoritative contracts in the same implementation PR. AC-001, AC-003, AC-004.
 
 ## CPU profile smoke
 
@@ -18,9 +18,9 @@ All tasks are proposed. This documentation-only change does not mark implementat
 
 ## Catalog and direct routing
 
-- [ ] T004 Add built-in provider presets and a pinned offline `models.dev` metadata snapshot with explicit refresh and stale-snapshot behavior. AC-001, AC-002.
-- [ ] T005 Add host-owned slot resolution for chat, embedding, rerank, vision and search summaries. Preserve existing caller authorization and usage paths. AC-004, AC-005.
-- [ ] T006 Add administrator diagnostics and capability-specific health checks with redacted output. AC-002, AC-006.
+- [x] T004 Add built-in provider presets and a pinned offline `models.dev` metadata snapshot with explicit refresh and stale-snapshot behavior. AC-001, AC-002.
+- [x] T005 Add host-owned slot resolution for chat, embedding, rerank, vision and search summaries. Preserve existing caller authorization and usage paths. AC-004, AC-005.
+- [x] T006 Add administrator diagnostics and capability-specific health checks with redacted output. AC-002, AC-006.
 
 ## Standard gateways
 

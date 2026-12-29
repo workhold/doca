@@ -1,3 +1,4 @@
+import { hubBindings } from "@core/modules/ai/hub.js";
 import type { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { SearchHost, SearchProviderHit } from "@smartdoca/search-host";
@@ -190,7 +191,7 @@ export function createRecommendations(
   return {
     async enabled() {
       const c = await runtime.config();
-      return !!(c.enabled && c.embedding_model_id);
+      return !!(c.enabled && (c.embedding_model_id || (await hubBindings(db, ["embedding"])).embedding?.modelId));
     },
     async links(actor, kind, id) {
       const c = await runtime.config();

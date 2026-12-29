@@ -5,7 +5,7 @@
 
 ## Summary
 
-This is a documentation-only planning baseline on Doca `ce7ec0fc`. It describes a future host service for model catalog, capability-slot routing and standard external gateways. It does not change source, schema, credentials, indexes or deployment.
+The first implementation is based on `6ae54ac8` (#331). T003–T006 cover host-owned model storage, advisory metadata, independent routing and administrator diagnostics. No external service is installed or activated. The deployment-host CPU result keeps the two-second rerank budget. No BGE model is auto-selected.
 
 ## Technical context
 
@@ -13,13 +13,13 @@ This is a documentation-only planning baseline on Doca `ce7ec0fc`. It describes 
 - Current assistant execution is governed by [docs/ai-runtime-contract.md](../../docs/ai-runtime-contract.md).
 - Current search and RAG boundaries are described by [docs/file-rag-wiki-design.md](../../docs/file-rag-wiki-design.md) and [SearchHost](../../packages/search-host/README.md).
 - Current deployment keeps Meilisearch external and optional. The official deployment paths remain the source of deployment behavior.
-- The exact package and database versions must be re-read in the implementation PR. This plan does not claim a current export or schema field that does not exist.
+- T001 traced the legacy config and metering in core, host AI runtime, file recognition, chunk indexing, RAG and MCP callers. The four deployment paths remain native, repository Compose, deployment bundle and standalone YAML.
 
 ## Constitution check
 
 - `full` is required because this work crosses credentials, persisted settings, public or internal service contracts, AI authorization and deployment boundaries.
-- Existing contracts are authoritative. Proposed catalog, resolver and gateway interfaces are labelled as future work.
-- Compatibility approval is separate and remains pending.
+- The current administrator HTTP contract describes the implemented subset. Discovery, UI and rollout remain future work.
+- The owner approved all eight T002 decisions, including the base-path and search-summary clarifications recorded in the spec.
 - No editor package is changed. Doca owns routing, authorization, storage, transport, host chrome and usage policy.
 - No generated verification output belongs in tracked files. Future runs use `artifacts/verification/114-token-hub-and-model-routing/`.
 
@@ -47,7 +47,7 @@ The first controlled smoke uses Profile A from the spec. The test harness record
 
 ### Vector compatibility
 
-The implementation must define a canonical embedding fingerprint before any vector reuse or index cutover. At minimum it includes provider family, model ID, dimensions, normalization, input mode and preprocessing version. A mismatch blocks reuse. Rebuild, dual-index operation and atomic alias switching require a separate compatibility agreement and a documented recovery plan.
+The implementation must define a canonical embedding fingerprint before any vector reuse or index cutover. At minimum it includes provider family, model ID, dimensions, normalization, input mode and preprocessing version. A mismatch blocks reuse. T002 approved the safety constraints for T010–T011. Until those steps, block replacement of an existing space, keep the existing fingerprint and retain displaced vectors when reverting to keywords.
 
 ## Delivery phases
 
@@ -64,7 +64,7 @@ The implementation must define a canonical embedding fingerprint before any vect
 | AC-001–003 | Catalog, preset snapshot and gateway normalization | Unit tests plus controlled HTTP endpoint |
 | AC-004–006 | Slot resolver and capability health checks | Per-slot tests and failure injection |
 | AC-005, AC-009 | Host authorization, metering and externalization | Existing AI, search and RAG tests plus audit assertions |
-| AC-007–008 | Vector fingerprint and cutover | Isolated old/new index tests after separate approval |
+| AC-007–008 | Vector fingerprint and cutover | Isolated old/new index tests in T010–T011 |
 | AC-010–011 | Revision coordination and deployment boundaries | Two-instance test and deployment documentation check |
 | AC-012 | Release verification | SQLite, PostgreSQL 17/18, provider doubles and approved staging gateway |
 

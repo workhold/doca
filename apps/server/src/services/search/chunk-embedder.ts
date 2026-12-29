@@ -1,3 +1,4 @@
+import { routeModels } from "@core/modules/ai/hub.js";
 import { createHash } from "node:crypto";
 import type { DB } from "@db/index.js";
 import { aiConfig, type AIModel } from "@core/modules/ai/config.js";
@@ -59,10 +60,12 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
       .select(["enabled", "embedding_model_id", "generation"])
       .where("id", "=", "system")
       .executeTakeFirstOrThrow();
-    if (!settings.enabled || !settings.embedding_model_id) return;
-    const config = await aiConfig(db);
+    if (!settings.enabled) return;
+    const config = await routeModels(db, await aiConfig(db), ["embedding"]);
+    const modelId = config.bindings.embedding?.modelId ?? settings.embedding_model_id;
+    if (!modelId) return;
     const model = config.models.find(
-      (m) => m.id === settings.embedding_model_id,
+      (m) => m.id === modelId,
     );
     const dimensions = model && embeddingDimensions(model);
     if (!model || !dimensions || embeddingModelIssue(config, model)) {

@@ -1,3 +1,4 @@
+import { routeModels } from "./hub.js";
 import { randomUUID } from "node:crypto";
 import type { DB } from "../../../../db/src/index.js";
 import { transact } from "../../../../db/src/transactions.js";
@@ -144,9 +145,9 @@ async function requireRerankModel(
     .where("enabled", "=", 1)
     .where(purpose === "query" ? "rag_query_enabled" : "rag_enabled", "=", 1)
     .executeTakeFirst();
-  const config = await aiConfig(db);
+  const config = await routeModels(db, await aiConfig(db), ["rerank"]);
   const model = rerankModel(config, id);
-  if (selected?.rerank_model_id !== id || !model)
+  if (!selected || (config.bindings.rerank?.modelId ?? selected.rerank_model_id) !== id || !model)
     fail(409, "重排模型配置已变化", { code: "model_config_changed" });
   await requireCapability(db, userId, "ai.rag");
   await requireCapability(
@@ -159,7 +160,7 @@ async function requireRerankModel(
 }
 
 async function requireEmbeddingModel(db: DB, id: string, revision: number) {
-  const config = await aiConfig(db);
+  const config = await routeModels(db, await aiConfig(db), ["embedding"]);
   const model = config.models.find((item) => item.id === id);
   const selected = await db
     .selectFrom("search_settings")
@@ -170,7 +171,7 @@ async function requireEmbeddingModel(db: DB, id: string, revision: number) {
   if (
     !model ||
     config.revision !== revision ||
-    selected?.embedding_model_id !== id ||
+    !selected || (config.bindings.embedding?.modelId ?? selected.embedding_model_id) !== id ||
     embeddingModelIssue(config, model)
   ) {
     fail(409, "向量模型配置已变化", { code: "search_embedding_stale" });

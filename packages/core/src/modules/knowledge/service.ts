@@ -665,7 +665,10 @@ async function visibleKnowledgeLinks(
         eb("score", ">", 0),
         eb("reason", "!=", semanticSimilarityReason),
         eb.not(eb.exists(eb.selectFrom("search_settings").select("id")
-          .where("id", "=", "system").where("enabled", "=", 1).where("embedding_model_id", "is not", null))),
+          .where("id", "=", "system").where("enabled", "=", 1).where((sub) => sub.or([
+            sub("embedding_model_id", "is not", null),
+            sub.exists(sub.selectFrom("ai_hub_slots").select("slot").where("slot", "=", "embedding").where("model_id", "is not", null)),
+          ])))),
       ]),
     ]));
   }

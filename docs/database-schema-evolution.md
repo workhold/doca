@@ -2,6 +2,10 @@
 
 **English** · [简体中文](database-schema-evolution.zh-CN.md) · [繁體中文](database-schema-evolution.zh-Hant.md) · [日本語](database-schema-evolution.ja.md) · [Français](database-schema-evolution.fr.md) · [한국어](database-schema-evolution.ko.md) · [Español](database-schema-evolution.es.md) · [Русский](database-schema-evolution.ru.md)
 
+## Doca AI Hub
+
+The approved DDL and `schemaEvolution` add three empty tables in the current generation on SQLite and PostgreSQL 17/18. `ai_hub_catalog` stores catalog metadata and an optional reference to encrypted `ai_hub_credentials`. Each `ai_hub_slots` row records a revision and a nullable model reference. Startup leaves existing AI settings, vendor keys, search indexes and usage records untouched. It neither imports keys nor selects models. A missing previously installed table stops startup. Back up databases, files, search indexes and the credential master key before updating all hosts and Web together. Preserve later writes separately before restoring the matching backup and application version.
+
 ## Opt-in search answers after 0.3.39
 
 The current DDL and `schemaEvolution` add `search_settings.rag_query_enabled` as a non-null integer with default 0 on SQLite and PostgreSQL. New and existing sites start with answers off, including sites with retrieval enabled. The existing `rerank_model_id` and the optional AI model flag `rerank` require explicit selection. The upgrade preserves grants, credentials and model settings without rewriting previous records. Missing previously installed columns stop startup. Back up the database, files and credential master key before upgrading the host and Web together. A failed reconciliation rolls back. Preserve later writes separately before restoring a matched backup. The schema generation stays unchanged.

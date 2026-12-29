@@ -1,0 +1,365 @@
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { DB, Schema } from "../../../../db/src/schema.js";
+import { createCredentialCipher } from "../../shared/credential-cipher.js";
+import { fail } from "../../shared/errors.js";
+import { securityAudit } from "../identity/accounts.js";
+import type { AIModel, AIConfig } from "./config.js";
+import {
+  aiProviders,
+  embeddingSource,
+  supportsRerank,
+  providerPreset,
+} from "./providers.js";
+import { databaseDriver, transact } from "../../../../db/src/transactions.js";
+
+export const hubSlots = [
+  "chat",
+  "embedding",
+  "rerank",
+  "vision",
+  "search_summary",
+] as const;
+export const hubSlot = z.enum(hubSlots);
+export type HubSlot = z.infer<typeof hubSlot>;
+export const gateways = [
+  "magpie",
+  "new-api",
+  "bifrost",
+  "litellm",
+  "openai-compatible",
+] as const;
+// The colon excludes collisions with the legacy modelSchema ID alphabet.
+export const hubId = z.string().regex(/^hub:[0-9a-f-]{36}$/);
+const rate = z
+  .number()
+  .min(0)
+  .max(1000)
+  .refine((v) => Math.abs(v * 1e6 - Math.round(v * 1e6)) < 0.000001);
+const entry = z
+  .object({
+    source: z.enum(["direct", "gateway"]),
+    gateway: z.enum(gateways).optional(),
+    provider: z.enum(aiProviders.map((p) => p.id)),
+    origin: z.string().max(512),
+    basePath: z.string().max(200).optional(),
+    model: z
+      .string()
+      .min(1)
+      .max(160)
+      .regex(/^[a-zA-Z0-9_][a-zA-Z0-9._:/@+-]*$/)
+      .refine((s) => !s.split("/").some((v) => !v || v === "." || v === "..")),
+    alias: z.string().trim().min(1).max(80),
+    capabilities: z.array(hubSlot).min(1).max(5),
+    dimensions: z.number().int().min(1).max(65536).optional(),
+    apiMode: z.enum(["chat", "responses"]).optional(),
+    apiVersion: z
+      .string()
+      .regex(/^[a-zA-Z0-9_.-]{1,60}$/)
+      .optional(),
+    maxInput: z.number().int().min(1000).max(10000000).default(8192),
+    maxOutput: z.number().int().min(32).max(1000000).default(1024),
+    inputRate: rate.default(1),
+    outputRate: rate.default(1),
+  })
+  .strict();
+export const createHubEntry = entry.extend({
+  apiKey: z
+    .string()
+    .min(1)
+    .max(8000)
+    .regex(/^[\x21-\x7e]+$/)
+    .optional(),
+});
+type Entry = z.infer<typeof entry>;
+export type HubCatalogModel = Entry & {
+  id: string;
+  revision: number;
+  hasKey: boolean;
+  credentialRef: string | null;
+};
+export type HubBinding = { modelId: string | null; revision: number };
+
+function invalid(): never {
+  return fail(400, "ai_hub_invalid_model");
+}
+function canonicalOrigin(raw: string) {
+  // Inspect raw input before URL can erase dot segments, empty ?/# or userinfo.
+  if (!/^https?:\/\/[A-Za-z0-9.:\[\]-]+\/?$/i.test(raw)) return;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return;
+  }
+}
+function validate(data: Entry, hasKey: boolean) {
+  const origin = canonicalOrigin(data.origin);
+  const preset = providerPreset(data.provider);
+  const gateway = data.source === "gateway";
+  if (
+    !origin ||
+    gateway !== !!data.gateway ||
+    (gateway && !["compatible", "openai"].includes(data.provider))
+  )
+    invalid();
+  const builtin =
+    !gateway && preset.baseUrl.startsWith("https:")
+      ? new URL(preset.baseUrl)
+      : undefined;
+  const allowed = (process.env.DOCA_AI_HUB_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((v) => canonicalOrigin(v.trim()));
+  if (origin !== builtin?.origin && !allowed.includes(origin)) invalid();
+  const basePath = (
+    data.basePath ?? (gateway ? "/v1" : (builtin?.pathname ?? ""))
+  ).replace(/\/$/, "");
+  // Only inference prefixes. Do not let a configurable suffix select an admin API.
+  if (
+    basePath !== "" &&
+    !/^\/(?:api\/)?v[1-9]\d*(?:beta)?$/.test(basePath) &&
+    (gateway || basePath !== builtin?.pathname)
+  )
+    invalid();
+  const { capabilities: c, provider } = data;
+  const embedding = c.includes("embedding"),
+    rerank = c.includes("rerank");
+  if (
+    (provider !== "ollama" && !hasKey) ||
+    new Set(c).size !== c.length ||
+    ((embedding || rerank) && c.length !== 1) ||
+    (embedding && !embeddingSource(provider)) ||
+    embedding !== !!data.dimensions ||
+    (rerank && !supportsRerank(provider)) ||
+    (data.apiVersion && provider !== "azure") ||
+    (data.apiMode === "responses" &&
+      !["openai", "azure"].includes(preset.protocol))
+  )
+    invalid();
+  return { ...data, origin, basePath };
+}
+function hash(payload: string) {
+  return createHash("sha256").update(payload).digest("hex");
+}
+type Row = Schema["ai_hub_catalog"];
+function decoded(row: Row) {
+  if (
+    row.schema_version !== 1 ||
+    row.status !== "configured" ||
+    hash(row.payload) !== row.payload_hash
+  )
+    fail(503, "ai_hub_catalog_invalid");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(row.payload);
+  } catch {
+    fail(503, "ai_hub_catalog_invalid");
+  }
+  const parsed = entry.safeParse(raw);
+  if (!parsed.success) fail(503, "ai_hub_catalog_invalid");
+  return parsed.data;
+}
+export function catalogDTO(row: Row): HubCatalogModel {
+  return {
+    ...decoded(row),
+    id: row.id,
+    revision: row.revision,
+    hasKey: !!row.credential_ref,
+    credentialRef: row.credential_ref,
+  };
+}
+function binding(id: string, hash: string, ref: string) {
+  return { pluginId: id + "|" + hash, credentialId: ref, revision: 1 };
+}
+// Catalog entries are immutable. Rotation creates a fresh entry and probes it
+// before a slot compare-and-set. Credentials cannot be rebound to another URL.
+export async function addHubEntry(
+  db: DB,
+  actor: string,
+  input: z.infer<typeof createHubEntry>,
+) {
+  const { apiKey, ...params } = input;
+  const data = validate(params, !!apiKey);
+  const id = "hub:" + randomUUID(),
+    now = new Date().toISOString(),
+    payload = JSON.stringify(data);
+  const row: Row = {
+    id,
+    schema_version: 1,
+    catalog_version: "1",
+    source: data.source,
+    fetched_at: now,
+    expires_at: null,
+    status: "configured",
+    payload_hash: hash(payload),
+    payload,
+    revision: 1,
+    updated_at: now,
+    credential_ref: apiKey ? randomUUID() : null,
+  };
+  return transact(db, async (tx) => {
+    await checkHubAdmin(tx, actor);
+    if (apiKey && row.credential_ref) {
+      const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+      try {
+        const sealed = cipher.seal(
+          binding(id, row.payload_hash, row.credential_ref),
+          apiKey,
+        );
+        await tx
+          .insertInto("ai_hub_credentials")
+          .values({
+            id: row.credential_ref,
+            revision: 1,
+            created_at: now,
+            sealed: JSON.stringify(sealed),
+          })
+          .execute();
+      } finally {
+        cipher.dispose();
+      }
+    }
+    await tx.insertInto("ai_hub_catalog").values(row).execute();
+    await securityAudit(tx, actor, null, "ai.hub_model_created", {
+      id,
+      source: data.source,
+    });
+    return catalogDTO(row);
+  });
+}
+export async function hubModel(
+  db: DB,
+  id: string,
+  slot: HubSlot,
+  metadataOnly = false,
+): Promise<AIModel> {
+  const row = await db
+    .selectFrom("ai_hub_catalog")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  if (!row) fail(404, "ai_hub_model_missing");
+  const d = metadataOnly
+    ? decoded(row)
+    : validate(decoded(row), !!row.credential_ref);
+  if (!d.capabilities.includes(slot)) invalid();
+  let apiKey: string | null = null;
+  if (!metadataOnly && row.credential_ref) {
+    const key = await db
+      .selectFrom("ai_hub_credentials")
+      .selectAll()
+      .where("id", "=", row.credential_ref)
+      .executeTakeFirstOrThrow();
+    const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+    try {
+      apiKey = cipher.open(
+        binding(id, row.payload_hash, key.id),
+        JSON.parse(key.sealed),
+      );
+    } catch {
+      fail(503, "ai_hub_credential_unavailable");
+    } finally {
+      cipher.dispose();
+    }
+  }
+  return {
+    id,
+    vendorId: id,
+    provider: d.provider,
+    baseUrl: d.origin + d.basePath,
+    apiKey,
+    model: d.model,
+    alias: d.alias,
+    apiMode:
+      d.apiMode ??
+      (["openai", "azure"].includes(d.provider) ? "responses" : "chat"),
+    embeddingApi: d.source === "gateway" ? "openai" : undefined,
+    apiVersion: d.apiVersion,
+    enabled: true,
+    tools: slot === "chat",
+    vision: slot === "vision",
+    embedding: slot === "embedding",
+    rerank: slot === "rerank",
+    embeddingDimensions: d.dimensions,
+    maxInput: d.maxInput,
+    maxOutput: d.maxOutput,
+    inputRate: d.inputRate,
+    outputRate: d.outputRate,
+  };
+}
+
+export async function hubBindings(db: DB, slots: readonly HubSlot[]) {
+  const rows = await db
+    .selectFrom("ai_hub_slots")
+    .selectAll()
+    .where("slot", "in", slots)
+    .execute();
+  const bindings: Partial<Record<HubSlot, HubBinding>> = {};
+  for (const slot of slots) {
+    const row = rows.find((r) => r.slot === slot);
+    bindings[slot] = {
+      modelId: row?.model_id ?? null,
+      revision: row?.revision ?? 0,
+    };
+  }
+  return bindings;
+}
+
+// A runtime-only overlay. aiConfig(), its save path and the admin vendor form
+// must never see decrypted Hub keys or serialize a Hub model into old settings.
+export async function routeModels<T extends AIConfig>(
+  db: DB,
+  config: T,
+  slots: readonly HubSlot[],
+  onlyId?: string,
+) {
+  const bindings = await hubBindings(db, slots);
+  const models = [...config.models],
+    vendors = [...config.vendors];
+  for (const slot of slots) {
+    const current = bindings[slot];
+    if (!current?.modelId) continue;
+    // Model IDs travel through sessions and jobs. Scope inference IDs to the
+    // exact grant so a revoke/rebind cannot revive an old request. Search has
+    // separate admission and a durable vector identity that must not rotate.
+    const scoped = slot !== "embedding" && slot !== "rerank";
+    const catalogId = current.modelId;
+    const id = scoped
+      ? catalogId + ":" + slot[0] + ":" + current.revision
+      : catalogId;
+    bindings[slot] = { ...current, modelId: id };
+    if (onlyId && onlyId !== id) continue;
+    const model = await hubModel(db, catalogId, slot, scoped && !onlyId);
+    models.push({ ...model, id, vendorId: id });
+    vendors.push({
+      id,
+      name: model.alias,
+      provider: model.provider!,
+      baseUrl: model.baseUrl,
+      apiKey: null,
+      enabled: true,
+    });
+  }
+  return {
+    ...config,
+    models,
+    vendors,
+    bindings,
+    defaultModel: bindings.chat?.modelId ?? config.defaultModel,
+    mediaModel: bindings.vision?.modelId ?? config.mediaModel,
+  };
+}
+
+export async function checkHubAdmin(tx: DB, actor: string) {
+  const q = tx
+    .selectFrom("users")
+    .select("id")
+    .where("id", "=", actor)
+    .where("status", "=", "active")
+    .where("admin", "=", 1);
+  if (
+    !(await (
+      databaseDriver(tx) === "postgres" ? q.forShare() : q
+    ).executeTakeFirst())
+  )
+    fail(403, "ai_hub_admin_required");
+}

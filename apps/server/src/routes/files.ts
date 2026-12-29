@@ -1,3 +1,4 @@
+import { routeModels, hubBindings } from "@core/modules/ai/hub.js";
 import type { ChunkFileResult } from "../services/search/chunk-source.js";
 import type { SearchQueryContext } from "../services/search/sources.js";
 import {
@@ -186,6 +187,8 @@ export function registerFiles(
         ...(setting ? JSON.parse(setting.config) : {}),
       };
       if (!row) return;
+      const routed = config.enabled ? await routeModels(db, await aiConfig(db), ["vision"]) : undefined;
+      config.modelId = routed?.bindings.vision?.modelId ?? config.modelId;
       if (!config.enabled || !config.modelId) {
         await db
           .updateTable("file_storage_objects")
@@ -199,7 +202,7 @@ export function registerFiles(
         .set({ ai_status: "processing", ai_model: config.modelId })
         .where("id", "=", objectId)
         .execute();
-      const modelConfig = (await aiConfig(db)).models.find(
+      const modelConfig = routed?.models.find(
         (item) => item.id === config.modelId && item.enabled && !item.embedding && !item.rerank,
       );
       if (!modelConfig) throw new Error("识别模型不可用");
@@ -363,7 +366,8 @@ export function registerFiles(
       if (revision !== req.body.revision)
         fail(409, "文件识别配置已变化，请刷新");
       const config = { ...defaultRecognitionConfig, ...req.body.config };
-      if (config.enabled && !config.modelId)
+      const vision = (await hubBindings(db, ["vision"])).vision?.modelId;
+      if (config.enabled && !config.modelId && !vision)
         fail(400, "启用文件识别时必须选择模型");
       if (config.enabled && config.modelId) {
         const model = (await aiConfig(db)).models.find(
@@ -391,7 +395,7 @@ export function registerFiles(
         .select("id")
         .execute();
       for (const item of indexedItems) await enqueueFileSearch(db, item.id);
-      if (config.enabled && config.modelId) {
+      if (config.enabled && (config.modelId || vision)) {
         const pending = await db
           .selectFrom("file_storage_objects as o")
           .innerJoin("file_items as f", "f.storage_object_id", "o.id")
@@ -1305,6 +1309,10 @@ export function registerFiles(
           ...defaultRecognitionConfig,
           ...(recognitionRow ? JSON.parse(recognitionRow.config) : {}),
         };
+        if (recognition.enabled) {
+          recognition.modelId =
+            (await hubBindings(db, ["vision"])).vision?.modelId ?? recognition.modelId;
+        }
         const recognitionEnabled =
           size <= uploadLimits.asset &&
           !!recognition.enabled &&
