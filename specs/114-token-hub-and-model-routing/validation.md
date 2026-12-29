@@ -63,6 +63,51 @@ On this 10-core CPU, Profile A is suitable for Embedding with batch sizes up to 
 
 No container was created for this run. The local Infinity process and its temporary virtual environment, model cache and exported ONNX files were stopped or removed after the measurements. The retained raw evidence is under `artifacts/verification/114-token-hub-and-model-routing/`.
 
+
+## Real Doca deployment server smoke record
+
+Profile A was also exercised on the isolated test host that runs the internal Doca deployment. The host was `VM-0-13-debian`, Debian x86_64, Intel Xeon Platinum 8255C, 8 logical CPU cores and 15.6 GiB memory. The Doca container and its database were left untouched. The temporary service used the pinned `michaelf34/infinity:0.0.79-cpu` image, Infinity v2, the PyTorch CPU backend and the two local models. The server startup-to-health measurement was 78.904 seconds.
+
+The model files were downloaded to a temporary directory through ModelScope because the host could not reliably reach Hugging Face. The downloaded BGE-small package did not include the standard Sentence-Transformers `1_Pooling/config.json` and `2_Normalize/config.json` files, so standard configuration files were added to the temporary copy only. No Doca source, database, model configuration or persistent host data was changed.
+
+### Protocol probes
+
+`POST /embeddings` returned HTTP 200 with a 512-dimensional vector. `POST /rerank` returned HTTP 200 with one result per candidate. Unknown model IDs returned HTTP 400 on both endpoints. The active model names were `BAAI/bge-small-zh-v1.5` and `BAAI/bge-reranker-base`.
+
+### Embedding throughput on the deployment host
+
+The total column covers all 500 synthetic, sanitized Chinese and Chinese-English chunks. Latency is per HTTP request.
+
+| Batch | Total | Items/s | P50 ms | P95 ms | P99 ms | HTTP 200 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 43.374 s | 11.528 | 81.884 | 137.180 | 158.681 | 500/500 |
+| 16 | 44.028 s | 11.356 | 1516.355 | 1922.849 | 1967.524 | 32/32 |
+| 32 | 47.450 s | 10.537 | 3104.475 | 3723.696 | 3723.696 | 16/16 |
+
+### Rerank latency on the deployment host
+
+Each cell contains 20 requests. Timeout rate means the request completed after 2,000 ms.
+
+| Candidates | Concurrency | P50 ms | P95 ms | P99 ms | Over 2 s | HTTP 200 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 1 | 2027.816 | 2498.015 | 2498.015 | 13/20 | 20/20 |
+| 10 | 2 | 3861.428 | 4191.619 | 4191.619 | 19/20 | 20/20 |
+| 10 | 4 | 8490.928 | 9847.742 | 9847.742 | 20/20 | 20/20 |
+| 15 | 1 | 3457.761 | 3693.654 | 3693.654 | 20/20 | 20/20 |
+| 15 | 2 | 6870.632 | 7621.434 | 7621.434 | 20/20 | 20/20 |
+| 15 | 4 | 13914.767 | 14210.251 | 14210.251 | 20/20 | 20/20 |
+| 20 | 1 | 4608.628 | 5226.528 | 5226.528 | 20/20 | 20/20 |
+| 20 | 2 | 9648.414 | 10230.148 | 10230.148 | 20/20 | 20/20 |
+| 20 | 4 | 19387.766 | 20956.073 | 20956.073 | 20/20 | 20/20 |
+
+The temporary container reported about 1,722 MiB idle RSS and 3,375 MiB peak RSS. `docker stats` samples during the Rerank matrix were about 517–554 percent CPU and 2.40–2.68 GiB memory with an 8 CPU limit. The benchmark's process CPU field was not usable because its sampler ran in a separate PID namespace, so the Docker samples are the only CPU observations retained here.
+
+### Deployment-host recommendation
+
+This host can run local Embedding as a test-only service, with batch 1 giving the lowest per-request latency. It cannot safely run the current BGE reranker under Doca's 2 second budget. Even 10 candidates at concurrency 1 exceeded the budget in 13 of 20 requests, with a 2.498 second P95. Rerank should use a remote compatible inference service or a GPU-backed host for this deployment. Raising the timeout or silently accepting these results would change the product latency contract and requires a separate decision.
+
+The temporary Infinity container, image, model files, cache and scripts were removed after measurement. The Doca container remained healthy and the independently deployed Meilisearch container remained running. No Doca data was deleted or changed.
+
 ## Acceptance results
 
 | Acceptance ID | Planned evidence | Result and limits |
