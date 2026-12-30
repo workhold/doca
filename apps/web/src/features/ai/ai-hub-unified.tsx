@@ -657,7 +657,7 @@ function ModelDialog({
                   checked={draft.capabilities.includes(cap)}
                   onChange={() => toggle(cap)}
                 />
-                {text(t, `aiHub.capability.${cap}`)}
+                {text(t, `aiHub.slot.${cap}`)}
               </label>
             ))}
           </div>
@@ -1011,7 +1011,8 @@ function LegacyBanner({
   const { t } = useI18n();
   const [busy, setBusy] = useState(false),
     [importId, setImportId] = useState<string | null>(null),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [legacyPreviewOpen, setLegacyPreviewOpen] = useState(false);
   const currentPreview = preview;
   if (!currentPreview || !currentPreview.available) return null;
   const importedPreview: LegacyPreview = currentPreview;
@@ -1026,6 +1027,7 @@ function LegacyBanner({
         confirm: true,
       });
       setImportId(result.id);
+      setLegacyPreviewOpen(false);
       notify(t("aiHub.imported"));
       await refresh();
     } catch (e) {
@@ -1049,37 +1051,98 @@ function LegacyBanner({
     }
   }
   return (
-    <section className="ai-hub-migration" role="status">
-      <div>
-        <ShieldCheck size={20} />
+    <>
+      <section className="ai-hub-migration" role="status">
         <div>
-          <strong>{t("aiHub.legacyTitle")}</strong>
-          <p>
-            {t("aiHub.legacyHelp", { count: importedPreview.models.length })}
-          </p>
-          <small>{t("aiHub.legacyNoSecrets")}</small>
+          <ShieldCheck size={20} />
+          <div>
+            <strong>{t("aiHub.legacyTitle")}</strong>
+            <p>
+              {t("aiHub.legacyHelp", { count: importedPreview.models.length })}
+            </p>
+            <small>{t("aiHub.legacyNoSecrets")}</small>
+          </div>
         </div>
-      </div>
-      <div className="ai-hub-inline-actions">
-        <button
-          className="primary"
-          disabled={busy || !currentPreview.digest}
-          onClick={() => void runImport()}
-        >
-          {busy ? t("common.loading") : t("aiHub.previewImport")}
-        </button>
-        {importId && (
-          <button disabled={busy} onClick={() => void rollback()}>
-            {t("aiHub.rollbackImport")}
+        <div className="ai-hub-inline-actions">
+          <button
+            className="primary"
+            disabled={busy || !currentPreview.digest}
+            onClick={() => setLegacyPreviewOpen(true)}
+          >
+            {t("aiHub.previewImport")}
           </button>
-        )}
-      </div>
-      {error && (
-        <div role="alert" className="ai-hub-alert">
-          {error}
+          {importId && (
+            <button disabled={busy} onClick={() => void rollback()}>
+              {t("aiHub.rollbackImport")}
+            </button>
+          )}
         </div>
+        {error && (
+          <div role="alert" className="ai-hub-alert">
+            {error}
+          </div>
+        )}
+      </section>
+      {legacyPreviewOpen && (
+        <Dialog
+          title={t("aiHub.legacyTitle")}
+          close={() => !busy && setLegacyPreviewOpen(false)}
+          className="ai-hub-dialog ai-hub-legacy-preview-dialog"
+        >
+          <p className="ai-hub-notice">{t("aiHub.legacyNoSecrets")}</p>
+          <div className="ai-hub-legacy-preview">
+            <div>
+              <strong>{t("aiHub.provider")}</strong>
+              <ul>
+                {importedPreview.vendors.map((vendor) => (
+                  <li key={vendor.id}>
+                    {vendor.provider}
+                    {vendor.baseUrl ? ` · ${vendor.baseUrl}` : ""}
+                    {vendor.hasKey ? ` · ${t("aiHub.hasKey")}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <strong>{t("aiHub.modelId")}</strong>
+              <ul>
+                {importedPreview.models.map((model) => (
+                  <li key={model.id}>
+                    {model.alias || model.model} · {model.model}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          {!!importedPreview.warnings.length && (
+            <div className="ai-hub-alert">
+              <strong>{t("aiHub.legacyWarnings")}</strong>
+              <ul>
+                {importedPreview.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <footer>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setLegacyPreviewOpen(false)}
+            >
+              {t("common.cancel")}
+            </button>
+            <button
+              className="primary"
+              disabled={busy || !importedPreview.digest}
+              onClick={() => void runImport()}
+            >
+              {busy ? t("common.loading") : t("aiHub.legacyImport")}
+            </button>
+          </footer>
+        </Dialog>
       )}
-    </section>
+    </>
   );
 }
 
@@ -1313,9 +1376,15 @@ function PolicyCard({
           </label>
         ))}
       </div>
-      <button className="primary" disabled={busy} onClick={() => void submit()}>
-        {busy ? t("common.loading") : t("common.confirm")}
-      </button>
+      <footer className="ai-hub-card-footer">
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() => void submit()}
+        >
+          {busy ? t("common.loading") : t("aiHub.saveStrategy")}
+        </button>
+      </footer>
     </section>
   );
 }
@@ -1473,6 +1542,7 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
     [dialog, setDialog] = useState<{ kind: FormKind; value?: any } | null>(
       null,
     ),
+    [probeBusy, setProbeBusy] = useState<string | null>(null),
     [pendingConfirm, setPendingConfirm] = useState<{
       title: string;
       message: string;
@@ -1525,6 +1595,22 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
       await load();
     } catch (e) {
       setError(safeError(t, e));
+    }
+  }
+  async function probeModel(modelId: string) {
+    setProbeBusy(modelId);
+    setError("");
+    try {
+      const result = await api<{ elapsedMs?: number }>(
+        path(`/models/${modelId}/probe`),
+        "POST",
+      );
+      setNotice(t("aiHub.passed", { ms: result.elapsedMs ?? 0 }));
+      await load();
+    } catch (e) {
+      setError(safeError(t, e));
+    } finally {
+      setProbeBusy(null);
     }
   }
   if (tab === "skills")
@@ -1714,14 +1800,6 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
                         {t("aiHub.rotate")}
                       </button>
                       <button
-                        onClick={() =>
-                          setDialog({ kind: "connection", value: connection })
-                        }
-                      >
-                        <Pencil size={14} />
-                        {t("aiHub.edit")}
-                      </button>
-                      <button
                         className="danger"
                         onClick={() =>
                           setPendingConfirm({
@@ -1756,13 +1834,38 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
                               <small>
                                 {model.upstreamModel} ·{" "}
                                 {model.capabilities
-                                  .map((cap) =>
-                                    text(t, `aiHub.capability.${cap}`),
-                                  )
+                                  .map((cap) => text(t, `aiHub.slot.${cap}`))
                                   .join(" · ")}
                               </small>
                             </span>
                             {!model.enabled && <em>{t("aiHub.unverified")}</em>}
+                            {model.enabled ? (
+                              <button
+                                className="icon"
+                                aria-label={t("aiHub.probe")}
+                                title={t("aiHub.probe")}
+                                disabled={probeBusy === model.id}
+                                onClick={() => void probeModel(model.id)}
+                              >
+                                <RefreshCw
+                                  size={14}
+                                  className={
+                                    probeBusy === model.id ? "spinning" : ""
+                                  }
+                                />
+                              </button>
+                            ) : (
+                              <button
+                                className="ai-hub-probe-button"
+                                disabled={probeBusy === model.id}
+                                onClick={() => void probeModel(model.id)}
+                              >
+                                <ShieldCheck size={14} />
+                                {probeBusy === model.id
+                                  ? t("common.loading")
+                                  : t("aiHub.probe")}
+                              </button>
+                            )}
                             <button
                               className="icon"
                               aria-label={t("aiHub.editModel")}

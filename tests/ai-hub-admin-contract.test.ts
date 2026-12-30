@@ -80,6 +80,23 @@ it("keeps revision CAS on mutable Hub resources", () => {
   expect(source).toContain("revision: model.revision");
 });
 
+it("keeps the Hub interaction polish contract", () => {
+  expect(source).toContain("probeModel");
+  expect(source).toContain("path(`/models/${modelId}/probe`)");
+  expect(source).toContain("legacyPreviewOpen");
+  expect(source).toContain('t("aiHub.legacyImport")');
+  expect(source).toContain('t("aiHub.saveStrategy")');
+  expect(source).not.toContain(
+    'setDialog({ kind: "connection", value: connection })',
+  );
+  expect(css).toContain(".ai-hub-unified button");
+  expect(css).toContain("height: 32px");
+  expect(css).toContain("border-radius: 8px");
+  expect(css).toContain(".ai-hub-card-footer");
+  expect(css).toContain("light-dark(#166534");
+  expect(css).toContain("light-dark(#b42318");
+});
+
 it("has dark-mode and narrow-layout rules for the Hub surface", () => {
   expect(css).toMatch(/@media[^{]*max-width/i);
   expect(css).toMatch(/light-dark|prefers-color-scheme|dark/i);
