@@ -10,6 +10,44 @@ worktree based on `origin/main` `c5e13f3c`. It supersedes any earlier summary
 that described a complete PR 1 matrix. No deployment, release or remote push
 was performed.
 
+### PR 1 review follow-up
+
+The following follow-up changes were implemented after the initial PR 1
+review. They are part of the current uncommitted worktree and have not been
+pushed or deployed.
+
+- `PUT /api/v1/admin/ai/hub/unified/slots/:slot` now uses the existing
+  embedding fingerprint and rebuild admission path. An incompatible embedding
+  replacement queues a T010–T011 rebuild and leaves the old binding and index
+  active until the verified atomic cutover. Direct binding and unbinding use
+  one CAS transaction for the Hub slot and the corresponding
+  `search_settings.embedding_model_id` or `rerank_model_id`. Every write clears
+  the legacy `model_id` field when a Hub binding is present or removed.
+- `PATCH /api/v1/admin/ai/hub/unified/services/:id` and the revision-checked
+  soft-archive `DELETE` are available. Archiving rejects active policy
+  references and retains the service row and audit history.
+- Image-only models use the image-generation adapter during capability probes.
+  They no longer go through the chat probe and can be enabled after a
+  successful isolated image request.
+- `POST /api/v1/admin/ai/hub/unified/legacy/rollback` clears only the slots and
+  search bindings created by one import receipt, archives those imported
+  models and connections, and leaves `account_settings(ai)`, usage, audit,
+  sessions and indexes untouched. Repeating the same rollback is idempotent.
+
+Focused evidence for this follow-up consists of 12 passing tests on SQLite and
+11 passing tests plus one environment-specific skip on each PostgreSQL 17.12
+and PostgreSQL 18.7 run. The focused command was
+
+```text
+pnpm exec vitest run tests/ai-hub-unified.test.ts tests/ai-hub-unification-schema.test.ts tests/schema-reconciliation-ai-hub.test.ts --maxWorkers=1
+```
+
+Docker was unavailable because the local daemon socket was not running. The
+PostgreSQL runs therefore used isolated local 17.12 and 18.7 binaries with
+private sockets, and both instances were stopped after the run. Logs are in
+`artifacts/verification/114-ai-hub-unification/review/current-pg-17.log` and
+`current-pg-18.log`.
+
 ### Passed on this worktree
 
 - `pnpm typecheck` and `pnpm build` completed successfully.
@@ -30,11 +68,11 @@ was performed.
 
 ### Pending or blocked evidence
 
-- A fresh PostgreSQL 17 and PostgreSQL 18 matrix for this PR 1 worktree has not
-  been run. Existing T010–T011 and earlier gateway records remain historical
-  evidence and are not claimed as a new PR 1 run.
-- The current `pnpm check` run reported 4,271 passed and 20 skipped tests out
-  of 4,301, with eight PDF tests returning `pdf_render_unavailable` because the
+- A full PR 1 PostgreSQL matrix for this worktree has not been run. The focused
+  follow-up matrix above is current evidence, while broader T003–T011 records
+  remain historical evidence and are not claimed as a new PR 1 full run.
+- The current `pnpm check` run reported 4,277 passed and 20 skipped tests out
+  of 4,305, with eight PDF tests returning `pdf_render_unavailable` because the
   locked WeasyPrint runtime is absent on this machine. Two image-suite hooks
   also exceeded the default 10-second Vitest hook timeout. These failures are
   recorded in

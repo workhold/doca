@@ -5,6 +5,7 @@ import { createUser } from "@core/modules/identity/passwords.js";
 import type { DB } from "@db/index.js";
 import { openTestDatabase } from "./database.js";
 import { rotateUnifiedConnectionKey } from "@core/modules/ai/hub-unification.js";
+import { probeHubModel } from "@server/services/ai/hub-probe.js";
 
 const origin = "http://localhost:39146";
 const upstream = "http://127.0.0.1:39147";
@@ -327,6 +328,72 @@ it("generates a redacted legacy preview and performs idempotent encrypted import
     (await db.selectFrom("ai_hub_models").select("enabled").executeTakeFirst())
       ?.enabled,
   ).toBe(0);
+  const imported = await db
+    .selectFrom("ai_hub_imports")
+    .selectAll()
+    .executeTakeFirstOrThrow();
+  const importedModel = await db
+    .selectFrom("ai_hub_models")
+    .selectAll()
+    .executeTakeFirstOrThrow();
+  await db
+    .updateTable("ai_hub_models")
+    .set({ enabled: 1 })
+    .where("id", "=", importedModel.id)
+    .execute();
+  await db
+    .insertInto("ai_hub_slots")
+    .values({
+      slot: "chat",
+      model_id: null,
+      hub_model_id: importedModel.id,
+      revision: 1,
+      updated_at: new Date().toISOString(),
+    })
+    .execute();
+  const beforeRollback = await db
+    .selectFrom("account_settings")
+    .selectAll()
+    .where("id", "=", "ai")
+    .executeTakeFirstOrThrow();
+  const rolledBack = await request("/unified/legacy/rollback", "POST", {
+    importId: imported.id,
+    confirm: true,
+  });
+  expect(rolledBack.statusCode, rolledBack.body).toBe(200);
+  expect(rolledBack.json()).toMatchObject({
+    id: imported.id,
+    status: "rolled_back",
+    restoredLegacyFallback: true,
+  });
+  const rolledSlot = await db
+    .selectFrom("ai_hub_slots")
+    .selectAll()
+    .where("slot", "=", "chat")
+    .executeTakeFirstOrThrow();
+  expect(rolledSlot.model_id).toBeNull();
+  expect(rolledSlot.hub_model_id).toBeNull();
+  expect(
+    (
+      await db
+        .selectFrom("ai_hub_models")
+        .select(["enabled", "archived_at"])
+        .where("id", "=", importedModel.id)
+        .executeTakeFirstOrThrow()
+    ).enabled,
+  ).toBe(0);
+  const afterRollback = await db
+    .selectFrom("account_settings")
+    .selectAll()
+    .where("id", "=", "ai")
+    .executeTakeFirstOrThrow();
+  expect(afterRollback).toEqual(beforeRollback);
+  const repeated = await request("/unified/legacy/rollback", "POST", {
+    importId: imported.id,
+    confirm: true,
+  });
+  expect(repeated.statusCode).toBe(200);
+  expect(repeated.json().idempotent).toBe(true);
 });
 
 it("protects referenced connections from archive and permits archive after unbinding", async () => {
@@ -384,4 +451,257 @@ it("protects referenced connections from archive and permits archive after unbin
   );
   expect(archived.statusCode).toBe(200);
   expect(archived.json().archivedAt).toEqual(expect.any(String));
+});
+
+it("keeps search settings and legacy slot references aligned with Hub bindings", async () => {
+  const connection = await request("/unified/connections", "POST", {
+    name: "Rerank",
+    source: "direct",
+    providerFamily: "compatible",
+    protocol: "openai_compatible",
+    origin: upstream,
+    basePath: "/v1",
+    credential: secret,
+  });
+  const model = await request(
+    `/unified/connections/${connection.json().id}/models`,
+    "POST",
+    {
+      upstreamModel: "rerank-model",
+      alias: "Rerank",
+      capabilities: ["rerank"],
+    },
+  );
+  const modelId = model.json().id;
+  await db
+    .updateTable("ai_hub_models")
+    .set({ enabled: 1 })
+    .where("id", "=", modelId)
+    .execute();
+  const bound = await request("/unified/slots/rerank", "PUT", {
+    modelId,
+    revision: 0,
+    confirmExternal: true,
+  });
+  expect(bound.statusCode, bound.body).toBe(200);
+  expect(
+    (
+      await db
+        .selectFrom("search_settings")
+        .select("rerank_model_id")
+        .where("id", "=", "system")
+        .executeTakeFirstOrThrow()
+    ).rerank_model_id,
+  ).toBe(modelId);
+  const row = await db
+    .selectFrom("ai_hub_slots")
+    .selectAll()
+    .where("slot", "=", "rerank")
+    .executeTakeFirstOrThrow();
+  expect(row.model_id).toBeNull();
+  const cleared = await request("/unified/slots/rerank", "PUT", {
+    modelId: null,
+    revision: 1,
+    confirmExternal: true,
+  });
+  expect(cleared.statusCode, cleared.body).toBe(200);
+  expect(
+    (
+      await db
+        .selectFrom("search_settings")
+        .select("rerank_model_id")
+        .where("id", "=", "system")
+        .executeTakeFirstOrThrow()
+    ).rerank_model_id,
+  ).toBeNull();
+  const after = await db
+    .selectFrom("ai_hub_slots")
+    .selectAll()
+    .where("slot", "=", "rerank")
+    .executeTakeFirstOrThrow();
+  expect(after.model_id).toBeNull();
+  expect(after.hub_model_id).toBeNull();
+
+  const embeddingModel = await request(
+    `/unified/connections/${connection.json().id}/models`,
+    "POST",
+    {
+      upstreamModel: "embedding-model",
+      alias: "Embedding",
+      capabilities: ["embedding"],
+      dimensions: 512,
+    },
+  );
+  const embeddingId = embeddingModel.json().id;
+  await db
+    .updateTable("ai_hub_models")
+    .set({ enabled: 1 })
+    .where("id", "=", embeddingId)
+    .execute();
+  const embeddingBound = await request("/unified/slots/embedding", "PUT", {
+    modelId: embeddingId,
+    revision: 0,
+    confirmExternal: true,
+  });
+  expect(embeddingBound.statusCode, embeddingBound.body).toBe(200);
+  expect(
+    (
+      await db
+        .selectFrom("search_settings")
+        .select("embedding_model_id")
+        .where("id", "=", "system")
+        .executeTakeFirstOrThrow()
+    ).embedding_model_id,
+  ).toBe(embeddingId);
+});
+
+it("supports service CAS updates and protects policy references during archive", async () => {
+  const created = await request("/unified/services", "POST", {
+    kind: "web_search",
+    provider: "builtin",
+    baseUrl: null,
+  });
+  expect(created.statusCode, created.body).toBe(200);
+  const serviceId = created.json().id;
+  const updated = await request(`/unified/services/${serviceId}`, "PATCH", {
+    revision: 1,
+    provider: "searxng",
+    enabled: false,
+  });
+  expect(updated.statusCode, updated.body).toBe(200);
+  expect(updated.json()).toMatchObject({
+    id: serviceId,
+    provider: "searxng",
+    enabled: false,
+    revision: 2,
+  });
+  const stale = await request(`/unified/services/${serviceId}`, "PATCH", {
+    revision: 1,
+    provider: "stale",
+  });
+  expect(stale.statusCode).toBe(409);
+  await db
+    .insertInto("ai_hub_policies")
+    .values({
+      id: "system",
+      chat_member_switch_enabled: 0,
+      display_mode: "alias",
+      history_rounds: 6,
+      max_steps: 12,
+      memory_enabled: 1,
+      image_generate_model_id: null,
+      image_reference_model_id: null,
+      image_edit_model_id: null,
+      web_search_service_id: serviceId,
+      web_fetch_service_id: null,
+      revision: 1,
+      updated_at: new Date().toISOString(),
+    })
+    .execute();
+  const blocked = await request(`/unified/services/${serviceId}`, "DELETE", {
+    revision: 2,
+    confirm: true,
+  });
+  expect(blocked.statusCode).toBe(409);
+  await db
+    .updateTable("ai_hub_policies")
+    .set({ web_search_service_id: null })
+    .where("id", "=", "system")
+    .execute();
+  const archived = await request(`/unified/services/${serviceId}`, "DELETE", {
+    revision: 2,
+    confirm: true,
+  });
+  expect(archived.statusCode, archived.body).toBe(200);
+  expect(archived.json().archivedAt).toEqual(expect.any(String));
+});
+
+it("uses the image-generation probe before enabling a pure image model", async () => {
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const imageFetch = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ data: [{ b64_json: png }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  await app.close();
+  app = await createApp(db, {
+    origin,
+    ai: {
+      memory: { driver: "sqlite", url: ":memory:" },
+      fetch: imageFetch,
+    },
+  });
+  const connection = await request("/unified/connections", "POST", {
+    name: "Image provider",
+    source: "direct",
+    providerFamily: "openai",
+    protocol: "openai_compatible",
+    origin: upstream,
+    basePath: "/v1",
+    credential: secret,
+  });
+  const model = await request(
+    `/unified/connections/${connection.json().id}/models`,
+    "POST",
+    {
+      upstreamModel: "dall-e-3",
+      alias: "DALL-E 3",
+      capabilities: ["image_generation"],
+    },
+  );
+  expect(model.json().enabled).toBe(false);
+  const probed = await request(
+    `/unified/models/${model.json().id}/probe`,
+    "POST",
+  );
+  expect(probed.statusCode, probed.body).toBe(200);
+  expect(probed.json()).toMatchObject({ ok: true, enabled: true });
+  expect(imageFetch).toHaveBeenCalledWith(
+    expect.stringContaining("/images/generations"),
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+
+it("probes image_generation models with the image adapter", async () => {
+  const actor = await db
+    .selectFrom("users")
+    .select("id")
+    .executeTakeFirstOrThrow();
+  const calls: string[] = [];
+  const result = await probeHubModel(
+    db,
+    actor.id,
+    {
+      id: randomUUID(),
+      vendorId: randomUUID(),
+      provider: "openai",
+      baseUrl: upstream + "/v1",
+      apiKey: secret,
+      model: "gpt-image-1",
+      alias: "Image",
+      imageProfile: "gpt-image-1",
+      enabled: true,
+      imageGeneration: true,
+      tools: false,
+      vision: false,
+      embedding: false,
+      rerank: false,
+      maxInput: 4096,
+      maxOutput: 256,
+    } as any,
+    "image_generation",
+    async (input, init) => {
+      calls.push(String(input));
+      expect(init?.method).toBe("POST");
+      return new Response(
+        JSON.stringify({ data: [{ b64_json: "aGVsbG8=" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+  );
+  expect(result).toMatchObject({ ok: true, code: "ok" });
+  expect(calls).toEqual([upstream + "/v1/images/generations"]);
 });

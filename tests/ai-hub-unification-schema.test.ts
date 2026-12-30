@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createSchema, validateSchema } from "@db/create-schema.js";
-import { openTestDatabase } from "./database.js";
+import { openTestDatabase, testTableColumns } from "./database.js";
 
 const tables = [
   "ai_hub_connections",
@@ -9,9 +9,7 @@ const tables = [
   "ai_hub_policies",
   "ai_hub_imports",
 ] as const;
-const pg = !!process.env.DOCA_TEST_POSTGRES;
-
-it.skipIf(pg)("installs the writable AI Hub model boundary without touching legacy settings", async () => {
+it("installs the writable AI Hub model boundary without touching legacy settings", async () => {
   const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
   try {
     const legacy = {
@@ -25,17 +23,17 @@ it.skipIf(pg)("installs the writable AI Hub model boundary without touching lega
     await Promise.all([createSchema(db), createSchema(db)]);
     await validateSchema(db);
 
-    for (const table of tables)
-      expect(
-        await (db as any)
-          .selectFrom("sqlite_master")
-          .select("name")
-          .where("name", "=", table)
-          .executeTakeFirst(),
-      ).toEqual({ name: table });
+    const installed = new Set(
+      (await testTableColumns(db)).map((table) => table.name),
+    );
+    for (const table of tables) expect(installed.has(table)).toBe(true);
 
     expect(
-      await db.selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirst(),
+      await db
+        .selectFrom("account_settings")
+        .selectAll()
+        .where("id", "=", "ai")
+        .executeTakeFirst(),
     ).toEqual(legacy);
 
     await db
@@ -128,7 +126,11 @@ it.skipIf(pg)("installs the writable AI Hub model boundary without touching lega
       })
       .execute();
     expect(
-      await db.selectFrom("ai_hub_slots").select("slot").orderBy("slot").execute(),
+      await db
+        .selectFrom("ai_hub_slots")
+        .select("slot")
+        .orderBy("slot")
+        .execute(),
     ).toEqual([{ slot: "embedding" }, { slot: "image_generation" }]);
   } finally {
     await db.destroy();

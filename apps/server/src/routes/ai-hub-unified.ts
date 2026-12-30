@@ -10,10 +10,14 @@ import {
   connectionInput,
   createUnifiedConnection,
   createUnifiedService,
+  updateUnifiedService,
+  archiveUnifiedService,
   importLegacyHub,
+  rollbackLegacyHubImport,
   listUnifiedHub,
   modelInput,
   modelPatch,
+  servicePatch,
   policyInput,
   previewLegacyHubImport,
   rotateUnifiedConnectionKey,
@@ -24,9 +28,16 @@ import {
   unifiedSlot,
   unifiedSlots,
 } from "@core/modules/ai/hub-unification.js";
-import { checkHubAdmin } from "@core/modules/ai/hub.js";
+import {
+  checkHubAdmin,
+  hubBindings,
+  commitHubBinding,
+} from "@core/modules/ai/hub.js";
 import { readSnapshot, transact } from "@db/transactions.js";
 import { securityAudit } from "@core/modules/identity/accounts.js";
+import { lockSearchSettings } from "@core/modules/ai/embedding-rebuild.js";
+import { prepareEmbeddingBinding } from "../services/search/embedding-transition.js";
+import { probeHubModel } from "../services/ai/hub-probe.js";
 
 const id = z.string().uuid();
 const revision = z.number().int().min(0).max(2147483646);
@@ -143,24 +154,44 @@ export function registerUnifiedAIHub(
       // capability-specific probe succeeds. The probe may inspect it without
       // making it eligible for a slot first.
       const model = await unifiedRuntimeModel(db, modelId, true);
-      const { testAIEmbeddingModel } =
-        await import("../services/ai/embeddings.js");
-      const { testAIRerankModel } = await import("../services/ai/rerank.js");
-      const { testAIModel } = await import("../services/ai/providers.js");
-      const result = model.embedding
-        ? await testAIEmbeddingModel(model)
+      const slot = model.embedding
+        ? "embedding"
         : model.rerank
-          ? await testAIRerankModel(model)
-          : await testAIModel(model);
+          ? "rerank"
+          : model.imageGeneration
+            ? "image_generation"
+            : model.tools
+              ? "chat"
+              : model.vision
+                ? "vision"
+                : "search_summary";
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      reply.raw.once("close", abort);
+      let result;
+      try {
+        result = await probeHubModel(
+          db,
+          actor.id,
+          model,
+          slot,
+          fetcher,
+          controller.signal,
+        );
+      } finally {
+        reply.raw.removeListener("close", abort);
+      }
+      if (!result.ok) fail(502, "ai_hub_probe_failed");
       const enabled = await markUnifiedModelVerified(db, actor.id, modelId);
       await securityAudit(db, actor.id, null, "ai.hub_model_probe", {
         id: modelId,
         ok: true,
+        slot,
       });
       return {
         ...enabled,
         ok: true,
-        dimensions: (result as any).dimensions ?? null,
+        dimensions: result.dimensions ?? null,
       };
     },
   );
@@ -226,19 +257,33 @@ export function registerUnifiedAIHub(
             modelId: z.string().uuid().nullable(),
             revision,
             confirmExternal: z.literal(true),
+            confirmRebuild: z.boolean().optional(),
           })
           .strict(),
         req.body,
       );
-      return transact(db, async (tx: any) => {
+      if (
+        input.confirmRebuild !== undefined &&
+        (slot !== "embedding" || !input.modelId)
+      )
+        fail(400, "ai_hub_invalid_request");
+      const result = await transact(db, async (tx: any) => {
         await checkHubAdmin(tx, actor.id);
+        const search =
+          slot === "embedding" || slot === "rerank"
+            ? await lockSearchSettings(tx)
+            : null;
+        const previous = (await hubBindings(tx, [slot]))[slot]!;
         const current = await tx
           .selectFrom("ai_hub_slots")
           .selectAll()
           .where("slot", "=", slot)
           .executeTakeFirst();
         const currentRevision = current?.revision ?? 0;
-        if (currentRevision !== input.revision)
+        if (
+          currentRevision !== input.revision ||
+          previous.revision !== input.revision
+        )
           fail(409, "ai_hub_revision_conflict");
         if (input.modelId) {
           const model = await tx
@@ -265,39 +310,42 @@ export function registerUnifiedAIHub(
           if (!connection?.enabled || connection.archived_at)
             fail(409, "ai_hub_connection_unavailable");
         }
-        const nextRevision = currentRevision + 1,
-          now = new Date().toISOString();
-        if (current) {
-          const result = await tx
-            .updateTable("ai_hub_slots")
-            .set({
-              hub_model_id: input.modelId,
-              revision: nextRevision,
-              updated_at: now,
-            })
-            .where("slot", "=", slot)
-            .where("revision", "=", input.revision)
-            .executeTakeFirst();
-          if (!result.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
-        } else {
+        if (slot === "embedding" && search) {
+          const scheduled = await prepareEmbeddingBinding(
+            tx,
+            actor.id,
+            search,
+            previous,
+            input,
+          );
+          if (scheduled) {
+            reply.code(202);
+            return scheduled;
+          }
+        }
+        const result = await commitHubBinding(
+          tx,
+          actor.id,
+          slot,
+          input.modelId,
+          input.revision,
+        );
+        if (search && (slot === "embedding" || slot === "rerank")) {
+          const column =
+            slot === "embedding" ? "embedding_model_id" : "rerank_model_id";
           await tx
-            .insertInto("ai_hub_slots")
-            .values({
-              slot,
-              model_id: null,
-              hub_model_id: input.modelId,
-              revision: 1,
-              updated_at: now,
+            .updateTable("search_settings")
+            .set({
+              [column]: input.modelId,
+              updated_at: new Date().toISOString(),
             })
+            .where("id", "=", "system")
             .execute();
         }
-        await securityAudit(tx, actor.id, null, "ai.hub_unified_slot_updated", {
-          slot,
-          modelId: input.modelId,
-          revision: nextRevision,
-        });
-        return { slot, modelId: input.modelId, revision: nextRevision };
+        return result;
       });
+      if ("operationId" in result) reply.code(202);
+      return result;
     },
   );
   api.get(path + "/legacy/preview", async (req, reply) => {
@@ -327,6 +375,24 @@ export function registerUnifiedAIHub(
         input.sourceDigest,
         input.sourceRevision,
       );
+    },
+  );
+  api.post(
+    path + "/legacy/rollback",
+    { bodyLimit: 16 * 1024 },
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const input = parse(
+        z
+          .object({
+            importId: id,
+            confirm: z.literal(true),
+          })
+          .strict(),
+        req.body,
+      );
+      return rollbackLegacyHubImport(db, actor.id, input.importId);
     },
   );
   api.put(path + "/policy", { bodyLimit: 16 * 1024 }, async (req, reply) => {
@@ -379,4 +445,35 @@ export function registerUnifiedAIHub(
     const input = parse(serviceInput, req.body);
     return createUnifiedService(db, actor.id, input);
   });
+  api.patch<{ Params: { id: string } }>(
+    path + "/services/:id",
+    { bodyLimit: 32 * 1024 },
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      return updateUnifiedService(
+        db,
+        actor.id,
+        parse(id, req.params.id),
+        parse(servicePatch, req.body),
+      );
+    },
+  );
+  api.delete<{ Params: { id: string } }>(
+    path + "/services/:id",
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const input = parse(
+        z.object({ revision, confirm: z.literal(true) }).strict(),
+        req.body ?? {},
+      );
+      return archiveUnifiedService(
+        db,
+        actor.id,
+        parse(id, req.params.id),
+        input.revision,
+      );
+    },
+  );
 }

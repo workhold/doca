@@ -9,6 +9,7 @@ import { requestEmbeddingVectors } from "./embeddings.js";
 import { usageOf } from "./model.js";
 import { createAIModel } from "./providers.js";
 import { testAIRerankModel } from "./rerank.js";
+import { testAIImageModel } from "./images.js";
 
 type Counts = { input: number; output: number; cached: number };
 type Code =
@@ -30,7 +31,7 @@ function supports(model: AIModel, slot: Slot) {
   if (model.embedding)
     return slot === "embedding" && !!embeddingDimensions(model);
   if (model.rerank) return slot === "rerank";
-  if (model.imageGeneration) return false;
+  if (model.imageGeneration) return slot === "image_generation";
   return slot === "chat"
     ? model.tools
     : slot === "vision"
@@ -60,6 +61,17 @@ async function check(
     const { usage } = await testAIRerankModel(model, fetcher);
     const input = usage.inputTokens.total;
     if (input !== undefined) record({ input, output: 0, cached: 0 });
+    return true;
+  }
+  if (slot === "image_generation") {
+    const result = await testAIImageModel(model, fetcher);
+    const usage = usageOf(result.usage, true);
+    if (usage)
+      record({
+        input: usage.input,
+        output: usage.output,
+        cached: usage.cached,
+      });
     return true;
   }
   const text =

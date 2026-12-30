@@ -8,6 +8,7 @@ import { checkHubAdmin } from "./hub.js";
 import { aiConfig } from "./config.js";
 import { allowedOrigin, canonicalOrigin, gatewayBase } from "./gateway.js";
 import { gatewayPinnedFetch, resolveGatewayTarget } from "./gateway.js";
+import { defaultImageProfile } from "./image-model-catalog.js";
 import { transact } from "../../../../db/src/transactions.js";
 import type { AIModel } from "./config.js";
 
@@ -108,6 +109,19 @@ export const serviceInput = z
     credential: secret.optional(),
   })
   .strict();
+
+export const servicePatch = z
+  .object({
+    revision: z.number().int().min(1).max(2147483646),
+    provider: identifier.optional(),
+    baseUrl: z.string().max(512).nullable().optional(),
+    credential: secret.optional(),
+    enabled: z.boolean().optional(),
+  })
+  .strict()
+  .refine(({ revision: _, ...values }) => Object.keys(values).length > 0, {
+    message: "ai_hub_empty_service_patch",
+  });
 
 export const policyInput = z
   .object({
@@ -289,6 +303,9 @@ export async function unifiedRuntimeModel(
         : connection.source === "gateway"
           ? "compatible"
           : connection.provider_family;
+  const imageProfile = capabilities.includes("image_generation")
+    ? defaultImageProfile(provider as string, row.upstream_model)
+    : undefined;
   return {
     id: row.id,
     vendorId: connection.id,
@@ -306,6 +323,8 @@ export async function unifiedRuntimeModel(
     embedding: capabilities.includes("embedding"),
     rerank: capabilities.includes("rerank"),
     imageGeneration: capabilities.includes("image_generation"),
+    imageProfile: imageProfile?.id,
+    imageSize: imageProfile?.defaultSize,
     embeddingDimensions: row.dimensions ?? undefined,
     maxInput: row.context_limit ?? 8192,
     maxOutput: row.max_output ?? 1024,
@@ -886,6 +905,155 @@ export async function createUnifiedService(
   });
 }
 
+function serviceDTO(row: any) {
+  return {
+    id: row.id,
+    kind: row.service_kind,
+    provider: row.provider,
+    baseUrl: row.base_url,
+    enabled: !!row.enabled,
+    revision: row.revision,
+    archivedAt: row.archived_at,
+    hasCredential: !!row.credential_ref,
+  };
+}
+
+async function readService(db: any, id: string) {
+  const row = await db
+    .selectFrom("ai_hub_services")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  if (!row) fail(404, "ai_hub_service_missing");
+  return row;
+}
+
+export async function updateUnifiedService(
+  db: DB,
+  actor: string,
+  id: string,
+  input: z.infer<typeof servicePatch>,
+) {
+  let nextBaseUrl: string | null | undefined;
+  if (input.baseUrl !== undefined) {
+    if (input.baseUrl === null) nextBaseUrl = null;
+    else {
+      const normalized = normalizeAddress(input.baseUrl, "");
+      await resolveGatewayTarget(normalized.origin);
+      nextBaseUrl = normalized.origin;
+    }
+  }
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const row = await readService(tx, id);
+    if (row.revision !== input.revision) fail(409, "ai_hub_revision_conflict");
+    if (row.archived_at) fail(409, "ai_hub_service_unavailable");
+    const baseChanged =
+      nextBaseUrl !== undefined && nextBaseUrl !== row.base_url;
+    if (baseChanged && row.credential_ref && !input.credential)
+      fail(400, "ai_hub_credential_required_for_endpoint_change");
+    const now = new Date().toISOString();
+    let credentialRef = row.credential_ref;
+    if (input.credential) {
+      credentialRef = randomUUID();
+      const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+      try {
+        const sealed = cipher.seal(
+          immutableBinding(
+            id,
+            nextBaseUrl === undefined
+              ? (row.base_url ?? "builtin://local")
+              : (nextBaseUrl ?? "builtin://local"),
+            "",
+            `service:${row.service_kind}`,
+            credentialRef,
+          ),
+          input.credential,
+        );
+        await tx
+          .insertInto("ai_hub_credentials")
+          .values({
+            id: credentialRef,
+            revision: 1,
+            created_at: now,
+            sealed: JSON.stringify(sealed),
+          })
+          .execute();
+      } finally {
+        cipher.dispose();
+      }
+    }
+    const next = row.revision + 1;
+    const changed = await tx
+      .updateTable("ai_hub_services")
+      .set({
+        ...(input.provider === undefined ? {} : { provider: input.provider }),
+        ...(nextBaseUrl === undefined ? {} : { base_url: nextBaseUrl }),
+        ...(input.enabled === undefined
+          ? {}
+          : { enabled: input.enabled ? 1 : 0 }),
+        ...(input.credential === undefined
+          ? {}
+          : { credential_ref: credentialRef }),
+        revision: next,
+        updated_at: now,
+        payload_hash: digest({
+          kind: row.service_kind,
+          provider: input.provider ?? row.provider,
+          baseUrl: nextBaseUrl === undefined ? row.base_url : nextBaseUrl,
+        }),
+      })
+      .where("id", "=", id)
+      .where("revision", "=", input.revision)
+      .executeTakeFirst();
+    if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+    const updated = await readService(tx, id);
+    await securityAudit(tx, actor, null, "ai.hub_service_updated", {
+      id,
+      revision: next,
+    });
+    return serviceDTO(updated);
+  });
+}
+
+export async function archiveUnifiedService(
+  db: DB,
+  actor: string,
+  id: string,
+  revision: number,
+) {
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const row = await readService(tx, id);
+    if (row.revision !== revision) fail(409, "ai_hub_revision_conflict");
+    const policy = await tx
+      .selectFrom("ai_hub_policies")
+      .select(["web_search_service_id", "web_fetch_service_id"])
+      .where("id", "=", "system")
+      .executeTakeFirst();
+    if (
+      policy &&
+      [policy.web_search_service_id, policy.web_fetch_service_id].includes(id)
+    )
+      fail(409, "ai_hub_reference_exists");
+    const now = new Date().toISOString();
+    const changed = await tx
+      .updateTable("ai_hub_services")
+      .set({
+        archived_at: now,
+        enabled: 0,
+        revision: revision + 1,
+        updated_at: now,
+      })
+      .where("id", "=", id)
+      .where("revision", "=", revision)
+      .executeTakeFirst();
+    if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+    await securityAudit(tx, actor, null, "ai.hub_service_archived", { id });
+    return { id, archivedAt: now, revision: revision + 1 };
+  });
+}
+
 export async function previewLegacyHubImport(db: DB, actor: string) {
   await checkHubAdmin(db, actor);
   const row = await (db as any)
@@ -1164,6 +1332,131 @@ export async function importLegacyHub(
       status: warnings.length ? "completed_with_warnings" : "completed",
       idempotent: false,
       warnings,
+    };
+  });
+}
+
+/**
+ * Deactivate one explicit legacy import batch without deleting its durable
+ * records. The old account_settings JSON remains byte-for-byte unchanged and
+ * becomes the runtime fallback after any slots created from this batch are
+ * cleared. A second request for the same receipt is an idempotent no-op.
+ */
+export async function rollbackLegacyHubImport(
+  db: DB,
+  actor: string,
+  importId: string,
+) {
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const receipt = await tx
+      .selectFrom("ai_hub_imports")
+      .selectAll()
+      .where("id", "=", importId)
+      .executeTakeFirst();
+    if (!receipt) fail(404, "ai_hub_import_missing");
+    if (receipt.status === "rolled_back")
+      return { id: importId, status: "rolled_back", idempotent: true };
+    if (!String(receipt.status).startsWith("completed"))
+      fail(409, "ai_hub_import_not_rollbackable");
+
+    let mapping: {
+      models?: Array<{ id?: string }>;
+      connections?: Array<{ id?: string }>;
+    };
+    try {
+      mapping = JSON.parse(receipt.mapping_json);
+    } catch {
+      fail(503, "ai_hub_import_mapping_invalid");
+    }
+    const modelIds = (mapping.models ?? [])
+      .map((value) => value.id)
+      .filter((value): value is string => !!value);
+    const connectionIds = (mapping.connections ?? [])
+      .map((value) => value.id)
+      .filter((value): value is string => !!value);
+    const now = new Date().toISOString();
+
+    // Only clear bindings that still point at this batch. Legacy catalog
+    // references remain intact, and no usage, audit, session, or index rows
+    // are deleted by rollback.
+    if (modelIds.length) {
+      const slots = await tx
+        .selectFrom("ai_hub_slots")
+        .selectAll()
+        .where("hub_model_id", "in", modelIds)
+        .execute();
+      for (const slot of slots) {
+        const changed = await tx
+          .updateTable("ai_hub_slots")
+          .set({
+            hub_model_id: null,
+            // Never let a stale legacy catalog value reappear through the
+            // resolver after an explicit Hub rollback.
+            model_id: null,
+            revision: slot.revision + 1,
+            updated_at: now,
+          })
+          .where("slot", "=", slot.slot)
+          .where("revision", "=", slot.revision)
+          .where("hub_model_id", "in", modelIds)
+          .executeTakeFirst();
+        if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+      }
+
+      const search = await tx
+        .selectFrom("search_settings")
+        .select(["embedding_model_id", "rerank_model_id"])
+        .where("id", "=", "system")
+        .executeTakeFirst();
+      if (search) {
+        const updates = {
+          ...(search.embedding_model_id &&
+          modelIds.includes(search.embedding_model_id)
+            ? { embedding_model_id: null }
+            : {}),
+          ...(search.rerank_model_id &&
+          modelIds.includes(search.rerank_model_id)
+            ? { rerank_model_id: null }
+            : {}),
+          updated_at: now,
+        };
+        if (Object.keys(updates).length > 1)
+          await tx
+            .updateTable("search_settings")
+            .set(updates)
+            .where("id", "=", "system")
+            .execute();
+      }
+      await tx
+        .updateTable("ai_hub_models")
+        .set({ enabled: 0, archived_at: now, updated_at: now })
+        .where("id", "in", modelIds)
+        .execute();
+    }
+    if (connectionIds.length)
+      await tx
+        .updateTable("ai_hub_connections")
+        .set({ enabled: 0, archived_at: now, updated_at: now })
+        .where("id", "in", connectionIds)
+        .execute();
+
+    await tx
+      .updateTable("ai_hub_imports")
+      .set({ status: "rolled_back", completed_at: now })
+      .where("id", "=", importId)
+      .where("status", "like", "completed%")
+      .executeTakeFirst();
+    await securityAudit(tx, actor, null, "ai.hub_legacy_import_rolled_back", {
+      importId,
+      modelCount: modelIds.length,
+      connectionCount: connectionIds.length,
+    });
+    return {
+      id: importId,
+      status: "rolled_back",
+      idempotent: false,
+      restoredLegacyFallback: true,
     };
   });
 }
