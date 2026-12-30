@@ -116,9 +116,19 @@ it("installs the writable AI Hub model boundary without touching legacy settings
         updated_at: "2026-12-30T00:00:00Z",
       })
       .execute();
+    await db
+      .insertInto("ai_hub_slots")
+      .values({
+        slot: "embedding",
+        model_id: null,
+        hub_model_id: "model-1",
+        revision: 1,
+        updated_at: "2026-12-30T00:00:00Z",
+      })
+      .execute();
     expect(
-      await db.selectFrom("ai_hub_slots").select("slot").executeTakeFirst(),
-    ).toEqual({ slot: "image_generation" });
+      await db.selectFrom("ai_hub_slots").select("slot").orderBy("slot").execute(),
+    ).toEqual([{ slot: "embedding" }, { slot: "image_generation" }]);
   } finally {
     await db.destroy();
   }
