@@ -3,6 +3,51 @@
 **Spec**: [SDD 114](spec.md)
 **Result**: partial
 
+## Current PR 1 verification status
+
+This section is the authoritative status for the current `codex/114-ai-hub-pr1`
+worktree based on `origin/main` `c5e13f3c`. It supersedes any earlier summary
+that described a complete PR 1 matrix. No deployment, release or remote push
+was performed.
+
+### Passed on this worktree
+
+- `pnpm typecheck` and `pnpm build` completed successfully.
+- The AI Hub focused regression suite covered the unified routes, schema,
+  gateway security, discovery, probes, slot binding, legacy preview/import and
+  CAS behavior. The latest follow-up run passed 22 tests across
+  `ai-hub-unified`, `ai-hub` and `ai-hub-gateway` after the unverified-model and
+  rotation-probe fixes.
+- The image regression suites passed 148 tests when run with a 30-second hook
+  timeout. The default full-suite hook timeout produced two environment-level
+  hook failures in those files and did not reproduce with the targeted command.
+- `pnpm check:dsh-doca` passed with 337 tests and five intentionally skipped
+  HTTP contract tests.
+- `pnpm sdd:check`, `pnpm docs:check`, `pnpm docs:build` and `git diff --check`
+  passed. The database inventory documents include the five additive Hub
+  tables and `ai_hub_slots.hub_model_id`.
+
+### Pending or blocked evidence
+
+- A fresh PostgreSQL 17 and PostgreSQL 18 matrix for this PR 1 worktree has not
+  been run. Existing T010–T011 and earlier gateway records remain historical
+  evidence and are not claimed as a new PR 1 run.
+- The current `pnpm check` run reported 4,271 passed and 20 skipped tests out
+  of 4,301, with eight PDF tests returning `pdf_render_unavailable` because the
+  locked WeasyPrint runtime is absent on this machine. Two image-suite hooks
+  also exceeded the default 10-second Vitest hook timeout. These failures are
+  recorded in
+  `artifacts/verification/114-ai-hub-unification/check-pr1.log` and are not
+  treated as a full green result.
+- The old `/api/v1/admin/ai/hub/models` catalog write path remains available so
+  the existing UI keeps working. PR 3 owns the explicit `ai_hub_required`
+  deprecation response. Until then, `ai_hub_catalog` cannot be described as
+  exclusively read-only at the HTTP boundary.
+- The new model create and legacy import paths create unverified candidates.
+  Only a successful capability probe can enable a model for slot binding.
+  The model metadata edit CAS route and the full legacy runtime cutover remain
+  outside this PR 1 completion record.
+
 ## PR 1 approved scope and pending evidence
 
 This record now covers the approved backend-first extension from `origin/main` `c5e13f3c`. It is intentionally pending until implementation and verification finish. The old T003–T011 evidence remains historical and is not evidence for the new Connection → Models schema or the six-slot policy.
