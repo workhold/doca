@@ -41,6 +41,7 @@ export function registerUnifiedAIHub(
   api: FastifyInstance,
   db: DB,
   admin: (req: FastifyRequest) => Actor,
+  fetcher: typeof fetch = fetch,
 ) {
   const path = "/api/v1/admin/ai/hub/unified";
   api.get(path + "/connections", async (req, reply) => {
@@ -86,6 +87,17 @@ export function registerUnifiedAIHub(
         parse(id, req.params.id),
         input.credential,
         input.revision,
+        async (model, slot) => {
+          const { probeHubModel } = await import("../services/ai/hub-probe.js");
+          const result = await probeHubModel(
+            db,
+            actor.id,
+            model,
+            slot,
+            fetcher,
+          );
+          return result.ok;
+        },
       );
     },
   );
@@ -125,7 +137,10 @@ export function registerUnifiedAIHub(
       const actor = admin(req);
       noStore(reply);
       const modelId = parse(id, req.params.id);
-      const model = await unifiedRuntimeModel(db, modelId);
+      // A newly saved candidate is intentionally disabled until this
+      // capability-specific probe succeeds. The probe may inspect it without
+      // making it eligible for a slot first.
+      const model = await unifiedRuntimeModel(db, modelId, true);
       const { testAIEmbeddingModel } =
         await import("../services/ai/embeddings.js");
       const { testAIRerankModel } = await import("../services/ai/rerank.js");

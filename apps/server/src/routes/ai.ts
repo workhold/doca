@@ -4,8 +4,14 @@ import { readAIConversation } from "../services/ai/conversation.js";
 import { continuationJobStatus } from "../services/ai/continuations.js";
 import { defaultOfficialSkills } from "@core/modules/ai/skills.js";
 import { checkAttachments } from "../services/ai/attachments.js";
-import { bindAISessionAttachments, deleteAISessionFiles } from "../services/ai/session-file-folders.js";
-import { captureAIInputFileSnapshot, verifyAIInputFileSnapshot } from "../services/ai/ai-input-file-snapshot.js";
+import {
+  bindAISessionAttachments,
+  deleteAISessionFiles,
+} from "../services/ai/session-file-folders.js";
+import {
+  captureAIInputFileSnapshot,
+  verifyAIInputFileSnapshot,
+} from "../services/ai/ai-input-file-snapshot.js";
 import {
   readUploadPolicy,
   saveUploadPolicy,
@@ -28,7 +34,10 @@ import { suggestDocumentText } from "../services/ai/document-suggestion.js";
 import { testAIEmbeddingModel } from "../services/ai/embeddings.js";
 import { testAIRerankModel } from "../services/ai/rerank.js";
 import { testAIImageModel } from "../services/ai/images.js";
-import { assertImageRetriesResolved, imageRetryChain } from "../services/ai/image-retry-guard.js";
+import {
+  assertImageRetriesResolved,
+  imageRetryChain,
+} from "../services/ai/image-retry-guard.js";
 import { fetchWebPage } from "../services/ai/web-fetch.js";
 import { createAISessionEventStore, type DB } from "@db/index.js";
 import { transact } from "@db/transactions.js";
@@ -111,9 +120,14 @@ export async function registerAI(
   assistants?: AssistantRegistry,
 ) {
   registerAIHub(api, db, admin, options.fetch);
-  registerUnifiedAIHub(api, db, admin);
-  const segmentationProfile = options.segmentationProfile ?? await resolveSegmentationProfile();
-  const runner = createAIRunner(db, { ...options, segmentationProfile, logger: api.log }, assistants);
+  registerUnifiedAIHub(api, db, admin, options.fetch);
+  const segmentationProfile =
+    options.segmentationProfile ?? (await resolveSegmentationProfile());
+  const runner = createAIRunner(
+    db,
+    { ...options, segmentationProfile, logger: api.log },
+    assistants,
+  );
   api.addHook("preClose", () => runner.close());
   const sessionEvents = createAISessionEventStore(db);
   api.get("/api/v1/admin/ai/upload-policy", async (req) => {
@@ -136,16 +150,26 @@ export async function registerAI(
   api.get("/api/v1/ai/upload-policy", async (req) =>
     userUploadLimits(db, auth(req).id),
   );
-  api.post("/api/v1/ai/document-suggestion", { bodyLimit: 256 * 1024 }, async (req, reply) => {
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    reply.raw.once("close", abort);
-    try {
-      return await suggestDocumentText(db, auth(req), req.body, controller.signal, options.fetch);
-    } finally {
-      reply.raw.removeListener("close", abort);
-    }
-  });
+  api.post(
+    "/api/v1/ai/document-suggestion",
+    { bodyLimit: 256 * 1024 },
+    async (req, reply) => {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      reply.raw.once("close", abort);
+      try {
+        return await suggestDocumentText(
+          db,
+          auth(req),
+          req.body,
+          controller.signal,
+          options.fetch,
+        );
+      } finally {
+        reply.raw.removeListener("close", abort);
+      }
+    },
+  );
   api.get<{ Params: { id: string } }>(
     "/api/v1/ai/images/:id/status",
     async (req) =>
@@ -214,7 +238,13 @@ export async function registerAI(
       .where("user_id", "=", user.id)
       .executeTakeFirst();
     if (!row) fail(404, "会话不存在");
-    if (await db.selectFrom("mcp_contexts").select("id").where("session_id", "=", row.id).executeTakeFirst())
+    if (
+      await db
+        .selectFrom("mcp_contexts")
+        .select("id")
+        .where("session_id", "=", row.id)
+        .executeTakeFirst()
+    )
       fail(404, "会话不存在");
     if (checkSources) await sessionSources(db, user.id, row, []);
     return row;
@@ -448,12 +478,13 @@ export async function registerAI(
         const result = model.rerank
           ? await testAIRerankModel(model, options.fetch)
           : model.embedding
-          ? await testAIEmbeddingModel(model, options.fetch)
-          : model.imageGeneration && !model.tools
-            ? ((imageTest = true), await testAIImageModel(model, options.fetch))
-            : await testAIModel(model, options.fetch, (mode) => {
-                detectedApiMode = mode;
-              });
+            ? await testAIEmbeddingModel(model, options.fetch)
+            : model.imageGeneration && !model.tools
+              ? ((imageTest = true),
+                await testAIImageModel(model, options.fetch))
+              : await testAIModel(model, options.fetch, (mode) => {
+                  detectedApiMode = mode;
+                });
 
         // Model list metadata is optional. Some providers expose context and
         // output limits there, while others only expose the inference API.
@@ -475,17 +506,29 @@ export async function registerAI(
           maxInput: detectedLimits.maxInput ?? model.maxInput,
           maxOutput: detectedLimits.maxOutput ?? model.maxOutput,
         };
-        if (nextModel.apiMode !== model.apiMode || nextModel.maxInput !== model.maxInput || nextModel.maxOutput !== model.maxOutput) {
+        if (
+          nextModel.apiMode !== model.apiMode ||
+          nextModel.maxInput !== model.maxInput ||
+          nextModel.maxOutput !== model.maxOutput
+        ) {
           const { revision, ...settings } = config;
           try {
-            const saved = await saveAIConfig(db, {
-              ...settings,
-              models: settings.models.map((item) => item.id === model.id ? nextModel : item),
-            }, revision);
+            const saved = await saveAIConfig(
+              db,
+              {
+                ...settings,
+                models: settings.models.map((item) =>
+                  item.id === model.id ? nextModel : item,
+                ),
+              },
+              revision,
+            );
             detectedRevision = saved.revision;
-            testedModel = saved.models.find((item) => item.id === model.id) ?? model;
+            testedModel =
+              saved.models.find((item) => item.id === model.id) ?? model;
           } catch (error) {
-            if (!(error instanceof AppError) || error.status !== 409) throw error;
+            if (!(error instanceof AppError) || error.status !== 409)
+              throw error;
             // The probe used the original settings. Leave the newer edit in place.
             detectedRevision = (await aiConfig(db)).revision;
           }
@@ -500,14 +543,20 @@ export async function registerAI(
             user_id: actor.id,
             job_id: null,
             model_id: model.id,
-            model_snapshot: JSON.stringify(model.rerank ? { ...safe, callKind: "rerank" } : safe),
+            model_snapshot: JSON.stringify(
+              model.rerank ? { ...safe, callKind: "rerank" } : safe,
+            ),
             periods: JSON.stringify(aiPeriods("UTC")),
             state: "site_test",
             input_tokens: u.inputTokens?.total ?? 0,
             output_tokens: u.outputTokens?.total ?? 0,
             cached_tokens: usage?.cached ?? 0,
-            usage: JSON.stringify({ ...u, ...(imageTest && "nativeUsage" in result
-              ? { images: 1, nativeUsage: result.nativeUsage } : {}) }),
+            usage: JSON.stringify({
+              ...u,
+              ...(imageTest && "nativeUsage" in result
+                ? { images: 1, nativeUsage: result.nativeUsage }
+                : {}),
+            }),
             created_at: stamp,
             updated_at: new Date().toISOString(),
           })
@@ -522,23 +571,23 @@ export async function registerAI(
             ? "生图接口测试通过；已实际生成一张测试图片，测试用量已记录，不扣用户积分"
             : model.rerank
               ? "重排模型连接测试通过，测试用量已记录，不扣用户积分"
-            : model.embedding
-              ? "向量模型连接与维度校验通过；测试用量已记录，不扣用户积分"
-              : `模型连接测试通过；${
-                  [
-                    detectedApiMode
-                      ? `接口协议已识别为${detectedApiMode === "chat" ? " Chat Completions" : " Responses API"}`
-                      : "",
-                    detectedLimits.maxInput
-                      ? `输入上下文 ${detectedLimits.maxInput.toLocaleString()} Token`
-                      : "",
-                    detectedLimits.maxOutput
-                      ? `单次输出 ${detectedLimits.maxOutput.toLocaleString()} Token`
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join("，") || "连接参数有效"
-                }。测试用量已记录，不扣用户积分`,
+              : model.embedding
+                ? "向量模型连接与维度校验通过；测试用量已记录，不扣用户积分"
+                : `模型连接测试通过；${
+                    [
+                      detectedApiMode
+                        ? `接口协议已识别为${detectedApiMode === "chat" ? " Chat Completions" : " Responses API"}`
+                        : "",
+                      detectedLimits.maxInput
+                        ? `输入上下文 ${detectedLimits.maxInput.toLocaleString()} Token`
+                        : "",
+                      detectedLimits.maxOutput
+                        ? `单次输出 ${detectedLimits.maxOutput.toLocaleString()} Token`
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join("，") || "连接参数有效"
+                  }。测试用量已记录，不扣用户积分`,
         };
       } catch (error) {
         if (error instanceof AppError) throw error;
@@ -550,7 +599,13 @@ export async function registerAI(
           detail && !generic.includes(detail)
             ? `${generic}：${detail}`
             : generic,
-          { ...reason, data: { ...reason.data, ...(detail && !generic.includes(detail) ? { detail } : {}) } },
+          {
+            ...reason,
+            data: {
+              ...reason.data,
+              ...(detail && !generic.includes(detail) ? { detail } : {}),
+            },
+          },
         );
       }
     },
@@ -817,8 +872,17 @@ export async function registerAI(
         .selectFrom("ai_sessions")
         .selectAll()
         .where("user_id", "=", actor.id)
-         .where("archived", "=", req.query.archived === "true" ? 1 : 0)
-        .where(eb => eb.not(eb.exists(eb.selectFrom("mcp_contexts").select("id").whereRef("session_id", "=", "ai_sessions.id"))));
+        .where("archived", "=", req.query.archived === "true" ? 1 : 0)
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom("mcp_contexts")
+                .select("id")
+                .whereRef("session_id", "=", "ai_sessions.id"),
+            ),
+          ),
+        );
       if (req.query.resourceId) {
         const target = parse(id, req.query.resourceId);
         query = query
@@ -860,12 +924,18 @@ export async function registerAI(
       const safe = [];
       const browserSessionIds = new Set(
         rows.length
-          ? (await db
-              .selectFrom("browser_clipper_assistant_sessions")
-              .select("session_id")
-              .where("user_id", "=", actor.id)
-              .where("session_id", "in", rows.map((row) => row.id))
-              .execute()).map((row) => row.session_id)
+          ? (
+              await db
+                .selectFrom("browser_clipper_assistant_sessions")
+                .select("session_id")
+                .where("user_id", "=", actor.id)
+                .where(
+                  "session_id",
+                  "in",
+                  rows.map((row) => row.id),
+                )
+                .execute()
+            ).map((row) => row.session_id)
           : [],
       );
       const activeJobs = await db
@@ -927,11 +997,14 @@ export async function registerAI(
           await sessionSources(db, actor.id, row, []);
           safe.push({
             ...row,
-            source: browserSessionIds.has(row.id) ? "browser_assistant" : "doca",
+            source: browserSessionIds.has(row.id)
+              ? "browser_assistant"
+              : "doca",
             running: runningSessions.has(row.id),
             awaitingApproval: activeJobs.some(
               (job) =>
-                job.session_id === row.id && continuationJobStatus(job) === "awaiting_approval",
+                job.session_id === row.id &&
+                continuationJobStatus(job) === "awaiting_approval",
             ),
             executionFailed: (() => {
               const job = latestJobBySession.get(row.id);
@@ -948,7 +1021,9 @@ export async function registerAI(
         } catch {
           safe.push({
             ...row,
-            source: browserSessionIds.has(row.id) ? "browser_assistant" : "doca",
+            source: browserSessionIds.has(row.id)
+              ? "browser_assistant"
+              : "doca",
             title: "来源已不可用的会话",
             resource_ids: "[]",
             mentioned_resource_ids: "[]",
@@ -988,16 +1063,24 @@ export async function registerAI(
     await runner.ensureThread(row);
     return { ...row, source: "doca" };
   });
-  api.get<{ Params: { id: string }; Querystring: { page?: string; pendingId?: string } }>(
-    "/api/v1/ai/sessions/:id",
-    async (req) => {
-      const actor = auth(req),
-        s = await session(actor, req.params.id);
-      return readAIConversation(db, runner, actor.id, s, parse(
-        z.coerce.number().int().min(0).max(100000), req.query.page ?? 0,
-      ), undefined, req.query.pendingId === undefined ? undefined : parse(z.string().uuid(), req.query.pendingId));
-    },
-  );
+  api.get<{
+    Params: { id: string };
+    Querystring: { page?: string; pendingId?: string };
+  }>("/api/v1/ai/sessions/:id", async (req) => {
+    const actor = auth(req),
+      s = await session(actor, req.params.id);
+    return readAIConversation(
+      db,
+      runner,
+      actor.id,
+      s,
+      parse(z.coerce.number().int().min(0).max(100000), req.query.page ?? 0),
+      undefined,
+      req.query.pendingId === undefined
+        ? undefined
+        : parse(z.string().uuid(), req.query.pendingId),
+    );
+  });
   // The job remains owned by the background runner. Disconnecting a viewer never cancels it.
   // Short-lived streams reauthenticate periodically, and each update rechecks resource permissions.
   const streams = new Set<() => void>();
@@ -1234,7 +1317,12 @@ export async function registerAI(
           req.body,
         );
       if (s.archived) fail(409, "请先恢复归档会话");
-      if (req.body && typeof req.body === "object" && Object.hasOwn(req.body, "fileInputSnapshot")) fail(400, "文件来源快照只能由服务器创建，客户端不能提交");
+      if (
+        req.body &&
+        typeof req.body === "object" &&
+        Object.hasOwn(req.body, "fileInputSnapshot")
+      )
+        fail(400, "文件来源快照只能由服务器创建，客户端不能提交");
       if (body.retryOf) {
         const previous = await db
           .selectFrom("ai_jobs")
@@ -1300,15 +1388,29 @@ export async function registerAI(
           if (old.user_id !== actor.id || old.digest !== hash)
             fail(409, "重复发送内容不同");
           const savedInput = JSON.parse(old.input);
-          if (savedInput.files?.length) await verifyAIInputFileSnapshot(tx, actor, savedInput.files, savedInput.fileInputSnapshot);
+          if (savedInput.files?.length)
+            await verifyAIInputFileSnapshot(
+              tx,
+              actor,
+              savedInput.files,
+              savedInput.fileInputSnapshot,
+            );
           return old;
         }
         if (body.retryOf) {
           const chain = await imageRetryChain(tx, actor.id, s.id, body.retryOf);
-          if (!["failed", "interrupted", "cancelled"].includes(chain[0]!.status) ||
-              chain[0]!.input !== retrySourceInput)
+          if (
+            !["failed", "interrupted", "cancelled"].includes(
+              chain[0]!.status,
+            ) ||
+            chain[0]!.input !== retrySourceInput
+          )
             fail(409, "原任务已变化，请刷新后再试");
-          await assertImageRetriesResolved(tx, actor.id, chain.map(previous => previous.id));
+          await assertImageRetriesResolved(
+            tx,
+            actor.id,
+            chain.map((previous) => previous.id),
+          );
           const ongoing = await tx
             .selectFrom("ai_jobs")
             .selectAll()
@@ -1323,7 +1425,13 @@ export async function registerAI(
             .executeTakeFirst();
           if (ongoing) {
             const savedInput = JSON.parse(ongoing.input);
-            if (savedInput.files?.length) await verifyAIInputFileSnapshot(tx, actor, savedInput.files, savedInput.fileInputSnapshot);
+            if (savedInput.files?.length)
+              await verifyAIInputFileSnapshot(
+                tx,
+                actor,
+                savedInput.files,
+                savedInput.fileInputSnapshot,
+              );
             return ongoing;
           }
         }
@@ -1336,7 +1444,12 @@ export async function registerAI(
         if (pending.length >= 5) fail(429, "待处理任务过多，请等待或取消");
         const fileInputSnapshot = body.files.length
           ? body.retryOf
-            ? await verifyAIInputFileSnapshot(tx, actor, body.files, retryFileSnapshot)
+            ? await verifyAIInputFileSnapshot(
+                tx,
+                actor,
+                body.files,
+                retryFileSnapshot,
+              )
             : await captureAIInputFileSnapshot(tx, actor, body.files)
           : undefined;
         const now = new Date().toISOString();
@@ -1346,7 +1459,10 @@ export async function registerAI(
           user_id: actor.id,
           model_id: modelId,
           status: "queued" as const,
-          input: JSON.stringify({ ...input, ...(fileInputSnapshot ? { fileInputSnapshot } : {}) }),
+          input: JSON.stringify({
+            ...input,
+            ...(fileInputSnapshot ? { fileInputSnapshot } : {}),
+          }),
           digest: hash,
           result: "",
           error: "",
@@ -1358,10 +1474,18 @@ export async function registerAI(
           updated_at: now,
         };
         await tx.insertInto("ai_jobs").values(row).execute();
-        await bindAISessionAttachments(tx, actor.id, {
-          id: s.id,
-          title: currentSession.title === "新对话" ? body.text.slice(0, 40) : currentSession.title,
-        }, body.attachments);
+        await bindAISessionAttachments(
+          tx,
+          actor.id,
+          {
+            id: s.id,
+            title:
+              currentSession.title === "新对话"
+                ? body.text.slice(0, 40)
+                : currentSession.title,
+          },
+          body.attachments,
+        );
         await tx
           .updateTable("ai_sessions")
           .set({

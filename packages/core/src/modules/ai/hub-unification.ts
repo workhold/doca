@@ -220,13 +220,14 @@ async function readModel(db: any, id: string) {
 export async function unifiedRuntimeModel(
   db: DB,
   id: string,
+  allowUnverified = false,
 ): Promise<AIModel> {
   const row: any = await readModel(db as any, id);
   const connection: any = await readConnection(db as any, row.connection_id);
   if (
     !connection.enabled ||
     connection.archived_at ||
-    !row.enabled ||
+    (!allowUnverified && !row.enabled) ||
     row.archived_at
   )
     fail(409, "ai_hub_model_unavailable");
@@ -476,7 +477,10 @@ export async function addUnifiedModel(
       image_rate: input.imageRate,
       pdf_enabled: input.pdfEnabled ? 1 : 0,
       member_selectable: input.memberSelectable ? 1 : 0,
-      enabled: 1,
+      // Candidate model metadata is never active before its capability probe.
+      // The probe route uses allowUnverified and markUnifiedModelVerified is
+      // the only transition that makes a model eligible for a slot.
+      enabled: 0,
       archived_at: null,
       revision: 1,
       created_at: now,
@@ -498,24 +502,67 @@ export async function rotateUnifiedConnectionKey(
   id: string,
   credential: string,
   revision: number,
+  probe?: (model: AIModel, slot: UnifiedSlot) => Promise<boolean>,
 ) {
   const now = new Date().toISOString();
   const current = await readConnection(db as any, id);
   if (current.revision !== revision) fail(409, "ai_hub_revision_conflict");
-  try {
-    const response = await gatewayPinnedFetch(
-      `${current.origin}${current.base_path}/models`,
-      {
-        method: "GET",
-        headers: { Authorization: `Bearer ${credential}` },
-        signal: AbortSignal.timeout(10000),
-      },
-    );
-    await response.body?.cancel().catch(() => {});
-    if (!response.ok) fail(502, "ai_hub_credential_probe_failed");
-  } catch (error) {
-    if ((error as { status?: number }).status) throw error;
-    fail(502, "ai_hub_credential_probe_failed");
+  const models = await (db as any)
+    .selectFrom("ai_hub_models")
+    .selectAll()
+    .where("connection_id", "=", id)
+    .where("archived_at", "is", null)
+    .where("enabled", "=", 1)
+    .orderBy("created_at")
+    .execute();
+  if (models.length) {
+    // A connection with models is validated through the same capability probes
+    // used by the admin diagnostics. This avoids requiring /models, which is
+    // absent on several Anthropic and Gemini-compatible services.
+    if (!probe) fail(502, "ai_hub_credential_probe_failed");
+    for (const row of models) {
+      let capabilities: unknown;
+      try {
+        capabilities = JSON.parse(row.capabilities_json);
+      } catch {
+        fail(502, "ai_hub_credential_probe_failed");
+      }
+      if (!Array.isArray(capabilities))
+        fail(502, "ai_hub_credential_probe_failed");
+      const slots = (capabilities as UnifiedSlot[]).filter(
+        (slot) => slot !== "image_generation",
+      );
+      if (!slots.length) continue;
+      let model: AIModel;
+      try {
+        model = await unifiedRuntimeModel(db, row.id);
+      } catch {
+        fail(502, "ai_hub_credential_probe_failed");
+      }
+      model = { ...model!, apiKey: credential, enabled: true };
+      for (const slot of slots) {
+        if (!(await probe(model, slot)))
+          fail(502, "ai_hub_credential_probe_failed");
+      }
+    }
+  } else {
+    // With no declared model there is no capability-specific request to make.
+    // Keep the standard /models probe as a lightweight credential check.
+    try {
+      const response = await gatewayPinnedFetch(
+        `${current.origin}${current.base_path}/models`,
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${credential}` },
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      await response.body?.cancel().catch(() => {});
+      if (!response.ok) fail(502, "ai_hub_credential_probe_failed");
+    } catch (error) {
+      if ((error as { status?: number }).status) throw error;
+      fail(502, "ai_hub_credential_probe_failed");
+    }
   }
   return transact(db, async (tx: any) => {
     await checkHubAdmin(tx, actor);
@@ -839,10 +886,17 @@ export async function importLegacyHub(
     .selectAll()
     .where("id", "=", "ai")
     .executeTakeFirst();
-  if (!source || source.revision !== sourceRevision) fail(409, "ai_hub_legacy_revision_conflict");
+  if (!source || source.revision !== sourceRevision)
+    fail(409, "ai_hub_legacy_revision_conflict");
   let sourceValue: any;
-  try { sourceValue = JSON.parse(source.config); } catch { fail(503, "ai_hub_legacy_config_invalid"); }
-  for (const vendor of Array.isArray(sourceValue.vendors) ? sourceValue.vendors : []) {
+  try {
+    sourceValue = JSON.parse(source.config);
+  } catch {
+    fail(503, "ai_hub_legacy_config_invalid");
+  }
+  for (const vendor of Array.isArray(sourceValue.vendors)
+    ? sourceValue.vendors
+    : []) {
     try {
       const parsed = new URL(vendor.baseUrl ?? "");
       const origin = canonicalOrigin(parsed.origin);
@@ -1000,7 +1054,10 @@ export async function importLegacyHub(
         image_rate: model.imageRate ?? 1,
         pdf_enabled: model.pdf ? 1 : 0,
         member_selectable: model.memberSelectable ? 1 : 0,
-        enabled: model.enabled === false ? 0 : 1,
+        // Legacy import preserves the source JSON but does not silently
+        // activate an unprobed candidate. Each model must pass its capability
+        // probe before it can be bound to a slot.
+        enabled: 0,
         archived_at: null,
         revision: 1,
         created_at: now,
