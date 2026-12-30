@@ -3,6 +3,25 @@
 **Spec**: [SDD 114](spec.md)
 **Result**: partial
 
+## PR 1 approved scope and pending evidence
+
+This record now covers the approved backend-first extension from `origin/main` `c5e13f3c`. It is intentionally pending until implementation and verification finish. The old T003–T011 evidence remains historical and is not evidence for the new Connection → Models schema or the six-slot policy.
+
+PR 1 must attach evidence for the following matrix:
+
+| Area | Required evidence | Status |
+| --- | --- | --- |
+| Schema reconciliation | Fresh and retained-row SQLite, PostgreSQL 17 and PostgreSQL 18 databases. Five additive Hub tables, repeated/concurrent startup, rollback and lost-object rejection. | pending |
+| Connection → Models | One writable `ai_hub_models` source, read-only `ai_hub_catalog`, immutable origin/base path/protocol, CAS edits and soft-archive reference checks. | pending |
+| Credentials | Encrypted connection-scoped references, probe-before-CAS rotation, old credential retention and no legacy API-key migration or dual write. | pending |
+| Six slots and services | `chat`, `embedding`, `rerank`, `vision`, `image_generation`, `search_summary`, image operation overrides, web search/fetch references, usage and cancellation preservation. | pending |
+| Protocol admission | Four protocol values, capability upper-bound matrix, candidate-only protocol detection and `/models`, capability-specific probes. | pending |
+| Destination security | Allowlist and no-allowlist modes, full DNS A/AAAA checks, IP pinning, metadata/link-local and mapped IPv6 rejection, DNS rebinding, redirects and private management paths. | pending |
+| Legacy import | Redacted preview, source revision/digest, explicit confirmation, idempotent receipt, transactional failure and old JSON preservation. | pending |
+| Checks | `pnpm check`, SDD/docs checks and focused security/database matrix. | pending |
+
+No PR 1 result may be described as deployed or released. The browser UI remains the old UI until PR 2.
+
 ## Scope
 
 The original planning and CPU measurements predate the host implementation. T003–T006 are based on `6ae54ac8` (#331). Per-run logs stay under `artifacts/verification/114-token-hub-and-model-routing/`.
