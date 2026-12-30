@@ -72,9 +72,7 @@ it("installs empty AI Hub tables without rewriting model settings, then guards t
       .execute();
     await db.schema.createTable("unreviewed").addColumn("id", "text").execute();
     await expect(createSchema(db)).rejects.toThrow(/unknown table/);
-    expect(
-      (await names()).filter((name) => name.startsWith("ai_hub_")),
-    ).toEqual([]);
+    expect((await names()).filter((name) => tables.includes(name as (typeof tables)[number]))).toEqual([]);
     await unchanged();
     await db.schema.dropTable("unreviewed").execute();
     await Promise.all([createSchema(db), createSchema(db)]);
