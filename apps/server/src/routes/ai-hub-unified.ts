@@ -29,6 +29,11 @@ import {
   unifiedSlots,
 } from "@core/modules/ai/hub-unification.js";
 import {
+  aiConfig,
+  officialSkillSchema,
+  saveOfficialSkills,
+} from "@core/modules/ai/config.js";
+import {
   checkHubAdmin,
   hubBindings,
   commitHubBinding,
@@ -62,6 +67,48 @@ export function registerUnifiedAIHub(
     noStore(reply);
     return readSnapshot(db, (tx) => listUnifiedHub(tx));
   });
+  api.get(path + "/official-skills", async (req, reply) => {
+    admin(req);
+    noStore(reply);
+    const config = await aiConfig(db);
+    return {
+      revision: config.revision,
+      skills: config.officialSkills ?? [],
+    };
+  });
+  api.put(
+    path + "/official-skills",
+    { bodyLimit: 512 * 1024 },
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const input = parse(
+        z
+          .object({
+            revision,
+            skills: officialSkillSchema.array().max(30),
+          })
+          .strict(),
+        req.body,
+      );
+      const result = await saveOfficialSkills(
+        db,
+        { skills: input.skills },
+        input.revision,
+      );
+      await securityAudit(
+        db,
+        actor.id,
+        null,
+        "ai.hub_official_skills_updated",
+        {
+          revision: result.revision,
+          count: result.skills.length,
+        },
+      );
+      return result;
+    },
+  );
   api.post(
     path + "/connections",
     { bodyLimit: 64 * 1024 },

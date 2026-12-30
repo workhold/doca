@@ -2232,7 +2232,8 @@ export function createAIRunner(
     const availableImageOperations = imageOperations.filter(operation => {
       const selected = config.models.find(item => item.id === imageModelIdForOperation(config, operation));
       return selected?.enabled && config.vendors.some(vendor => vendor.id === selected.vendorId && vendor.enabled)
-        && !!selected.apiKey && imageProfileForModel(selected)?.operations.includes(operation);
+        && (!!selected.apiKey || selected.id.startsWith("hub:"))
+        && imageProfileForModel(selected)?.operations.includes(operation);
     });
     const sceneAnalyses = new Map<string, { analysis: ImageSceneAnalysis; round: number }>();
     const repairStrategy = new ImageRepairStrategy();

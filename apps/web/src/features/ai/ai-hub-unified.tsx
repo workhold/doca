@@ -1322,33 +1322,32 @@ function PolicyCard({
 
 function OfficialSkills() {
   const { t } = useI18n();
-  const [config, setConfig] = useState<any>(),
+  const [state, setState] = useState<{
+      revision: number;
+      skills: any[];
+    }>(),
     [busy, setBusy] = useState(false),
     [edit, setEdit] = useState<any>(null),
     [error, setError] = useState("");
   async function load() {
-    const result = await api<any>("/admin/ai");
-    setConfig(result.config);
+    const result = await api<{ revision: number; skills: any[] }>(
+      "/admin/ai/hub/unified/official-skills",
+    );
+    setState(result);
   }
   useEffect(() => {
     void load().catch((e) => setError(safeError(t, e)));
   }, []);
   async function saveSkill() {
-    if (!edit || !config) return;
+    if (!edit || !state) return;
     setBusy(true);
     try {
-      const skills = (config.officialSkills ?? []).some(
-        (s: any) => s.id === edit.id,
-      )
-        ? config.officialSkills.map((s: any) => (s.id === edit.id ? edit : s))
-        : [...(config.officialSkills ?? []), edit];
-      await api("/admin/ai/management", "PUT", {
-        revision: config.revision,
-        config: {
-          ...config,
-          officialSkills: skills,
-          vendors: config.vendors.map(({ hasKey, ...v }: any) => v),
-        },
+      const skills = state.skills.some((s: any) => s.id === edit.id)
+        ? state.skills.map((s: any) => (s.id === edit.id ? edit : s))
+        : [...state.skills, edit];
+      await api("/admin/ai/hub/unified/official-skills", "PUT", {
+        revision: state.revision,
+        skills,
       });
       setEdit(null);
       await load();
@@ -1358,7 +1357,7 @@ function OfficialSkills() {
       setBusy(false);
     }
   }
-  if (!config)
+  if (!state)
     return (
       <section className="ai-hub-card">
         <p>{error || t("common.loading")}</p>
@@ -1391,7 +1390,7 @@ function OfficialSkills() {
       />
       {error && <Feedback message={error} tone="error" />}
       <div className="ai-hub-skill-list">
-        {(config.officialSkills ?? []).map((skill: any) => (
+        {state.skills.map((skill: any) => (
           <article className="ai-hub-card ai-hub-skill" key={skill.id}>
             <div>
               <h4>{skill.name}</h4>
@@ -1407,7 +1406,7 @@ function OfficialSkills() {
           </article>
         ))}
       </div>
-      {!(config.officialSkills ?? []).length && (
+      {!state.skills.length && (
         <div className="ai-hub-empty">
           <Sparkles size={30} />
           <h3>{t("aiHub.noSkills")}</h3>

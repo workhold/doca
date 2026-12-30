@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { createCredentialCipher } from "../../shared/credential-cipher.js";
 import { lockSearchSettings, requireNoRebuild } from "./embedding-rebuild.js";
 import { routeModels } from "./hub.js";
 import { defaultOfficialSkills } from "./skills.js";
@@ -19,6 +21,13 @@ function isServiceUrl(value: string) {
   } catch {
     return false;
   }
+}
+function hubServiceBinding(id: string, baseUrl: string | null, kind: string, credentialId: string) {
+  const origin = baseUrl ?? "builtin://local";
+  const digest = createHash("sha256")
+    .update(JSON.stringify({ origin, path: "", protocol: `service:${kind}` }))
+    .digest("hex");
+  return { pluginId: `connection:${id}:${digest.slice(0, 48)}`, credentialId, revision: 1 };
 }
 const optionalServiceUrl = z.preprocess(
   emptyToUndefined,
@@ -98,6 +107,14 @@ const linkedModelSchema = modelSchema
     outputRate: usageRate.default(1),
     imageRate: z.number().int().min(0).max(1000000000).default(1),
   });
+export const officialSkillSchema = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().min(1).max(500),
+  content: z.string().trim().min(1).max(12000),
+  formats: z.array(z.enum(["rich_text", "markdown", "spreadsheet", "canvas", "presentation"])).max(5),
+  enabled: z.boolean(),
+}).strict();
 export const aiConfigSchema = z
   .object({
     display: z.enum(["real", "alias"]),
@@ -123,38 +140,14 @@ export const aiConfigSchema = z
     webFetch: webFetchSchema.optional(),
     vendors: z.array(vendorSchema).max(50).optional(),
     models: z.array(linkedModelSchema).max(50),
-    officialSkills: z
-      .array(
-        z
-          .object({
-            id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
-            name: z.string().trim().min(1).max(80),
-            description: z.string().trim().min(1).max(500),
-            content: z.string().trim().min(1).max(12000),
-            formats: z
-              .array(
-                z.enum([
-                  "rich_text",
-                  "markdown",
-                  "spreadsheet",
-                  "canvas",
-                  "presentation",
-                ]),
-              )
-              .max(5),
-            enabled: z.boolean(),
-          })
-          .strict(),
-      )
-      .max(30)
-      .optional(),
+    officialSkills: officialSkillSchema.array().max(30).optional(),
   })
   .strict();
 export type AIVendor = z.infer<typeof vendorSchema>;
 export type AIConfig = Omit<
   z.infer<typeof aiConfigSchema>,
   "models" | "vendors"
-> & { models: AIModel[]; vendors: AIVendor[] };
+> & { models: AIModel[]; vendors: AIVendor[]; chatMemberSwitchEnabled?: boolean };
 // Transport marker for resolved catalog entries only. Never accepted in vendor JSON.
 export type AIModel = z.infer<typeof modelSchema> & { gateway?: boolean };
 
@@ -164,6 +157,9 @@ function validRanker(model: AIModel) {
     !model.embedding && !model.imageGeneration &&
     !model.tools && !model.vision && !model.pdf
   );
+}
+function isHubRuntimeModel(model: Pick<AIModel, "id" | "apiKey" | "vendorId">) {
+  return !model.apiKey && !!model.vendorId && model.id.includes(":");
 }
 
 /** Only the search administrator's explicit selection can activate a ranker. */
@@ -221,15 +217,77 @@ export async function aiConfig(db: DB) {
     .selectAll()
     .where("id", "=", "ai")
     .executeTakeFirst();
+  const legacy = resolveConfig(aiConfigSchema.parse({
+    ...aiDefaults,
+    ...existingImageDefaults(row ? JSON.parse(row.config) : {}),
+  }));
+  const policy = await (db as any).selectFrom("ai_hub_policies").selectAll().where("id", "=", "system").executeTakeFirst();
+  if (!policy) return { ...legacy, revision: row?.revision ?? 0 };
+  const serviceIds = [policy.web_search_service_id, policy.web_fetch_service_id].filter(Boolean);
+  const serviceRows = serviceIds.length
+    ? await (db as any).selectFrom("ai_hub_services").selectAll().where("id", "in", serviceIds).execute()
+    : [];
+  const serviceConfig = async (id: string | null, kind: "web_search" | "web_fetch") => {
+    if (!id) return undefined;
+    const service = serviceRows.find((item: any) => item.id === id);
+    if (!service || !service.enabled || service.archived_at) return undefined;
+    let apiKey: string | null = null;
+    if (service.credential_ref) {
+      const credential = await (db as any).selectFrom("ai_hub_credentials").select("sealed").where("id", "=", service.credential_ref).executeTakeFirst();
+      if (!credential) return undefined;
+      const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+      try { apiKey = cipher.open(hubServiceBinding(service.id, service.base_url, kind, service.credential_ref), JSON.parse(credential.sealed)); }
+      catch { return undefined; }
+      finally { cipher.dispose(); }
+    }
+    const providers = kind === "web_search" ? ["tavily", "brave", "searxng"] : ["builtin", "firecrawl", "jina", "tavily"];
+    if (!providers.includes(service.provider)) return undefined;
+    return { provider: service.provider as any, baseUrl: service.base_url ?? undefined, apiKey };
+  };
+  const imageToolModels = {
+    ...(legacy.imageToolModels ?? {}),
+    ...(policy.image_generate_model_id ? { generate: policy.image_generate_model_id } : {}),
+    ...(policy.image_reference_model_id ? { reference: policy.image_reference_model_id } : {}),
+    ...(policy.image_edit_model_id ? { edit: policy.image_edit_model_id } : {}),
+  };
   return {
-    ...resolveConfig(
-      aiConfigSchema.parse({
-        ...aiDefaults,
-        ...existingImageDefaults(row ? JSON.parse(row.config) : {}),
-      }),
-    ),
+    ...legacy,
+    display: policy.display_mode ?? legacy.display,
+    historyRounds: policy.history_rounds ?? legacy.historyRounds,
+    maxSteps: policy.max_steps ?? legacy.maxSteps,
+    memoryEnabled: policy.memory_enabled == null ? legacy.memoryEnabled : !!policy.memory_enabled,
+    chatMemberSwitchEnabled: policy.chat_member_switch_enabled == null ? undefined : !!policy.chat_member_switch_enabled,
+    imageToolModels,
+    webSearch: policy.web_search_service_id == null ? legacy.webSearch : await serviceConfig(policy.web_search_service_id, "web_search"),
+    webFetch: policy.web_fetch_service_id == null ? legacy.webFetch : await serviceConfig(policy.web_fetch_service_id, "web_fetch"),
     revision: row?.revision ?? 0,
   };
+}
+export async function saveOfficialSkills(db: DB, input: unknown, revision: number) {
+  const parsed = z.object({ skills: officialSkillSchema.array().max(30) }).strict().safeParse(input);
+  if (!parsed.success) fail(400, "ai_hub_invalid_official_skills");
+  if (new Set(parsed.data.skills.map((skill) => skill.id)).size !== parsed.data.skills.length)
+    fail(400, "ai_hub_duplicate_official_skill");
+  return transact(db, async (tx) => {
+    const row = await tx.selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirst();
+    const currentRevision = row?.revision ?? 0;
+    if (currentRevision !== revision) fail(409, "ai_hub_revision_conflict");
+    let config: Record<string, unknown> = {};
+    if (row) {
+      try {
+        const value = JSON.parse(row.config);
+        if (value && typeof value === "object" && !Array.isArray(value)) config = { ...value };
+      } catch { config = {}; }
+    } else config = storedAIConfig(aiDefaults) as unknown as Record<string, unknown>;
+    config.officialSkills = parsed.data.skills;
+    const nextRevision = currentRevision + 1;
+    if (!row) await tx.insertInto("account_settings").values({ id: "ai", config: JSON.stringify(config), revision: nextRevision }).execute();
+    else {
+      const changed = await tx.updateTable("account_settings").set({ config: JSON.stringify(config), revision: nextRevision }).where("id", "=", "ai").where("revision", "=", revision).executeTakeFirst();
+      if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+    }
+    return { revision: nextRevision, skills: parsed.data.skills };
+  });
 }
 // Old image settings receive one explicit profile/default size. No legacy
 // protocol remains in execution, and the actual deployment ID stays intact.
@@ -501,7 +559,7 @@ export async function availableModels(db: DB, userId: string) {
       !m.rerank &&
       m.tools &&
       config.vendors.some((v) => v.id === m.vendorId && v.enabled) &&
-      (!!m.apiKey || m.provider === "ollama" || m.id.startsWith("hub:")),
+      (!!m.apiKey || m.provider === "ollama" || isHubRuntimeModel(m)),
   );
   return { config, models };
 }
@@ -523,7 +581,7 @@ export async function availableInferenceModels(db: DB, userId: string, target?: 
   const models = config.models.filter((m) =>
     m.enabled && !m.embedding && !m.rerank && !m.imageGeneration &&
     config.vendors.some((v) => v.id === m.vendorId && v.enabled) &&
-    (!!m.apiKey || m.provider === "ollama" || m.id.startsWith("hub:"))
+    (!!m.apiKey || m.provider === "ollama" || isHubRuntimeModel(m))
   );
   return { config, models };
 }
@@ -535,14 +593,15 @@ export async function requireInferenceModel(db: DB, userId: string, id: string) 
 }
 export async function requireImageModel(db: DB, userId: string, id: string, operation?: ImageOperation) {
   await requireCapability(db, userId, "ai.create");
-  const config = await aiConfig(db);
-  const model = config.models.find((m) => m.id === id);
+  const config = await routeModels(db, await aiConfig(db), ["image_generation", "vision"]);
+  const model = config.models.find((m) => m.id === id || m.id.startsWith(`${id}:i:`));
+  const hubRuntimeModel = !!model && model.id.includes(":i:");
   if (
     !model?.enabled ||
     model.embedding ||
     model.rerank ||
     !model.imageGeneration ||
-    !model.apiKey ||
+    (!model.apiKey && !hubRuntimeModel) ||
     !config.vendors.some((v) => v.id === model.vendorId && v.enabled)
   )
     fail(403, "图片生成模型未配置或未启用", { code: "image_model_not_enabled" });

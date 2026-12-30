@@ -4,6 +4,7 @@ import { expect, vi } from "vitest";
 import { AppError } from "@core/shared/errors.js";
 import { databaseConfig } from "@db/connection.js";
 import { registerAIHub } from "@server/routes/ai-hub.js";
+import { registerUnifiedAIHub } from "@server/routes/ai-hub-unified.js";
 import { registerSearch } from "@server/routes/search.js";
 import { openTestDatabase } from "../database.js";
 import { createChunkMeili } from "./chunk-meili.js";
@@ -11,7 +12,7 @@ import { addFileCopies, addSearchUsers, resource } from "./chunk-sources.js";
 
 const base = "/api/v1/admin/ai/hub";
 const search = "/api/v1/admin/search";
-const upstream = "https://embedding.invalid";
+const upstream = "https://127.0.0.1:39137";
 const actor = { id: "u", display_name: "Owner", admin: 1 };
 
 type Hooks = {
@@ -112,6 +113,7 @@ export async function createHubCutover(
       fetch: wire,
     });
     registerAIHub(server, connection, () => actor, wire);
+    registerUnifiedAIHub(server, connection, () => actor, wire);
     await server.ready();
     return {
       server,
@@ -121,7 +123,7 @@ export async function createHubCutover(
       bind: (modelId: string, revision = 1, confirmRebuild = true) =>
         server.inject({
           method: "PUT",
-          url: base + "/slots/embedding",
+          url: base + "/unified/slots/embedding",
           payload: {
             modelId,
             revision,
@@ -187,25 +189,42 @@ export async function createHubCutover(
     const add = async (model: string, size = 3) => {
       dimensions.set(model, size);
       const apiKey = randomUUID();
-      const result = await host.server.inject({
+      const connection = await host.server.inject({
         method: "POST",
-        url: base + "/models",
+        url: base + "/unified/connections",
         payload: {
           source: "gateway",
-          gateway: "openai-compatible",
-          provider: "compatible",
+          gatewayKind: "openai-compatible",
+          providerFamily: "compatible",
+          protocol: "openai_compatible",
           origin: upstream,
-          basePath: "/api/v1/",
-          model,
+          basePath: "/api/v1",
+          name: `Cutover ${model}`,
+          credential: apiKey,
+        },
+      });
+      expect(connection.statusCode, connection.body).toBe(200);
+      const result = await host.server.inject({
+        method: "POST",
+        url: base + "/unified/connections/" + connection.json().id + "/models",
+        payload: {
+          upstreamModel: model,
           alias: model,
-          apiKey,
           dimensions: size,
           capabilities: ["embedding"],
+          contextLimit: 8192,
+          maxOutput: 32,
         },
       });
       expect(result.statusCode, result.body).toBe(200);
-      credentials.set("Bearer " + apiKey, result.json().id);
-      return result.json().id as string;
+      const id = result.json().id as string;
+      credentials.set("Bearer " + apiKey, id);
+      const probe = await host.server.inject({
+        method: "POST",
+        url: base + "/unified/models/" + id + "/probe",
+      });
+      expect(probe.statusCode, probe.body).toBe(200);
+      return id;
     };
     const configure = await host.server.inject({
       method: "PUT",
