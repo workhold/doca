@@ -8,6 +8,7 @@ import { checkHubAdmin } from "./hub.js";
 import { aiConfig } from "./config.js";
 import { allowedOrigin, canonicalOrigin, gatewayBase } from "./gateway.js";
 import { transact } from "../../../../db/src/transactions.js";
+import type { AIModel } from "./config.js";
 
 export const unifiedProtocols = [
   "openai_compatible",
@@ -180,6 +181,69 @@ async function readModel(db: any, id: string) {
   return row;
 }
 
+export async function unifiedRuntimeModel(db: DB, id: string): Promise<AIModel> {
+  const row: any = await readModel(db as any, id);
+  const connection: any = await readConnection(db as any, row.connection_id);
+  if (!connection.enabled || connection.archived_at || !row.enabled || row.archived_at)
+    fail(409, "ai_hub_model_unavailable");
+  let capabilities: string[];
+  try { capabilities = JSON.parse(row.capabilities_json); } catch { fail(503, "ai_hub_model_invalid"); }
+  const credential = connection.credential_ref
+    ? await (db as any).selectFrom("ai_hub_credentials").selectAll().where("id", "=", connection.credential_ref).executeTakeFirst()
+    : null;
+  let apiKey: string | null = null;
+  if (credential) {
+    const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+    try { apiKey = cipher.open(immutableBinding(connection.id, connection.origin, connection.base_path, connection.protocol, credential.id), JSON.parse(credential.sealed)); }
+    catch { fail(503, "ai_hub_credential_unavailable"); }
+    finally { cipher.dispose(); }
+  }
+  const provider = connection.protocol === "anthropic"
+    ? "anthropic"
+    : connection.protocol === "gemini"
+      ? "google"
+      : connection.source === "gateway"
+        ? "compatible"
+        : connection.provider_family;
+  return {
+    id: row.id,
+    vendorId: connection.id,
+    provider: provider as any,
+    baseUrl: connection.origin + connection.base_path,
+    apiKey,
+    model: row.upstream_model,
+    alias: row.alias,
+    apiMode: connection.protocol === "openai_responses" ? "responses" : "chat",
+    gateway: connection.source === "gateway",
+    embeddingApi: connection.source === "gateway" ? "openai" : undefined,
+    enabled: true,
+    tools: capabilities.includes("chat"),
+    vision: capabilities.includes("vision"),
+    embedding: capabilities.includes("embedding"),
+    rerank: capabilities.includes("rerank"),
+    imageGeneration: capabilities.includes("image_generation"),
+    embeddingDimensions: row.dimensions ?? undefined,
+    maxInput: row.context_limit ?? 8192,
+    maxOutput: row.max_output ?? 1024,
+    inputRate: row.input_rate ?? 1,
+    outputRate: row.output_rate ?? 1,
+    imageRate: row.image_rate ?? 1,
+    pdf: !!row.pdf_enabled,
+  } as AIModel;
+}
+
+export async function markUnifiedModelVerified(db: DB, actor: string, id: string) {
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const row = await readModel(tx, id);
+    const next = row.revision + 1;
+    const result = await tx.updateTable("ai_hub_models").set({ enabled: 1, revision: next, updated_at: new Date().toISOString() }).where("id", "=", id).where("revision", "=", row.revision).executeTakeFirst();
+    if (!result.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+    await securityAudit(tx, actor, null, "ai.hub_model_verified", { id, revision: next });
+    return { id, enabled: true, revision: next };
+  });
+}
+
 export async function listUnifiedHub(db: DB) {
   const [connections, models, services, policies] = await Promise.all([
     (db as any).selectFrom("ai_hub_connections").selectAll().where("archived_at", "is", null).orderBy("created_at").execute(),
@@ -187,7 +251,7 @@ export async function listUnifiedHub(db: DB) {
     (db as any).selectFrom("ai_hub_services").selectAll().where("archived_at", "is", null).orderBy("created_at").execute(),
     (db as any).selectFrom("ai_hub_policies").selectAll().where("id", "=", "system").executeTakeFirst(),
   ]);
-  return { connections: connections.map(redactConnection), models: models.map(redactModel), services: services.map((row: any) => ({ id: row.id, kind: row.kind, provider: row.provider, baseUrl: row.base_url, enabled: !!row.enabled, revision: row.revision, hasCredential: !!row.credential_ref })), policy: policies ? { ...policies, memory_enabled: !!policies.memory_enabled } : null };
+  return { connections: connections.map(redactConnection), models: models.map(redactModel), services: services.map((row: any) => ({ id: row.id, kind: row.service_kind, provider: row.provider, baseUrl: row.base_url, enabled: !!row.enabled, revision: row.revision, hasCredential: !!row.credential_ref })), policy: policies ? { ...policies, memory_enabled: !!policies.memory_enabled } : null };
 }
 
 export async function createUnifiedConnection(db: DB, actor: string, input: ConnectionInput) {

@@ -16,6 +16,8 @@ import {
   previewLegacyHubImport,
   rotateUnifiedConnectionKey,
   serviceInput,
+  unifiedRuntimeModel,
+  markUnifiedModelVerified,
   unifiedSlot,
   unifiedSlots,
 } from "@core/modules/ai/hub-unification.js";
@@ -37,7 +39,7 @@ export function registerUnifiedAIHub(
   db: DB,
   admin: (req: FastifyRequest) => Actor,
 ) {
-  const path = "/api/v1/admin/ai/hub";
+  const path = "/api/v1/admin/ai/hub/unified";
   api.get(path + "/connections", async (req, reply) => {
     admin(req); noStore(reply);
     return readSnapshot(db, (tx) => listUnifiedHub(tx));
@@ -56,9 +58,26 @@ export function registerUnifiedAIHub(
     const input = parse(z.object({ revision, confirm: z.literal(true) }).strict(), req.body ?? {});
     return archiveUnifiedConnection(db, actor.id, parse(id, req.params.id), input.revision);
   });
-  api.post(path + "/models", { bodyLimit: 32 * 1024 }, async (req, reply) => {
+  api.post<{ Params: { connectionId: string } }>(path + "/connections/:connectionId/models", { bodyLimit: 32 * 1024 }, async (req, reply) => {
     const actor = admin(req); noStore(reply);
-    return addUnifiedModel(db, actor.id, parse(modelInput, req.body));
+    const input = parse(modelInput, { ...(req.body as object), connectionId: req.params.connectionId });
+    return addUnifiedModel(db, actor.id, input);
+  });
+  api.post<{ Params: { id: string } }>(path + "/models/:id/probe", async (req, reply) => {
+    const actor = admin(req); noStore(reply);
+    const modelId = parse(id, req.params.id);
+    const model = await unifiedRuntimeModel(db, modelId);
+    const { testAIEmbeddingModel } = await import("../services/ai/embeddings.js");
+    const { testAIRerankModel } = await import("../services/ai/rerank.js");
+    const { testAIModel } = await import("../services/ai/providers.js");
+    const result = model.embedding
+      ? await testAIEmbeddingModel(model)
+      : model.rerank
+        ? await testAIRerankModel(model)
+        : await testAIModel(model);
+    const enabled = await markUnifiedModelVerified(db, actor.id, modelId);
+    await securityAudit(db, actor.id, null, "ai.hub_model_probe", { id: modelId, ok: true });
+    return { ...enabled, ok: true, dimensions: (result as any).dimensions ?? null };
   });
   api.get(path + "/slots", async (req, reply) => {
     admin(req); noStore(reply);
