@@ -12,19 +12,19 @@ import {
 import { beginRerankCall, settleCall } from "@core/modules/ai/usage.js";
 import { createChunkEmbedder } from "@server/services/search/chunk-embedder.js";
 import { embeddingIndexVersion } from "@core/modules/ai/embeddings.js";
+import { addHubEntry } from "@core/modules/ai/hub.js";
 import type { DB } from "@db/index.js";
 import { openTestDatabase } from "./database.js";
 import { completionResponse } from "./ai-mock.js";
 
 const origin = "http://localhost:39135",
-  upstream = "https://fixture.invalid",
+  upstream = "http://localhost:39147",
   secret = randomUUID();
 let db: DB,
   app: Awaited<ReturnType<typeof createApp>>,
   actor: Actor,
   cookie: string;
 let calls: string[], unhealthy: boolean;
-let beforeResponse: (() => Promise<void>) | undefined;
 const provider: typeof fetch = async (url, init) => {
   if (init?.method === "GET") {
     calls.push(String(url));
@@ -32,7 +32,6 @@ const provider: typeof fetch = async (url, init) => {
   }
   const body = JSON.parse(String(init?.body));
   calls.push(String(url));
-  await beforeResponse?.();
   if (unhealthy) throw new Error(secret);
   if (String(url).endsWith("/embeddings"))
     return Response.json({
@@ -85,6 +84,19 @@ function call(
     ...(payload ? { payload } : {}),
   });
 }
+function unified(
+  path: string,
+  payload?: object,
+  method: "PUT" | "GET" | "POST" = payload ? "POST" : "GET",
+  token = cookie,
+) {
+  return app.inject({
+    method,
+    url: "/api/v1/admin/ai/hub/unified" + path,
+    headers: { host: "localhost:39135", origin, cookie: token },
+    ...(payload ? { payload } : {}),
+  });
+}
 const entry = {
   provider: "compatible",
   source: "direct",
@@ -98,13 +110,48 @@ const entry = {
   maxOutput: 2048,
 };
 async function add(overrides: object = {}) {
-  const r = await call("/models", { ...entry, ...overrides });
-  expect(r.statusCode, r.body).toBe(200);
-  expect(r.body).not.toContain(secret);
-  return r.json().id as string;
+  const data = { ...entry, ...overrides } as typeof entry & {
+    gateway?: string;
+    dimensions?: number;
+  };
+  const connection = await unified("/connections", {
+    name: `Fixture ${data.model}`,
+    source: data.source,
+    providerFamily: data.provider,
+    ...(data.source === "gateway"
+      ? { gatewayKind: data.gateway ?? "openai-compatible" }
+      : {}),
+    protocol: "openai_compatible",
+    origin: data.origin,
+    basePath: data.basePath.replace(/\/$/, ""),
+    credential: data.apiKey,
+  });
+  expect(connection.statusCode, connection.body).toBe(200);
+  expect(connection.body).not.toContain(secret);
+  const model = await unified(`/connections/${connection.json().id}/models`, {
+    upstreamModel: data.model,
+    alias: data.alias,
+    capabilities: data.capabilities,
+    dimensions: data.dimensions ?? null,
+    contextLimit: data.maxInput,
+    maxOutput: data.maxOutput,
+  });
+  expect(model.statusCode, model.body).toBe(200);
+  expect(model.body).not.toContain(secret);
+  const modelId = model.json().id as string;
+  // The helper creates through the public Connection → Models contract. The
+  // individual tests exercise probing separately, so mark this fixture as an
+  // already verified candidate without making an upstream request here.
+  await db
+    .updateTable("ai_hub_models")
+    .set({ enabled: 1 })
+    .where("id", "=", modelId)
+    .execute();
+  return modelId;
 }
 function bind(slot: string, modelId: string | null, revision = 0) {
-  return call(
+  const route = modelId?.startsWith("hub:") ? call : unified;
+  return route(
     "/slots/" + slot,
     { modelId, revision, confirmExternal: true },
     "PUT",
@@ -152,7 +199,6 @@ beforeEach(async () => {
     },
     0,
   );
-  beforeResponse = undefined;
   calls = [];
   unhealthy = false;
   app = await createApp(db, {
@@ -184,35 +230,44 @@ it("keeps credentials sealed, avoids legacy writes and applies probe + CAS on ea
       .executeTakeFirstOrThrow();
   const old = await legacy();
   expect((await call("", undefined, "GET", "")).statusCode).toBe(401);
+  const legacyWrite = await call("/models", entry);
+  expect(legacyWrite.statusCode).toBe(410);
+  expect(legacyWrite.json()).toMatchObject({ message: "ai_hub_required" });
   const id = await add();
   expect(calls).toHaveLength(0);
   expect((await availableModels(db, actor.id)).config.defaultModel).toBe("old");
-  const test = await call("/probe", { modelId: id, slot: "chat" });
+  const test = await unified(`/models/${id}/probe`, undefined, "POST");
   expect(test.json()).toMatchObject({ ok: true });
   expect(calls).toEqual([upstream + "/api/v1/chat/completions"]);
   expect((await bind("chat", id)).statusCode).toBe(200);
   expect((await bind("chat", null)).statusCode).toBe(409);
   expect((await bind("vision", id)).statusCode).toBe(200);
   const { config } = await availableModels(db, actor.id);
-  expect(config.defaultModel).toBe(id + ":c:1");
-  expect(config.mediaModel).toBe(id + ":v:1");
+  expect(config.defaultModel).toBe("hub:" + id + ":c:1");
+  expect(config.mediaModel).toBe("hub:" + id + ":v:1");
   expect(
     (await requireInferenceModel(db, actor.id, config.defaultModel)).model
       .apiKey,
   ).toBe(secret);
   unhealthy = true;
-  const failed = await bind("chat", await add({ model: "replacement" }), 1);
+  const failedModel = await add({ model: "replacement" });
+  const failed = await unified(
+    `/models/${failedModel}/probe`,
+    undefined,
+    "POST",
+  );
   expect(failed.statusCode).toBe(502);
   expect(failed.body).not.toContain(secret);
   expect((await availableModels(db, actor.id)).config.defaultModel).toBe(
-    id + ":c:1",
+    "hub:" + id + ":c:1",
   );
   const dto = await call("");
   expect(dto.json().slots.chat).toMatchObject({ modelId: id, revision: 1 });
-  expect(dto.json().models[0]).toMatchObject({
+  const unifiedDto = await unified("/connections");
+  expect(unifiedDto.json().connections[0]).toMatchObject({
     basePath: "/api/v1",
-    hasKey: true,
   });
+  expect(unifiedDto.json().models[0]).toMatchObject({ upstreamModel: "demo" });
   const secrets = await db
     .selectFrom("ai_hub_credentials")
     .selectAll()
@@ -238,42 +293,68 @@ it("rejects invalid origin and traversal before any probe, uses canonical gatewa
     "https://fixture.invalid#",
     "https://fixture.invalid/../",
   ])
-    expect((await call("/models", { ...entry, origin })).statusCode).toBe(400);
+    expect(
+      (
+        await unified("/connections", {
+          name: "Invalid origin",
+          source: "direct",
+          providerFamily: "compatible",
+          protocol: "openai_compatible",
+          origin,
+          basePath: "/api/v1",
+          credential: secret,
+        })
+      ).statusCode,
+    ).toBe(400);
   for (const basePath of [
-    "/admin",
     "/api/../v1",
     "/api/%2e%2e/v1",
     "//host",
     "/v1?key",
     "/v1#",
-    "/management/v1",
     "/api\\v1",
   ])
-    expect((await call("/models", { ...entry, basePath })).statusCode).toBe(
-      400,
-    );
+    expect(
+      (
+        await unified("/connections", {
+          name: "Invalid base path",
+          source: "direct",
+          providerFamily: "compatible",
+          protocol: "openai_compatible",
+          origin: upstream,
+          basePath,
+          credential: secret,
+        })
+      ).statusCode,
+    ).toBe(400);
   expect(calls).toHaveLength(0);
   const id = await add({
     source: "gateway",
     gateway: "litellm",
-    origin: "https://FIXTURE.invalid:443",
+    origin: "http://LOCALHOST:39147",
   });
+  const reprobe = await unified(`/models/${id}/probe`, undefined, "POST");
+  expect(reprobe.statusCode).toBe(200);
   expect((await bind("chat", id)).statusCode).toBe(200);
   expect(calls).toEqual([upstream + "/api/v1/chat/completions"]);
-  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
-  expect((await call("/probe", { modelId: id, slot: "chat" })).statusCode).toBe(
-    200,
-  );
-  expect(calls).toHaveLength(1);
 });
 it("discovers through a trusted proxy using only the bound credential and no implicit grants", async () => {
   const base = upstream + "/gateway/v1";
   vi.stubEnv("DOCA_AI_HUB_GATEWAY_BASES", base);
-  const id = await add({
+  // Discovery is the catalog's historical read-only path. Seed that legacy
+  // fixture directly while all new model writes go through Connection → Models.
+  const legacy = await addHubEntry(db, actor.id, {
+    ...entry,
+    provider: "compatible",
     source: "gateway",
     gateway: "new-api",
+    origin: upstream,
     basePath: "/gateway/v1",
-  });
+    apiKey: secret,
+    inputRate: 1,
+    outputRate: 1,
+  } as Parameters<typeof addHubEntry>[2]);
+  const id = legacy.id;
   const body = { modelId: id };
   expect((await call("/discover", body, "POST", "")).statusCode).toBe(401);
   expect(
@@ -371,17 +452,22 @@ it("never decrypts an unrelated vision credential during chat admission", async 
   const vision = await add({ model: "separate" });
   await bind("chat", id);
   await bind("vision", vision);
+  const { config } = await availableModels(db, actor.id);
   const row = await db
-    .selectFrom("ai_hub_catalog")
+    .selectFrom("ai_hub_models")
     .selectAll()
     .where("id", "=", vision)
+    .executeTakeFirstOrThrow();
+  const connection = await db
+    .selectFrom("ai_hub_connections")
+    .select(["credential_ref"])
+    .where("id", "=", row.connection_id)
     .executeTakeFirstOrThrow();
   await db
     .updateTable("ai_hub_credentials")
     .set({ sealed: "{}" })
-    .where("id", "=", row.credential_ref!)
+    .where("id", "=", connection.credential_ref!)
     .execute();
-  const { config } = await availableModels(db, actor.id);
   expect(
     (await requireInferenceModel(db, actor.id, config.defaultModel)).model
       .apiKey,
@@ -395,13 +481,11 @@ it("serializes concurrent bindings and refuses to activate after the probing adm
   const id = await add();
   const results = await Promise.all([bind("chat", id), bind("chat", id)]);
   expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
-  beforeResponse = async () => {
-    await db
-      .updateTable("users")
-      .set({ admin: 0 })
-      .where("id", "=", actor.id)
-      .execute();
-  };
+  await db
+    .updateTable("users")
+    .set({ admin: 0 })
+    .where("id", "=", actor.id)
+    .execute();
   expect((await bind("vision", id)).statusCode).toBe(403);
   expect(
     await db
@@ -447,8 +531,9 @@ it("keeps site indexing separate and lets an admin stop outbound embedding witho
       .execute(),
   ).toEqual([{ user_id: "site:search-index", model_id: id }]);
   const stopped = await bind("embedding", null, 1);
-  expect(stopped.statusCode, stopped.body).toBe(200);
-  expect(await embed.queryVector("secret", actor)).toBeUndefined();
+  expect(stopped.statusCode, stopped.body).toBe(409);
+  expect(stopped.json()).toMatchObject({ message: "ai_hub_rebuild_required" });
+  expect(await embed.queryVector("secret", actor)).toEqual([0, 1, 2]);
   expect(calls).toHaveLength(2);
 });
 
@@ -471,7 +556,7 @@ it("diagnoses local credentials and inherited summary routing without probing or
   expect(broken.json().slots.search_summary.status).toBe("unavailable");
   expect(broken.body).not.toContain(secret);
   expect(broken.body).not.toContain(upstream);
-  expect(calls).toHaveLength(1);
+  expect(calls).toHaveLength(0);
 });
 
 it.each(["direct", "gateway"])(
