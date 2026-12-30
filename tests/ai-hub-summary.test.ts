@@ -230,9 +230,9 @@ it("routes metered /rag/query from summary to chat to member/site defaults witho
   expect(await db.selectFrom("ai_calls").selectAll().execute()).toEqual([]);
   policies.delete("deny");
 
-  await ask("summarizer", summaryId + ":s:1");
+  await ask("summarizer", "hub:" + summaryId + ":s:1");
   await unbind("search_summary");
-  await ask("assistant", chatId + ":c:1");
+  await ask("assistant", "hub:" + chatId + ":c:1");
   await unbind("chat");
   await ask("member", "member");
   await prefer(null);

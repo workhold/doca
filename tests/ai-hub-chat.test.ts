@@ -11,7 +11,7 @@ it("runs a member's tool-enabled chat using the Hub assignment from Web options 
 }) => {
   const host = "localhost:39135",
     origin = "http://" + host;
-  const upstream = "https://chat.invalid",
+  const upstream = "https://127.0.0.1:39136",
     secret = randomUUID();
   vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", upstream);
   onTestFinished(() => {
@@ -132,26 +132,41 @@ it("runs a member's tool-enabled chat using the Hub assignment from Web options 
     );
   }
   expect((await call(user, "/admin/ai/hub/probe", {})).statusCode).toBe(403);
-  const model = await call(admin, "/admin/ai/hub/models", {
-    provider: "compatible",
+  const connection = await call(admin, "/admin/ai/hub/unified/connections", {
     source: "direct",
+    providerFamily: "compatible",
+    protocol: "openai_compatible",
     origin: upstream,
     basePath: "/api/v1",
-    model: "demo",
-    alias: "Hub Chat",
-    capabilities: ["chat"],
-    apiKey: secret,
-    maxInput: 128000,
-    maxOutput: 2048,
-    inputRate: 2,
-    outputRate: 3,
+    name: "Hub test connection",
+    credential: secret,
   });
+  expect(connection.statusCode, connection.body).toBe(200);
+  const model = await call(
+    admin,
+    "/admin/ai/hub/unified/connections/" + connection.json().id + "/models",
+    {
+      upstreamModel: "demo",
+      alias: "Hub Chat",
+      capabilities: ["chat"],
+      contextLimit: 128000,
+      maxOutput: 2048,
+      inputRate: 2,
+      outputRate: 3,
+    },
+  );
   expect(model.statusCode, model.body).toBe(200);
   const id = model.json().id;
+  const probe = await call(
+    admin,
+    "/admin/ai/hub/unified/models/" + id + "/probe",
+    {},
+  );
+  expect(probe.statusCode, probe.body).toBe(200);
   const assign = async (modelId: string | null, revision: number) => {
     const res = await call(
       admin,
-      "/admin/ai/hub/slots/chat",
+      "/admin/ai/hub/unified/slots/chat",
       { modelId, revision, confirmExternal: true },
       "PUT",
     );
@@ -162,7 +177,7 @@ it("runs a member's tool-enabled chat using the Hub assignment from Web options 
   expect(options.statusCode, options.body).toBe(200);
   expect(options.body).not.toContain(upstream);
   const { defaultModel: modelId, models } = options.json();
-  expect(modelId).toBe(id + ":c:1");
+  expect(modelId).toBe("hub:" + id + ":c:1");
   expect(models).toMatchObject([
     { id: modelId, name: "Hub Chat", inputRate: 2, outputRate: 3 },
   ]);

@@ -259,6 +259,7 @@ export async function registerAI(
     return {
       enabled: true,
       memoryAvailable: config.memoryEnabled,
+      memberModelSwitchEnabled: config.chatMemberSwitchEnabled !== false,
       webSearchAvailable:
         config.webSearch?.provider === "searxng"
           ? !!config.webSearch.baseUrl
@@ -334,32 +335,10 @@ export async function registerAI(
       length: page.text.length,
     };
   });
-  api.put(
-    "/api/v1/admin/ai/management",
-    { bodyLimit: 2 * 1024 * 1024 },
-    async (req) => {
-      admin(req);
-      const { revision, config: rawConfig } = parse(
-        z
-          .object({
-            revision: z.number().int().min(0),
-            config: z.any(),
-          })
-          .strict(),
-        req.body,
-      );
-      const config = parse(aiConfigSchema, stripMaskedAIConfig(rawConfig));
-      const old = await aiConfig(db);
-      const models = config.models.map((m) => {
-        const previous = old.models.find((x) => x.id === m.id);
-        return {
-          ...m,
-        };
-      });
-      const result = await saveAIConfig(db, { ...config, models }, revision);
-      return { revision: result.revision };
-    },
-  );
+  api.put("/api/v1/admin/ai/management", async (req) => {
+    admin(req);
+    fail(410, "ai_hub_required");
+  });
   api.get<{ Params: { id: string } }>(
     "/api/v1/admin/ai/vendors/:id/catalog",
     async (req) => {
@@ -410,15 +389,9 @@ export async function registerAI(
     );
     return { dimensions: result.dimensions };
   });
-  api.put("/api/v1/admin/ai", { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
+  api.put("/api/v1/admin/ai", async (req) => {
     admin(req);
-    const { revision, config: rawConfig } = parse(
-      z.object({ revision: z.number().int().min(0), config: z.any() }),
-      req.body,
-    );
-    const config = stripMaskedAIConfig(rawConfig);
-    const result = await saveAIConfig(db, config, revision);
-    return { revision: result.revision };
+    fail(410, "ai_hub_required");
   });
   api.get<{ Params: { id: string } }>(
     "/api/v1/admin/ai/models/:id/catalog",
@@ -699,6 +672,11 @@ export async function registerAI(
         }),
         req.body,
       );
+    const config = await aiConfig(db);
+    if (p.defaultModel && config.chatMemberSwitchEnabled === false)
+      fail(403, "管理员未允许成员切换对话模型", {
+        code: "chat_member_model_switch_disabled",
+      });
     if (p.defaultModel) await requireModel(db, actor.id, p.defaultModel);
     await aiUser(db, actor.id);
     await db

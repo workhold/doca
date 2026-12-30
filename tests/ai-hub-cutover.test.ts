@@ -51,12 +51,14 @@ it.each(engines)(
     });
     try {
       const candidate = await add("candidate");
-      const slot = () =>
-        db
+      const slot = async () => {
+        const row = await db
           .selectFrom("ai_hub_slots")
           .selectAll()
           .where("slot", "=", "embedding")
           .executeTakeFirstOrThrow();
+        return { ...row, model_id: row.hub_model_id ?? row.model_id };
+      };
       const settings = () =>
         db
           .selectFrom("search_settings")
@@ -236,10 +238,10 @@ it.each(engines)(
       expect(
         await fixture.db
           .selectFrom("ai_hub_slots")
-          .select(["model_id", "revision"])
+          .select(["model_id", "hub_model_id", "revision"])
           .where("slot", "=", "embedding")
           .executeTakeFirstOrThrow(),
-      ).toEqual({ model_id: model, revision: 2 });
+      ).toMatchObject({ hub_model_id: model, revision: 2 });
     } finally {
       await fixture.close();
     }

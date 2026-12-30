@@ -705,3 +705,71 @@ it("probes image_generation models with the image adapter", async () => {
   expect(result).toMatchObject({ ok: true, code: "ok" });
   expect(calls).toEqual([upstream + "/v1/images/generations"]);
 });
+
+it("cuts legacy AI writes over to the unified Hub and keeps official skills CAS-protected", async () => {
+  const legacyModel = await request("/models", "POST", {
+    id: "legacy-model",
+    vendorId: "legacy-vendor",
+    model: "legacy-model",
+    alias: "Legacy",
+    baseUrl: upstream,
+    apiKey: secret,
+    enabled: true,
+    maxInput: 4096,
+    maxOutput: 512,
+    tools: true,
+  });
+  expect(legacyModel.statusCode).toBe(410);
+  expect(legacyModel.json()).toMatchObject({ message: "ai_hub_required" });
+
+  const oldManagement = await app.inject({
+    method: "PUT",
+    url: "/api/v1/admin/ai/management",
+    headers: { host: "localhost:39146", origin, cookie },
+    payload: { revision: 0, config: {} },
+  });
+  expect(oldManagement.statusCode).toBe(410);
+  expect(oldManagement.json()).toMatchObject({ message: "ai_hub_required" });
+  const oldRootWrite = await app.inject({
+    method: "PUT",
+    url: "/api/v1/admin/ai",
+    headers: { host: "localhost:39146", origin, cookie },
+    payload: { revision: 0, config: {} },
+  });
+  expect(oldRootWrite.statusCode).toBe(410);
+  expect(oldRootWrite.json()).toMatchObject({ message: "ai_hub_required" });
+
+  const initial = await request("/unified/official-skills");
+  expect(initial.statusCode, initial.body).toBe(200);
+  expect(initial.json()).toHaveProperty("revision");
+  const skill = {
+    id: `fixture-${randomUUID().slice(0, 8)}`,
+    name: "Fixture skill",
+    description: "A route regression fixture",
+    content: "Keep the response concise.",
+    formats: ["markdown"],
+    enabled: true,
+  };
+  const saved = await request("/unified/official-skills", "PUT", {
+    revision: initial.json().revision,
+    skills: [...initial.json().skills, skill],
+  });
+  expect(saved.statusCode, saved.body).toBe(200);
+  expect(saved.json().skills).toEqual(expect.arrayContaining([skill]));
+  expect(saved.json().revision).toBe(initial.json().revision + 1);
+
+  const stale = await request("/unified/official-skills", "PUT", {
+    revision: initial.json().revision,
+    skills: [skill],
+  });
+  expect(stale.statusCode).toBe(409);
+  expect(stale.json()).toMatchObject({ message: "ai_hub_revision_conflict" });
+
+  const readLegacy = await app.inject({
+    method: "GET",
+    url: "/api/v1/admin/ai",
+    headers: { host: "localhost:39146", origin, cookie },
+  });
+  expect(readLegacy.statusCode).toBe(200);
+  expect(readLegacy.body).not.toContain(secret);
+});

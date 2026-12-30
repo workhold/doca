@@ -355,3 +355,30 @@ path checks remain read-only deployment validation from the preceding batch.
 - The current UI displays a CAS conflict with a localized refresh instruction.
   It does not automatically replay a stale write or reuse externalization
   consent.
+
+## PR 3 closeout verification
+
+PR 3 is based on the merged PR 2 main SHA `f2837299f4f71d9e7f66487c5dbe29a9a8f0fa85`. This local closeout covers old-write deprecation, the dedicated Official Skills CAS endpoint, runtime Hub-first routing, and the four official deployment paths.
+
+- The legacy catalog and management writes return `410 ai_hub_required`. `PUT /api/v1/admin/ai` is closed with the same error. `GET /api/v1/admin/ai` remains a masked read, member defaults remain writable, and an unbound Hub slot retains the legacy `account_settings(ai)` fallback.
+- Official Skills reads and writes through `/api/v1/admin/ai/hub/unified/official-skills` with administrator authorization and revision CAS. The UI no longer resubmits masked vendors, models, or credentials.
+- Hub model routing resolves chat, summary, vision, image generation, embedding and rerank bindings through the unified model tables. Policy values overlay display, history, execution steps, memory, member switching, image operation overrides and web-search/web-fetch services. Unbound values use the legacy configuration.
+
+### Commands and results
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Focused Hub, chat, RAG and embedding tests | 5 files, 89 tests passed | local run in this worktree |
+| Hub schema, protocol, gateway, summary and cutover matrix | 11 files, 63 tests passed | local run in this worktree |
+| `pnpm typecheck` | passed | local run in this worktree |
+| Native install and deployment-session tests | 2 files, 10 tests passed | `artifacts/verification/114-ai-hub-unification/pr3/path-audit/` |
+| Native syntax, help and packager checks | passed | generated standalone YAML and SHA-256 evidence in the path-audit directory |
+| `pnpm sdd:check` | passed | local run in this worktree |
+| `pnpm docs:check` and `pnpm docs:build` | passed | local run in this worktree |
+| `git diff --check` | passed | local run in this worktree |
+
+The generated standalone deployment YAML contains only the Doca service and data volume. No Meilisearch, Infinity or external gateway service was added to an official path. The local Docker CLI has no Compose plugin, so `docker compose config` remains a CI or operator-environment check. No service was started and no deployment file was changed.
+
+### PR 3 limitations
+
+The local matrix does not claim a live vendor, Meilisearch or PostgreSQL 17/18 run for this batch. Gateway image generation remains limited to image profiles already supported for the `compatible` provider. Unsupported upstream image IDs fail capability probing rather than silently selecting an adapter. No deployment or release artifact was published.

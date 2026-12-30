@@ -102,7 +102,7 @@ The assistant runtime phase leaves job and memory formats unchanged. The indepen
 | Method and suffix | Input | Result |
 | --- | --- | --- |
 | GET root | None | Provider and gateway presets, metadata, configured models and six slot bindings. Initial bindings have a null model ID and revision zero. |
-| POST `/models` | One model descriptor and write-only `apiKey` | Immutable descriptor with opaque `id`, `revision`, `hasKey` and nullable `credentialRef`. Saving sends no model traffic. |
+| POST `/models` | Legacy catalog descriptor | Returns `410 ai_hub_required`. The catalog is read-only at the HTTP boundary. New models must be created through `POST /unified/connections/{connectionId}/models`. |
 | POST `/discover` | An existing gateway `modelId` alone, or transient `gateway`, `origin`, optional `basePath` and write-only `apiKey` | A list of `models` containing only `id` and a separate boolean `truncated`. The host never saves the transient target, imports capabilities or changes assignments. |
 | POST `/metadata/refresh` | Current metadata `revision` | Verified projection or last verified projection marked stale. Either result advances the revision. Stale writers get 409. |
 | GET `/diagnostics` | None | Per-slot revision, source (hub, chat or legacy), and local status (configured, unbound or unavailable). Checks local policy and credential access only. |
@@ -114,9 +114,16 @@ The assistant runtime phase leaves job and memory formats unchanged. The indepen
 
 ### PR 1 Connection → Models and legacy import contract
 
-`ai_hub_connections` is the writable connection authority for immutable `source`, `provider_family`, `gateway_kind`, protocol, canonical origin, normalized base path, encrypted `credential_ref`, revision and archive state. `ai_hub_models` is the only writable model authority for the new Connection → Models contract and refers to one connection through `connection_id`. `ai_hub_catalog` is the read-only snapshot and historical-transition authority for new Hub operations. During the PR 1 to PR 3 compatibility window, the pre-existing `/api/v1/admin/ai/hub/models` route remains available to the old UI and may write its legacy catalog records. It is not used by the new contract and PR 3 replaces it with an explicit `ai_hub_required` error. No new operation may dual-write catalog and models.
+`ai_hub_connections` is the writable connection authority for immutable `source`, `provider_family`, `gateway_kind`, protocol, canonical origin, normalized base path, encrypted `credential_ref`, revision and archive state. `ai_hub_models` is the only writable model authority for the new Connection → Models contract and refers to one connection through `connection_id`. `ai_hub_catalog` is the read-only snapshot and historical-transition authority for new Hub operations. The legacy `/api/v1/admin/ai/hub/models` route rejects writes with `410 ai_hub_required`. No new operation may dual-write catalog and models.
 
 `ai_hub_services` stores independent web-search and web-fetch service references. `ai_hub_policies` stores six-slot policy and conversation defaults while preserving image operation overrides. `ai_hub_imports` stores the source revision, digest, mapping, warnings, actor and completion state for an explicit legacy import. These five tables are additive through the current schema reconciler.
+
+Official skills have their own administrator-only CAS endpoint at
+`PUT /api/v1/admin/ai/hub/unified/official-skills`. The legacy
+`PUT /api/v1/admin/ai/management` and `PUT /api/v1/admin/ai` write endpoints
+return `410 ai_hub_required`. The read-only `GET /api/v1/admin/ai` endpoint,
+member default-model preferences and the unbound legacy configuration fallback
+remain available.
 
 A connection's origin, base path and protocol cannot be edited in place. Key rotation seals a new credential against the immutable connection identity, probes it, and swaps the reference with CAS. The old credential remains until active requests and rollback retention are clear. Rotation never changes the embedding fingerprint.
 

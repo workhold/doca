@@ -368,6 +368,7 @@ export async function routeModels<T extends AIConfig>(
   const bindings = await hubBindings(db, slots);
   const models = [...config.models],
     vendors = [...config.vendors];
+  const imageToolModels = { ...(config.imageToolModels ?? {}) };
   for (const slot of slots) {
     const current = bindings[slot];
     if (!current?.modelId) continue;
@@ -377,7 +378,7 @@ export async function routeModels<T extends AIConfig>(
     const scoped = slot !== "embedding" && slot !== "rerank";
     const catalogId = current.modelId;
     const id = scoped
-      ? catalogId + ":" + slot[0] + ":" + current.revision
+      ? "hub:" + catalogId + ":" + slot[0] + ":" + current.revision
       : catalogId;
     bindings[slot] = { ...current, modelId: id };
     if (onlyId && onlyId !== id) continue;
@@ -392,6 +393,44 @@ export async function routeModels<T extends AIConfig>(
       enabled: true,
     });
   }
+  // Image operation overrides are policy-owned model IDs rather than slot
+  // rows. Resolve them through the same Hub credential and capability checks,
+  // while retaining the legacy values when no Hub policy is present.
+  const policy = slots.includes("image_generation")
+    ? await (db as any)
+        .selectFrom("ai_hub_policies")
+        .select([
+          "revision",
+          "image_generate_model_id",
+          "image_reference_model_id",
+          "image_edit_model_id",
+        ])
+        .where("id", "=", "system")
+        .executeTakeFirst()
+    : null;
+  if (policy) {
+    for (const [operation, rawId] of [
+      ["generate", policy.image_generate_model_id],
+      ["reference", policy.image_reference_model_id],
+      ["edit", policy.image_edit_model_id],
+    ] as const) {
+      if (!rawId) continue;
+      const id = `hub:${rawId}:i:${policy.revision}`;
+      if (!models.some((model) => model.id === id)) {
+        const model = await hubModel(db, rawId, "image_generation");
+        models.push({ ...model, id, vendorId: id });
+        vendors.push({
+          id,
+          name: model.alias,
+          provider: model.provider!,
+          baseUrl: model.baseUrl,
+          apiKey: null,
+          enabled: true,
+        });
+      }
+      imageToolModels[operation] = id;
+    }
+  }
   return {
     ...config,
     models,
@@ -400,6 +439,7 @@ export async function routeModels<T extends AIConfig>(
     defaultModel: bindings.chat?.modelId ?? config.defaultModel,
     mediaModel: bindings.vision?.modelId ?? config.mediaModel,
     imageModel: bindings.image_generation?.modelId ?? config.imageModel,
+    imageToolModels,
   };
 }
 

@@ -11,8 +11,6 @@ import { prepareEmbeddingBinding } from "../services/search/embedding-transition
 import {
   checkHubAdmin,
   commitHubBinding,
-  addHubEntry,
-  createHubEntry,
   catalogDTO,
   hubSlots,
   hubSlot,
@@ -151,9 +149,11 @@ export function registerAIHub(
     return { slots };
   });
   api.post(path + "/models", { bodyLimit: 32 * 1024 }, async (req, reply) => {
+    admin(req);
     reply.header("Cache-Control", "no-store");
-    const actor = admin(req);
-    return addHubEntry(db, actor.id, read(createHubEntry, req.body));
+    // The catalog is a read-only snapshot and historical transition source.
+    // New models must be created through Connection → Models in the unified Hub.
+    fail(410, "ai_hub_required");
   });
   api.post(path + "/metadata/refresh", async (req, reply) => {
     reply.header("Cache-Control", "no-store");

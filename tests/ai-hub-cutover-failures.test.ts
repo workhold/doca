@@ -12,9 +12,10 @@ const operation = (app: TestApp, id: string) =>
 const binding = (app: TestApp) =>
   app.db
     .selectFrom("ai_hub_slots")
-    .select(["model_id", "revision"])
+    .select(["model_id", "hub_model_id", "revision"])
     .where("slot", "=", "embedding")
-    .executeTakeFirstOrThrow();
+    .executeTakeFirstOrThrow()
+    .then((row) => ({ model_id: row.hub_model_id ?? row.model_id, revision: row.revision }));
 
 async function start(app: TestApp) {
   const model = await app.add("next");
