@@ -13,8 +13,8 @@ was performed.
 ### PR 1 review follow-up
 
 The following follow-up changes were implemented after the initial PR 1
-review. They are part of the current uncommitted worktree and have not been
-pushed or deployed.
+review. They are included in commit `dce6209a` and have not been pushed or
+deployed.
 
 - `PUT /api/v1/admin/ai/hub/unified/slots/:slot` now uses the existing
   embedding fingerprint and rebuild admission path. An incompatible embedding
