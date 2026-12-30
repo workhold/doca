@@ -24,6 +24,7 @@ export const hubSlots = [
   "embedding",
   "rerank",
   "vision",
+  "image_generation",
   "search_summary",
 ] as const;
 export const hubSlot = z.enum(hubSlots);
@@ -57,7 +58,7 @@ const entry = z
     basePath: z.string().max(200).optional(),
     model: hubUpstreamId,
     alias: z.string().trim().min(1).max(80),
-    capabilities: z.array(hubSlot).min(1).max(5),
+    capabilities: z.array(hubSlot).min(1).max(6),
     dimensions: z.number().int().min(1).max(65536).optional(),
     apiMode: z.enum(["chat", "responses"]).optional(),
     apiVersion: z
@@ -290,6 +291,21 @@ export async function hubModel(
   slot: HubSlot,
   metadataOnly = false,
 ): Promise<AIModel> {
+  const writable = await (db as any)
+    .selectFrom("ai_hub_models")
+    .select("id")
+    .where("id", "=", id)
+    .executeTakeFirst();
+  if (writable) {
+    const { unifiedRuntimeModel } = await import("./hub-unification.js");
+    const model = await unifiedRuntimeModel(db, id);
+    if (!model.embedding && slot === "embedding") invalid();
+    if (!model.rerank && slot === "rerank") invalid();
+    if (slot === "vision" && !model.vision) invalid();
+    if (slot === "image_generation" && !model.imageGeneration) invalid();
+    if (slot === "chat" && !model.tools) invalid();
+    return model;
+  }
   const row = await loadEntry(db, id);
   const d = metadataOnly
     ? decoded(row)
@@ -313,6 +329,7 @@ export async function hubModel(
     enabled: true,
     tools: slot === "chat",
     vision: slot === "vision",
+    imageGeneration: slot === "image_generation",
     embedding: slot === "embedding",
     rerank: slot === "rerank",
     embeddingDimensions: d.dimensions,
@@ -333,7 +350,7 @@ export async function hubBindings(db: DB, slots: readonly HubSlot[]) {
   for (const slot of slots) {
     const row = rows.find((r) => r.slot === slot);
     bindings[slot] = {
-      modelId: row?.model_id ?? null,
+      modelId: row?.hub_model_id ?? row?.model_id ?? null,
       revision: row?.revision ?? 0,
     };
   }
@@ -382,6 +399,7 @@ export async function routeModels<T extends AIConfig>(
     bindings,
     defaultModel: bindings.chat?.modelId ?? config.defaultModel,
     mediaModel: bindings.vision?.modelId ?? config.mediaModel,
+    imageModel: bindings.image_generation?.modelId ?? config.imageModel,
   };
 }
 
@@ -408,8 +426,16 @@ export async function commitHubBinding(
   modelId: string | null,
   revision: number,
 ) {
+  const writable = modelId
+    ? await (tx as any)
+        .selectFrom("ai_hub_models")
+        .select("id")
+        .where("id", "=", modelId)
+        .executeTakeFirst()
+    : null;
   const data = {
-    model_id: modelId,
+    model_id: writable ? null : modelId,
+    hub_model_id: writable ? modelId : null,
     revision: revision + 1,
     updated_at: new Date().toISOString(),
   };

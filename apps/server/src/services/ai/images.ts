@@ -13,6 +13,7 @@ import {
   lockAIUser,
   type AIModel,
 } from "@core/modules/ai/config.js";
+import { routeModels } from "@core/modules/ai/hub.js";
 import { imageProfileForModel, imageModelIdForOperation, imageSizeForRatio, validImageSize, type ImageOperation } from "@core/modules/ai/image-model-catalog.js";
 import { invokeImageProvider, imageProviderPixels, validateImageProviderInput, ImageProviderHttpError, type ImageProviderOutput } from "./image-provider-adapters.js";
 import { visualSourceAccess } from "./session-attachments.js";
@@ -286,7 +287,7 @@ export async function generateImageAsset(
 ) {
   if (input.aspectRatio && input.size)
     fail(400, "图片长宽比和尺寸只能选择一个");
-  const config = await aiConfig(db);
+  const config = await routeModels(db, await aiConfig(db), ["image_generation", "vision"]);
   const operation = options.operation ?? "generate";
   const modelId = options.exportOnly
     ? config.imageModel || Object.values(config.imageToolModels ?? {}).find(Boolean) || ""

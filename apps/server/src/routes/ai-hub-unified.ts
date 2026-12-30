@@ -6,6 +6,7 @@ import { fail } from "@core/shared/errors.js";
 import {
   addUnifiedModel,
   archiveUnifiedConnection,
+  archiveUnifiedModel,
   connectionInput,
   createUnifiedConnection,
   createUnifiedService,
@@ -32,7 +33,9 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!result.success) fail(400, "ai_hub_invalid_request");
   return result.data;
 }
-function noStore(reply: any) { reply.header("Cache-Control", "no-store"); }
+function noStore(reply: any) {
+  reply.header("Cache-Control", "no-store");
+}
 
 export function registerUnifiedAIHub(
   api: FastifyInstance,
@@ -41,111 +44,307 @@ export function registerUnifiedAIHub(
 ) {
   const path = "/api/v1/admin/ai/hub/unified";
   api.get(path + "/connections", async (req, reply) => {
-    admin(req); noStore(reply);
+    admin(req);
+    noStore(reply);
     return readSnapshot(db, (tx) => listUnifiedHub(tx));
   });
-  api.post(path + "/connections", { bodyLimit: 64 * 1024 }, async (req, reply) => {
-    const actor = admin(req); noStore(reply);
-    return createUnifiedConnection(db, actor.id, parse(connectionInput, req.body));
-  });
-  api.post<{ Params: { id: string } }>(path + "/connections/:id/rotate", { bodyLimit: 16 * 1024 }, async (req, reply) => {
-    const actor = admin(req); noStore(reply);
-    const input = parse(z.object({ revision, credential: z.string().min(1).max(8000).regex(/^[\x21-\x7e]+$/) }).strict(), req.body);
-    return rotateUnifiedConnectionKey(db, actor.id, parse(id, req.params.id), input.credential, input.revision);
-  });
-  api.delete<{ Params: { id: string } }>(path + "/connections/:id", async (req, reply) => {
-    const actor = admin(req); noStore(reply);
-    const input = parse(z.object({ revision, confirm: z.literal(true) }).strict(), req.body ?? {});
-    return archiveUnifiedConnection(db, actor.id, parse(id, req.params.id), input.revision);
-  });
-  api.post<{ Params: { connectionId: string } }>(path + "/connections/:connectionId/models", { bodyLimit: 32 * 1024 }, async (req, reply) => {
-    const actor = admin(req); noStore(reply);
-    const input = parse(modelInput, { ...(req.body as object), connectionId: req.params.connectionId });
-    return addUnifiedModel(db, actor.id, input);
-  });
-  api.post<{ Params: { id: string } }>(path + "/models/:id/probe", async (req, reply) => {
-    const actor = admin(req); noStore(reply);
-    const modelId = parse(id, req.params.id);
-    const model = await unifiedRuntimeModel(db, modelId);
-    const { testAIEmbeddingModel } = await import("../services/ai/embeddings.js");
-    const { testAIRerankModel } = await import("../services/ai/rerank.js");
-    const { testAIModel } = await import("../services/ai/providers.js");
-    const result = model.embedding
-      ? await testAIEmbeddingModel(model)
-      : model.rerank
-        ? await testAIRerankModel(model)
-        : await testAIModel(model);
-    const enabled = await markUnifiedModelVerified(db, actor.id, modelId);
-    await securityAudit(db, actor.id, null, "ai.hub_model_probe", { id: modelId, ok: true });
-    return { ...enabled, ok: true, dimensions: (result as any).dimensions ?? null };
-  });
+  api.post(
+    path + "/connections",
+    { bodyLimit: 64 * 1024 },
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      return createUnifiedConnection(
+        db,
+        actor.id,
+        parse(connectionInput, req.body),
+      );
+    },
+  );
+  api.post<{ Params: { id: string } }>(
+    path + "/connections/:id/rotate",
+    { bodyLimit: 16 * 1024 },
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const input = parse(
+        z
+          .object({
+            revision,
+            credential: z
+              .string()
+              .min(1)
+              .max(8000)
+              .regex(/^[\x21-\x7e]+$/),
+          })
+          .strict(),
+        req.body,
+      );
+      return rotateUnifiedConnectionKey(
+        db,
+        actor.id,
+        parse(id, req.params.id),
+        input.credential,
+        input.revision,
+      );
+    },
+  );
+  api.delete<{ Params: { id: string } }>(
+    path + "/connections/:id",
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const input = parse(
+        z.object({ revision, confirm: z.literal(true) }).strict(),
+        req.body ?? {},
+      );
+      return archiveUnifiedConnection(
+        db,
+        actor.id,
+        parse(id, req.params.id),
+        input.revision,
+      );
+    },
+  );
+  api.post<{ Params: { connectionId: string } }>(
+    path + "/connections/:connectionId/models",
+    { bodyLimit: 32 * 1024 },
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const input = parse(modelInput, {
+        ...(req.body as object),
+        connectionId: req.params.connectionId,
+      });
+      return addUnifiedModel(db, actor.id, input);
+    },
+  );
+  api.post<{ Params: { id: string } }>(
+    path + "/models/:id/probe",
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const modelId = parse(id, req.params.id);
+      const model = await unifiedRuntimeModel(db, modelId);
+      const { testAIEmbeddingModel } =
+        await import("../services/ai/embeddings.js");
+      const { testAIRerankModel } = await import("../services/ai/rerank.js");
+      const { testAIModel } = await import("../services/ai/providers.js");
+      const result = model.embedding
+        ? await testAIEmbeddingModel(model)
+        : model.rerank
+          ? await testAIRerankModel(model)
+          : await testAIModel(model);
+      const enabled = await markUnifiedModelVerified(db, actor.id, modelId);
+      await securityAudit(db, actor.id, null, "ai.hub_model_probe", {
+        id: modelId,
+        ok: true,
+      });
+      return {
+        ...enabled,
+        ok: true,
+        dimensions: (result as any).dimensions ?? null,
+      };
+    },
+  );
+  api.delete<{ Params: { id: string } }>(
+    path + "/models/:id",
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const input = parse(
+        z.object({ revision, confirm: z.literal(true) }).strict(),
+        req.body ?? {},
+      );
+      return archiveUnifiedModel(
+        db,
+        actor.id,
+        parse(id, req.params.id),
+        input.revision,
+      );
+    },
+  );
   api.get(path + "/slots", async (req, reply) => {
-    admin(req); noStore(reply);
+    admin(req);
+    noStore(reply);
     return readSnapshot(db, async (tx: any) => {
       const rows = await tx.selectFrom("ai_hub_slots").selectAll().execute();
       return {
         slots: unifiedSlots.map((slot) => {
           const row = rows.find((value: any) => value.slot === slot);
-          return { slot, modelId: row?.hub_model_id ?? null, legacyModelId: row?.model_id ?? null, revision: row?.revision ?? 0 };
+          return {
+            slot,
+            modelId: row?.hub_model_id ?? null,
+            legacyModelId: row?.model_id ?? null,
+            revision: row?.revision ?? 0,
+          };
         }),
       };
     });
   });
-  api.put<{ Params: { slot: string } }>(path + "/slots/:slot", { bodyLimit: 16 * 1024 }, async (req, reply) => {
-    const actor = admin(req); noStore(reply);
-    const slot = parse(unifiedSlot, req.params.slot);
-    const input = parse(z.object({ modelId: z.string().uuid().nullable(), revision, confirmExternal: z.literal(true) }).strict(), req.body);
-    return transact(db, async (tx: any) => {
-      await checkHubAdmin(tx, actor.id);
-      const current = await tx.selectFrom("ai_hub_slots").selectAll().where("slot", "=", slot).executeTakeFirst();
-      const currentRevision = current?.revision ?? 0;
-      if (currentRevision !== input.revision) fail(409, "ai_hub_revision_conflict");
-      if (input.modelId) {
-        const model = await tx.selectFrom("ai_hub_models").selectAll().where("id", "=", input.modelId).where("enabled", "=", 1).where("archived_at", "is", null).executeTakeFirst();
-        if (!model) fail(404, "ai_hub_model_missing");
-        let capabilities: unknown;
-        try { capabilities = JSON.parse(model.capabilities_json); } catch { fail(503, "ai_hub_model_invalid"); }
-        if (!Array.isArray(capabilities) || !capabilities.includes(slot)) fail(400, "ai_hub_capability_not_allowed");
-        const connection = await tx.selectFrom("ai_hub_connections").select(["enabled", "archived_at"]).where("id", "=", model.connection_id).executeTakeFirst();
-        if (!connection?.enabled || connection.archived_at) fail(409, "ai_hub_connection_unavailable");
-      }
-      const nextRevision = currentRevision + 1, now = new Date().toISOString();
-      if (current) {
-        const result = await tx.updateTable("ai_hub_slots").set({ hub_model_id: input.modelId, revision: nextRevision, updated_at: now }).where("slot", "=", slot).where("revision", "=", input.revision).executeTakeFirst();
-        if (!result.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
-      } else {
-        await tx.insertInto("ai_hub_slots").values({ slot, model_id: null, hub_model_id: input.modelId, revision: 1, updated_at: now }).execute();
-      }
-      await securityAudit(tx, actor.id, null, "ai.hub_unified_slot_updated", { slot, modelId: input.modelId, revision: nextRevision });
-      return { slot, modelId: input.modelId, revision: nextRevision };
-    });
-  });
+  api.put<{ Params: { slot: string } }>(
+    path + "/slots/:slot",
+    { bodyLimit: 16 * 1024 },
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const slot = parse(unifiedSlot, req.params.slot);
+      const input = parse(
+        z
+          .object({
+            modelId: z.string().uuid().nullable(),
+            revision,
+            confirmExternal: z.literal(true),
+          })
+          .strict(),
+        req.body,
+      );
+      return transact(db, async (tx: any) => {
+        await checkHubAdmin(tx, actor.id);
+        const current = await tx
+          .selectFrom("ai_hub_slots")
+          .selectAll()
+          .where("slot", "=", slot)
+          .executeTakeFirst();
+        const currentRevision = current?.revision ?? 0;
+        if (currentRevision !== input.revision)
+          fail(409, "ai_hub_revision_conflict");
+        if (input.modelId) {
+          const model = await tx
+            .selectFrom("ai_hub_models")
+            .selectAll()
+            .where("id", "=", input.modelId)
+            .where("enabled", "=", 1)
+            .where("archived_at", "is", null)
+            .executeTakeFirst();
+          if (!model) fail(404, "ai_hub_model_missing");
+          let capabilities: unknown;
+          try {
+            capabilities = JSON.parse(model.capabilities_json);
+          } catch {
+            fail(503, "ai_hub_model_invalid");
+          }
+          if (!Array.isArray(capabilities) || !capabilities.includes(slot))
+            fail(400, "ai_hub_capability_not_allowed");
+          const connection = await tx
+            .selectFrom("ai_hub_connections")
+            .select(["enabled", "archived_at"])
+            .where("id", "=", model.connection_id)
+            .executeTakeFirst();
+          if (!connection?.enabled || connection.archived_at)
+            fail(409, "ai_hub_connection_unavailable");
+        }
+        const nextRevision = currentRevision + 1,
+          now = new Date().toISOString();
+        if (current) {
+          const result = await tx
+            .updateTable("ai_hub_slots")
+            .set({
+              hub_model_id: input.modelId,
+              revision: nextRevision,
+              updated_at: now,
+            })
+            .where("slot", "=", slot)
+            .where("revision", "=", input.revision)
+            .executeTakeFirst();
+          if (!result.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+        } else {
+          await tx
+            .insertInto("ai_hub_slots")
+            .values({
+              slot,
+              model_id: null,
+              hub_model_id: input.modelId,
+              revision: 1,
+              updated_at: now,
+            })
+            .execute();
+        }
+        await securityAudit(tx, actor.id, null, "ai.hub_unified_slot_updated", {
+          slot,
+          modelId: input.modelId,
+          revision: nextRevision,
+        });
+        return { slot, modelId: input.modelId, revision: nextRevision };
+      });
+    },
+  );
   api.get(path + "/legacy/preview", async (req, reply) => {
-    const actor = admin(req); noStore(reply);
+    const actor = admin(req);
+    noStore(reply);
     return previewLegacyHubImport(db, actor.id);
   });
-  api.post(path + "/legacy/import", { bodyLimit: 16 * 1024 }, async (req, reply) => {
-    const actor = admin(req); noStore(reply);
-    const input = parse(z.object({ sourceDigest: z.string().regex(/^[a-f0-9]{64}$/), sourceRevision: revision, confirm: z.literal(true) }).strict(), req.body);
-    return importLegacyHub(db, actor.id, input.sourceDigest, input.sourceRevision);
-  });
+  api.post(
+    path + "/legacy/import",
+    { bodyLimit: 16 * 1024 },
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      const input = parse(
+        z
+          .object({
+            sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
+            sourceRevision: revision,
+            confirm: z.literal(true),
+          })
+          .strict(),
+        req.body,
+      );
+      return importLegacyHub(
+        db,
+        actor.id,
+        input.sourceDigest,
+        input.sourceRevision,
+      );
+    },
+  );
   api.put(path + "/policy", { bodyLimit: 16 * 1024 }, async (req, reply) => {
-    const actor = admin(req); noStore(reply);
+    const actor = admin(req);
+    noStore(reply);
     const input = parse(policyInput, req.body);
     return transact(db, async (tx) => {
       await checkHubAdmin(tx, actor.id);
-      const existing = await (tx as any).selectFrom("ai_hub_policies").selectAll().where("id", "=", "system").executeTakeFirst();
+      const existing = await (tx as any)
+        .selectFrom("ai_hub_policies")
+        .selectAll()
+        .where("id", "=", "system")
+        .executeTakeFirst();
       const now = new Date().toISOString();
-      if (existing && existing.revision !== input.revision) fail(409, "ai_hub_revision_conflict");
-      const row = { id: "system", chat_member_switch_enabled: input.chatMemberSwitchEnabled ? 1 : 0, display_mode: input.displayMode, history_rounds: input.historyRounds, max_steps: input.maxSteps, memory_enabled: input.memoryEnabled === false ? 0 : 1, image_generate_model_id: input.imageGenerateModelId, image_reference_model_id: input.imageReferenceModelId, image_edit_model_id: input.imageEditModelId, web_search_service_id: input.webSearchServiceId, web_fetch_service_id: input.webFetchServiceId, revision: (existing?.revision ?? 0) + 1, updated_at: now };
-      if (existing) await (tx as any).updateTable("ai_hub_policies").set(row).where("id", "=", "system").where("revision", "=", input.revision).execute();
-      else await (tx as any).insertInto("ai_hub_policies").values(row).execute();
-      await securityAudit(tx, actor.id, null, "ai.hub_policy_updated", { revision: row.revision });
+      if (existing && existing.revision !== input.revision)
+        fail(409, "ai_hub_revision_conflict");
+      const row = {
+        id: "system",
+        chat_member_switch_enabled: input.chatMemberSwitchEnabled ? 1 : 0,
+        display_mode: input.displayMode,
+        history_rounds: input.historyRounds,
+        max_steps: input.maxSteps,
+        memory_enabled: input.memoryEnabled === false ? 0 : 1,
+        image_generate_model_id: input.imageGenerateModelId,
+        image_reference_model_id: input.imageReferenceModelId,
+        image_edit_model_id: input.imageEditModelId,
+        web_search_service_id: input.webSearchServiceId,
+        web_fetch_service_id: input.webFetchServiceId,
+        revision: (existing?.revision ?? 0) + 1,
+        updated_at: now,
+      };
+      if (existing)
+        await (tx as any)
+          .updateTable("ai_hub_policies")
+          .set(row)
+          .where("id", "=", "system")
+          .where("revision", "=", input.revision)
+          .execute();
+      else
+        await (tx as any).insertInto("ai_hub_policies").values(row).execute();
+      await securityAudit(tx, actor.id, null, "ai.hub_policy_updated", {
+        revision: row.revision,
+      });
       return { revision: row.revision };
     });
   });
   api.post(path + "/services", { bodyLimit: 32 * 1024 }, async (req, reply) => {
-    const actor = admin(req); noStore(reply);
+    const actor = admin(req);
+    noStore(reply);
     const input = parse(serviceInput, req.body);
     return createUnifiedService(db, actor.id, input);
   });

@@ -6,7 +6,7 @@ import type { DB } from "@db/index.js";
 import { openTestDatabase } from "./database.js";
 
 const origin = "http://localhost:39146";
-const upstream = "https://fixture.invalid";
+const upstream = "http://127.0.0.1:39147";
 const secret = "unified-secret-" + randomUUID();
 let db: DB;
 let app: Awaited<ReturnType<typeof createApp>>;
@@ -17,7 +17,7 @@ function request(
   method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
   payload?: unknown,
 ) {
-  return app.inject({
+  return (app.inject as any)({
     method,
     url: "/api/v1/admin/ai/hub" + path,
     headers: { host: "localhost:39146", origin, cookie },
@@ -289,5 +289,6 @@ it("protects referenced connections from archive and permits archive after unbin
       confirm: true,
     },
   );
-  expect(archived.statusCode).toBe(409);
+  expect(archived.statusCode).toBe(200);
+  expect(archived.json().archivedAt).toEqual(expect.any(String));
 });

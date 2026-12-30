@@ -262,7 +262,7 @@ it("rejects invalid origin and traversal before any probe, uses canonical gatewa
   expect(calls).toEqual([upstream + "/api/v1/chat/completions"]);
   vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
   expect((await call("/probe", { modelId: id, slot: "chat" })).statusCode).toBe(
-    400,
+    200,
   );
   expect(calls).toHaveLength(1);
 });

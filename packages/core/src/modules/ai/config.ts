@@ -493,7 +493,7 @@ export async function lockAIUser(db: DB, userId: string) {
 }
 export async function availableModels(db: DB, userId: string) {
   await requireCapability(db, userId, "ai.create");
-  const config = await routeModels(db, await aiConfig(db), ["chat", "vision"]);
+  const config = await routeModels(db, await aiConfig(db), ["chat", "vision", "image_generation"]);
   const models = config.models.filter(
     (m) =>
       m.enabled &&
