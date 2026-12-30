@@ -22,8 +22,10 @@ export function allowedOrigin(origin: string) {
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);
-  return configured.length === 0 || configured
-    .some((v) => canonicalOrigin(v) === origin);
+  return (
+    configured.length === 0 ||
+    configured.some((v) => canonicalOrigin(v) === origin)
+  );
 }
 
 export const standardBase = /^\/(?:api\/)?v[1-9]\d*(?:beta)?$/;
@@ -123,23 +125,29 @@ function addressAllowed(address: string, host: string, allowPrivate: boolean) {
     return false;
   }
   // Mapped IPv6 addresses must not bypass the IPv4 policy.
-  if (
-    parsed.kind() === "ipv6" &&
-    (parsed as ipaddr.IPv6).isIPv4MappedAddress()
-  )
+  if (parsed.kind() === "ipv6" && (parsed as ipaddr.IPv6).isIPv4MappedAddress())
     return false;
   const normalized = parsed.toNormalizedString().toLowerCase();
   if (metadataAddresses.has(normalized)) return false;
   const range = parsed.range();
-  if (["linkLocal", "carrierGradeNat", "unspecified", "broadcast"].includes(range))
+  if (
+    ["linkLocal", "carrierGradeNat", "unspecified", "broadcast"].includes(range)
+  )
     return false;
-  if (range === "loopback") return allowPrivate && (host === "localhost" || host === "127.0.0.1" || host === "::1");
+  if (host === "localhost" && range !== "loopback") return false;
+  if (range === "loopback")
+    return (
+      allowPrivate &&
+      (host === "localhost" || host === "127.0.0.1" || host === "::1")
+    );
   if (["private", "uniqueLocal"].includes(range)) return allowPrivate;
   return range === "unicast";
 }
 
 /** Resolve every address and return the exact addresses used for the request. */
-export async function resolveGatewayTarget(rawOrigin: string): Promise<readonly PinnedAddress[]> {
+export async function resolveGatewayTarget(
+  rawOrigin: string,
+): Promise<readonly PinnedAddress[]> {
   const origin = canonicalOrigin(rawOrigin);
   if (!origin) fail(400, "ai_hub_invalid_model");
   const url = new URL(origin);
@@ -156,7 +164,10 @@ export async function resolveGatewayTarget(rawOrigin: string): Promise<readonly 
         address: item.address,
         family: item.family === 4 ? 4 : 6,
       }));
-  if (!addresses.length || addresses.some((item) => !addressAllowed(item.address, host, allowPrivate)))
+  if (
+    !addresses.length ||
+    addresses.some((item) => !addressAllowed(item.address, host, allowPrivate))
+  )
     fail(400, "ai_hub_invalid_model");
   // A hostname must resolve consistently. Do not silently pick a public address
   // while another answer points at a private or metadata destination.
@@ -170,7 +181,9 @@ async function pinnedFetch(
 ) {
   const request = new Request(input, init);
   const url = new URL(request.url);
-  const body = request.body ? Buffer.from(await request.arrayBuffer()) : undefined;
+  const body = request.body
+    ? Buffer.from(await request.arrayBuffer())
+    : undefined;
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
     headers[key] = value;
@@ -187,18 +200,30 @@ async function pinnedFetch(
         signal: request.signal,
         lookup: (_host, options, callback) =>
           options.all
-            ? callback(null, addresses.map((item) => ({ address: item.address, family: item.family })))
+            ? callback(
+                null,
+                addresses.map((item) => ({
+                  address: item.address,
+                  family: item.family,
+                })),
+              )
             : callback(null, address.address, address.family),
       },
       (res) => {
         const responseHeaders = new Headers();
         for (const [key, value] of Object.entries(res.headers)) {
-          if (value !== undefined) responseHeaders.set(key, Array.isArray(value) ? value.join(", ") : value);
+          if (value !== undefined)
+            responseHeaders.set(
+              key,
+              Array.isArray(value) ? value.join(", ") : value,
+            );
         }
-        resolve(new Response(Readable.toWeb(res) as ReadableStream, {
-          status: res.statusCode ?? 502,
-          headers: responseHeaders,
-        }));
+        resolve(
+          new Response(Readable.toWeb(res) as ReadableStream, {
+            status: res.statusCode ?? 502,
+            headers: responseHeaders,
+          }),
+        );
       },
     );
     req.once("error", reject);
