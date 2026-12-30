@@ -187,6 +187,9 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
   ai_hub_slots: {
     slot: string;
     model_id: string | null;
+    // Writable Hub bindings use this column. model_id remains the legacy
+    // catalog reference during the compatibility window and is never dual-written.
+    hub_model_id?: string | null;
     revision: number;
     updated_at: string;
   };
