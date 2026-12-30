@@ -100,7 +100,24 @@ Doca puede iniciarse y buscar por palabras clave solo con su base de datos. Para
 
 1. En **Credenciales de servicio**, añada el origen HTTP(S) exacto a `search.allowedOrigins` y guarde la clave del servicio en `search.apiKey`. Omita rutas, credenciales, parámetros y fragmentos en la URL.
 2. En **Buscar**, asigne el mismo origen a `endpoint` y elija un `indexName` exclusivo antes de activar la búsqueda. Autorice la gestión y el intercambio de índices y la lectura de tareas. Doca crea y elimina un índice temporal aislado para comprobar `userProvided`, `distinct`, `hybrid` y `/similar`.
-3. Compruebe las funciones disponibles y el progreso de la indexación. Para la búsqueda semántica, vuelva a seleccionar el modelo de vectores tras actualizar y espere a que se sincronicen los vectores. Antes de activar la reordenación, la recuperación o los resúmenes, consulte la [API de búsqueda](api.es.md) para saber qué consultas y fragmentos salen del servidor.
+3. Compruebe las funciones disponibles y el progreso de la indexación. Para la búsqueda semántica, compruebe el modelo de vectores activo y espere a que se sincronicen los vectores. Antes de activar la reordenación, la recuperación o los resúmenes, consulte la [API de búsqueda](api.es.md) para saber qué consultas y fragmentos salen del servidor.
+
+## Doca AI Hub
+
+Use la misma versión del servidor y del cliente web con Doca AI Hub. Antes de actualizar, haga una copia conjunta de la base de datos, archivos, configuración, clave `DOCA_CREDENTIAL_MASTER_KEY` original e índices de búsqueda. Meilisearch, Infinity y las pasarelas siguen siendo servicios externos y no se incluyen en el contenedor Doca.
+
+AI Hub usa Connection → Models. El origin canónico, base path y protocolo de una conexión no cambian después de crearla, y una conexión puede contener varios modelos. Hay seis capacidades: chat, resumen de búsqueda, reconocimiento de imágenes, generación de imágenes, embeddings y reranking. La generación conserva las sustituciones generate/reference/edit. La rotación CAS es por conexión, tras probar la clave nueva, y no reconstruye índices de embeddings.
+
+`DOCA_AI_HUB_ALLOWED_ORIGINS` es opcional. Sin ella, el administrador puede añadir HTTPS público, `127.0.0.1`, `::1`, `localhost` que solo resuelva a loopback y RFC1918. Si se configura, el origin canónico debe coincidir con la allowlist. Siempre se comprueban todos los DNS A/AAAA y se fija la IP por solicitud. Se bloquean IP de metadatos cloud/link-local, IPv4 mapeado en IPv6, credenciales, consultas, fragmentos, traversal, redirecciones y rutas privadas.
+
+```dotenv
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+1. En **Administrador → IA → Doca AI Hub**, añada una conexión, detecte el protocolo y obtenga los ID de modelos. Pruebe cada capacidad y revise destino, datos y costes antes de asignarla.
+2. `account_settings(ai)` queda como fallback de solo lectura. Tras una vista previa redactada, la importación es explícita y puede revertirse por recibo sin borrar uso, auditoría, sesiones ni índices.
+3. Cambiar el fingerprint de embeddings requiere confirmar una reconstrucción staged. Con estado `ambiguous`, conserve ambos índices y use la búsqueda por palabras clave y el historial de tareas de Meilisearch.
 
 ## Comprobación de la versión del servidor
 
@@ -119,11 +136,11 @@ El servidor de Doca envía `POST https://store.smartdoca.cc/api/v1/doca/releases
 
 El cuerpo JSON de la solicitud contiene solo los tres campos siguientes. La tienda también puede ver la dirección IP de origen de la conexión.
 
-| Campo | Valor enviado |
-| --- | --- |
-| `protocolVersion` | El entero `1`, que identifica la versión del protocolo de comprobación. |
-| `currentVersion` | La versión del servidor de Doca en ejecución, por ejemplo `0.3.4`. |
-| `deploymentId` | Un UUID v4 aleatorio guardado en la base de datos del sitio. Las réplicas que comparten la base de datos usan el mismo identificador después de reiniciar. |
+| Campo             | Valor enviado                                                                                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protocolVersion` | El entero `1`, que identifica la versión del protocolo de comprobación.                                                                                    |
+| `currentVersion`  | La versión del servidor de Doca en ejecución, por ejemplo `0.3.4`.                                                                                         |
+| `deploymentId`    | Un UUID v4 aleatorio guardado en la base de datos del sitio. Las réplicas que comparten la base de datos usan el mismo identificador después de reiniciar. |
 
 La tienda cuenta una sola vez cada identificador de despliegue. Un despliegue sale del recuento de despliegues en línea tres horas después de su último informe aceptado. [Protocolo de comprobación de la versión](doca-release-check-protocol.md)
 

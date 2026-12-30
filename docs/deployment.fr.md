@@ -100,7 +100,24 @@ Doca peut démarrer et rechercher par mots-clés avec sa seule base de données.
 
 1. Dans les identifiants de service, ajoutez l’origine HTTP(S) exacte à `search.allowedOrigins` et enregistrez la clé de service dans `search.apiKey`. Excluez de l’URL tout chemin, identifiant, paramètre ou fragment.
 2. Dans **Rechercher**, renseignez cette origine dans `endpoint` et choisissez un `indexName` dédié avant d’activer la recherche. Autorisez la gestion et la permutation des index ainsi que la lecture des tâches. Doca crée puis supprime un index temporaire isolé pour tester `userProvided`, `distinct`, `hybrid` et `/similar`.
-3. Vérifiez les résultats des tests et la progression de l’indexation. Pour la recherche sémantique, sélectionnez à nouveau le modèle d’embedding après la mise à niveau et attendez la synchronisation des vecteurs. Avant d’activer le reclassement, la recherche de passages ou les résumés, consultez [l’API de recherche](api.fr.md) pour savoir quelles requêtes et quels passages quittent le serveur.
+3. Vérifiez les résultats des tests et la progression de l’indexation. Pour la recherche sémantique, vérifiez le modèle d’embedding actif et attendez la synchronisation des vecteurs. Avant d’activer le reclassement, la recherche de passages ou les résumés, consultez [l’API de recherche](api.fr.md) pour savoir quelles requêtes et quels passages quittent le serveur.
+
+## Doca AI Hub
+
+Utilisez la même version du serveur et du client Web avec Doca AI Hub. Avant la mise à niveau, sauvegardez ensemble la base, les fichiers, la configuration, la clé `DOCA_CREDENTIAL_MASTER_KEY` d’origine et les index de recherche. Meilisearch, Infinity et les passerelles restent des services externes, jamais inclus dans le conteneur Doca.
+
+AI Hub utilise Connection → Models. L’origine canonique, le chemin de base et le protocole d’une connexion sont immuables après création, et une connexion peut contenir plusieurs modèles. Les six fonctions sont chat, résumé de recherche, vision, génération d’image, embeddings et reclassement. La génération d’image conserve les remplacements generate/reference/edit. La rotation CAS se fait au niveau de la connexion après test de la nouvelle clé et ne reconstruit pas les index d’embeddings.
+
+`DOCA_AI_HUB_ALLOWED_ORIGINS` est facultatif. Sans cette variable, l’administrateur peut ajouter HTTPS public, `127.0.0.1`, `::1`, `localhost` résolu uniquement vers loopback et RFC1918. Lorsqu’elle est définie, l’origine canonique doit correspondre à l’allowlist. Dans tous les cas, tous les DNS A/AAAA sont contrôlés et l’adresse est épinglée par requête. Les IP de métadonnées cloud/link-local, IPv4 mappées en IPv6, identifiants, requêtes, fragments, traversées, redirections et chemins privés sont bloqués.
+
+```dotenv
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+1. Dans **Administrateur → IA → Doca AI Hub**, ajoutez une connexion, détectez son protocole et récupérez les identifiants de modèles. Testez chaque fonction et vérifiez destination, données et coûts avant l’affectation.
+2. `account_settings(ai)` reste un fallback en lecture seule. Après aperçu expurgé, l’import est explicite et réversible par reçu sans supprimer usage, audit, sessions ou index.
+3. Un changement de fingerprint d’embedding nécessite une reconstruction staged confirmée. En état `ambiguous`, conservez les deux index et utilisez la recherche par mots-clés et l’historique Meilisearch.
 
 ## Vérification de la version du serveur
 
@@ -119,11 +136,11 @@ Le serveur Doca envoie `POST https://store.smartdoca.cc/api/v1/doca/releases/che
 
 Le corps JSON de la requête contient uniquement les trois champs suivants. La boutique peut aussi voir l’adresse IP source de la connexion.
 
-| Champ | Valeur envoyée |
-| --- | --- |
-| `protocolVersion` | L’entier `1`, qui identifie la version du protocole de vérification. |
-| `currentVersion` | La version du serveur Doca en cours d’exécution, par exemple `0.3.4`. |
-| `deploymentId` | Un UUID v4 aléatoire enregistré dans la base de données du site. Les réplicas qui partagent cette base réutilisent le même identifiant après un redémarrage. |
+| Champ             | Valeur envoyée                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `protocolVersion` | L’entier `1`, qui identifie la version du protocole de vérification.                                                                                         |
+| `currentVersion`  | La version du serveur Doca en cours d’exécution, par exemple `0.3.4`.                                                                                        |
+| `deploymentId`    | Un UUID v4 aléatoire enregistré dans la base de données du site. Les réplicas qui partagent cette base réutilisent le même identifiant après un redémarrage. |
 
 La boutique déduplique les signalements selon l’identifiant de déploiement. Un déploiement quitte le décompte des déploiements en ligne trois heures après son dernier signalement accepté. [Protocole de vérification de la version](doca-release-check-protocol.md)
 

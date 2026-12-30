@@ -1,3 +1,4 @@
+import { aiHubCatalogs } from "./ai-hub.js";
 import { browserClipperZh } from "./browser-clipper.js";
 import { desktopZh } from "./desktop.js";
 import { handoverZh } from "./resource-handover.js";
@@ -6,15 +7,18 @@ import { localeMessages } from "../locales.js";
 import type { MessageKey } from "./en";
 
 export const zh = {
+  ...aiHubCatalogs.zh,
   ...browserClipperZh,
   ...desktopZh,
   ...handoverZh,
   ...groupsZh,
   "settings.phoneExperiments": "手机实验功能（Beta）",
   "settings.phoneEditor": "新版手机文档编辑",
-  "settings.phoneEditorHint": "富文本文档先以阅读模式打开，编辑工具分组显示在键盘上方。仅在此设备生效。",
+  "settings.phoneEditorHint":
+    "富文本文档先以阅读模式打开，编辑工具分组显示在键盘上方。仅在此设备生效。",
   "settings.phoneAI": "手机文档 AI 辅助编辑",
-  "settings.phoneAIHint": "在文档内提问，预览改写建议，确认后替换选文。仅在此设备生效。",
+  "settings.phoneAIHint":
+    "在文档内提问，预览改写建议，确认后替换选文。仅在此设备生效。",
   "settings.phoneStorageError": "无法在此设备保存实验设置。",
   "toolbar.insert": "插入",
   "toolbar.format": "文字格式",
@@ -38,7 +42,8 @@ export const zh = {
   "phone.tooLong": "文档过长，请选中较短的段落。",
   "phone.failed": "无法生成建议，请检查 AI 权限或重试。",
   "mcp.executions": "执行记录",
-  "mcp.executionHelp": "MCP 工具任务独立于聊天对话。清理记录会保留已生成的文档、文件和安全审计。",
+  "mcp.executionHelp":
+    "MCP 工具任务独立于聊天对话。清理记录会保留已生成的文档、文件和安全审计。",
   "mcp.executionEmpty": "暂无执行记录",
   "mcp.executionBack": "返回执行列表",
   "mcp.executionView": "查看详情",
@@ -54,26 +59,33 @@ export const zh = {
   "mcp.execution.queued": "等待执行",
   "mcp.execution.awaiting_approval": "等待确认",
   "mcp.unattendedConfig": "可选：无人值守 Codex 授权",
-  "mcp.unattendedHelp": "可选配置会在此客户端预先授权 doca_call。仅当你允许该服务按 Doca 中选定的权限直接执行、无需逐次确认时使用。",
+  "mcp.unattendedHelp":
+    "可选配置会在此客户端预先授权 doca_call。仅当你允许该服务按 Doca 中选定的权限直接执行、无需逐次确认时使用。",
   "mcp.title": "MCP 服务",
   "mcp.adminTitle": "公司 MCP 服务",
-  "mcp.description": "让外部 AI 使用你的 Doca 工具和 SKILL，操作始终遵守你的权限。",
-  "mcp.adminDescription": "统一接入公司平台；每次操作指定目标用户，并按该用户当前权限执行。",
+  "mcp.description":
+    "让外部 AI 使用你的 Doca 工具和 SKILL，操作始终遵守你的权限。",
+  "mcp.adminDescription":
+    "统一接入公司平台；每次操作指定目标用户，并按该用户当前权限执行。",
   "mcp.add": "添加 MCP 服务",
   "mcp.copied": "已复制",
   "mcp.copyFailed": "复制失败，请选中文本手动复制。",
   "mcp.copy": "复制",
   "mcp.endpoint": "MCP 地址",
-  "mcp.environmentHelp": "在启动 AI 客户端的环境中，将 {env} 设置为此服务的 token。",
-  "mcp.userIdHelp": "每次 doca_* 操作都必须传目标 userId，同一上下文保持相同用户。",
+  "mcp.environmentHelp":
+    "在启动 AI 客户端的环境中，将 {env} 设置为此服务的 token。",
+  "mcp.userIdHelp":
+    "每次 doca_* 操作都必须传目标 userId，同一上下文保持相同用户。",
   "mcp.aiInstall": "让 AI 安装的一句话",
   "mcp.codexCommand": "Codex 安装命令",
   "mcp.codexConfig": "Codex config.toml 配置",
   "mcp.handshake": "HTTP 握手示例",
   "mcp.httpExample": "HTTP 发现工具示例",
   "mcp.clientDocs": "Codex 官方 MCP 接入文档",
-  "mcp.installPrompt": "请为我安装名为 {name} 的 Streamable HTTP MCP，地址是 {endpoint}，Bearer token 从环境变量 {env} 读取，执行 `{command}`，然后验证握手并列出可用工具和 SKILL。",
-  "mcp.adminInstall": "这是公司服务：每次 doca_* 操作都显式传入目标用户的 userId。",
+  "mcp.installPrompt":
+    "请为我安装名为 {name} 的 Streamable HTTP MCP，地址是 {endpoint}，Bearer token 从环境变量 {env} 读取，执行 `{command}`，然后验证握手并列出可用工具和 SKILL。",
+  "mcp.adminInstall":
+    "这是公司服务：每次 doca_* 操作都显式传入目标用户的 userId。",
   "mcp.enablePersonal": "开启个人 MCP",
   "mcp.enableHelp": "关闭后，你的所有个人 MCP 服务立即停止接受调用。",
   "mcp.loading": "正在加载 MCP 服务…",
@@ -90,13 +102,16 @@ export const zh = {
   "mcp.rotate": "重置 token",
   "mcp.revoke": "撤销服务",
   "mcp.examples": "接入样例与 AI 安装指令",
-  "mcp.grantHelp": "授权工具即允许该服务直接执行相应操作；资源权限和平台策略仍会逐次校验。",
+  "mcp.grantHelp":
+    "授权工具即允许该服务直接执行相应操作；资源权限和平台策略仍会逐次校验。",
   "mcp.name": "服务名称",
   "mcp.enableService": "开启此服务",
   "mcp.scope": "开放能力",
   "mcp.selected": "按清单授权",
-  "mcp.allHelp": "包含当前和未来的常规工具与 SKILL。如需浏览目录、查看评论及通知、检索片段或读取文档大纲，请选择「按清单授权」。",
-  "mcp.selectedHelp": "保存后仅开放勾选项。未勾选的原有权限将移除，今后新增的能力需手动开启。",
+  "mcp.allHelp":
+    "包含当前和未来的常规工具与 SKILL。如需浏览目录、查看评论及通知、检索片段或读取文档大纲，请选择「按清单授权」。",
+  "mcp.selectedHelp":
+    "保存后仅开放勾选项。未勾选的原有权限将移除，今后新增的能力需手动开启。",
   "mcp.rag.title": "片段检索与大纲（需单独授权）",
   "mcp.rag.rag_retrieve": "检索授权片段",
   "mcp.rag.document_outline": "读取文档大纲",
@@ -105,8 +120,10 @@ export const zh = {
   "mcp.review.standard": "选中当前全部常规能力",
   "mcp.review.adminStandard": "选中管理员可见的常规能力",
   "mcp.review.adminBefore": "管理员可见的目录",
-  "mcp.review.adminHelp": "公司服务仅列出你作为管理员可见的能力。切换后，目标用户的个人 SKILL 可能不再可用。",
-  "mcp.review.presets": "预设会替换当前工具和 SKILL 清单，可在保存前调整。参与讨论允许发送评论和回复，可能通知他人。",
+  "mcp.review.adminHelp":
+    "公司服务仅列出你作为管理员可见的能力。切换后，目标用户的个人 SKILL 可能不再可用。",
+  "mcp.review.presets":
+    "预设会替换当前工具和 SKILL 清单，可在保存前调整。参与讨论允许发送评论和回复，可能通知他人。",
   "mcp.review.preview": "查看授权清单",
   "mcp.review.before": "当前授权",
   "mcp.review.after": "保存后",
@@ -128,13 +145,18 @@ export const zh = {
   "mcp.expiresOptional": "到期时间（可选）",
   "mcp.save": "保存服务",
   "mcp.tokenCreated": "保存访问 token",
-  "mcp.tokenOnce": "token 仅在本次创建或重置时显示。请妥善保存；遗失后可在服务列表中重置。",
-  "mcp.rotateHelp": "确定重置“{name}”的 token？旧 token 和正在使用的执行上下文将立即失效。",
-  "mcp.revokeHelp": "确定撤销“{name}”？token 和执行上下文将失效，已保存的文档和文件会保留。",
+  "mcp.tokenOnce":
+    "token 仅在本次创建或重置时显示。请妥善保存；遗失后可在服务列表中重置。",
+  "mcp.rotateHelp":
+    "确定重置“{name}”的 token？旧 token 和正在使用的执行上下文将立即失效。",
+  "mcp.revokeHelp":
+    "确定撤销“{name}”？token 和执行上下文将失效，已保存的文档和文件会保留。",
   "mcp.confirm": "确认",
   "mcp.error.invalid": "MCP 设置或请求无效，请检查选择后重试。",
-  "mcp.error.conflict": "MCP 设置已变化或请求已经处理，请刷新并检查已保存的结果，再决定是否重新写入。",
-  "mcp.error.unavailable": "此 MCP 服务或执行上下文不可用，请检查状态后重新连接。",
+  "mcp.error.conflict":
+    "MCP 设置已变化或请求已经处理，请刷新并检查已保存的结果，再决定是否重新写入。",
+  "mcp.error.unavailable":
+    "此 MCP 服务或执行上下文不可用，请检查状态后重新连接。",
   "mcp.error.forbidden": "此 MCP 操作超出已授权能力或目标用户权限。",
   "mcp.error.limit": "MCP 已达到请求频率、文件大小或活动上下文限制。",
   "mcp.error.failed": "MCP 操作未完成，已保存的文档和文件会保留。",
@@ -253,7 +275,8 @@ export const zh = {
   "books.assistant": "AI 助手",
   "books.assistantWelcome": "继续完善当前知识册",
   "books.assistantHelp": "查看当前册的来源、编排、验收与人工待办。",
-  "books.pipelineGraphHelp": "点击节点查看日志和待办；拖动画布平移，按住 Ctrl / Command 滚轮缩放。",
+  "books.pipelineGraphHelp":
+    "点击节点查看日志和待办；拖动画布平移，按住 Ctrl / Command 滚轮缩放。",
   "books.pipelineRunList": "流水线列表",
   "books.pipelineScheduled": "定时任务",
   "books.pipelineTriggerUnknown": "触发人未记录",
@@ -281,14 +304,18 @@ export const zh = {
   "books.pipelineArtifact": "候选成果与验收结果",
   "books.pipelineNoRuns": "开始整理，运行一次流水线。",
   "books.assistantRepair": "交给 AI 修复",
-  "books.pipelineRepairPrompt": "检查知识册 {bookId} 的失败流水线 {runId}，读取实际错误和节点成果，在我的权限内修复技术原因，然后用 command.operation=run.resume 从该流水线失败节点继续，保持流水线 ID 和冻结配置。保留已完成成果，不要重新开始整条流程；等待执行结果。人工验收和发布仍由我决定。",
+  "books.pipelineRepairPrompt":
+    "检查知识册 {bookId} 的失败流水线 {runId}，读取实际错误和节点成果，在我的权限内修复技术原因，然后用 command.operation=run.resume 从该流水线失败节点继续，保持流水线 ID 和冻结配置。保留已完成成果，不要重新开始整条流程；等待执行结果。人工验收和发布仍由我决定。",
   "books.updatedAt": "最近活动：",
-  "ai.progress.phase.waitingBackground": "正在等待后台任务，完成后助手会自动继续。",
+  "ai.progress.phase.waitingBackground":
+    "正在等待后台任务，完成后助手会自动继续。",
   "ai.progress.phase.waitingDependency": "等待 {count} 项后台任务",
   "ai.progress.event.continuationWaiting": "已登记后台等待，将自动续跑",
   "ai.progress.event.continuationResumed": "后台状态已变化，正在续跑",
-  "ai.error.continuationInvalid": "等待记录无效或版本不受支持，已保存成果保留。",
-  "ai.error.continuationUnavailable": "后台来源、账号或权限已不可用，已保存成果保留。",
+  "ai.error.continuationInvalid":
+    "等待记录无效或版本不受支持，已保存成果保留。",
+  "ai.error.continuationUnavailable":
+    "后台来源、账号或权限已不可用，已保存成果保留。",
   "books.heartbeatAt": "执行器心跳：",
   "books.executionLogs": "执行日志",
   "books.logsHelp": "显示最近 200 条实际记录，历史步骤不补造日志。",
@@ -296,13 +323,15 @@ export const zh = {
   "books.log.run_started": "执行器开始运行",
   "books.log.node_started": "{node}：开始执行",
   "books.log.source_loading": "{node}：正在读取来源 {value}/{total}",
-  "books.log.source_loaded": "{node}：来源 {total} 读取完成，获得 {value} 个片段",
+  "books.log.source_loaded":
+    "{node}：来源 {total} 读取完成，获得 {value} 个片段",
   "books.log.model_request": "{node}：发起模型请求 {value}/{total}",
   "books.log.model_output": "{node}：模型已返回 {value} 个字符",
   "books.log.model_retry": "{node}：第 {value}/{total} 次输出未通过，正在修正",
   "books.log.model_invalid_json": "{node}：第 {value} 次输出不是有效 JSON",
   "books.log.model_invalid_schema": "{node}：第 {value} 次输出未通过结构校验",
-  "books.log.model_invalid_evidence": "{node}：第 {value} 次输出未通过引用或证据校验",
+  "books.log.model_invalid_evidence":
+    "{node}：第 {value} 次输出未通过引用或证据校验",
   "books.log.batch_started": "{node}：开始处理批次 {value}/{total}",
   "books.log.batch_completed": "{node}：已完成批次 {value}/{total}",
   "books.log.node_completed": "{node}：已完成，{value} 页、{total} 条知识点",
@@ -313,7 +342,8 @@ export const zh = {
   "books.log.run_published": "已发布 {value} 页成果",
   "books.log.run_failed": "运行失败，已保存输出和修复待办保留",
   "books.log.worker_recovered": "执行器租约已失效，已创建修复待办",
-  "books.repairPrompt": "检查知识册 {bookId}、运行 {runId} 和人工待办 {taskId}。先读取当前配置、错误和已有成果，在我的权限内修复技术原因并重试未完成工作，保留已完成成果。人工验收与发布决定仍由我处理。说明失败原因和剩余待决定事项。",
+  "books.repairPrompt":
+    "检查知识册 {bookId}、运行 {runId} 和人工待办 {taskId}。先读取当前配置、错误和已有成果，在我的权限内修复技术原因并重试未完成工作，保留已完成成果。人工验收与发布决定仍由我处理。说明失败原因和剩余待决定事项。",
   "books.assistantPrompt":
     "请用 knowledge_book 查看并优化这个知识册的来源、编排、验收规则或人工反馈：",
 
@@ -415,13 +445,15 @@ export const zh = {
   "books.approve": "通过并继续",
   "books.acceptFailure": "接受已知问题并继续",
   "books.acceptFailureConfirm": "确认接受当前候选的验收失败项？",
-  "books.acceptFailureWarning": "必需验收项未通过。请在处理意见中写明接受的已知问题。失败结果会保留，人工决定会记录审计；批准仅针对当前候选和配置，发布前仍会检查权限及来源访问。",
+  "books.acceptFailureWarning":
+    "必需验收项未通过。请在处理意见中写明接受的已知问题。失败结果会保留，人工决定会记录审计；批准仅针对当前候选和配置，发布前仍会检查权限及来源访问。",
   "books.reject": "退回并结束运行",
   "books.loadMore": "加载更多",
   "books.groupProvenance": "合并同类关系",
   "books.provenanceGroup": "{kind} · {count} 项",
   "books.provenanceGraphSize": "{nodes} 个节点 · {edges} 条连线",
-  "books.provenanceGroupHelp": "此组包含 {count} 项原始记录，点击可查看完整依据。",
+  "books.provenanceGroupHelp":
+    "此组包含 {count} 项原始记录，点击可查看完整依据。",
   "books.resume": "从断点继续",
   "books.resumeRun": "从断点继续",
   "books.retry": "按当前配置重试",
@@ -539,7 +571,8 @@ export const zh = {
   "ai.progress.tool.imageEdit": "编辑图片",
   "aiAdmin.imageProfile": "图片适配规格",
   "aiAdmin.imageProfileChoose": "请选择模型对应的适配规格",
-  "aiAdmin.imageProfileHelp": "此清单表示已实现的适配器与支持能力，不代表厂商或网关已部署这些模型。",
+  "aiAdmin.imageProfileHelp":
+    "此清单表示已实现的适配器与支持能力，不代表厂商或网关已部署这些模型。",
   "aiAdmin.imageDeploymentId": "调用模型 / 部署 ID",
   "aiAdmin.imageDeploymentHelp":
     "可读取厂商模型列表选择实际型号，或填写部署 ID、网关别名；须与所选适配规格对应。",
@@ -654,15 +687,24 @@ export const zh = {
   "ai.error.ai_workflow_failed":
     "AI 工作流执行失败，模型返回格式或工具调用不兼容，请检查模型配置",
   "ai.error.ai_workflow_incomplete": "AI 工作流未完成，请检查模型配置后重试",
-  "ai.error.visual_inspection_model_required": "请配置支持图片理解的附件识别模型。",
-  "ai.error.visual_inspection_images_invalid": "每次图片查看需要提供 1 到 4 张图片。",
-  "ai.error.visual_inspection_incomplete": "图片查看未完成，不能作为验收证据。请减少单次查看范围后重试。",
-  "ai.error.canvas_diagram_node_invalid": "流程节点结构或尺寸无效，请读取当前节点后重新调整。",
-  "ai.error.canvas_diagram_overlap": "流程图卡片重叠，请调整位置或尺寸并保留走线空间。",
-  "ai.error.canvas_diagram_resize_required": "流程节点尺寸需要同步调整外框、内部图形和文字边界。",
-  "ai.error.canvas_diagram_style_required": "请修改流程节点内部图形的配色和边框，外层容器须保持透明。",
-  "ai.error.canvas_parent_not_found": "父容器不存在，请重新读取文档中的真实容器。",
-  "ai.error.canvas_element_id_reused": "已删除的画布对象 ID 不能复用，请修改现有对象或使用全新 ID。",
+  "ai.error.visual_inspection_model_required":
+    "请配置支持图片理解的附件识别模型。",
+  "ai.error.visual_inspection_images_invalid":
+    "每次图片查看需要提供 1 到 4 张图片。",
+  "ai.error.visual_inspection_incomplete":
+    "图片查看未完成，不能作为验收证据。请减少单次查看范围后重试。",
+  "ai.error.canvas_diagram_node_invalid":
+    "流程节点结构或尺寸无效，请读取当前节点后重新调整。",
+  "ai.error.canvas_diagram_overlap":
+    "流程图卡片重叠，请调整位置或尺寸并保留走线空间。",
+  "ai.error.canvas_diagram_resize_required":
+    "流程节点尺寸需要同步调整外框、内部图形和文字边界。",
+  "ai.error.canvas_diagram_style_required":
+    "请修改流程节点内部图形的配色和边框，外层容器须保持透明。",
+  "ai.error.canvas_parent_not_found":
+    "父容器不存在，请重新读取文档中的真实容器。",
+  "ai.error.canvas_element_id_reused":
+    "已删除的画布对象 ID 不能复用，请修改现有对象或使用全新 ID。",
   "ai.error.ai_workflow_connection_interrupted":
     "AI 模型连接中断，已保存成果保留，可重试继续。",
   "ai.error.image_review_reinspection_loop":
@@ -714,10 +756,13 @@ export const zh = {
   "ai.error.with_detail": "{message}：{detail}",
   "storage.history": "文档历史快照",
   "storage.sampling": "启用快照降采样",
-  "storage.full": "保留所有快照。每份文档最近 20 个快照存入数据库，更早的逐个归档。",
-  "storage.sampled": "每份文档保留最近 20 个快照。本次开启后创建的快照在归档时，每 10 个仅保留最新的 1 个。",
+  "storage.full":
+    "保留所有快照。每份文档最近 20 个快照存入数据库，更早的逐个归档。",
+  "storage.sampled":
+    "每份文档保留最近 20 个快照。本次开启后创建的快照在归档时，每 10 个仅保留最新的 1 个。",
   "storage.samplingEnable": "开启降采样",
-  "storage.samplingWarning": "此设置影响全站文档。每组被丢弃的 9 个快照将无法恢复，关闭后也无法补回。",
+  "storage.samplingWarning":
+    "此设置影响全站文档。每组被丢弃的 9 个快照将无法恢复，关闭后也无法补回。",
   "storage.environmentTitle": "文件存储",
   "storage.environmentHelp":
     "文件存储通过部署环境变量管理。更改配置后需重启服务。",
@@ -743,8 +788,10 @@ export const zh = {
   "templates.saveAs": "保存为模板",
   "templates.create": "新建模板",
   "templates.submit": "提交到模板库",
-  "templates.submitHint": "管理员审核通过后，所有成员都能使用当前副本。请检查敏感信息。",
-  "templates.snapshot": "仅自己可见。复制服务器已保存的正文，不包含评论、历史和共享权限。",
+  "templates.submitHint":
+    "管理员审核通过后，所有成员都能使用当前副本。请检查敏感信息。",
+  "templates.snapshot":
+    "仅自己可见。复制服务器已保存的正文，不包含评论、历史和共享权限。",
   "templates.format": "文档类型",
   "templates.category": "分类",
   "templates.summary": "简介",
@@ -771,13 +818,16 @@ export const zh = {
   "templates.update": "下载更新",
   "templates.current": "已是最新版本",
   "templates.available": "有 {count} 个模板可新增或更新",
-  "templates.installHint": "首次安装将创建草稿。已有旧版模板可先在预览中关联 ID。",
+  "templates.installHint":
+    "首次安装将创建草稿。已有旧版模板可先在预览中关联 ID。",
   "templates.offline": "暂时无法获取官方模板，请重试或离线导入。",
   "templates.invalidPack": "请使用有效的 v2 模板包，检查 ID、版本和正文。",
   "templates.result": "新增 {added}，更新 {updated}，跳过 {skipped}",
-  "templates.overwrite": "以下模板有本地修改或刚关联 ID。确定覆盖这些模板并导入整包吗？",
+  "templates.overwrite":
+    "以下模板有本地修改或刚关联 ID。确定覆盖这些模板并导入整包吗？",
   "templates.link": "关联官方模板 ID",
-  "templates.linkHint": "选择同类型模板或填写 v2 包中的 UUID。只能关联一次，关联不会修改正文。",
+  "templates.linkHint":
+    "选择同类型模板或填写 v2 包中的 UUID。只能关联一次，关联不会修改正文。",
   "templates.import": "导入模板包 (.json)",
   "templates.export": "导出模板包",
   "templates.unsupported": "请检查正文，暂不支持上传素材。",
@@ -979,11 +1029,16 @@ export const zh = {
   "plugins.version": "目标版本",
   "plugins.running": "本实例运行版本",
   "plugins.unavailableTitle": "插件不可用",
-  "plugins.unavailablePending": "此插件当前不可用。变更已准备好，请重启本实例后重新检查状态。",
-  "plugins.unavailableHelp": "部分插件因版本不兼容未加载，安装记录与数据已保留。宿主已启动，但受插件策略检查的写操作暂时不可用。请升级或明确停用相关插件后重启。",
-  "error.system.pluginPoliciesUnavailable": "插件策略暂时不可用。请联系管理员升级或停用不兼容插件并重启，再重试此操作。",
-  "plugins.sdkUnavailable": "此插件需要 SDK {sdkRange}，当前宿主为 {sdkVersion}。请升级插件后重启；直接重启无法解决。",
-  "plugins.dependencyUnavailable": "依赖插件 {dependency}（{range}）不可用或版本不匹配。请修复依赖后重启。",
+  "plugins.unavailablePending":
+    "此插件当前不可用。变更已准备好，请重启本实例后重新检查状态。",
+  "plugins.unavailableHelp":
+    "部分插件因版本不兼容未加载，安装记录与数据已保留。宿主已启动，但受插件策略检查的写操作暂时不可用。请升级或明确停用相关插件后重启。",
+  "error.system.pluginPoliciesUnavailable":
+    "插件策略暂时不可用。请联系管理员升级或停用不兼容插件并重启，再重试此操作。",
+  "plugins.sdkUnavailable":
+    "此插件需要 SDK {sdkRange}，当前宿主为 {sdkVersion}。请升级插件后重启；直接重启无法解决。",
+  "plugins.dependencyUnavailable":
+    "依赖插件 {dependency}（{range}）不可用或版本不匹配。请修复依赖后重启。",
   "plugins.inactive": "未运行",
   "plugins.source": "来源",
   "plugins.official": "官方商店",
@@ -1876,11 +1931,9 @@ export const zh = {
   "chat.writing": "AI 辅助创作",
   "chat.referenceLimit": "每条消息最多引用 20 项资料",
   "chat.localFileReady": "文件已准备好，发送时上传。",
-  "chat.attachmentLimit":
-    "上传超出当前个数或大小限制，请在上传限制中调整",
+  "chat.attachmentLimit": "上传超出当前个数或大小限制，请在上传限制中调整",
   "chat.uploadFailed": "上传失败，请移除后重试",
-  "chat.folderTooLarge":
-    "文件夹超出当前个数或大小限制，请在上传限制中调整",
+  "chat.folderTooLarge": "文件夹超出当前个数或大小限制，请在上传限制中调整",
   "chat.folderUnavailable": "文件夹已上传，但没有得到可选择的文件夹",
   "chat.accessChanged": "会话或引用资料的访问权限已变化，请重新打开会话",
   "chat.waitParsing": "请等待文件解析完成后再发送",
@@ -2111,7 +2164,8 @@ export const zh = {
   "chat.source.browserAssistant": "浏览器助手",
   "chat.nameRequired": "请填写会话名称",
   "chat.deleteConfirm": "删除此会话？",
-  "chat.deleteStopHelp": "此会话还有排队、运行或待审批的任务，请先停止任务，再确认删除。",
+  "chat.deleteStopHelp":
+    "此会话还有排队、运行或待审批的任务，请先停止任务，再确认删除。",
   "chat.deleteStopRequested": "已请求停止任务，请等待任务结束后再次确认删除。",
   "fileManager.invalidSessionBinding": "AI 文件会话归属无效",
   "fileManager.invalidSessionFolder": "会话文件夹 ID 无效",
@@ -2152,23 +2206,28 @@ export const zh = {
   "chat.selectModel": "选择 AI 模型",
   "chat.noModel": "暂无可用模型",
   "chat.queueEnter": "回车加入待发送",
-  "chat.pendingConflict": "服务器已接收这条消息，但待发送副本的内容不同或暂时无法核对，现已保留。请先检查或撤回修改后再发送。",
+  "chat.pendingConflict":
+    "服务器已接收这条消息，但待发送副本的内容不同或暂时无法核对，现已保留。请先检查或撤回修改后再发送。",
   "chat.legacyHeading": "旧版待发送消息",
-  "chat.legacyReadOnly": "原浏览器记录保持不变，须逐项明确继续；已接收的消息只核对，不重复发送。",
+  "chat.legacyReadOnly":
+    "原浏览器记录保持不变，须逐项明确继续；已接收的消息只核对，不重复发送。",
   "chat.legacyUnknown": "无法识别的旧待发送数据已原样保留，不会发送或转换。",
   "chat.legacyContinue": "继续原消息",
   "chat.legacyWithdraw": "撤回原消息",
   "chat.legacyContinueTitle": "确认继续这条旧待发送消息",
   "chat.legacyWithdrawTitle": "撤回并保留原始记录",
-  "chat.legacyConfirm": "使用网站 {origin}、账户 {account}、方案 {profile}。请明确确认下面当前模型和范围，不推测旧记录缺失的设置。",
+  "chat.legacyConfirm":
+    "使用网站 {origin}、账户 {account}、方案 {profile}。请明确确认下面当前模型和范围，不推测旧记录缺失的设置。",
   "chat.legacyModel": "当前模型",
   "chat.legacyScope": "当前范围",
   "chat.legacySkills": "这条消息使用的技能（空值表示不使用）",
   "chat.legacyAll": "当前有权限的全部资源",
   "chat.legacyDocument": "仅原文档范围",
   "chat.legacyWebsite": "网站",
-  "chat.legacyNoMixedSenders": "升级或回退前，先停止队列发送并关闭所有旧网页和旧扩展。不要同时运行两代发送器。",
-  "chat.legacyUnsupported": "此浏览器助手无法发送旧附件或资源引用。原记录已保留，请到网站检查。",
+  "chat.legacyNoMixedSenders":
+    "升级或回退前，先停止队列发送并关闭所有旧网页和旧扩展。不要同时运行两代发送器。",
+  "chat.legacyUnsupported":
+    "此浏览器助手无法发送旧附件或资源引用。原记录已保留，请到网站检查。",
   "chat.queueSendNow": "优先发送这条消息",
   "chat.queueEdit": "修改待发送消息",
   "chat.queueWithdraw": "撤回待发送消息",
@@ -2589,15 +2648,18 @@ export const zh = {
   "searchAdmin.vectorErrors": "向量同步失败",
   "searchAdmin.probePassed": "能力检查通过",
   "searchAdmin.rerankTitle": "检索片段重排",
-  "searchAdmin.rerankHelp": "所选模型按相关性重新排列检索片段。超时时，Doca 保留原有排序。",
+  "searchAdmin.rerankHelp":
+    "所选模型按相关性重新排列检索片段。超时时，Doca 保留原有排序。",
   "searchAdmin.rerankModel": "重排模型",
   "searchAdmin.rerankEmpty": "请先在 AI 模型管理中启用重排模型。",
-  "searchAdmin.rerankConsent": "我同意将搜索词和用户有权查看的片段发送给 {model}。调用可能产生费用。",
+  "searchAdmin.rerankConsent":
+    "我同意将搜索词和用户有权查看的片段发送给 {model}。调用可能产生费用。",
   "searchAdmin.rerankSave": "保存重排设置",
   "searchAdmin.queryTitle": "AI 问答",
   "searchAdmin.queryHelp": "此开关独立于片段检索和 MCP 工具。",
   "searchAdmin.queryEnable": "启用 AI 问答和搜索结果总结",
-  "searchAdmin.queryDisclosure": "用户发起请求后，Doca 会将问题和有权查看的片段发送给文本模型，可能产生费用。",
+  "searchAdmin.queryDisclosure":
+    "用户发起请求后，Doca 会将问题和有权查看的片段发送给文本模型，可能产生费用。",
   "searchAdmin.queryError": "无法确认 AI 问答设置，请刷新后重试。",
   "rag.error.queryDisabled": "AI 问答已关闭。",
   "rag.error.invalidAnswer": "无法验证回答或引用，请重试。",
@@ -2606,9 +2668,11 @@ export const zh = {
   "rag.error.rerankStale": "重排设置已更改，请刷新后重试。",
   "rag.error.rerankConfirmation": "请确认允许向重排服务发送搜索词和片段。",
   "searchAdmin.ragTitle": "文档检索（RAG）",
-  "searchAdmin.ragHelp": "通过 API 或助手工具检索片段，助手工具还可读取文档大纲。",
+  "searchAdmin.ragHelp":
+    "通过 API 或助手工具检索片段，助手工具还可读取文档大纲。",
   "searchAdmin.ragEnable": "启用片段检索与文档大纲",
-  "searchAdmin.ragGrants": "每个 MCP 服务仍需单独授权这些工具，原有资源权限继续生效。",
+  "searchAdmin.ragGrants":
+    "每个 MCP 服务仍需单独授权这些工具，原有资源权限继续生效。",
   "searchAdmin.ragError": "无法确认检索设置，请刷新状态后重试。",
   "rag.error.disabled": "检索服务已关闭。",
   "rag.error.stale": "引用内容已更新或失效，请重新检索。",
@@ -2655,13 +2719,16 @@ export const zh = {
   "embeddings.deleteFailed": "删除失败",
   "embeddings.succeeded": "配置已生效",
   "embeddings.intro": "Doca 使用你在「AI 模型管理」中配置的模型生成向量。",
-  "embeddings.reselect": "旧版远端向量配置已停用。请重新选择已有模型以开启语义搜索。",
-  "embeddings.costHelp": "启用后，Doca 会将文档片段和搜索词发送给所选模型服务。重建索引可能产生费用。",
+  "embeddings.reselect":
+    "旧版远端向量配置已停用。请重新选择已有模型以开启语义搜索。",
+  "embeddings.costHelp":
+    "启用后，Doca 会将文档片段和搜索词发送给所选模型服务。重建索引可能产生费用。",
   "embeddings.keywordOnly": "仅关键词搜索",
   "embeddings.pending": "待重建",
   "embeddings.unavailable": "模型不可用",
   "embeddings.dimensionsRequired": "请在 AI 模型管理中填写向量维度",
-  "embeddings.engineUnavailable": "Meilisearch 所需能力暂不可用，正在使用数据库全文搜索。",
+  "embeddings.engineUnavailable":
+    "Meilisearch 所需能力暂不可用，正在使用数据库全文搜索。",
   "embeddings.stale": "搜索设置或模型配置已变化，请刷新后重试。",
   "embeddings.engineVersion": "Meilisearch {version}",
   "embeddings.title": "向量索引",
@@ -2793,10 +2860,12 @@ export const zh = {
   "mobile.scan.allowCamera": "允许使用相机",
   "mobile.scan.choosePhoto": "从相册选择",
   "mobile.scan.noQr": "这张图片里没有识别到二维码。",
-  "mobile.scan.multipleQr": "这张图片里有多个二维码，请选择只含一个二维码的图片。",
+  "mobile.scan.multipleQr":
+    "这张图片里有多个二维码，请选择只含一个二维码的图片。",
   "mobile.scan.photoFailed": "无法读取图片，请换一张再试。",
   "mobile.scan.invalid": "请扫描 Doca 登录码，或文档、分享、工单的二维码。",
-  "mobile.scan.accountRequired": "请先在 Doca App 登录 {origin}，再扫描此二维码。",
+  "mobile.scan.accountRequired":
+    "请先在 Doca App 登录 {origin}，再扫描此二维码。",
   "mobile.scan.accountExpired": "这个服务器的登录已失效，请重新登录后再扫码。",
   "mobile.scan.confirmAccount": "将使用 {origin} 上的「{name}」登录网页。",
   "mobile.scan.signedIn": "网页已使用「{name}」登录。",
@@ -2900,7 +2969,8 @@ export const zh = {
   "editor.sync.reconnecting": "连接中断 · 正在重连",
   "editor.sync.incomplete": "保存未完成",
   "editor.sync.reconnect": "重新连接",
-  "editor.sync.pausedDetail": "同步已暂停，未确认的修改仍保留在此浏览器，可先下载恢复文件。",
+  "editor.sync.pausedDetail":
+    "同步已暂停，未确认的修改仍保留在此浏览器，可先下载恢复文件。",
   "editor.sync.keepOpen": "未保存的内容仍保留在此页面，请不要关闭。",
   "editor.sync.downloadRecovery": "下载恢复文件",
   "editor.sync.exportRecovery": "导出本地恢复文件",
@@ -2916,22 +2986,29 @@ export const zh = {
   "editor.bodyPlaceholder": "输入正文，或输入 / 插入内容",
   "editor.offlineEditing": "正在离线编辑，连接恢复后会自动同步修改。",
   "editor.uploadFailed": "{name} 上传失败：{reason}",
-  "editor.uploadTooLarge": "{name} 超过文档上传上限 {limit}MB，请选择较小的文件。",
+  "editor.uploadTooLarge":
+    "{name} 超过文档上传上限 {limit}MB，请选择较小的文件。",
   "editor.uploadEmpty": "{name} 是空文件，请选择非空文件。",
   "editor.uploadFailedUnknown": "上传未完成，请检查网络和文件大小后重试。",
   "editor.video": "视频",
-  "editor.videoPlaybackFailed": "{name} 无法播放：{reason} 可以下载原文件在本地播放。",
+  "editor.videoPlaybackFailed":
+    "{name} 无法播放：{reason} 可以下载原文件在本地播放。",
   "editor.videoNetworkError": "网络异常，视频未能加载。",
   "editor.videoDecodeError": "视频已损坏，或当前浏览器不支持其编码。",
   "editor.videoUnsupported": "当前浏览器不支持该视频格式，或文件内容无效。",
   "editor.citeAi": "引用给 AI",
   "editor.comment": "评论",
   "editor.commentSelection": "评论选中区域",
-  "editor.canvasPreferenceUnsupported": "本浏览器保存的画布偏好格式暂不支持，已保留原记录；本次视图调整不会覆盖它。",
-  "editor.canvasPreferenceUnavailable": "无法在本浏览器保存画布偏好，本次调整仅在当前视图生效。",
-  "editor.sheetZoomUnsupported": "本浏览器保存的表格缩放记录格式暂不支持，已保留原记录；本次调整不会覆盖它。",
-  "editor.sheetZoomUnavailable": "无法在本浏览器保存表格缩放，本次调整仅在当前视图生效。",
-  "editor.canvasFontExportWarning": "SVG 未嵌入字体，其他设备可能使用替代字体，文字外观可能不同。",
+  "editor.canvasPreferenceUnsupported":
+    "本浏览器保存的画布偏好格式暂不支持，已保留原记录；本次视图调整不会覆盖它。",
+  "editor.canvasPreferenceUnavailable":
+    "无法在本浏览器保存画布偏好，本次调整仅在当前视图生效。",
+  "editor.sheetZoomUnsupported":
+    "本浏览器保存的表格缩放记录格式暂不支持，已保留原记录；本次调整不会覆盖它。",
+  "editor.sheetZoomUnavailable":
+    "无法在本浏览器保存表格缩放，本次调整仅在当前视图生效。",
+  "editor.canvasFontExportWarning":
+    "SVG 未嵌入字体，其他设备可能使用替代字体，文字外观可能不同。",
   "common.cancel": "取消",
   "common.confirm": "确定",
   "common.delete": "删除",
@@ -2951,7 +3028,8 @@ export const zh = {
   "home.visited": "最近访问",
   "home.modified": "修改时间",
   "home.purge": "永久删除",
-  "home.purgeBody": "从回收站删除「{title}」及其子文档？正文、历史版本和评论会保留。只有系统管理员能将其恢复到回收站。",
+  "home.purgeBody":
+    "从回收站删除「{title}」及其子文档？正文、历史版本和评论会保留。只有系统管理员能将其恢复到回收站。",
   "home.purging": "正在删除…",
   "home.newLibrary": "新建知识库",
   "home.newDocument": "新建文档",
@@ -3076,11 +3154,14 @@ export const zh = {
   "trash.tooMany": "回收站超过一千项，暂不支持一次清空这么多内容",
   "trash.emptyAll": "清空文档回收站",
   "trash.emptyFiles": "清空文件回收站",
-  "trash.emptyFilesBody": "永久删除文件回收站中的全部 {files} 个文件和 {folders} 个文件夹？此操作无法恢复。",
+  "trash.emptyFilesBody":
+    "永久删除文件回收站中的全部 {files} 个文件和 {folders} 个文件夹？此操作无法恢复。",
   "trash.moreItems": "另有 {count} 项",
   "trash.filesChanged": "文件回收站已变化，请查看最新清单后重新确认。",
-  "trash.filesLiveChildren": "部分回收站文件夹中仍有未删除或其他用户的内容，请先处理这些内容。",
-  "trash.emptyAllBody": "从回收站删除你可管理的全部 {count} 项，包括当前筛选范围外的内容？数据会保留，只有系统管理员能将其恢复到回收站。",
+  "trash.filesLiveChildren":
+    "部分回收站文件夹中仍有未删除或其他用户的内容，请先处理这些内容。",
+  "trash.emptyAllBody":
+    "从回收站删除你可管理的全部 {count} 项，包括当前筛选范围外的内容？数据会保留，只有系统管理员能将其恢复到回收站。",
   "trash.emptying": "正在清空…",
   "trash.emptyNow": "永久清空",
   "trash.filesFailed": "文件回收站加载失败",
@@ -3097,8 +3178,10 @@ export const zh = {
   "shell.offline": "暂时无法连接服务",
   "offline.title": "离线文档",
   "offline.recent": "最近编辑",
-  "offline.unreachable": "暂时无法连接 Doca 服务。你可以打开已保存在此设备上的文档。",
-  "offline.missingDocument": "此设备没有可用的文档副本，请从下方选择已缓存的文档。",
+  "offline.unreachable":
+    "暂时无法连接 Doca 服务。你可以打开已保存在此设备上的文档。",
+  "offline.missingDocument":
+    "此设备没有可用的文档副本，请从下方选择已缓存的文档。",
   "offline.search": "搜索已缓存的文档",
   "offline.loading": "正在读取已缓存的文档…",
   "offline.noResults": "没有匹配的文档。",
@@ -3530,14 +3613,17 @@ export const zh = {
   "admin.defaultLocale": "默认语言",
   "admin.siteLogo": "系统 Logo",
   "admin.siteLogoChoose": "选择图片",
-  "admin.siteLogoHint": "支持 PNG、JPEG、WebP，最大 5 MB，用于网站导航、登录页和浏览器图标。文档标签页沿用文档图标。",
+  "admin.siteLogoHint":
+    "支持 PNG、JPEG、WebP，最大 5 MB，用于网站导航、登录页和浏览器图标。文档标签页沿用文档图标。",
   "admin.siteLogoReset": "恢复默认图标",
   "admin.siteLogoSaved": "Logo 已保存",
   "admin.siteLogoSaving": "正在保存…",
   "admin.siteLogoReadFailed": "无法读取图片，请重新选择。",
   "admin.siteLogoTooLarge": "Logo 图片不能超过 5 MB。",
-  "admin.siteLogoInvalidImage": "请选择有效的非动画 PNG、JPEG 或 WebP 图片，像素不超过 1600 万。",
-  "admin.siteLogoInvalidConfig": "已存 Logo 配置损坏或版本不受支持，原始数据已保留，需检查处理。",
+  "admin.siteLogoInvalidImage":
+    "请选择有效的非动画 PNG、JPEG 或 WebP 图片，像素不超过 1600 万。",
+  "admin.siteLogoInvalidConfig":
+    "已存 Logo 配置损坏或版本不受支持，原始数据已保留，需检查处理。",
   "admin.siteLogoConflict": "站点设置已更新，请刷新后重试。",
   "admin.defaultLocaleHint": "未单独选择语言的用户及访客使用此语言。",
   "admin.defaultTimezone": "默认时区",
@@ -3546,13 +3632,15 @@ export const zh = {
   "admin.release.heading": "软件版本",
   "admin.release.installed": "当前版本",
   "admin.release.automatic": "自动检查更新",
-  "admin.release.disclosure": "每小时向官方插件商店发送当前版本和随机部署标识，用于检查更新和统计在线部署。",
+  "admin.release.disclosure":
+    "每小时向官方插件商店发送当前版本和随机部署标识，用于检查更新和统计在线部署。",
   "admin.release.waiting": "等待下一次检查",
   "admin.release.disabled": "已关闭版本检查",
   "admin.release.unavailable": "暂时无法从官方插件商店获取版本信息。",
   "admin.release.current": "暂无更新的正式版",
   "admin.release.update": "新版本 {version} 可用",
-  "admin.release.composeHelp": "请先阅读发布说明并备份。将现有 Compose 文件中 doca 服务的镜像改为下方标签，再在原部署目录执行命令。",
+  "admin.release.composeHelp":
+    "请先阅读发布说明并备份。将现有 Compose 文件中 doca 服务的镜像改为下方标签，再在原部署目录执行命令。",
   "admin.release.copyCommand": "复制命令",
   "admin.release.notes": "发布说明",
   "admin.release.loadFailed": "无法读取版本检查设置。",
@@ -3572,7 +3660,8 @@ export const zh = {
   "admin.documentViewDeleted": "已删除",
   "admin.documentViewStatus": "全部状态",
   "admin.documentViewRecover": "恢复到回收站",
-  "admin.documentViewConfirm": "将「{title}」及同批删除的子文档恢复到回收站？有管理权限的用户可再将其还原。",
+  "admin.documentViewConfirm":
+    "将「{title}」及同批删除的子文档恢复到回收站？有管理权限的用户可再将其还原。",
   "admin.documentViewChanged": "资源状态已变化，请刷新后重试。",
   "admin.documentViewParent": "请先将上级文档或知识库恢复到回收站。",
   "admin.documentView": "资源查看",
@@ -3695,8 +3784,7 @@ export const zh = {
   "comment.deleted": "评论已删除",
   "comment.image": "评论图片",
   "comment.body": "评论内容",
-  "comment.placeholder":
-    "输入评论，@ 提及用户。Enter 发送，Shift+Enter 换行",
+  "comment.placeholder": "输入评论，@ 提及用户。Enter 发送，Shift+Enter 换行",
   "comment.react": "添加表情回应",
   "comment.moreEmoji": "更多表情",
   "comment.reactionFailed": "表情回应失败，请重试",
@@ -4071,10 +4159,12 @@ export const zh = {
   "aiAdmin.modelEnabled": "{name}启用状态",
   "aiAdmin.cap.rerank": "重排",
   "aiAdmin.testRerankPassed": "重排模型连接测试通过",
-  "aiAdmin.rerankHint": "通过 POST /rerank 调用。在搜索设置中选用此模型后才会重排。",
+  "aiAdmin.rerankHint":
+    "通过 POST /rerank 调用。在搜索设置中选用此模型后才会重排。",
   "aiAdmin.rerankInvalid": "请选择已启用且接口兼容的重排模型。",
   "aiAdmin.testRerankFailed": "重排连接测试失败，请检查服务地址、模型和密钥。",
-  "aiAdmin.rerankInUse": "修改已选的重排模型或服务地址前，请先在搜索设置中关闭重排。",
+  "aiAdmin.rerankInUse":
+    "修改已选的重排模型或服务地址前，请先在搜索设置中关闭重排。",
   "aiAdmin.cap.embedding": "向量模型",
   "aiAdmin.cap.tools": "工具调用",
   "aiAdmin.cap.vision": "图片理解",

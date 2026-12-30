@@ -100,7 +100,24 @@ Doca는 데이터베이스만으로도 시작하고 키워드를 검색할 수 �
 
 1. **서비스 자격 증명**에서 정확한 HTTP(S) 출처를 `search.allowedOrigins`에 추가하고 서비스 키를 `search.apiKey`에 저장하세요. URL에서 경로, 자격 증명, 쿼리와 프래그먼트를 제외하세요.
 2. **검색**에서 `endpoint`를 같은 출처로 지정하고 전용 `indexName`을 설정한 후 검색을 켜세요. 키에 색인 관리와 교체, 작업 조회 권한을 부여하세요. Doca는 별도 임시 색인을 만들어 `userProvided`, `distinct`, `hybrid`, `/similar`를 검사한 뒤 삭제합니다.
-3. 기능 검사 결과와 색인 진행 상황을 확인하세요. 의미 검색을 사용하려면 업그레이드 후 임베딩 모델을 다시 선택하고 벡터 동기화가 끝날 때까지 기다리세요. 재정렬, 본문 검색 또는 요약을 켜기 전에 [검색 API](api.ko.md)에서 어떤 검색어와 조각이 외부로 전송되는지 확인하세요.
+3. 기능 검사 결과와 색인 진행 상황을 확인하세요. 의미 검색을 사용하려면 현재 사용 중인 임베딩 모델을 확인하고 벡터 동기화가 끝날 때까지 기다리세요. 재정렬, 본문 검색 또는 요약을 켜기 전에 [검색 API](api.ko.md)에서 어떤 검색어와 조각이 외부로 전송되는지 확인하세요.
+
+## Doca AI Hub
+
+Doca AI Hub가 포함된 동일 버전의 서버와 웹 클라이언트를 사용하세요. 업그레이드 전에 데이터베이스, 파일, 설정, 원본 `DOCA_CREDENTIAL_MASTER_KEY`와 검색 인덱스를 함께 백업하세요. Meilisearch, Infinity와 모델 게이트웨이는 Doca에 포함하지 않고 외부 서비스로 유지합니다.
+
+AI Hub는 Connection → Models를 사용합니다. 연결의 정규화된 origin, base path와 protocol은 생성 후 변경할 수 없으며 하나의 연결에 여러 모델을 등록할 수 있습니다. 6개 슬롯은 대화, 검색 요약, 이미지 인식, 이미지 생성, 임베딩과 재정렬입니다. 이미지 생성은 generate/reference/edit 작업별 재정의를 제공하고 키는 연결 단위 CAS로 교체합니다. 새 키를 검사한 뒤 원자적으로 교체하며 임베딩 인덱스는 재구축하지 않습니다.
+
+`DOCA_AI_HUB_ALLOWED_ORIGINS`는 선택 사항입니다. 설정하지 않으면 관리자가 공개 HTTPS, `127.0.0.1`, `::1`, 루프백으로만 해석되는 `localhost`, RFC1918 주소를 추가할 수 있습니다. 설정하면 정규화된 origin이 allowlist와 일치해야 합니다. 항상 모든 DNS A/AAAA를 확인하고 IP를 고정하며 클라우드 메타데이터/link-local, IPv4-mapped IPv6, 자격 증명, 쿼리, 프래그먼트, 경로 탐색, 리디렉션, 비공개 관리 경로를 거부합니다.
+
+```dotenv
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+1. **관리자 → AI → Doca AI Hub**에서 연결을 추가하고 protocol을 검사해 모델 ID를 가져옵니다. 각 능력을 테스트하고 전송 대상, 데이터와 비용을 확인한 후 할당하세요.
+2. 기존 `account_settings(ai)`는 읽기 전용 fallback입니다. 비식별 미리보기 후 명시적으로 가져오며 receipt별 rollback이 가능합니다. 사용량, 감사, 세션과 인덱스는 삭제하지 않습니다.
+3. embedding fingerprint 변경은 staged rebuild 확인이 필요합니다. `ambiguous`이면 두 인덱스를 유지하고 키워드 검색과 원래 Meilisearch 작업 기록을 사용하세요.
 
 ## 서버 버전 확인
 
@@ -119,11 +136,11 @@ Doca 서버는 공식 플러그인 스토어에 `POST https://store.smartdoca.cc
 
 JSON 요청 본문에는 다음 세 필드만 들어갑니다. 스토어는 연결의 출발지 IP 주소도 볼 수 있습니다.
 
-| 필드 | 전송 값 |
-| --- | --- |
-| `protocolVersion` | 버전 확인 프로토콜의 버전을 나타내는 정수 `1`. |
-| `currentVersion` | 현재 실행 중인 Doca 서버의 버전. 예를 들어 `0.3.4`. |
-| `deploymentId` | 무작위로 생성되어 사이트 데이터베이스에 저장되는 UUID v4. 같은 데이터베이스를 공유하는 복제본은 재시작 후에도 같은 ID를 사용합니다. |
+| 필드              | 전송 값                                                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `protocolVersion` | 버전 확인 프로토콜의 버전을 나타내는 정수 `1`.                                                                                      |
+| `currentVersion`  | 현재 실행 중인 Doca 서버의 버전. 예를 들어 `0.3.4`.                                                                                 |
+| `deploymentId`    | 무작위로 생성되어 사이트 데이터베이스에 저장되는 UUID v4. 같은 데이터베이스를 공유하는 복제본은 재시작 후에도 같은 ID를 사용합니다. |
 
 스토어는 배포 ID로 중복 보고를 제거합니다. 마지막으로 보고가 성공한 시점부터 3시간이 지나면 온라인 집계에서 제외됩니다. [버전 확인 프로토콜](doca-release-check-protocol.md)
 
