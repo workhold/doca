@@ -532,7 +532,10 @@ export async function rotateUnifiedConnectionKey(
       const slots = (capabilities as UnifiedSlot[]).filter(
         (slot) => slot !== "image_generation",
       );
-      if (!slots.length) continue;
+      // Image generation has a separate provider contract and is not covered
+      // by the capability probe yet. Never rotate a credential for a model
+      // that has no probeable capability.
+      if (!slots.length) fail(502, "ai_hub_credential_probe_failed");
       let model: AIModel;
       try {
         model = await unifiedRuntimeModel(db, row.id);
