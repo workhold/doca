@@ -4,6 +4,7 @@ import { createApp } from "@server/app/create-app.js";
 import { createUser } from "@core/modules/identity/passwords.js";
 import type { DB } from "@db/index.js";
 import { openTestDatabase } from "./database.js";
+import { rotateUnifiedConnectionKey } from "@core/modules/ai/hub-unification.js";
 
 const origin = "http://localhost:39146";
 const upstream = "http://127.0.0.1:39147";
@@ -14,7 +15,7 @@ let cookie: string;
 
 function request(
   path: string,
-  method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" = "GET",
   payload?: unknown,
 ) {
   return (app.inject as any)({
@@ -83,6 +84,26 @@ it("stores a connection credential without exposing it and enforces model capabi
   );
   expect(model.statusCode, model.body).toBe(200);
   expect(model.body).not.toContain(secret);
+  const modelId = model.json().id;
+  const updated = await request(`/unified/models/${modelId}`, "PATCH", {
+    revision: 1,
+    alias: "BGE Small Updated",
+    contextLimit: 4096,
+    memberSelectable: true,
+  });
+  expect(updated.statusCode, updated.body).toBe(200);
+  expect(updated.json()).toMatchObject({
+    alias: "BGE Small Updated",
+    contextLimit: 4096,
+    memberSelectable: true,
+    revision: 2,
+    enabled: false,
+  });
+  const stale = await request(`/unified/models/${modelId}`, "PATCH", {
+    revision: 1,
+    alias: "stale",
+  });
+  expect(stale.statusCode).toBe(409);
   const denied = await request(
     `/unified/connections/${connectionId}/models`,
     "POST",
@@ -125,6 +146,57 @@ it("stores a connection credential without exposing it and enforces model capabi
   });
 });
 
+it("rotates credentials through declared capability probes instead of requiring /models", async () => {
+  const connection = await request("/unified/connections", "POST", {
+    name: "Probe rotation",
+    source: "direct",
+    providerFamily: "compatible",
+    protocol: "anthropic",
+    origin: upstream,
+    basePath: "/v1",
+    credential: secret,
+  });
+  const connectionId = connection.json().id;
+  const model = await request(
+    `/unified/connections/${connectionId}/models`,
+    "POST",
+    {
+      upstreamModel: "claude",
+      alias: "Claude",
+      capabilities: ["chat", "vision", "search_summary"],
+    },
+  );
+  const modelId = model.json().id;
+  await db
+    .updateTable("ai_hub_models")
+    .set({ enabled: 1 })
+    .where("id", "=", modelId)
+    .execute();
+  const probed: string[] = [];
+  const rotated = await rotateUnifiedConnectionKey(
+    db,
+    (await db.selectFrom("users").select("id").executeTakeFirstOrThrow()).id,
+    connectionId,
+    "rotated-secret",
+    1,
+    async (_runtimeModel, slot) => {
+      probed.push(slot);
+      return true;
+    },
+  );
+  expect(probed).toEqual(["chat", "vision", "search_summary"]);
+  expect(rotated).toMatchObject({ id: connectionId, revision: 2 });
+  expect(
+    (
+      await db
+        .selectFrom("ai_hub_connections")
+        .select("credential_ref")
+        .where("id", "=", connectionId)
+        .executeTakeFirstOrThrow()
+    ).credential_ref,
+  ).toBeTruthy();
+});
+
 it("uses writable model bindings for all six slots and rejects stale revisions", async () => {
   const connection = await request("/unified/connections", "POST", {
     name: "Local",
@@ -146,12 +218,24 @@ it("uses writable model bindings for all six slots and rejects stale revisions",
     },
   );
   const modelId = model.json().id;
+  expect(model.json().enabled).toBe(false);
   const bound = await request("/unified/slots/image_generation", "PUT", {
     modelId,
     revision: 0,
     confirmExternal: true,
   });
-  expect(bound.statusCode, bound.body).toBe(200);
+  expect(bound.statusCode).toBe(404);
+  await db
+    .updateTable("ai_hub_models")
+    .set({ enabled: 1 })
+    .where("id", "=", modelId)
+    .execute();
+  const verified = await request("/unified/slots/image_generation", "PUT", {
+    modelId,
+    revision: 0,
+    confirmExternal: true,
+  });
+  expect(verified.statusCode, verified.body).toBe(200);
   const stale = await request("/unified/slots/image_generation", "PUT", {
     modelId,
     revision: 0,
@@ -239,6 +323,10 @@ it("generates a redacted legacy preview and performs idempotent encrypted import
     .execute();
   expect(credentials).toHaveLength(1);
   expect(JSON.stringify(credentials)).not.toContain(secret);
+  expect(
+    (await db.selectFrom("ai_hub_models").select("enabled").executeTakeFirst())
+      ?.enabled,
+  ).toBe(0);
 });
 
 it("protects referenced connections from archive and permits archive after unbinding", async () => {
@@ -262,6 +350,11 @@ it("protects referenced connections from archive and permits archive after unbin
     },
   );
   const modelId = model.json().id;
+  await db
+    .updateTable("ai_hub_models")
+    .set({ enabled: 1 })
+    .where("id", "=", modelId)
+    .execute();
   await request("/unified/slots/chat", "PUT", {
     modelId,
     revision: 0,

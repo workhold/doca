@@ -83,6 +83,23 @@ export const modelInput = z
   .strict();
 export type ModelInput = z.infer<typeof modelInput>;
 
+export const modelPatch = z
+  .object({
+    revision: z.number().int().min(1).max(2147483646),
+    alias: z.string().trim().min(1).max(120).optional(),
+    contextLimit: z.number().int().min(1000).max(10000000).optional(),
+    maxOutput: z.number().int().min(32).max(1000000).optional(),
+    inputRate: rate.optional(),
+    outputRate: rate.optional(),
+    imageRate: rate.optional(),
+    pdfEnabled: z.boolean().optional(),
+    memberSelectable: z.boolean().optional(),
+  })
+  .strict()
+  .refine(({ revision: _, ...values }) => Object.keys(values).length > 0, {
+    message: "ai_hub_empty_model_patch",
+  });
+
 export const serviceInput = z
   .object({
     kind: z.enum(["web_search", "web_fetch"]),
@@ -493,6 +510,60 @@ export async function addUnifiedModel(
       capabilities: input.capabilities,
     });
     return redactModel(row);
+  });
+}
+
+export async function updateUnifiedModel(
+  db: DB,
+  actor: string,
+  id: string,
+  input: z.infer<typeof modelPatch>,
+) {
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const row = await readModel(tx, id);
+    if (row.revision !== input.revision) fail(409, "ai_hub_revision_conflict");
+    if (row.archived_at) fail(409, "ai_hub_model_unavailable");
+    const nextRevision = row.revision + 1;
+    const now = new Date().toISOString();
+    const changed = await tx
+      .updateTable("ai_hub_models")
+      .set({
+        ...(input.alias === undefined ? {} : { alias: input.alias }),
+        ...(input.contextLimit === undefined
+          ? {}
+          : { context_limit: input.contextLimit }),
+        ...(input.maxOutput === undefined
+          ? {}
+          : { max_output: input.maxOutput }),
+        ...(input.inputRate === undefined
+          ? {}
+          : { input_rate: input.inputRate }),
+        ...(input.outputRate === undefined
+          ? {}
+          : { output_rate: input.outputRate }),
+        ...(input.imageRate === undefined
+          ? {}
+          : { image_rate: input.imageRate }),
+        ...(input.pdfEnabled === undefined
+          ? {}
+          : { pdf_enabled: input.pdfEnabled ? 1 : 0 }),
+        ...(input.memberSelectable === undefined
+          ? {}
+          : { member_selectable: input.memberSelectable ? 1 : 0 }),
+        revision: nextRevision,
+        updated_at: now,
+      })
+      .where("id", "=", id)
+      .where("revision", "=", input.revision)
+      .executeTakeFirst();
+    if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+    const updated = await readModel(tx, id);
+    await securityAudit(tx, actor, null, "ai.hub_model_updated", {
+      id,
+      revision: nextRevision,
+    });
+    return redactModel(updated);
   });
 }
 

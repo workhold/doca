@@ -13,12 +13,14 @@ import {
   importLegacyHub,
   listUnifiedHub,
   modelInput,
+  modelPatch,
   policyInput,
   previewLegacyHubImport,
   rotateUnifiedConnectionKey,
   serviceInput,
   unifiedRuntimeModel,
   markUnifiedModelVerified,
+  updateUnifiedModel,
   unifiedSlot,
   unifiedSlots,
 } from "@core/modules/ai/hub-unification.js";
@@ -160,6 +162,20 @@ export function registerUnifiedAIHub(
         ok: true,
         dimensions: (result as any).dimensions ?? null,
       };
+    },
+  );
+  api.patch<{ Params: { id: string } }>(
+    path + "/models/:id",
+    { bodyLimit: 16 * 1024 },
+    async (req, reply) => {
+      const actor = admin(req);
+      noStore(reply);
+      return updateUnifiedModel(
+        db,
+        actor.id,
+        parse(id, req.params.id),
+        parse(modelPatch, req.body),
+      );
     },
   );
   api.delete<{ Params: { id: string } }>(

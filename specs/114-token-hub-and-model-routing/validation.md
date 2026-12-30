@@ -14,8 +14,9 @@ was performed.
 
 - `pnpm typecheck` and `pnpm build` completed successfully.
 - The AI Hub focused regression suite covered the unified routes, schema,
-  gateway security, discovery, probes, slot binding, legacy preview/import and
-  CAS behavior. The latest follow-up run passed 22 tests across
+  gateway security, discovery, probes, slot binding, legacy preview/import,
+  model metadata PATCH and CAS behavior. The latest follow-up run passed 22
+  tests across
   `ai-hub-unified`, `ai-hub` and `ai-hub-gateway` after the unverified-model and
   rotation-probe fixes.
 - The image regression suites passed 148 tests when run with a 30-second hook
@@ -44,9 +45,8 @@ was performed.
   deprecation response. Until then, `ai_hub_catalog` cannot be described as
   exclusively read-only at the HTTP boundary.
 - The new model create and legacy import paths create unverified candidates.
-  Only a successful capability probe can enable a model for slot binding.
-  The model metadata edit CAS route and the full legacy runtime cutover remain
-  outside this PR 1 completion record.
+  Only a successful capability probe can enable a model for slot binding. The
+  full legacy runtime cutover remains outside this PR 1 completion record.
 
 ## PR 1 approved scope and pending evidence
 
