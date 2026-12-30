@@ -1,0 +1,9 @@
+# Pending release
+
+Doca AI Hub unifies administrator-managed AI connections, models, six capability slots, web services and conversation defaults. Use **Admin → AI → Doca AI Hub** to add a direct provider or standard external gateway, detect its protocol, discover model IDs and test each capability before assigning it. A connection may contain multiple models. Connection origin, base path and protocol are immutable, while key rotation is connection-level CAS and does not rebuild embedding indexes.
+
+The six slots are main chat, search summary, image recognition, image generation, embedding and reranking. Image generation preserves separate generate, reference and edit overrides. The search summary slot falls back to main chat when unbound. The offline models.dev catalog is advisory and only an explicit refresh contacts it. Discovery and capability tests can send data to the selected endpoint and may incur charges, so review destination and externalization before confirming.
+
+Legacy `account_settings(ai)` remains a read-only fallback. The Hub presents a redacted preview and requires explicit, idempotent import. A receipt-scoped rollback clears only the imported Hub bindings and preserves the legacy JSON, usage, audit, sessions and indexes.
+
+The [database upgrade](../database-schema-evolution.md#doca-ai-hub) adds five additive AI Hub tables within the existing generation on SQLite and PostgreSQL 17/18. `ai_hub_models` is the writable Connection → Models source of truth. `ai_hub_catalog` remains a read-only models.dev snapshot and historical transition table. Startup preserves existing vendor keys and vectors. Back up the database, files, configuration, original credential master key and indexes together. See the [deployment instructions](../deployment.md#doca-ai-hub) for optional enterprise origin restrictions and mandatory SSRF/DNS pin protections.

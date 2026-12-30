@@ -109,11 +109,30 @@ SQLite, uploaded files, and the AI database are stored in the `doca_data` volume
 ## Optional Meilisearch service
 
 Doca can start and search by keyword using its database alone. For passage retrieval, install [Meilisearch](https://github.com/meilisearch/meilisearch/releases) separately on a private network reachable from the Doca server or container. Doca checks for version 1.10 or later and tests features at runtime. Local tests used 1.59.0.
-External model gateways follow the same boundary. They are independent upstream services configured by an administrator. The official Compose files and deployment bundle do not install, start or manage a gateway process.
 
 1. In **Service credentials**, add the exact HTTP(S) origin to `search.allowedOrigins` and save the service key in `search.apiKey`. Omit paths, credentials, queries and fragments from the URL.
 2. In **Search**, set `endpoint` to that origin and choose a dedicated `indexName` before enabling search. Allow index management, swaps and task reads. Doca creates and deletes a temporary index to test `userProvided`, `distinct`, `hybrid` and `/similar`.
-3. Check capabilities and indexing progress. For semantic search, select an embedding model again after upgrading and wait for vectors to sync. Check the [search API](api.md) for which queries and passages leave the server before enabling reranking, retrieval or summaries.
+3. Check capabilities and indexing progress. For semantic search, check the active embedding model and wait for vectors to sync. Check the [search API](api.md) for which queries and passages leave the server before enabling reranking, retrieval or summaries.
+
+## Doca AI Hub
+
+Use matching server and Web builds that include Doca AI Hub. Back up the database, files, configuration, original `DOCA_CREDENTIAL_MASTER_KEY` and search indexes together before upgrading. Meilisearch, Infinity and model gateways remain independent services and are never bundled into the Doca container.
+
+Doca AI Hub uses a Connection → Models model. A connection has an immutable canonical origin, base path and protocol. One connection may contain several models. The six capability slots are main chat, search summary, image recognition, image generation, embedding and reranking. Image generation retains separate generate, reference and edit overrides. Key rotation is connection-level CAS. The replacement key is probed before the atomic update and does not rebuild embedding indexes.
+
+`DOCA_AI_HUB_ALLOWED_ORIGINS` is optional. When it is unset, an administrator may add public HTTPS endpoints, loopback addresses (`127.0.0.1`, `::1`, or `localhost` resolving only to loopback) and RFC1918 LAN endpoints for Ollama, Infinity or a private gateway. When it is set, the endpoint origin must match the configured canonical allowlist. Both modes resolve every DNS A/AAAA answer and pin the checked address for the request. The Hub always rejects cloud metadata and link-local addresses, IPv4-mapped IPv6 bypasses, credentials, query strings, fragments, path traversal, redirects and private management paths.
+
+```dotenv
+# Optional enterprise restriction
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+A gateway may use a standard `/v1` or `/api/v1` base path, or an explicitly approved reverse-proxy prefix. Enter the base path separately in the Hub. For native Linux, add these variables to `/etc/doca/doca.env`. For Compose, pass them explicitly in a small override and validate with `docker compose config --quiet`; model keys stay in the Hub and never in example files.
+
+1. Open **Admin → AI → Doca AI Hub**. Add a direct provider or standard gateway, detect the protocol, discover model IDs, add models in batches if needed and test each capability before assigning it. Review the destination, data sent and possible charges before confirming an assignment.
+2. The old `account_settings(ai)` configuration is read-only fallback data. The Hub shows a redacted preview before an administrator explicitly imports selected records. Imports are idempotent and can be rolled back by receipt without deleting usage, audit, sessions or indexes.
+3. Changing an embedding fingerprint requires explicit approval for a staged rebuild. If the status is **Switch unconfirmed** (`ambiguous`), retain both indexes, use keyword search and recover the original Meilisearch task history. Do not repeat a swap manually. Confirm **Delete previous index** only after the new semantic results and backups are verified. See [recovery details](ai-runtime-contract.md#embedding-replacement-and-recovery).
 
 ## Server release checks
 
@@ -132,11 +151,11 @@ The Doca server sends `POST https://store.smartdoca.cc/api/v1/doca/releases/chec
 
 The JSON request body contains only the three fields below. The store can also see the connection's source IP address.
 
-| Field | Value sent |
-| --- | --- |
-| `protocolVersion` | The integer `1`, identifying the check protocol version. |
-| `currentVersion` | The running Doca server version, such as `0.3.4`. |
-| `deploymentId` | A random UUID v4 saved in the site database. Replicas sharing that database reuse the same ID across restarts. |
+| Field             | Value sent                                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `protocolVersion` | The integer `1`, identifying the check protocol version.                                                       |
+| `currentVersion`  | The running Doca server version, such as `0.3.4`.                                                              |
+| `deploymentId`    | A random UUID v4 saved in the site database. Replicas sharing that database reuse the same ID across restarts. |
 
 The store deduplicates reports by deployment ID. A deployment drops out of the online count three hours after its last successful report. [Release check protocol](doca-release-check-protocol.md)
 

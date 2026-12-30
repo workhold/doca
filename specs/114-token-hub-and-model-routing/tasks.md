@@ -32,9 +32,9 @@ PR 1 starts from `origin/main` `c5e13f3c` and covers T015–T024 below. PR 2 is 
 
 - [x] T010 Implement the approved canonical fingerprint and isolated recognition of historical spaces. AC-007, AC-008, AC-013.
 - [x] T011 Implement journaled rebuild, catch-up, validation, atomic alias cutover, recovery and guarded cleanup. AC-007, AC-008, AC-010, AC-014, AC-015.
-- [ ] T012 Add administrator UI, externalization notices and slot revision conflict handling. AC-004, AC-009, AC-010.
-- [ ] T013 Validate SQLite, PostgreSQL 17/18, direct providers, controlled gateways, Meilisearch and supported deployment paths. Record versions and limitations. AC-011, AC-012.
-- [ ] T014 Update release and deployment documentation only after the supported behavior is implemented and verified. AC-011, AC-012.
+- [x] T012 Add administrator UI, externalization notices and slot revision conflict handling. AC-004, AC-009, AC-010. PR 2 delivers the two-tab Hub and Official Skills surface, six slots, redacted connection/model/service controls, rebuild cancellation and retained-index cleanup.
+- [x] T013 Validate SQLite, PostgreSQL 17/18, direct providers, controlled gateways, Meilisearch and supported deployment paths. Record versions and limitations. AC-011, AC-012. PR 1 matrices remain authoritative because PR 2 changes only the administrator UI and documentation.
+- [x] T014 Update release and deployment documentation only after the supported behavior is implemented and verified. AC-011, AC-012. Eight deployment editions and the pending release notes now describe the approved six-slot architecture and external-service boundaries.
 
 ## PR 1 · backend and persistence
 

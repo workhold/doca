@@ -288,3 +288,70 @@ The embedding upstream was a controlled HTTP transport with synthetic vectors. T
 - `pnpm check` passed with Node 24.22.3, pnpm 11.25.0 and WeasyPrint 70.0. The main suite passed 4,272 and skipped 20. DSH passed 337 and skipped five HTTP contract tests. An additional `pnpm typecheck` on the final source passed.
 - `pnpm exec vitest run tests/ai-hub*.test.ts tests/embedding-rebuild-guards.test.ts tests/meilisearch-embedding*.test.ts tests/search-embeddings.test.ts tests/search-chunk-sync.test.ts tests/knowledge-similar.test.ts tests/schema-reconciliation*.test.ts --maxWorkers=1` used `TEST_DOCA_CHUNK_MEILI` and `DOCA_TEST_MEILISEARCH_URL` for the isolated engine. SQLite passed 115 and skipped three PostgreSQL-only tests. With `DOCA_TEST_POSTGRES`, PostgreSQL 17 and 18 each passed all 118. The targeted results overlap the main suite.
 - `pnpm sdd:check`, `pnpm docs:check`, `pnpm test:sdd` (13), `pnpm test:docs` (6), `pnpm docs:build` (874 editions) and whitespace checks passed.
+
+## PR 2 administrator UI verification
+
+This section records the two-tab administrator cutover on branch
+`codex/114-ai-hub-pr2`, based on `440375142d390cada6913544719da5ef55e3ffee` and
+PR 1 merge `440375142d390cada6913544719da5ef55e3ffee`. The worktree has not
+been pushed, deployed or released. The old write routes remain available for
+PR 3 and no database or deployment structure changed here.
+
+### Implemented behavior
+
+- `AIAdmin` now renders exactly two `SettingsTabs` entries. The default is
+  `Doca AI Hub` and the second entry is `Official Skills`.
+- The Hub page follows the approved order of legacy preview/import, empty-state
+  connection guidance or six capability slots, Connection → Models, web
+  search/fetch services and conversation defaults.
+- Connection origins, base paths and protocols remain immutable after creation.
+  Rotation uses the existing CAS route. Model creation accepts comma-separated
+  candidates and probes each candidate before it becomes eligible. Model,
+  connection and service archive actions use revision-checked confirmation
+  routes.
+- Embedding rebuild operations are listed and polled while active. The UI
+  exposes cancellation, retained-index cleanup only after a confirmed swap and
+  an ambiguous-state warning without attempting a blind retry.
+- The UI only renders redacted credential state and maps upstream failures to a
+  bounded local message set. It never renders credential references, keys or
+  upstream response bodies.
+- All eight locale catalogs contain the Hub and Official Skills keys. The
+  deployment and pending-release documents describe six slots, Connection →
+  Models, connection-level CAS rotation, five additive tables, optional
+  `DOCA_AI_HUB_ALLOWED_ORIGINS`, DNS/IP pinning and external service boundaries.
+
+### Commands and results
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| `pnpm typecheck` | passed | `artifacts/verification/114-ai-hub-unification/pr2/typecheck.log` |
+| `pnpm build` | passed | `artifacts/verification/114-ai-hub-unification/pr2/build.log` |
+| `pnpm exec vitest run tests/ai-hub-admin-contract.test.ts tests/i18n.test.ts --maxWorkers=1` | 38/38 passed | `artifacts/verification/114-ai-hub-unification/pr2/ui-tests.log` |
+| `pnpm sdd:check` | passed | `artifacts/verification/114-ai-hub-unification/pr2/sdd.log` |
+| `pnpm docs:check` | passed | `artifacts/verification/114-ai-hub-unification/pr2/sdd.log` |
+| `pnpm docs:build` | passed | `artifacts/verification/114-ai-hub-unification/pr2/sdd.log` |
+| `git diff --check` | passed | local verification |
+
+The contract suite covers the two-tab IA, all six slots, unified API paths,
+revision fields, redaction guards, all eight locales, dark-mode rules and
+narrow-layout rules. The browser run used an isolated mock API and Chrome with
+synthetic administrator data. It verified the empty state, add-connection
+Dialog, two tabs, dark mode, non-empty six-slot state and a 390px viewport.
+Screenshots are retained under
+`artifacts/verification/114-ai-hub-unification/pr2/`. The browser run did not
+contact a real upstream, use a real credential or mutate a deployment.
+
+PR 1's SQLite and PostgreSQL 17/18 schema, gateway and security matrices remain
+the authoritative backend evidence for this UI-only batch. No new database
+matrix was needed because PR 2 did not change persistence. The four official
+path checks remain read-only deployment validation from the preceding batch.
+
+### Limitations
+
+- This batch does not switch every runtime caller to the new tables. The old
+  write routes and legacy runtime fallback remain until PR 3.
+- The mock browser run does not prove a real vendor response, real Meilisearch,
+  signed mobile binaries or a production deployment.
+- The current UI displays a CAS conflict with a localized refresh instruction.
+  It does not automatically replay a stale write or reuse externalization
+  consent.

@@ -107,11 +107,30 @@ SQLite、上传文件和 AI 数据库保存在 `doca_data` 卷。首次启动时
 ## 可选的 Meilisearch 服务
 
 Doca 可以仅依靠数据库启动并进行关键词搜索。如需片段检索，请在 Doca 服务器或容器可访问的内网中单独安装[官方发布的 Meilisearch](https://github.com/meilisearch/meilisearch/releases)。Doca 要求版本至少为 1.10，并在运行时检测实际能力。本地测试使用 1.59.0。
-外部模型网关遵循相同边界。它们是由管理员配置的独立上游服务，官方 Compose 文件和部署包不会安装、启动或管理网关进程。
 
 1. 在「服务凭据」中将准确的 HTTP(S) 来源加入 `search.allowedOrigins`，在 `search.apiKey` 中保存服务密钥。地址中不要包含路径、凭据、查询参数或片段。
 2. 在「搜索与发现」中将 `endpoint` 设为同一来源，设置专用索引名称 `indexName` 后启用搜索。密钥需允许管理和交换索引、读取任务状态。Doca 会创建并删除独立的临时索引，验证 `userProvided`、`distinct`、`hybrid` 和 `/similar`。
-3. 查看能力检测结果和建索引进度。使用语义搜索时，升级后需重新选择向量模型并等待向量同步完成。开启重排、检索或总结前，请先查阅[搜索接口](api.zh-CN.md)，确认哪些查询词和片段会外发。
+3. 查看能力检测结果和建索引进度。使用语义搜索时，请核对当前生效的向量模型并等待向量同步完成。开启重排、检索或总结前，请先查阅[搜索接口](api.zh-CN.md)，确认哪些查询词和片段会外发。
+
+## Doca AI Hub
+
+请使用包含 Doca AI Hub 的配套服务端和 Web 版本。升级前一并备份数据库、文件、配置、原有 `DOCA_CREDENTIAL_MASTER_KEY` 和搜索索引。Meilisearch、Infinity 与模型网关始终独立部署，不会打包进 Doca 容器。
+
+Doca AI Hub 采用 Connection → Models 结构。连接创建后，规范化来源地址、基础路径和协议不可修改，一个连接可以包含多个模型。六个能力槽位是主对话、搜索总结、图片识别、图片生成、向量化和检索重排。图片生成保留 generate、reference、edit 三种操作覆盖。密钥按连接使用 CAS 轮换，新密钥检测通过后才原子替换，不会触发向量索引重建。
+
+`DOCA_AI_HUB_ALLOWED_ORIGINS` 是可选的。未配置时，管理员可以添加公网 HTTPS、本机回环地址（`127.0.0.1`、`::1` 或仅解析到回环的 `localhost`）以及 RFC1918 局域网地址，用于 Ollama、Infinity 或自建网关。配置后，来源地址必须匹配规范化白名单。两种模式都会检查全部 DNS A/AAAA 结果，并为本次请求固定已检查的地址。系统始终拦截云元数据和 link-local 地址、IPv4-mapped IPv6 绕过、URL 凭据、查询参数、片段、路径穿越、重定向和私有管理路径。
+
+```dotenv
+# 可选的企业白名单
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+网关可以使用标准 `/v1` 或 `/api/v1`，也可以使用明确批准的反向代理前缀。基础路径在 Hub 中单独填写。原生 Linux 将变量写入 `/etc/doca/doca.env`。Compose 请用覆盖文件显式传入并执行 `docker compose config --quiet` 检查，模型密钥只在 Hub 中录入，不写入示例文件。
+
+1. 打开「管理中心 → AI 能力 → Doca AI Hub」。添加直连厂商或标准网关，检测协议，获取模型 ID，必要时批量添加模型，并在绑定前逐项检测能力。确认接收方、外发内容和可能的费用。
+2. 旧 `account_settings(ai)` 只作为只读回退。Hub 会先显示脱敏预览，管理员明确选择后才导入。导入幂等，按批次回滚时不会删除用量、审计、会话或索引。
+3. 更换 embedding fingerprint 需要明确确认分阶段重建。若状态为「切换结果待核实」（`ambiguous`），保留两个索引并使用关键词搜索，恢复原 Meilisearch 任务记录，切勿手动重复切换。核对新语义结果和备份后，再确认「清理旧索引」。详见[恢复说明](ai-runtime-contract.md#embedding-replacement-and-recovery)。
 
 ## 服务端版本检查
 
@@ -130,11 +149,11 @@ Doca 服务端向官方插件商店发送 `POST https://store.smartdoca.cc/api/v
 
 JSON 请求体只包含以下三个字段。商店接收请求时也可看到连接来源 IP。
 
-| 字段 | 发送的值 |
-| --- | --- |
-| `protocolVersion` | 固定整数 `1`，表示检查协议版本。 |
-| `currentVersion` | 当前运行的 Doca 服务端版本，例如 `0.3.4`。 |
-| `deploymentId` | 随机生成并保存在站点数据库中的 UUID v4。使用同一数据库的所有副本共用此标识，重启后继续使用。 |
+| 字段              | 发送的值                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `protocolVersion` | 固定整数 `1`，表示检查协议版本。                                                             |
+| `currentVersion`  | 当前运行的 Doca 服务端版本，例如 `0.3.4`。                                                   |
+| `deploymentId`    | 随机生成并保存在站点数据库中的 UUID v4。使用同一数据库的所有副本共用此标识，重启后继续使用。 |
 
 商店按部署标识去重。最后一次成功上报满 3 小时后，该部署退出在线统计。[版本检查协议](doca-release-check-protocol.md)
 

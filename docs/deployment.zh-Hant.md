@@ -98,7 +98,27 @@ Doca 可以只靠資料庫啟動及搜尋關鍵字。如需片段檢索，請在
 
 1. 在「服務憑據」中將確切的 HTTP(S) 來源加入 `search.allowedOrigins`，在 `search.apiKey` 中儲存服務金鑰。網址不得包含路徑、憑證、查詢參數或片段。
 2. 在「搜尋與發現」中將 `endpoint` 設為相同來源，設定專用索引名稱 `indexName` 後啟用搜尋。金鑰須允許管理和交換索引、讀取工作狀態。Doca 會建立並刪除獨立的暫存索引，驗證 `userProvided`、`distinct`、`hybrid` 和 `/similar`。
-3. 查看能力檢測結果和索引建立進度。使用語意搜尋時，升級後須重新選擇向量模型並等待向量同步完成。啟用重新排序、檢索或摘要前，請先查閱[搜尋介面](api.zh-Hant.md)，確認哪些查詢詞和片段會傳送至外部。
+3. 查看能力檢測結果和索引建立進度。使用語意搜尋時，請確認目前生效的向量模型並等待向量同步完成。啟用重新排序、檢索或摘要前，請先查閱[搜尋介面](api.zh-Hant.md)，確認哪些查詢詞和片段會傳送至外部。
+
+## Doca AI Hub
+
+請使用包含 Doca AI Hub 的配套伺服器與 Web 版本。升級前請一併備份資料庫、檔案、設定、原本的 `DOCA_CREDENTIAL_MASTER_KEY` 與搜尋索引。Meilisearch、Infinity 與模型閘道一律獨立部署，不會打包進 Doca 容器。
+
+Doca AI Hub 採用 Connection → Models 結構。連線建立後，規範化來源位址、基礎路徑及協定不可修改，一個連線可包含多個模型。六個能力槽位是主要對話、搜尋摘要、圖片辨識、圖片生成、向量化及檢索重排。圖片生成保留 generate、reference、edit 三種操作覆蓋。金鑰按連線使用 CAS 輪換，新金鑰通過偵測後才原子替換，不會觸發向量索引重建。
+
+`DOCA_AI_HUB_ALLOWED_ORIGINS` 可選。未設定時，管理員可新增公開 HTTPS、回環位址（`127.0.0.1`、`::1` 或只解析到回環的 `localhost`）及 RFC1918 內網位址，供 Ollama、Infinity 或自建閘道使用。設定後，來源位址必須符合規範化白名單。兩種模式都會檢查所有 DNS A/AAAA 結果，並固定本次請求使用的位址。系統始終攔截雲端中繼資料與 link-local 位址、IPv4-mapped IPv6 繞過、URL 憑證、查詢參數、片段、路徑穿越、重新導向及私有管理路徑。
+
+```dotenv
+# 可選的企業白名單
+DOCA_AI_HUB_ALLOWED_ORIGINS=https://models.example.org
+DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
+```
+
+閘道可使用標準 `/v1` 或 `/api/v1`，也可使用明確批准的反向代理前綴。基礎路徑在 Hub 中另外填寫。原生 Linux 將變數寫入 `/etc/doca/doca.env`。Compose 請用覆蓋檔明確傳入，並執行 `docker compose config --quiet` 檢查；模型金鑰只在 Hub 中輸入，不要寫入範例檔。
+
+1. 開啟「管理中心 → AI 能力 → Doca AI Hub」。新增直連供應商或標準閘道，偵測協定、取得模型 ID，必要時批次新增模型，並在指派前逐項測試能力。確認接收方、傳送內容及可能費用。
+2. 舊 `account_settings(ai)` 僅作唯讀回退。Hub 先顯示脫敏預覽，管理員明確選擇後才匯入。匯入具冪等性，按批次復原不會刪除用量、稽核、工作階段或索引。
+3. 更換 embedding fingerprint 需要明確確認分階段重建。若狀態為「切換結果待確認」（`ambiguous`），保留兩個索引並使用關鍵字搜尋，恢復原 Meilisearch 工作記錄，切勿手動重複切換。確認新語意結果和備份後，再確認「清理舊索引」。詳見[復原說明](ai-runtime-contract.md#embedding-replacement-and-recovery)。
 
 ## 伺服器版本檢查
 
@@ -117,11 +137,11 @@ Doca 伺服器向官方外掛商店傳送 `POST https://store.smartdoca.cc/api/v
 
 JSON 請求主體僅包含以下三個欄位。商店也能看到連線的來源 IP 位址。
 
-| 欄位 | 傳送的值 |
-| --- | --- |
-| `protocolVersion` | 固定整數 `1`，表示版本檢查協定。 |
-| `currentVersion` | 目前執行中的 Doca 伺服器版本，例如 `0.3.4`。 |
-| `deploymentId` | 隨機產生並儲存在站點資料庫中的 UUID v4。共用該資料庫的副本在重新啟動後仍使用同一識別碼。 |
+| 欄位              | 傳送的值                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `protocolVersion` | 固定整數 `1`，表示版本檢查協定。                                                         |
+| `currentVersion`  | 目前執行中的 Doca 伺服器版本，例如 `0.3.4`。                                             |
+| `deploymentId`    | 隨機產生並儲存在站點資料庫中的 UUID v4。共用該資料庫的副本在重新啟動後仍使用同一識別碼。 |
 
 商店按部署識別碼移除重複回報。最後一次成功回報滿 3 小時後，該部署退出線上統計。[版本檢查協定](doca-release-check-protocol.md)
 

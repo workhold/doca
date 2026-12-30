@@ -1,3 +1,4 @@
+import { aiHubCatalogs } from "./ai-hub.js";
 import { browserClipperEn } from "./browser-clipper.js";
 import { desktopEn } from "./desktop.js";
 import { handoverEn } from "./resource-handover.js";
@@ -5,21 +6,26 @@ import { groupsEn } from "./groups.js";
 import { localeMessages } from "../locales.js";
 /** English copy is the source catalog. Every other locale must provide these keys. */
 export const en = {
+  ...aiHubCatalogs.en,
   ...browserClipperEn,
   ...desktopEn,
   ...handoverEn,
   ...groupsEn,
   "settings.phoneExperiments": "Mobile experiments (Beta)",
   "settings.phoneEditor": "New phone editor",
-  "settings.phoneEditorHint": "Open rich text in reading mode and group tools above the keyboard. This device only.",
+  "settings.phoneEditorHint":
+    "Open rich text in reading mode and group tools above the keyboard. This device only.",
   "settings.phoneAI": "AI editing on phones",
-  "settings.phoneAIHint": "Ask about the document and preview rewrites before applying them. This device only.",
-  "settings.phoneStorageError": "Could not save experimental settings on this device.",
+  "settings.phoneAIHint":
+    "Ask about the document and preview rewrites before applying them. This device only.",
+  "settings.phoneStorageError":
+    "Could not save experimental settings on this device.",
   "toolbar.insert": "Insert",
   "toolbar.format": "Text formatting",
   "toolbar.alignment": "Alignment",
   "toolbar.hideKeyboard": "Hide keyboard",
-  "comment.compactHint": "Select text in the document or a table cell, then choose Comment.",
+  "comment.compactHint":
+    "Select text in the document or a table cell, then choose Comment.",
   "phone.done": "Done",
   "phone.askAI": "Ask AI",
   "phone.shorten": "Shorten",
@@ -33,11 +39,13 @@ export const en = {
   "phone.instruction": "Describe your changes",
   "phone.replace": "Replace selection",
   "phone.changed": "Content changed. Select the text again.",
-  "phone.copyOnly": "Only plain text without comments in one paragraph can be replaced in edit mode. You can copy this suggestion.",
+  "phone.copyOnly":
+    "Only plain text without comments in one paragraph can be replaced in edit mode. You can copy this suggestion.",
   "phone.tooLong": "The document is too long. Select a shorter passage.",
   "phone.failed": "No suggestion available. Check AI access or try again.",
   "mcp.executions": "Execution history",
-  "mcp.executionHelp": "MCP tool tasks are separate from conversations. Removing history keeps saved documents, files and security audit facts.",
+  "mcp.executionHelp":
+    "MCP tool tasks are separate from conversations. Removing history keeps saved documents, files and security audit facts.",
   "mcp.executionEmpty": "No executions yet",
   "mcp.executionBack": "Back to executions",
   "mcp.executionView": "View details",
@@ -53,28 +61,36 @@ export const en = {
   "mcp.execution.queued": "Queued",
   "mcp.execution.awaiting_approval": "Awaiting approval",
   "mcp.unattendedConfig": "Optional: unattended Codex authorization",
-  "mcp.unattendedHelp": "The optional configuration preapproves doca_call in this client. Use it only for a service whose selected Doca permissions you intend to allow without individual confirmations.",
+  "mcp.unattendedHelp":
+    "The optional configuration preapproves doca_call in this client. Use it only for a service whose selected Doca permissions you intend to allow without individual confirmations.",
   "mcp.title": "MCP services",
   "mcp.adminTitle": "Company MCP services",
-  "mcp.description": "Connect an external AI to your Doca tools and SKILLs using your own permissions.",
-  "mcp.adminDescription": "Connect company platforms once. Each operation names a target user and uses that user’s current permissions.",
+  "mcp.description":
+    "Connect an external AI to your Doca tools and SKILLs using your own permissions.",
+  "mcp.adminDescription":
+    "Connect company platforms once. Each operation names a target user and uses that user’s current permissions.",
   "mcp.add": "Add MCP service",
   "mcp.copied": "Copied",
   "mcp.copyFailed": "Copy failed. Select the text and copy it manually.",
   "mcp.copy": "Copy",
   "mcp.endpoint": "MCP endpoint",
-  "mcp.environmentHelp": "Set {env} to this service’s token in the environment that launches your AI client.",
-  "mcp.userIdHelp": "Every doca_* operation must include the target userId. Keep it consistent within one context.",
+  "mcp.environmentHelp":
+    "Set {env} to this service’s token in the environment that launches your AI client.",
+  "mcp.userIdHelp":
+    "Every doca_* operation must include the target userId. Keep it consistent within one context.",
   "mcp.aiInstall": "One sentence for your AI",
   "mcp.codexCommand": "Codex install command",
   "mcp.codexConfig": "Codex config.toml",
   "mcp.handshake": "HTTP handshake",
   "mcp.httpExample": "Discover tools over HTTP",
   "mcp.clientDocs": "Official Codex MCP instructions",
-  "mcp.installPrompt": "Install a Streamable HTTP MCP named {name} at {endpoint}, read its Bearer token from {env}, run `{command}`, then verify the handshake and list the available tools and SKILLs.",
-  "mcp.adminInstall": "This is a company service: explicitly supply the target userId on every doca_* operation.",
+  "mcp.installPrompt":
+    "Install a Streamable HTTP MCP named {name} at {endpoint}, read its Bearer token from {env}, run `{command}`, then verify the handshake and list the available tools and SKILLs.",
+  "mcp.adminInstall":
+    "This is a company service: explicitly supply the target userId on every doca_* operation.",
   "mcp.enablePersonal": "Enable personal MCP",
-  "mcp.enableHelp": "Turning this off immediately disables all your personal MCP services.",
+  "mcp.enableHelp":
+    "Turning this off immediately disables all your personal MCP services.",
   "mcp.loading": "Loading MCP services…",
   "mcp.empty": "No MCP services yet",
   "mcp.emptyHelp": "Create a separate token for each client or integration.",
@@ -89,13 +105,16 @@ export const en = {
   "mcp.rotate": "Reset token",
   "mcp.revoke": "Revoke service",
   "mcp.examples": "Connection examples and AI install prompt",
-  "mcp.grantHelp": "A tool grant allows the service to execute that action directly. Resource permissions and host policies still apply.",
+  "mcp.grantHelp":
+    "A tool grant allows the service to execute that action directly. Resource permissions and host policies still apply.",
   "mcp.name": "Service name",
   "mcp.enableService": "Enable this service",
   "mcp.scope": "Capabilities",
   "mcp.selected": "Selected capabilities",
-  "mcp.allHelp": "Includes current and future standard tools and SKILLs. Choose Selected capabilities for directory browsing, comments, comment notifications, passage retrieval or document outlines.",
-  "mcp.selectedHelp": "Saving keeps only checked capabilities. Unchecked grants are removed and future capabilities require manual selection.",
+  "mcp.allHelp":
+    "Includes current and future standard tools and SKILLs. Choose Selected capabilities for directory browsing, comments, comment notifications, passage retrieval or document outlines.",
+  "mcp.selectedHelp":
+    "Saving keeps only checked capabilities. Unchecked grants are removed and future capabilities require manual selection.",
   "mcp.rag.title": "Passage retrieval and outlines (opt-in)",
   "mcp.rag.rag_retrieve": "Retrieve authorized passages",
   "mcp.rag.document_outline": "Read document outlines",
@@ -104,14 +123,17 @@ export const en = {
   "mcp.review.standard": "Select all current standard capabilities",
   "mcp.review.adminStandard": "Select standard capabilities visible to you",
   "mcp.review.adminBefore": "Administrator’s catalog",
-  "mcp.review.adminHelp": "This list shows only what you can see as an administrator. After switching, the service may lose access to target users’ personal SKILLs.",
-  "mcp.review.presets": "Presets replace the tool and SKILL lists. Adjust them before saving. Joining discussions allows comments and replies that may notify others.",
+  "mcp.review.adminHelp":
+    "This list shows only what you can see as an administrator. After switching, the service may lose access to target users’ personal SKILLs.",
+  "mcp.review.presets":
+    "Presets replace the tool and SKILL lists. Adjust them before saving. Joining discussions allows comments and replies that may notify others.",
   "mcp.review.preview": "Review grants",
   "mcp.review.before": "Current grants",
   "mcp.review.after": "After saving",
   "mcp.review.reads": "Review · Read",
   "mcp.review.writes": "Review · Write",
-  "mcp.review.required": "To verify these actions, manually select the read permissions {ids}.",
+  "mcp.review.required":
+    "To verify these actions, manually select the read permissions {ids}.",
   "mcp.review.resource_list": "Browse documents and libraries",
   "mcp.review.library_children": "Browse library folders one level at a time",
   "mcp.review.comment_list": "List document comments",
@@ -121,22 +143,31 @@ export const en = {
   "mcp.review.comment_reply": "Reply to a discussion",
   "mcp.review.comment_resolve": "Resolve a discussion",
   "mcp.review.comment_reopen": "Reopen a discussion",
-  "mcp.review.notification_mark_read": "Mark a specific comment notification as read",
+  "mcp.review.notification_mark_read":
+    "Mark a specific comment notification as read",
   "mcp.tools": "Tools",
   "mcp.skills": "SKILLs",
   "mcp.expiresOptional": "Expiration (optional)",
   "mcp.save": "Save service",
   "mcp.tokenCreated": "Save your token",
-  "mcp.tokenOnce": "This token is displayed only now. Store it securely; if lost, reset it from the service list.",
-  "mcp.rotateHelp": "Reset the token for “{name}”? Its old token and active execution contexts will stop working immediately.",
-  "mcp.revokeHelp": "Revoke “{name}”? Its token and active contexts will stop working. Saved documents and files are retained.",
+  "mcp.tokenOnce":
+    "This token is displayed only now. Store it securely; if lost, reset it from the service list.",
+  "mcp.rotateHelp":
+    "Reset the token for “{name}”? Its old token and active execution contexts will stop working immediately.",
+  "mcp.revokeHelp":
+    "Revoke “{name}”? Its token and active contexts will stop working. Saved documents and files are retained.",
   "mcp.confirm": "Confirm",
-  "mcp.error.invalid": "Invalid MCP settings or request. Check your selections and try again.",
-  "mcp.error.conflict": "MCP settings changed or this request was already processed. Reload and inspect saved results before trying another write.",
-  "mcp.error.unavailable": "This MCP service or execution context is unavailable. Check its status and reconnect.",
-  "mcp.error.forbidden": "This MCP operation is outside the granted capabilities or target user’s permissions.",
+  "mcp.error.invalid":
+    "Invalid MCP settings or request. Check your selections and try again.",
+  "mcp.error.conflict":
+    "MCP settings changed or this request was already processed. Reload and inspect saved results before trying another write.",
+  "mcp.error.unavailable":
+    "This MCP service or execution context is unavailable. Check its status and reconnect.",
+  "mcp.error.forbidden":
+    "This MCP operation is outside the granted capabilities or target user’s permissions.",
   "mcp.error.limit": "MCP reached its rate, file-size or active-context limit.",
-  "mcp.error.failed": "MCP operation failed. Saved documents and files are retained.",
+  "mcp.error.failed":
+    "MCP operation failed. Saved documents and files are retained.",
   "editor.error.canvasInlineInvalid": "Invalid canvas inline reference.",
   "resourceAccess.column": "Access",
   "resourceAccess.scope": "Who can access",
@@ -144,8 +175,10 @@ export const en = {
   "resourceAccess.collaborative": "Collaborative",
   "resourceAccess.public": "Public",
   "resourceAccess.privateHint": "Only the owner has access.",
-  "resourceAccess.collaborativeHint": "Other members have access, including inherited permissions.",
-  "resourceAccess.publicHint": "Open access is enabled for signed-in users or the public.",
+  "resourceAccess.collaborativeHint":
+    "Other members have access, including inherited permissions.",
+  "resourceAccess.publicHint":
+    "Open access is enabled for signed-in users or the public.",
   "titleIcon.choose": "Choose a title icon",
   "titleIcon.custom": "Paste or type an emoji",
   "titleIcon.remove": "Remove icon",
@@ -269,8 +302,10 @@ export const en = {
 
   "books.assistant": "AI assistant",
   "books.assistantWelcome": "Continue working on this knowledge book",
-  "books.assistantHelp": "Inspect sources, workflow, acceptance and human tasks in the current book.",
-  "books.pipelineGraphHelp": "Select a node for logs and tasks; pan the canvas or zoom with Ctrl / Command + wheel.",
+  "books.assistantHelp":
+    "Inspect sources, workflow, acceptance and human tasks in the current book.",
+  "books.pipelineGraphHelp":
+    "Select a node for logs and tasks; pan the canvas or zoom with Ctrl / Command + wheel.",
   "books.pipelineRunList": "Pipeline runs",
   "books.pipelineScheduled": "Scheduled task",
   "books.pipelineTriggerUnknown": "Trigger not recorded",
@@ -291,46 +326,62 @@ export const en = {
   "books.pipelineAllLogs": "All logs",
   "books.pipelineSelectNode": "Select a pipeline node",
   "books.pipelineRevision": "Configuration revision {revision}",
-  "books.pipelineLogHelp": "Select a node above to inspect its logs, errors and human tasks.",
+  "books.pipelineLogHelp":
+    "Select a node above to inspect its logs, errors and human tasks.",
   "books.pipelineReused": "Reused completed output",
   "books.pipelineDuration": "{seconds}s",
   "books.pipelineHumanTask": "Handle human task",
   "books.pipelineArtifact": "Candidate output and acceptance",
   "books.pipelineNoRuns": "Start organizing to run the pipeline.",
   "books.assistantRepair": "Ask AI to repair",
-  "books.pipelineRepairPrompt": "Inspect failed pipeline {runId} in knowledge book {bookId}. Read the actual error and node outputs, fix the technical cause within my permissions, then use command.operation=run.resume to continue the same pipeline with its frozen configuration. Keep completed outputs and wait for the result. Human review and publication remain my decisions.",
+  "books.pipelineRepairPrompt":
+    "Inspect failed pipeline {runId} in knowledge book {bookId}. Read the actual error and node outputs, fix the technical cause within my permissions, then use command.operation=run.resume to continue the same pipeline with its frozen configuration. Keep completed outputs and wait for the result. Human review and publication remain my decisions.",
   "books.updatedAt": "Last activity:",
-  "ai.progress.phase.waitingBackground": "Waiting for background work; the assistant will resume automatically.",
+  "ai.progress.phase.waitingBackground":
+    "Waiting for background work; the assistant will resume automatically.",
   "ai.progress.phase.waitingDependency": "Waiting for {count} background tasks",
   "ai.progress.event.continuationWaiting": "Background continuation registered",
-  "ai.progress.event.continuationResumed": "Background result available; resuming",
-  "ai.error.continuationInvalid": "The continuation record is invalid or unsupported. Saved results are retained.",
-  "ai.error.continuationUnavailable": "The background source, account or permission is unavailable. Saved results are retained.",
+  "ai.progress.event.continuationResumed":
+    "Background result available; resuming",
+  "ai.error.continuationInvalid":
+    "The continuation record is invalid or unsupported. Saved results are retained.",
+  "ai.error.continuationUnavailable":
+    "The background source, account or permission is unavailable. Saved results are retained.",
   "books.heartbeatAt": "Worker heartbeat:",
   "books.executionLogs": "Execution log",
-  "books.logsHelp": "Latest 200 recorded events. Historical steps are not reconstructed.",
-  "books.noExecutionLogs": "No execution events have been recorded. Existing node history remains available.",
+  "books.logsHelp":
+    "Latest 200 recorded events. Historical steps are not reconstructed.",
+  "books.noExecutionLogs":
+    "No execution events have been recorded. Existing node history remains available.",
   "books.log.run_started": "Worker started the run",
   "books.log.node_started": "{node}: started",
   "books.log.source_loading": "{node}: reading source {value}/{total}",
   "books.log.source_loaded": "{node}: source {total} returned {value} passages",
   "books.log.model_request": "{node}: model request {value}/{total}",
   "books.log.model_output": "{node}: received {value} output characters",
-  "books.log.model_retry": "{node}: correcting output after attempt {value}/{total}",
-  "books.log.model_invalid_json": "{node}: attempt {value} returned invalid JSON",
-  "books.log.model_invalid_schema": "{node}: attempt {value} failed structure validation",
-  "books.log.model_invalid_evidence": "{node}: attempt {value} failed evidence validation",
+  "books.log.model_retry":
+    "{node}: correcting output after attempt {value}/{total}",
+  "books.log.model_invalid_json":
+    "{node}: attempt {value} returned invalid JSON",
+  "books.log.model_invalid_schema":
+    "{node}: attempt {value} failed structure validation",
+  "books.log.model_invalid_evidence":
+    "{node}: attempt {value} failed evidence validation",
   "books.log.batch_started": "{node}: started batch {value}/{total}",
   "books.log.batch_completed": "{node}: completed batch {value}/{total}",
-  "books.log.node_completed": "{node}: completed, {value} pages and {total} claims",
+  "books.log.node_completed":
+    "{node}: completed, {value} pages and {total} claims",
   "books.log.node_failed": "{node}: failed; inspect the node error",
   "books.log.node_cancelled": "{node}: execution cancelled",
   "books.log.waiting_input": "{node}: waiting for a human decision",
   "books.log.waiting_publication": "{node}: waiting for publication approval",
   "books.log.run_published": "Published {value} pages",
-  "books.log.run_failed": "Run failed; saved output and repair tasks remain available",
-  "books.log.worker_recovered": "Worker lease expired; a repair task was created",
-  "books.repairPrompt": "Inspect knowledge book {bookId}, run {runId} and human task {taskId}. Read the current configuration, failure and available output first. Fix the technical cause within my permissions and retry unfinished work; preserve completed results. Human review and publication decisions still require me. Report the cause and remaining decisions.",
+  "books.log.run_failed":
+    "Run failed; saved output and repair tasks remain available",
+  "books.log.worker_recovered":
+    "Worker lease expired; a repair task was created",
+  "books.repairPrompt":
+    "Inspect knowledge book {bookId}, run {runId} and human task {taskId}. Read the current configuration, failure and available output first. Fix the technical cause within my permissions and retry unfinished work; preserve completed results. Human review and publication decisions still require me. Report the cause and remaining decisions.",
   "books.assistantPrompt":
     "Use knowledge_book to inspect and improve this knowledge book: sources, workflow, acceptance rules and human feedback.",
 
@@ -433,13 +484,15 @@ export const en = {
   "books.approve": "Approve and continue",
   "books.acceptFailure": "Accept known issues and continue",
   "books.acceptFailureConfirm": "Accept this candidate's failed checks?",
-  "books.acceptFailureWarning": "Required checks failed. Describe the known issues you accept in the review note. The failed results will remain visible and your decision will be audited. Approval applies only to this candidate and configuration; publication still checks permissions and source access.",
+  "books.acceptFailureWarning":
+    "Required checks failed. Describe the known issues you accept in the review note. The failed results will remain visible and your decision will be audited. Approval applies only to this candidate and configuration; publication still checks permissions and source access.",
   "books.reject": "Reject and stop run",
   "books.loadMore": "Load more",
   "books.groupProvenance": "Group related evidence",
   "books.provenanceGroup": "{kind} · {count} items",
   "books.provenanceGraphSize": "{nodes} nodes · {edges} connections",
-  "books.provenanceGroupHelp": "This group contains {count} original records. Expand an item to inspect its evidence.",
+  "books.provenanceGroupHelp":
+    "This group contains {count} original records. Expand an item to inspect its evidence.",
   "books.resume": "Continue from checkpoint",
   "books.resumeRun": "Continue from checkpoint",
   "books.retry": "Retry current configuration",
@@ -704,15 +757,24 @@ export const en = {
     "The AI workflow failed because the model response format or tool call is incompatible. Check the model configuration.",
   "ai.error.ai_workflow_incomplete":
     "The AI workflow did not complete. Check the model configuration and try again.",
-  "ai.error.visual_inspection_model_required": "Configure an attachment recognition model with image understanding.",
-  "ai.error.visual_inspection_images_invalid": "Provide 1 to 4 images for each visual inspection.",
-  "ai.error.visual_inspection_incomplete": "Visual inspection did not finish and cannot count as acceptance evidence. Reduce the inspection scope and retry.",
-  "ai.error.canvas_diagram_node_invalid": "The diagram node structure or size is invalid. Read the current node before adjusting it.",
-  "ai.error.canvas_diagram_overlap": "Flowchart cards overlap. Adjust their positions or sizes and leave room for connectors.",
-  "ai.error.canvas_diagram_resize_required": "Resize the diagram wrapper, shape and text bounds together.",
-  "ai.error.canvas_diagram_style_required": "Change the inner diagram shape color and border, keeping its wrapper transparent.",
-  "ai.error.canvas_parent_not_found": "The parent container does not exist. Read the document for its actual container.",
-  "ai.error.canvas_element_id_reused": "Deleted canvas element IDs cannot be reused. Modify existing elements or use fresh IDs.",
+  "ai.error.visual_inspection_model_required":
+    "Configure an attachment recognition model with image understanding.",
+  "ai.error.visual_inspection_images_invalid":
+    "Provide 1 to 4 images for each visual inspection.",
+  "ai.error.visual_inspection_incomplete":
+    "Visual inspection did not finish and cannot count as acceptance evidence. Reduce the inspection scope and retry.",
+  "ai.error.canvas_diagram_node_invalid":
+    "The diagram node structure or size is invalid. Read the current node before adjusting it.",
+  "ai.error.canvas_diagram_overlap":
+    "Flowchart cards overlap. Adjust their positions or sizes and leave room for connectors.",
+  "ai.error.canvas_diagram_resize_required":
+    "Resize the diagram wrapper, shape and text bounds together.",
+  "ai.error.canvas_diagram_style_required":
+    "Change the inner diagram shape color and border, keeping its wrapper transparent.",
+  "ai.error.canvas_parent_not_found":
+    "The parent container does not exist. Read the document for its actual container.",
+  "ai.error.canvas_element_id_reused":
+    "Deleted canvas element IDs cannot be reused. Modify existing elements or use fresh IDs.",
   "ai.error.ai_workflow_connection_interrupted":
     "The model connection was interrupted. Saved work is retained; retry to continue.",
   "ai.error.image_review_reinspection_loop":
@@ -768,10 +830,13 @@ export const en = {
   "ai.error.with_detail": "{message}: {detail}",
   "storage.history": "Document history",
   "storage.sampling": "Enable snapshot sampling",
-  "storage.full": "Keep every snapshot. The latest 20 per document stay in the database. Older snapshots are archived individually.",
-  "storage.sampled": "Keep the latest 20 snapshots per document. When archiving snapshots created since sampling was enabled, keep only the newest in each group of 10.",
+  "storage.full":
+    "Keep every snapshot. The latest 20 per document stay in the database. Older snapshots are archived individually.",
+  "storage.sampled":
+    "Keep the latest 20 snapshots per document. When archiving snapshots created since sampling was enabled, keep only the newest in each group of 10.",
   "storage.samplingEnable": "Enable sampling",
-  "storage.samplingWarning": "This affects all documents. The other 9 snapshots in each group are permanently lost, even if you turn sampling off later.",
+  "storage.samplingWarning":
+    "This affects all documents. The other 9 snapshots in each group are permanently lost, even if you turn sampling off later.",
   "storage.environmentTitle": "File storage",
   "storage.environmentHelp":
     "File storage is managed by deployment environment variables. Restart the service after changing configuration.",
@@ -798,8 +863,10 @@ export const en = {
   "templates.saveAs": "Save as template",
   "templates.create": "New template",
   "templates.submit": "Submit to library",
-  "templates.submitHint": "Everyone can use this copy after approval. Check for sensitive data.",
-  "templates.snapshot": "Private copy of saved content without comments, history or access rights.",
+  "templates.submitHint":
+    "Everyone can use this copy after approval. Check for sensitive data.",
+  "templates.snapshot":
+    "Private copy of saved content without comments, history or access rights.",
   "templates.format": "Document type",
   "templates.category": "Category",
   "templates.summary": "Description",
@@ -818,7 +885,8 @@ export const en = {
   "templates.publish": "Publish",
   "templates.archive": "Unpublish",
   "templates.language": "Template language",
-  "templates.languageMismatch": "This pack belongs to another language. Select the matching library.",
+  "templates.languageMismatch":
+    "This pack belongs to another language. Select the matching library.",
   "templates.installed": "Installed",
   "templates.official": "Official templates",
   "templates.check": "Check for updates",
@@ -826,19 +894,25 @@ export const en = {
   "templates.update": "Download updates",
   "templates.current": "Up to date",
   "templates.available": "New or updated templates · {count}",
-  "templates.installHint": "New templates start as drafts. Link older templates in preview first.",
-  "templates.offline": "Official templates unavailable. Retry or import offline.",
+  "templates.installHint":
+    "New templates start as drafts. Link older templates in preview first.",
+  "templates.offline":
+    "Official templates unavailable. Retry or import offline.",
   "templates.invalidPack": "Check the v2 pack, IDs, editions and content.",
   "templates.result": "Added {added} · Updated {updated} · Skipped {skipped}",
-  "templates.overwrite": "These templates have local changes or newly linked IDs. Overwrite them and import the whole pack?",
+  "templates.overwrite":
+    "These templates have local changes or newly linked IDs. Overwrite them and import the whole pack?",
   "templates.link": "Link official ID",
-  "templates.linkHint": "Select a matching format or enter a v2 UUID. Linking is permanent and leaves content unchanged.",
+  "templates.linkHint":
+    "Select a matching format or enter a v2 UUID. Linking is permanent and leaves content unchanged.",
   "templates.import": "Import pack (.json)",
   "templates.export": "Export pack",
-  "templates.unsupported": "Check the content. Uploaded assets are unsupported.",
+  "templates.unsupported":
+    "Check the content. Uploaded assets are unsupported.",
   "templates.changed": "Template changed. Refresh and retry.",
   "templates.openMine": "Manage my templates",
-  "templates.draftHint": "Saving moves this template to drafts until you publish it again.",
+  "templates.draftHint":
+    "Saving moves this template to drafts until you publish it again.",
   "resources.templates": "Templates",
   "resources.materialItems": "Materials",
   "resources.collections": "Collections",
@@ -1048,11 +1122,16 @@ export const en = {
   "plugins.version": "Target version",
   "plugins.running": "This instance’s version",
   "plugins.unavailableTitle": "Plugin unavailable",
-  "plugins.unavailablePending": "This plugin is currently unavailable. Changes are ready; restart this instance, then check its status again.",
-  "plugins.unavailableHelp": "Some plugins were not loaded because their versions are incompatible. Installed packages and data are preserved. The host has started, but writes checked by plugin policies are temporarily unavailable. Upgrade or explicitly disable the affected plugins and restart.",
-  "error.system.pluginPoliciesUnavailable": "Plugin policies are temporarily unavailable. Ask an administrator to upgrade or disable incompatible plugins and restart, then retry.",
-  "plugins.sdkUnavailable": "This plugin requires SDK {sdkRange}; the host provides {sdkVersion}. Upgrade the plugin and restart. Restarting alone will not resolve this.",
-  "plugins.dependencyUnavailable": "Dependency {dependency} ({range}) is unavailable or has an incompatible version. Fix the dependency and restart.",
+  "plugins.unavailablePending":
+    "This plugin is currently unavailable. Changes are ready; restart this instance, then check its status again.",
+  "plugins.unavailableHelp":
+    "Some plugins were not loaded because their versions are incompatible. Installed packages and data are preserved. The host has started, but writes checked by plugin policies are temporarily unavailable. Upgrade or explicitly disable the affected plugins and restart.",
+  "error.system.pluginPoliciesUnavailable":
+    "Plugin policies are temporarily unavailable. Ask an administrator to upgrade or disable incompatible plugins and restart, then retry.",
+  "plugins.sdkUnavailable":
+    "This plugin requires SDK {sdkRange}; the host provides {sdkVersion}. Upgrade the plugin and restart. Restarting alone will not resolve this.",
+  "plugins.dependencyUnavailable":
+    "Dependency {dependency} ({range}) is unavailable or has an incompatible version. Fix the dependency and restart.",
   "plugins.inactive": "Not running",
   "plugins.source": "Source",
   "plugins.official": "Official store",
@@ -1616,7 +1695,8 @@ export const en = {
   "fileManager.recognizeFailed": "Could not submit recognition task",
   "fileManager.uploadComplete": "Upload complete",
   "fileManager.downloadSelected": "Download ZIP",
-  "fileManager.downloadTooLarge": "The selected files exceed the ZIP size or entry limit.",
+  "fileManager.downloadTooLarge":
+    "The selected files exceed the ZIP size or entry limit.",
   "fileManager.uploadFailed": "Upload failed",
   "fileManager.infoFailed": "Could not read file information",
   "fileManager.destinationFailed": "Could not create destination folder",
@@ -1698,8 +1778,7 @@ export const en = {
   "fileManager.keepBoth": "Keep both",
   "fileManager.confirmUpload": "Confirm upload",
   "fileManager.reviewUpload": "Review upload contents",
-  "fileManager.uploadFilterHelp":
-    "Filter files by extension before uploading.",
+  "fileManager.uploadFilterHelp": "Filter files by extension before uploading.",
   "fileManager.fileTypes": "File types",
   "fileManager.selectedUploads": "Items selected for upload",
   "fileManager.chooseUploads": "Select items to upload",
@@ -1867,7 +1946,8 @@ export const en = {
   "sharingUi.perLink": "Counted separately for each link",
   "sharingUi.custom": "Custom",
   "sharingUi.customLimit": "Custom member limit",
-  "sharingUi.noPublicAddress": "This local workspace has no shareable public address",
+  "sharingUi.noPublicAddress":
+    "This local workspace has no shareable public address",
   "sharingUi.linkAccess": "Link access",
   "sharingUi.copied": "Copied",
   "sharingUi.copyLink": "Copy link",
@@ -2263,8 +2343,10 @@ export const en = {
   "chat.source.browserAssistant": "Browser assistant",
   "chat.nameRequired": "Enter a conversation name",
   "chat.deleteConfirm": "Delete this conversation?",
-  "chat.deleteStopHelp": "This conversation has queued, running, or approval-pending tasks. Stop them before confirming deletion.",
-  "chat.deleteStopRequested": "Task cancellation requested. Wait for the tasks to finish, then confirm deletion again.",
+  "chat.deleteStopHelp":
+    "This conversation has queued, running, or approval-pending tasks. Stop them before confirming deletion.",
+  "chat.deleteStopRequested":
+    "Task cancellation requested. Wait for the tasks to finish, then confirm deletion again.",
   "fileManager.invalidSessionBinding": "Invalid AI file conversation binding",
   "fileManager.invalidSessionFolder": "Invalid conversation folder ID",
   "fileManager.sessionFolderMissing": "Conversation folder not found",
@@ -2309,23 +2391,29 @@ export const en = {
   "chat.selectModel": "Select AI model",
   "chat.noModel": "No models available",
   "chat.queueEnter": "Press Enter to add to the queue",
-  "chat.pendingConflict": "The server already accepted this message. Its queued copy has been kept because the content differs or cannot yet be verified. Review or withdraw it before sending again.",
+  "chat.pendingConflict":
+    "The server already accepted this message. Its queued copy has been kept because the content differs or cannot yet be verified. Review or withdraw it before sending again.",
   "chat.legacyHeading": "Previous pending messages",
-  "chat.legacyReadOnly": "The original browser records are kept unchanged. Continue each message explicitly; accepted messages will be checked without resending.",
-  "chat.legacyUnknown": "Unrecognized previous pending data is preserved and will not be sent or converted.",
+  "chat.legacyReadOnly":
+    "The original browser records are kept unchanged. Continue each message explicitly; accepted messages will be checked without resending.",
+  "chat.legacyUnknown":
+    "Unrecognized previous pending data is preserved and will not be sent or converted.",
   "chat.legacyContinue": "Continue original message",
   "chat.legacyWithdraw": "Withdraw original message",
   "chat.legacyContinueTitle": "Confirm this previous pending message",
   "chat.legacyWithdrawTitle": "Withdraw and retain the original record",
-  "chat.legacyConfirm": "Use site {origin}, account {account}, profile {profile}. Confirm the current model and scope below; missing previous settings are not inferred.",
+  "chat.legacyConfirm":
+    "Use site {origin}, account {account}, profile {profile}. Confirm the current model and scope below; missing previous settings are not inferred.",
   "chat.legacyModel": "Current model",
   "chat.legacyScope": "Current scope",
   "chat.legacySkills": "Skills for this message (empty means none)",
   "chat.legacyAll": "All currently authorized resources",
   "chat.legacyDocument": "Only the original document scope",
   "chat.legacyWebsite": "Website",
-  "chat.legacyNoMixedSenders": "Stop pending sends and close every older website page and extension before upgrading or rolling back. Do not run both sender versions together.",
-  "chat.legacyUnsupported": "This browser assistant cannot send the previous attachments or resource references. The original record is retained; inspect it on the website.",
+  "chat.legacyNoMixedSenders":
+    "Stop pending sends and close every older website page and extension before upgrading or rolling back. Do not run both sender versions together.",
+  "chat.legacyUnsupported":
+    "This browser assistant cannot send the previous attachments or resource references. The original record is retained; inspect it on the website.",
   "chat.queueSendNow": "Send this message next",
   "chat.queueEdit": "Edit queued message",
   "chat.queueWithdraw": "Withdraw queued message",
@@ -2790,29 +2878,43 @@ export const en = {
   "searchAdmin.vectorErrors": "Vector errors",
   "searchAdmin.probePassed": "Capability check passed",
   "searchAdmin.rerankTitle": "Passage reranking",
-  "searchAdmin.rerankHelp": "The selected model sorts the retrieved passages by relevance. If it times out, Doca keeps the original order.",
+  "searchAdmin.rerankHelp":
+    "The selected model sorts the retrieved passages by relevance. If it times out, Doca keeps the original order.",
   "searchAdmin.rerankModel": "Rerank model",
-  "searchAdmin.rerankEmpty": "Enable a rerank model in AI model settings first.",
-  "searchAdmin.rerankConsent": "I agree to send search queries and authorized passages to {model}. Charges may apply.",
+  "searchAdmin.rerankEmpty":
+    "Enable a rerank model in AI model settings first.",
+  "searchAdmin.rerankConsent":
+    "I agree to send search queries and authorized passages to {model}. Charges may apply.",
   "searchAdmin.rerankSave": "Save reranking",
   "searchAdmin.queryTitle": "AI answers",
-  "searchAdmin.queryHelp": "This setting is independent of passage retrieval and MCP tools.",
+  "searchAdmin.queryHelp":
+    "This setting is independent of passage retrieval and MCP tools.",
   "searchAdmin.queryEnable": "Enable AI answers and search summaries",
-  "searchAdmin.queryDisclosure": "When requested, Doca sends the question and authorized passages to the text model. Charges may apply.",
-  "searchAdmin.queryError": "Could not confirm the AI answer setting. Refresh before trying again.",
+  "searchAdmin.queryDisclosure":
+    "When requested, Doca sends the question and authorized passages to the text model. Charges may apply.",
+  "searchAdmin.queryError":
+    "Could not confirm the AI answer setting. Refresh before trying again.",
   "rag.error.queryDisabled": "AI answers are disabled.",
-  "rag.error.invalidAnswer": "The answer or its citations could not be verified. Try again.",
+  "rag.error.invalidAnswer":
+    "The answer or its citations could not be verified. Try again.",
   "rag.error.queryFailed": "Could not generate an answer. Try again.",
-  "rag.error.rerankInvalid": "This rerank model is unavailable. Choose another model.",
-  "rag.error.rerankStale": "Rerank settings have changed. Refresh and try again.",
-  "rag.error.rerankConfirmation": "Confirm that the rerank service may receive queries and passages.",
+  "rag.error.rerankInvalid":
+    "This rerank model is unavailable. Choose another model.",
+  "rag.error.rerankStale":
+    "Rerank settings have changed. Refresh and try again.",
+  "rag.error.rerankConfirmation":
+    "Confirm that the rerank service may receive queries and passages.",
   "searchAdmin.ragTitle": "Document retrieval (RAG)",
-  "searchAdmin.ragHelp": "Retrieve passages through the API or assistant tools. Tools can also read document outlines.",
+  "searchAdmin.ragHelp":
+    "Retrieve passages through the API or assistant tools. Tools can also read document outlines.",
   "searchAdmin.ragEnable": "Enable passage retrieval and document outlines",
-  "searchAdmin.ragGrants": "These tools require explicit MCP grants for each service. Existing access permissions still apply.",
-  "searchAdmin.ragError": "Could not confirm the retrieval setting. Refresh the status before trying again.",
+  "searchAdmin.ragGrants":
+    "These tools require explicit MCP grants for each service. Existing access permissions still apply.",
+  "searchAdmin.ragError":
+    "Could not confirm the retrieval setting. Refresh the status before trying again.",
   "rag.error.disabled": "Retrieval is disabled.",
-  "rag.error.stale": "The cited content has changed or is no longer available. Search again.",
+  "rag.error.stale":
+    "The cited content has changed or is no longer available. Search again.",
   "rag.error.unavailable": "The search index is not ready. Try again later.",
   "searchAdmin.loading": "Loading search settings…",
   "searchAdmin.connectionSaved": "Connection settings saved",
@@ -2860,15 +2962,20 @@ export const en = {
   "searchAdmin.rebuild": "Rebuild index",
   "embeddings.deleteFailed": "Deletion failed",
   "embeddings.succeeded": "Configuration applied",
-  "embeddings.intro": "Doca generates vectors with the model you choose in AI model settings.",
-  "embeddings.reselect": "Remote embedders are no longer used. Select an existing model again to enable semantic search.",
-  "embeddings.costHelp": "With a model enabled, Doca sends document chunks and search queries to the selected service. Rebuilding the index may incur charges.",
+  "embeddings.intro":
+    "Doca generates vectors with the model you choose in AI model settings.",
+  "embeddings.reselect":
+    "Remote embedders are no longer used. Select an existing model again to enable semantic search.",
+  "embeddings.costHelp":
+    "With a model enabled, Doca sends document chunks and search queries to the selected service. Rebuilding the index may incur charges.",
   "embeddings.keywordOnly": "Keyword search only",
   "embeddings.pending": "Rebuild required",
   "embeddings.unavailable": "Model unavailable",
   "embeddings.dimensionsRequired": "Set the dimensions in AI model settings",
-  "embeddings.engineUnavailable": "Meilisearch capabilities unavailable. Using database full-text search.",
-  "embeddings.stale": "Search or model settings changed. Refresh this page and try again.",
+  "embeddings.engineUnavailable":
+    "Meilisearch capabilities unavailable. Using database full-text search.",
+  "embeddings.stale":
+    "Search or model settings changed. Refresh this page and try again.",
   "embeddings.engineVersion": "Meilisearch {version}",
   "embeddings.title": "Embedding index",
   "embeddings.loading": "Loading embedding configuration…",
@@ -2881,7 +2988,8 @@ export const en = {
     "No embedding models are available. Add a model in AI model management and set its purpose to Embedding model.",
   "embeddings.save": "Save and apply embedding configuration",
   "embeddings.refresh": "Reload configuration and status",
-  "embeddings.relevanceSaved": "Semantic search threshold saved. No need to regenerate embeddings.",
+  "embeddings.relevanceSaved":
+    "Semantic search threshold saved. No need to regenerate embeddings.",
   "embeddings.minScore": "Minimum semantic search relevance",
   "embeddings.minScoreHelp":
     "Results below this score are hidden. The default is 0.70. Raise it to reduce irrelevant results or lower it to broaden search. Changes apply immediately without recalculating embeddings.",
@@ -2948,7 +3056,8 @@ export const en = {
   "mobile.login.serverHint": "Enter the server address you use on the web.",
   "mobile.login.connect": "Connect",
   "mobile.login.connected": "Connected",
-  "mobile.login.connectionFailed": "Could not connect. Check the server address and try again.",
+  "mobile.login.connectionFailed":
+    "Could not connect. Check the server address and try again.",
   "mobile.home.title": "Home",
   "mobile.home.search": "Search documents and files",
   "mobile.me.title": "My account",
@@ -2960,7 +3069,8 @@ export const en = {
   "mobile.ai.no.sessions": "No conversations yet",
   "mobile.ai.pick.document": "Reference a document",
   "mobile.files.album": "Photo library",
-  "mobile.files.album.permission": "Photo library permission is required to choose images.",
+  "mobile.files.album.permission":
+    "Photo library permission is required to choose images.",
   "mobile.files.folders": "Folders",
   "mobile.files.systemFolders": "System folders",
   "mobile.files.itemActions": "Actions for {name}",
@@ -2978,7 +3088,8 @@ export const en = {
   "mobile.files.externalPreview": "You can open this file in another app.",
   "mobile.libraries.empty": "No knowledge libraries yet",
   "mobile.files.camera": "Take photo",
-  "mobile.files.camera.permission": "Camera permission is required to take a photo.",
+  "mobile.files.camera.permission":
+    "Camera permission is required to take a photo.",
   "mobile.settings.title": "Settings",
   "mobile.settings.currentServer": "Current server",
   "mobile.settings.signedOut": "Signed out",
@@ -3001,11 +3112,15 @@ export const en = {
   "mobile.scan.allowCamera": "Allow camera access",
   "mobile.scan.choosePhoto": "Choose from photos",
   "mobile.scan.noQr": "No QR code was found in this image.",
-  "mobile.scan.multipleQr": "This image contains multiple QR codes. Choose an image with one QR code.",
+  "mobile.scan.multipleQr":
+    "This image contains multiple QR codes. Choose an image with one QR code.",
   "mobile.scan.photoFailed": "Could not read this image. Try another photo.",
-  "mobile.scan.invalid": "Scan a Doca sign-in, document, share, or ticket QR code.",
-  "mobile.scan.accountRequired": "Sign in to {origin} in the Doca app before scanning.",
-  "mobile.scan.accountExpired": "Your session on this server has expired. Sign in again.",
+  "mobile.scan.invalid":
+    "Scan a Doca sign-in, document, share, or ticket QR code.",
+  "mobile.scan.accountRequired":
+    "Sign in to {origin} in the Doca app before scanning.",
+  "mobile.scan.accountExpired":
+    "Your session on this server has expired. Sign in again.",
   "mobile.scan.confirmAccount": "Sign in on the web as {name} on {origin}.",
   "mobile.scan.signedIn": "The website is now signed in as {name}.",
   "mobile.settings.signOutServer": "Sign out of this server",
@@ -3097,25 +3212,29 @@ export const en = {
 
   "editor.markdownPaste.detected": "Markdown detected",
   "editor.markdownPaste.convert": "Convert Markdown",
-  "editor.markdownPaste.failed": "Could not convert this Markdown. The pasted text is still available.",
+  "editor.markdownPaste.failed":
+    "Could not convert this Markdown. The pasted text is still available.",
   "editor.sync.connecting": "Connecting…",
   "editor.sync.saving": "Saving…",
   "editor.sync.cloud": "Saved to the cloud",
   "editor.sync.savedLocal": "Saved locally · Waiting to sync",
   "editor.sync.waiting": "Local copy · Waiting for connection",
   "editor.sync.paused": "Sync paused · Local content retained",
-  "editor.sync.pausedRecovery": "Sync is paused. Keep this page open and export a recovery copy.",
+  "editor.sync.pausedRecovery":
+    "Sync is paused. Keep this page open and export a recovery copy.",
   "editor.sync.savingLocal": "Saving to this device…",
   "editor.sync.synchronizing": "Syncing…",
   "editor.sync.reconnecting": "Connection lost · Reconnecting",
   "editor.sync.incomplete": "Save incomplete",
   "editor.sync.reconnect": "Reconnect",
-  "editor.sync.pausedDetail": "Sync is paused. Unconfirmed changes are still in this browser. You can download a recovery file.",
+  "editor.sync.pausedDetail":
+    "Sync is paused. Unconfirmed changes are still in this browser. You can download a recovery file.",
   "editor.sync.keepOpen": "Unsaved changes remain on this page. Keep it open.",
   "editor.sync.downloadRecovery": "Download recovery file",
   "editor.sync.exportRecovery": "Export local recovery file",
   "editor.notEditable": "This document type is unavailable for editing",
-  "editor.notEditableDetail": "An editor has yet to be connected for this format.",
+  "editor.notEditableDetail":
+    "An editor has yet to be connected for this format.",
   "editor.selection.markdownText": "Selected Markdown text",
   "editor.selection.canvas": "Canvas selection · {count} elements",
   "editor.selection.sheetRecords": "Cell selection · Records selected: {count}",
@@ -3124,24 +3243,36 @@ export const en = {
   "editor.canvas.imageFormat": "{format} image",
   "editor.file.saveMarkdown": "Save to workspace folder (Markdown)",
   "editor.bodyPlaceholder": "Type, or type / to insert",
-  "editor.offlineEditing": "Editing offline. Changes sync automatically when the connection returns.",
+  "editor.offlineEditing":
+    "Editing offline. Changes sync automatically when the connection returns.",
   "editor.uploadFailed": "Upload failed for {name}: {reason}",
-  "editor.uploadTooLarge": "{name} exceeds the {limit}MB document upload limit. Choose a smaller file.",
+  "editor.uploadTooLarge":
+    "{name} exceeds the {limit}MB document upload limit. Choose a smaller file.",
   "editor.uploadEmpty": "{name} is empty. Choose a nonempty file.",
-  "editor.uploadFailedUnknown": "The upload failed. Check your connection and file size, then try again.",
+  "editor.uploadFailedUnknown":
+    "The upload failed. Check your connection and file size, then try again.",
   "editor.video": "Video",
-  "editor.videoPlaybackFailed": "Cannot play {name}: {reason} You can download the original file to play it locally.",
-  "editor.videoNetworkError": "The video could not be loaded because of a network error.",
-  "editor.videoDecodeError": "The video is damaged or its encoding is unsupported by this browser.",
-  "editor.videoUnsupported": "This browser does not support the video format or the file is invalid.",
+  "editor.videoPlaybackFailed":
+    "Cannot play {name}: {reason} You can download the original file to play it locally.",
+  "editor.videoNetworkError":
+    "The video could not be loaded because of a network error.",
+  "editor.videoDecodeError":
+    "The video is damaged or its encoding is unsupported by this browser.",
+  "editor.videoUnsupported":
+    "This browser does not support the video format or the file is invalid.",
   "editor.citeAi": "Cite for AI",
   "editor.comment": "Comment",
   "editor.commentSelection": "Comment on selection",
-  "editor.canvasPreferenceUnsupported": "This browser has an unsupported canvas preference record. It is preserved; changes in this view will not overwrite it.",
-  "editor.canvasPreferenceUnavailable": "Canvas preferences could not be saved in this browser. Changes apply to this view only.",
-  "editor.sheetZoomUnsupported": "This browser has an unsupported spreadsheet zoom record. It is preserved; changes in this view will not overwrite it.",
-  "editor.sheetZoomUnavailable": "Spreadsheet zoom could not be saved in this browser. Changes apply to this view only.",
-  "editor.canvasFontExportWarning": "Fonts are not embedded in SVG. Other devices may use substitute fonts and display text differently.",
+  "editor.canvasPreferenceUnsupported":
+    "This browser has an unsupported canvas preference record. It is preserved; changes in this view will not overwrite it.",
+  "editor.canvasPreferenceUnavailable":
+    "Canvas preferences could not be saved in this browser. Changes apply to this view only.",
+  "editor.sheetZoomUnsupported":
+    "This browser has an unsupported spreadsheet zoom record. It is preserved; changes in this view will not overwrite it.",
+  "editor.sheetZoomUnavailable":
+    "Spreadsheet zoom could not be saved in this browser. Changes apply to this view only.",
+  "editor.canvasFontExportWarning":
+    "Fonts are not embedded in SVG. Other devices may use substitute fonts and display text differently.",
   "common.cancel": "Cancel",
   "common.confirm": "OK",
   "common.delete": "Delete",
@@ -3161,7 +3292,8 @@ export const en = {
   "home.visited": "Last opened",
   "home.modified": "Date modified",
   "home.purge": "Delete permanently",
-  "home.purgeBody": "Remove “{title}” and its children from trash? Content, versions and comments are retained. Only a system administrator can return them to trash.",
+  "home.purgeBody":
+    "Remove “{title}” and its children from trash? Content, versions and comments are retained. Only a system administrator can return them to trash.",
   "home.purging": "Deleting…",
   "home.newLibrary": "New library",
   "home.newDocument": "New document",
@@ -3276,7 +3408,8 @@ export const en = {
   "login.invalidCredentials": "Incorrect username or password.",
   "login.qr.label": "Sign-in QR code",
   "login.qr.loading": "Generating QR code…",
-  "login.qr.instruction": "Open the Doca app and tap Scan next to your profile picture on the home screen.",
+  "login.qr.instruction":
+    "Open the Doca app and tap Scan next to your profile picture on the home screen.",
   "login.qr.scanned": "QR code scanned",
   "login.qr.awaitConfirmation": "Tap Sign in on your phone to continue.",
   "login.qr.copy": "Copy QR code content",
@@ -3291,11 +3424,15 @@ export const en = {
     "Trash has more than a thousand items. Emptying all of them at once is not supported.",
   "trash.emptyAll": "Empty document trash",
   "trash.emptyFiles": "Empty file trash",
-  "trash.emptyFilesBody": "Permanently delete all {files} files and {folders} folders in your file trash? This cannot be undone.",
+  "trash.emptyFilesBody":
+    "Permanently delete all {files} files and {folders} folders in your file trash? This cannot be undone.",
   "trash.moreItems": "And {count} more items",
-  "trash.filesChanged": "The file trash changed. Review the updated list before confirming again.",
-  "trash.filesLiveChildren": "Some trashed folders still contain active items or another user's content. Handle those items before clearing the folders.",
-  "trash.emptyAllBody": "Remove all {count} items you manage from trash, including those outside the current filter? Data is retained. Only a system administrator can return them to trash.",
+  "trash.filesChanged":
+    "The file trash changed. Review the updated list before confirming again.",
+  "trash.filesLiveChildren":
+    "Some trashed folders still contain active items or another user's content. Handle those items before clearing the folders.",
+  "trash.emptyAllBody":
+    "Remove all {count} items you manage from trash, including those outside the current filter? Data is retained. Only a system administrator can return them to trash.",
   "trash.emptying": "Emptying…",
   "trash.emptyNow": "Empty permanently",
   "trash.filesFailed": "Could not load the file trash",
@@ -3313,17 +3450,21 @@ export const en = {
   "shell.offline": "Can’t reach the service",
   "offline.title": "Offline documents",
   "offline.recent": "Recent edits",
-  "offline.unreachable": "Doca can’t reach the server. You can open documents saved on this device.",
-  "offline.missingDocument": "This document is unavailable on this device. Choose a saved document below.",
+  "offline.unreachable":
+    "Doca can’t reach the server. You can open documents saved on this device.",
+  "offline.missingDocument":
+    "This document is unavailable on this device. Choose a saved document below.",
   "offline.search": "Search saved documents",
   "offline.loading": "Loading saved documents…",
   "offline.noResults": "No saved documents match your search.",
-  "offline.noDocuments": "Open documents while connected to make them available here.",
+  "offline.noDocuments":
+    "Open documents while connected to make them available here.",
   "offline.backWorkspace": "Back to workspace",
   "offline.downloadFrontend": "Download for offline use",
   "offline.downloadingFrontend": "Downloading Doca…",
   "offline.frontendReady": "Doca can now open offline in this browser.",
-  "offline.frontendFailed": "Doca couldn’t finish downloading. Try again while connected.",
+  "offline.frontendFailed":
+    "Doca couldn’t finish downloading. Try again while connected.",
   "shell.pluginUnavailable":
     "This module is not installed or has been disabled.",
   "shell.retry": "Try again",
@@ -3405,9 +3546,11 @@ export const en = {
   "shell.unnamed": "Untitled",
   "shell.ticket": "Ticket",
   "notify.comment.created": "commented",
-  "notify.knowledgeBook.failed": "Knowledge book pipeline failed; continue from its checkpoint",
+  "notify.knowledgeBook.failed":
+    "Knowledge book pipeline failed; continue from its checkpoint",
   "notify.knowledgeBook.review": "Knowledge book is waiting for your review",
-  "notify.knowledgeBook.publication": "Knowledge book is waiting for publication approval",
+  "notify.knowledgeBook.publication":
+    "Knowledge book is waiting for publication approval",
   "notify.comment.mentioned": "mentioned you in a comment",
   "notify.document.mentioned": "mentioned you in a document",
   "notify.favorite.added": "added this to favorites",
@@ -3633,7 +3776,8 @@ export const en = {
   "admin.subtitle": "Site, members, content, and services",
   "admin.badge": "Administrator",
   "admin.nav": "Admin sections",
-  "admin.navNote": "Document and attachment views in Resource viewing are recorded in the security audit.",
+  "admin.navNote":
+    "Document and attachment views in Resource viewing are recorded in the security audit.",
   "admin.group.overview": "Overview",
   "admin.group.accounts": "Accounts and members",
   "admin.group.content": "Content",
@@ -3753,15 +3897,19 @@ export const en = {
   "admin.defaultLocale": "Default language",
   "admin.siteLogo": "System logo",
   "admin.siteLogoChoose": "Choose an image",
-  "admin.siteLogoHint": "PNG, JPEG or WebP, up to 5 MB. Used in navigation, sign-in and the browser icon. Document tabs keep their document icons.",
+  "admin.siteLogoHint":
+    "PNG, JPEG or WebP, up to 5 MB. Used in navigation, sign-in and the browser icon. Document tabs keep their document icons.",
   "admin.siteLogoReset": "Restore default logo",
   "admin.siteLogoSaved": "Logo saved",
   "admin.siteLogoSaving": "Saving…",
   "admin.siteLogoReadFailed": "Could not read the image. Choose it again.",
   "admin.siteLogoTooLarge": "The logo must be 5 MB or smaller.",
-  "admin.siteLogoInvalidImage": "Choose a valid, non-animated PNG, JPEG or WebP image (up to 16 megapixels).",
-  "admin.siteLogoInvalidConfig": "The stored logo configuration is invalid or unsupported. It has been preserved for review.",
-  "admin.siteLogoConflict": "Site settings have changed. Refresh and try again.",
+  "admin.siteLogoInvalidImage":
+    "Choose a valid, non-animated PNG, JPEG or WebP image (up to 16 megapixels).",
+  "admin.siteLogoInvalidConfig":
+    "The stored logo configuration is invalid or unsupported. It has been preserved for review.",
+  "admin.siteLogoConflict":
+    "Site settings have changed. Refresh and try again.",
   "admin.defaultLocaleHint":
     "Used for visitors and users who have not chosen a language.",
   "admin.defaultTimezone": "Default time zone",
@@ -3771,13 +3919,16 @@ export const en = {
   "admin.release.heading": "Software version",
   "admin.release.installed": "Installed version",
   "admin.release.automatic": "Check for updates automatically",
-  "admin.release.disclosure": "Doca sends its version and a random deployment ID to the official plugin store every hour to check for updates and count online deployments.",
+  "admin.release.disclosure":
+    "Doca sends its version and a random deployment ID to the official plugin store every hour to check for updates and count online deployments.",
   "admin.release.waiting": "Waiting for the next check",
   "admin.release.disabled": "Version checks are off",
-  "admin.release.unavailable": "The official plugin store could not provide release information.",
+  "admin.release.unavailable":
+    "The official plugin store could not provide release information.",
   "admin.release.current": "No newer stable version",
   "admin.release.update": "Version {version} is available",
-  "admin.release.composeHelp": "Read the release notes and back up the deployment. Set the doca service’s image in your existing Compose file to the tag below, then run the command from the original deployment directory.",
+  "admin.release.composeHelp":
+    "Read the release notes and back up the deployment. Set the doca service’s image in your existing Compose file to the tag below, then run the command from the original deployment directory.",
   "admin.release.copyCommand": "Copy command",
   "admin.release.notes": "Release notes",
   "admin.release.loadFailed": "Could not load version check settings.",
@@ -3792,17 +3943,22 @@ export const en = {
   "admin.documentViewCreatedTo": "Created through",
   "admin.documentViewUpdatedFrom": "Updated from",
   "admin.documentViewUpdatedTo": "Updated through",
-  "admin.documentViewInvalidDates": "The start date must be on or before the end date.",
+  "admin.documentViewInvalidDates":
+    "The start date must be on or before the end date.",
   "admin.documentViewActive": "Active",
   "admin.documentViewDeleted": "Deleted",
   "admin.documentViewStatus": "All statuses",
   "admin.documentViewRecover": "Return to trash",
-  "admin.documentViewConfirm": "Return “{title}” and its descendants from the same deletion batch to trash? Resource managers can then restore them.",
-  "admin.documentViewChanged": "The resource has changed. Refresh and try again.",
-  "admin.documentViewParent": "Return the parent document or knowledge base to trash first.",
+  "admin.documentViewConfirm":
+    "Return “{title}” and its descendants from the same deletion batch to trash? Resource managers can then restore them.",
+  "admin.documentViewChanged":
+    "The resource has changed. Refresh and try again.",
+  "admin.documentViewParent":
+    "Return the parent document or knowledge base to trash first.",
   "admin.documentView": "Resource viewing",
   "admin.documentViewPersonal": "Personal documents",
-  "admin.documentViewReadOnly": "Read-only preview. Access is recorded in the security audit.",
+  "admin.documentViewReadOnly":
+    "Read-only preview. Access is recorded in the security audit.",
   "admin.documentViewLibrarySearch": "Search by knowledge base name",
   "admin.documentViewSearch": "Search by title",
   "admin.documentViewNoContent": "This document has no saved content.",
@@ -3819,8 +3975,10 @@ export const en = {
   "admin.general": "General",
   "search.passage": "Passage {number}",
   "search.summarize": "Summarize results with AI",
-  "search.summaryHelp": "Sends your query and passages from the listed documents and files to the model.",
-  "search.summaryLimit": "Only the first 100 documents and 100 files are considered.",
+  "search.summaryHelp":
+    "Sends your query and passages from the listed documents and files to the model.",
+  "search.summaryLimit":
+    "Only the first 100 documents and 100 files are considered.",
   "search.retrieving": "Finding passages…",
   "search.generating": "Generating summary…",
   "search.summaryEmpty": "No passages could be verified for these results.",
@@ -3833,16 +3991,19 @@ export const en = {
   "search.query": "Enter keywords",
   "search.queryAi": "Describe what you want",
   "search.placeholder": "Search titles, file names, or text",
-  "search.placeholderAi": "Describe what you need, e.g. how to claim travel expenses",
+  "search.placeholderAi":
+    "Describe what you need, e.g. how to claim travel expenses",
   "search.mode": "Search mode",
   "search.keyword": "Keyword",
   "search.semantic": "Semantic",
-  "search.semanticHint": "Describe what you need to find documents and files with similar meaning.",
+  "search.semanticHint":
+    "Describe what you need to find documents and files with similar meaning.",
   "search.semanticDisabled": "Semantic search is off for this site.",
   "search.semanticPending": "The semantic index needs an update.",
   "search.semanticBuilding": "Building the semantic index…",
   "search.fileFallback": "Files matched by keyword instead",
-  "search.databaseFallback": "Document search switched to database full-text search.",
+  "search.databaseFallback":
+    "Document search switched to database full-text search.",
   "search.documentFallback": "Documents matched by keyword instead",
   "search.ai": "Search",
   "search.aiHint":
@@ -4045,7 +4206,8 @@ export const en = {
   "ticket.statusHeading": "Status",
   "ticket.statusHint": "Leave this empty to show every status",
   "record.snapshot": "Snapshot",
-  "record.snapshot.unavailable": "This snapshot is temporarily unavailable. Try again later.",
+  "record.snapshot.unavailable":
+    "This snapshot is temporarily unavailable. Try again later.",
   "record.stats": "Stats",
   "record.visits": "Visits",
   "record.audit": "Activity",
@@ -4062,16 +4224,19 @@ export const en = {
   "record.compareCurrent": "Compare with current document",
   "record.currentDocument": "Current document (synced)",
   "record.confirmRestore": "Restore this version?",
-  "record.restoreIncomplete": "This version could not be fully restored. The document is unchanged.",
+  "record.restoreIncomplete":
+    "This version could not be fully restored. The document is unchanged.",
   "record.compare": "Compare versions",
   "record.selectSnapshot": "Select snapshot by {name} at {time}",
   "record.textDiff": "Text changes",
   "record.originals": "Original snapshots",
-  "record.richDiff": "Only body text is compared. Check the originals for formatting and images.",
+  "record.richDiff":
+    "Only body text is compared. Check the originals for formatting and images.",
   "record.markdownDiff": "Comparing Markdown source.",
   "record.slideNumber": "Slide {page}",
   "record.surfaceChanges": "Changes · {total}. Select a change to locate it.",
-  "record.sameSurface": "No changes detected in the compared items. Check the previews below.",
+  "record.sameSurface":
+    "No changes detected in the compared items. Check the previews below.",
   "record.added": "Added",
   "record.removed": "Removed",
   "record.moved": "Moved",
@@ -4086,8 +4251,10 @@ export const en = {
   "record.objectGroup": "Group",
   "record.objectOther": "Object",
   "record.properties": "Properties changed",
-  "record.visualDiff": "Automatic highlighting is unavailable for this pair. Compare the originals below.",
-  "record.diffLimit": "Too much text or too many changes to highlight. Showing both originals.",
+  "record.visualDiff":
+    "Automatic highlighting is unavailable for this pair. Compare the originals below.",
+  "record.diffLimit":
+    "Too much text or too many changes to highlight. Showing both originals.",
   "record.older": "Earlier",
   "record.newer": "Later",
   "record.addedLines": "Lines added · {lines}",
@@ -4096,11 +4263,14 @@ export const en = {
   "record.skippedLines": "Unchanged lines hidden · {lines}",
   "record.snapshotHint":
     "A snapshot is kept every 50 meaningful edits, or after 5 minutes of editing. You can open the text as it was.",
-  "record.snapshotWaiting": "Waiting for changes to sync before saving the snapshot…",
+  "record.snapshotWaiting":
+    "Waiting for changes to sync before saving the snapshot…",
   "record.snapshotSaving": "Saving snapshot…",
   "record.snapshotSaved": "Snapshot saved",
-  "record.snapshotOffline": "You’re offline. Reconnect and try saving the snapshot again.",
-  "record.snapshotFailed": "Couldn’t confirm the snapshot. Check the version history.",
+  "record.snapshotOffline":
+    "You’re offline. Reconnect and try saving the snapshot again.",
+  "record.snapshotFailed":
+    "Couldn’t confirm the snapshot. Check the version history.",
   "record.saveSnapshot": "Save a snapshot",
   "record.aiEdited": "Edited with AI",
   "record.visitedDoc": "Opened the document",
@@ -4311,10 +4481,14 @@ export const en = {
   "aiAdmin.modelEnabled": "{name} enabled",
   "aiAdmin.cap.rerank": "Rerank",
   "aiAdmin.testRerankPassed": "Rerank connection test passed",
-  "aiAdmin.rerankHint": "Uses POST /rerank. Choose this model in Search settings to enable reranking.",
-  "aiAdmin.rerankInvalid": "Choose an enabled rerank model with a compatible endpoint.",
-  "aiAdmin.testRerankFailed": "Rerank connection test failed. Check the endpoint, model and API key.",
-  "aiAdmin.rerankInUse": "Disable reranking in Search settings before changing the selected model or its endpoint.",
+  "aiAdmin.rerankHint":
+    "Uses POST /rerank. Choose this model in Search settings to enable reranking.",
+  "aiAdmin.rerankInvalid":
+    "Choose an enabled rerank model with a compatible endpoint.",
+  "aiAdmin.testRerankFailed":
+    "Rerank connection test failed. Check the endpoint, model and API key.",
+  "aiAdmin.rerankInUse":
+    "Disable reranking in Search settings before changing the selected model or its endpoint.",
   "aiAdmin.cap.embedding": "Embedding model",
   "aiAdmin.cap.tools": "Tool calls",
   "aiAdmin.cap.vision": "Image understanding",
