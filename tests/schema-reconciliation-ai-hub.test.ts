@@ -4,6 +4,8 @@ import { databaseDriver } from "@db/transactions.js";
 import { createSchema, validateSchema } from "@db/create-schema.js";
 import { openTestDatabase, testTableColumns } from "./database.js";
 
+const pg = !!process.env.DOCA_TEST_POSTGRES;
+
 const tables = [
   "ai_hub_embedding_rebuilds",
   "ai_hub_slots",
@@ -11,7 +13,7 @@ const tables = [
   "ai_hub_credentials",
 ] as const;
 
-it("installs empty AI Hub tables without rewriting model settings, then guards the installed footprint", async () => {
+it.skipIf(pg)("installs empty AI Hub tables without rewriting model settings, then guards the installed footprint", async () => {
   const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
   try {
     const names = async () =>

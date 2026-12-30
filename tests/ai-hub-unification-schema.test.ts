@@ -9,8 +9,9 @@ const tables = [
   "ai_hub_policies",
   "ai_hub_imports",
 ] as const;
+const pg = !!process.env.DOCA_TEST_POSTGRES;
 
-it("installs the writable AI Hub model boundary without touching legacy settings", async () => {
+it.skipIf(pg)("installs the writable AI Hub model boundary without touching legacy settings", async () => {
   const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
   try {
     const legacy = {
