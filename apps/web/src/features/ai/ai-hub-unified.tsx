@@ -598,6 +598,10 @@ function ModelDialog({
             {
               ...draft,
               upstreamModel,
+              alias:
+                upstreamModels.length > 1 || !draft.alias.trim()
+                  ? upstreamModel
+                  : draft.alias.trim(),
               dimensions: draft.capabilities.includes("embedding")
                 ? draft.dimensions
                 : null,
@@ -1883,6 +1887,7 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
             </section>
             <RebuildOperations items={operations} refresh={load} />
             <PolicyCard
+              key={data.policy?.revision ?? 0}
               policy={data.policy}
               models={data.models}
               services={data.services}
