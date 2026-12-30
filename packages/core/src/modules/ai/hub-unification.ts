@@ -1171,8 +1171,112 @@ export async function importLegacyHub(
       .selectAll()
       .where("source_digest", "=", sourceDigest)
       .executeTakeFirst();
-    if (existing)
-      return { id: existing.id, status: existing.status, idempotent: true };
+    if (existing) {
+      if (
+        existing.status === "completed" ||
+        existing.status === "completed_with_warnings"
+      )
+        return { id: existing.id, status: existing.status, idempotent: true };
+      if (existing.status !== "rolled_back")
+        fail(409, "ai_hub_import_not_reimportable");
+
+      let mapping: {
+        connections?: Array<{ id?: unknown }>;
+        models?: Array<{ id?: unknown }>;
+      };
+      let importWarnings: unknown;
+      try {
+        mapping = JSON.parse(existing.mapping_json);
+        importWarnings = JSON.parse(existing.warnings_json);
+      } catch {
+        fail(503, "ai_hub_import_mapping_invalid");
+      }
+      if (!mapping || typeof mapping !== "object")
+        fail(503, "ai_hub_import_mapping_invalid");
+      if (!Array.isArray(importWarnings))
+        fail(503, "ai_hub_import_mapping_invalid");
+      const connectionIds = (mapping.connections ?? [])
+        .map((value) => value.id)
+        .filter((value): value is string => typeof value === "string");
+      const modelIds = (mapping.models ?? [])
+        .map((value) => value.id)
+        .filter((value): value is string => typeof value === "string");
+      if (
+        connectionIds.length !== (mapping.connections ?? []).length ||
+        modelIds.length !== (mapping.models ?? []).length ||
+        new Set(connectionIds).size !== connectionIds.length ||
+        new Set(modelIds).size !== modelIds.length
+      )
+        fail(503, "ai_hub_import_mapping_invalid");
+
+      const [connections, models] = await Promise.all([
+        connectionIds.length
+          ? tx
+              .selectFrom("ai_hub_connections")
+              .select(["id", "revision"])
+              .where("id", "in", connectionIds)
+              .execute()
+          : [],
+        modelIds.length
+          ? tx
+              .selectFrom("ai_hub_models")
+              .select(["id", "revision"])
+              .where("id", "in", modelIds)
+              .execute()
+          : [],
+      ]);
+      if (
+        connections.length !== connectionIds.length ||
+        models.length !== modelIds.length
+      )
+        fail(409, "ai_hub_import_records_missing");
+
+      const now = new Date().toISOString();
+      for (const connection of connections) {
+        const changed = await tx
+          .updateTable("ai_hub_connections")
+          .set({
+            archived_at: null,
+            enabled: 1,
+            revision: connection.revision + 1,
+            updated_at: now,
+          })
+          .where("id", "=", connection.id)
+          .where("revision", "=", connection.revision)
+          .executeTakeFirst();
+        if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+      }
+      for (const model of models) {
+        const changed = await tx
+          .updateTable("ai_hub_models")
+          .set({
+            archived_at: null,
+            enabled: 0,
+            revision: model.revision + 1,
+            updated_at: now,
+          })
+          .where("id", "=", model.id)
+          .where("revision", "=", model.revision)
+          .executeTakeFirst();
+        if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+      }
+      const status = importWarnings.length
+        ? "completed_with_warnings"
+        : "completed";
+      const changed = await tx
+        .updateTable("ai_hub_imports")
+        .set({ status, completed_at: now })
+        .where("id", "=", existing.id)
+        .where("status", "=", "rolled_back")
+        .executeTakeFirst();
+      if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+      await securityAudit(tx, actor, null, "ai.hub_legacy_reimported", {
+        importId: existing.id,
+        sourceRevision,
+        warningCount: importWarnings.length,
+      });
+      return { id: existing.id, status, idempotent: false };
+    }
     const importId = randomUUID(),
       now = new Date().toISOString();
     const warnings: string[] = [],
