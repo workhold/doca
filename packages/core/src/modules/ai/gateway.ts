@@ -144,11 +144,12 @@ export async function resolveGatewayTarget(rawOrigin: string): Promise<readonly 
   if (!origin) fail(400, "ai_hub_invalid_model");
   const url = new URL(origin);
   const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  const allowlistConfigured = (process.env.DOCA_AI_HUB_ALLOWED_ORIGINS ?? "")
-    .split(",")
-    .some((value) => value.trim());
   const literal = ipaddr.isValid(host);
-  const allowPrivate = allowlistConfigured || literal || host === "localhost";
+  // Private targets are accepted only when the administrator entered a
+  // literal LAN/loopback address (or localhost). A public hostname resolving
+  // to a private address is rejected even when its origin is allowlisted, so
+  // a later DNS rebinding cannot turn a public gateway into an internal hop.
+  const allowPrivate = literal || host === "localhost";
   const addresses: PinnedAddress[] = literal
     ? [{ address: host, family: ipaddr.parse(host).kind() === "ipv4" ? 4 : 6 }]
     : (await lookup(host, { all: true, verbatim: true })).map((item) => ({
