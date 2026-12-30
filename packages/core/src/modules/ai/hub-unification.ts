@@ -1,0 +1,342 @@
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { DB } from "../../../../db/src/schema.js";
+import { createCredentialCipher } from "../../shared/credential-cipher.js";
+import { fail } from "../../shared/errors.js";
+import { securityAudit } from "../identity/accounts.js";
+import { checkHubAdmin } from "./hub.js";
+import { aiConfig } from "./config.js";
+import { allowedOrigin, canonicalOrigin, gatewayBase } from "./gateway.js";
+import { transact } from "../../../../db/src/transactions.js";
+
+export const unifiedProtocols = [
+  "openai_compatible",
+  "openai_responses",
+  "anthropic",
+  "gemini",
+] as const;
+export const unifiedProtocol = z.enum(unifiedProtocols);
+export const unifiedSlots = [
+  "chat",
+  "embedding",
+  "rerank",
+  "vision",
+  "image_generation",
+  "search_summary",
+] as const;
+export const unifiedSlot = z.enum(unifiedSlots);
+export type UnifiedSlot = z.infer<typeof unifiedSlot>;
+export const unifiedCapabilities = unifiedSlots;
+export const unifiedCapability = unifiedSlot;
+export const gatewayKinds = [
+  "new-api",
+  "magpie",
+  "bifrost",
+  "litellm",
+  "openai-compatible",
+] as const;
+export const unifiedGatewayKind = z.enum(gatewayKinds);
+
+const basePath = z
+  .string()
+  .max(200)
+  .regex(/^(|\/(?:[a-zA-Z0-9._~-]+\/)*[a-zA-Z0-9._~-]+)$/);
+const identifier = z.string().trim().min(1).max(160);
+const secret = z.string().min(1).max(8000).regex(/^[\x21-\x7e]+$/);
+const rate = z.number().min(0).max(1000);
+
+export const connectionInput = z
+  .object({
+    source: z.enum(["direct", "gateway"]),
+    providerFamily: identifier,
+    gatewayKind: unifiedGatewayKind.nullable().optional(),
+    protocol: unifiedProtocol,
+    origin: z.string().max(512),
+    basePath: basePath.default("/v1"),
+    name: z.string().trim().min(1).max(120),
+    credential: secret.optional(),
+  })
+  .strict();
+export type ConnectionInput = z.infer<typeof connectionInput>;
+
+export const modelInput = z
+  .object({
+    connectionId: z.string().uuid(),
+    upstreamModel: identifier,
+    alias: z.string().trim().min(1).max(120),
+    capabilities: z.array(unifiedCapability).min(1).max(unifiedSlots.length),
+    dimensions: z.number().int().min(1).max(65536).nullable().optional(),
+    contextLimit: z.number().int().min(1000).max(10000000).default(8192),
+    maxOutput: z.number().int().min(32).max(1000000).default(1024),
+    inputRate: rate.default(1),
+    outputRate: rate.default(1),
+    imageRate: rate.default(1),
+    pdfEnabled: z.boolean().default(false),
+    memberSelectable: z.boolean().default(false),
+  })
+  .strict();
+export type ModelInput = z.infer<typeof modelInput>;
+
+export const serviceInput = z
+  .object({
+    kind: z.enum(["web_search", "web_fetch"]),
+    provider: identifier,
+    baseUrl: z.string().max(512).nullable().optional(),
+    credential: secret.optional(),
+  })
+  .strict();
+
+export const policyInput = z
+  .object({
+    revision: z.number().int().min(0),
+    chatMemberSwitchEnabled: z.boolean(),
+    displayMode: z.enum(["alias", "real"]),
+    historyRounds: z.number().int().min(1).max(50),
+    maxSteps: z.number().int().min(1).max(100),
+    memoryEnabled: z.boolean().optional(),
+    imageGenerateModelId: z.string().uuid().nullable(),
+    imageReferenceModelId: z.string().uuid().nullable(),
+    imageEditModelId: z.string().uuid().nullable(),
+    webSearchServiceId: z.string().uuid().nullable(),
+    webFetchServiceId: z.string().uuid().nullable(),
+  })
+  .strict();
+
+function digest(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+function immutableBinding(id: string, origin: string, path: string, protocol: string, credentialId: string) {
+  const pluginId = `connection:${id}:${digest({ origin, path, protocol }).slice(0, 48)}`;
+  return { pluginId, credentialId, revision: 1 };
+}
+function normalizeAddress(originValue: string, path: string) {
+  const origin = canonicalOrigin(originValue);
+  if (!origin) fail(400, "ai_hub_invalid_origin");
+  const normalizedPath = path || "/v1";
+  if (normalizedPath.includes("..") || normalizedPath.includes("//"))
+    fail(400, "ai_hub_invalid_base_path");
+  // With no configured allowlist the SSRF adapter performs the explicit DNS
+  // and IP checks before any network call.
+  if (process.env.DOCA_AI_HUB_ALLOWED_ORIGINS && !allowedOrigin(origin))
+    fail(400, "ai_hub_origin_not_allowed");
+  return { origin, basePath: normalizedPath };
+}
+function capabilityAllowed(protocol: z.infer<typeof unifiedProtocol>, capability: UnifiedSlot) {
+  if ((protocol === "anthropic" || protocol === "gemini") && ["embedding", "rerank"].includes(capability)) return false;
+  return true;
+}
+function validateCapabilities(protocol: z.infer<typeof unifiedProtocol>, capabilities: readonly UnifiedSlot[]) {
+  if (new Set(capabilities).size !== capabilities.length || capabilities.some((c) => !capabilityAllowed(protocol, c)))
+    fail(400, "ai_hub_capability_not_allowed");
+}
+function redactConnection(row: any) {
+  return {
+    id: row.id,
+    source: row.source,
+    providerFamily: row.provider_family,
+    gatewayKind: row.gateway_kind,
+    protocol: row.protocol,
+    origin: row.origin,
+    basePath: row.base_path,
+    name: row.name,
+    enabled: !!row.enabled,
+    revision: row.revision,
+    archivedAt: row.archived_at,
+    hasCredential: !!row.credential_ref,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+function redactModel(row: any) {
+  let capabilities: unknown = [];
+  try { capabilities = JSON.parse(row.capabilities_json); } catch { capabilities = []; }
+  return {
+    id: row.id,
+    connectionId: row.connection_id,
+    upstreamModel: row.upstream_model,
+    alias: row.alias,
+    capabilities,
+    dimensions: row.dimensions,
+    contextLimit: row.context_limit,
+    maxOutput: row.max_output,
+    inputRate: row.input_rate,
+    outputRate: row.output_rate,
+    imageRate: row.image_rate,
+    pdfEnabled: !!row.pdf_enabled,
+    memberSelectable: !!row.member_selectable,
+    enabled: !!row.enabled,
+    revision: row.revision,
+    archivedAt: row.archived_at,
+  };
+}
+async function readConnection(db: any, id: string) {
+  const row = await db.selectFrom("ai_hub_connections").selectAll().where("id", "=", id).executeTakeFirst();
+  if (!row) fail(404, "ai_hub_connection_missing");
+  return row;
+}
+async function readModel(db: any, id: string) {
+  const row = await db.selectFrom("ai_hub_models").selectAll().where("id", "=", id).executeTakeFirst();
+  if (!row) fail(404, "ai_hub_model_missing");
+  return row;
+}
+
+export async function listUnifiedHub(db: DB) {
+  const [connections, models, services, policies] = await Promise.all([
+    (db as any).selectFrom("ai_hub_connections").selectAll().where("archived_at", "is", null).orderBy("created_at").execute(),
+    (db as any).selectFrom("ai_hub_models").selectAll().where("archived_at", "is", null).orderBy("created_at").execute(),
+    (db as any).selectFrom("ai_hub_services").selectAll().where("archived_at", "is", null).orderBy("created_at").execute(),
+    (db as any).selectFrom("ai_hub_policies").selectAll().where("id", "=", "system").executeTakeFirst(),
+  ]);
+  return { connections: connections.map(redactConnection), models: models.map(redactModel), services: services.map((row: any) => ({ id: row.id, kind: row.kind, provider: row.provider, baseUrl: row.base_url, enabled: !!row.enabled, revision: row.revision, hasCredential: !!row.credential_ref })), policy: policies ? { ...policies, memory_enabled: !!policies.memory_enabled } : null };
+}
+
+export async function createUnifiedConnection(db: DB, actor: string, input: ConnectionInput) {
+  const address = normalizeAddress(input.origin, input.basePath);
+  if (input.source === "gateway" && !input.gatewayKind) fail(400, "ai_hub_gateway_kind_required");
+  if (input.source === "direct" && input.gatewayKind) fail(400, "ai_hub_gateway_kind_invalid");
+  const id = randomUUID(), now = new Date().toISOString();
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const credentialRef = input.credential ? randomUUID() : null;
+    const row = { id, source: input.source, provider_family: input.providerFamily, gateway_kind: input.gatewayKind ?? null, protocol: input.protocol, protocol_revision: 1, origin: address.origin, base_path: address.basePath, name: input.name, credential_ref: credentialRef, enabled: 1, revision: 1, archived_at: null, created_at: now, updated_at: now, payload_hash: digest({ source: input.source, providerFamily: input.providerFamily, protocol: input.protocol, origin: address.origin, basePath: address.basePath }) };
+    if (credentialRef && input.credential) {
+      const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+      try {
+        const sealed = cipher.seal(immutableBinding(id, address.origin, address.basePath, input.protocol, credentialRef), input.credential);
+        await tx.insertInto("ai_hub_credentials").values({ id: credentialRef, revision: 1, created_at: now, sealed: JSON.stringify(sealed) }).execute();
+      } finally { cipher.dispose(); }
+    }
+    await tx.insertInto("ai_hub_connections").values(row).execute();
+    await securityAudit(tx, actor, null, "ai.hub_connection_created", { id, source: row.source, protocol: row.protocol });
+    return redactConnection(row);
+  });
+}
+
+export async function addUnifiedModel(db: DB, actor: string, input: ModelInput) {
+  validateCapabilities((await readConnection(db as any, input.connectionId)).protocol, input.capabilities);
+  if (input.capabilities.includes("embedding") !== !!input.dimensions) fail(400, "ai_hub_dimensions_required");
+  const now = new Date().toISOString(), id = randomUUID();
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const connection = await readConnection(tx, input.connectionId);
+    validateCapabilities(connection.protocol, input.capabilities);
+    const row = { id, connection_id: input.connectionId, upstream_model: input.upstreamModel, alias: input.alias, capabilities_json: JSON.stringify(input.capabilities), dimensions: input.dimensions ?? null, context_limit: input.contextLimit, max_output: input.maxOutput, input_rate: input.inputRate, output_rate: input.outputRate, image_rate: input.imageRate, pdf_enabled: input.pdfEnabled ? 1 : 0, member_selectable: input.memberSelectable ? 1 : 0, enabled: 1, archived_at: null, revision: 1, created_at: now, updated_at: now };
+    await tx.insertInto("ai_hub_models").values(row).execute();
+    await securityAudit(tx, actor, null, "ai.hub_model_created", { id, connectionId: input.connectionId, capabilities: input.capabilities });
+    return redactModel(row);
+  });
+}
+
+export async function rotateUnifiedConnectionKey(db: DB, actor: string, id: string, credential: string, revision: number) {
+  const now = new Date().toISOString();
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const row = await readConnection(tx, id);
+    if (row.revision !== revision) fail(409, "ai_hub_revision_conflict");
+    const credentialRef = randomUUID();
+    const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+    try {
+      const sealed = cipher.seal(immutableBinding(id, row.origin, row.base_path, row.protocol, credentialRef), credential);
+      await tx.insertInto("ai_hub_credentials").values({ id: credentialRef, revision: 1, created_at: now, sealed: JSON.stringify(sealed) }).execute();
+    } finally { cipher.dispose(); }
+    const changed = await tx.updateTable("ai_hub_connections").set({ credential_ref: credentialRef, revision: revision + 1, updated_at: now }).where("id", "=", id).where("revision", "=", revision).executeTakeFirst();
+    if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+    await securityAudit(tx, actor, null, "ai.hub_connection_key_rotated", { id, revision: revision + 1 });
+    return { id, revision: revision + 1, hasCredential: true };
+  });
+}
+
+async function assertNoReferences(tx: any, id: string) {
+  const tables: Array<[string, string]> = [["ai_hub_slots", "model_id"], ["ai_users", "default_model"], ["ai_hub_embedding_rebuilds", "target_model_id"], ["ai_hub_embedding_rebuilds", "old_model_id"]];
+  for (const [table, column] of tables) {
+    const row = await tx.selectFrom(table).select(column).where(column, "=", id).executeTakeFirst();
+    if (row) fail(409, "ai_hub_reference_exists");
+  }
+  const model = await tx.selectFrom("ai_hub_models").select("id").where("connection_id", "=", id).where("archived_at", "is", null).executeTakeFirst();
+  if (model) fail(409, "ai_hub_reference_exists");
+}
+export async function archiveUnifiedConnection(db: DB, actor: string, id: string, revision: number) {
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const row = await readConnection(tx, id);
+    if (row.revision !== revision) fail(409, "ai_hub_revision_conflict");
+    await assertNoReferences(tx, id);
+    const now = new Date().toISOString();
+    const changed = await tx.updateTable("ai_hub_connections").set({ archived_at: now, enabled: 0, revision: revision + 1, updated_at: now }).where("id", "=", id).where("revision", "=", revision).executeTakeFirst();
+    if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+    await securityAudit(tx, actor, null, "ai.hub_connection_archived", { id });
+    return { id, archivedAt: now, revision: revision + 1 };
+  });
+}
+
+export async function createUnifiedService(db: DB, actor: string, input: z.infer<typeof serviceInput>) {
+  const now = new Date().toISOString();
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const id = randomUUID();
+    let baseUrl: string | null = null;
+    if (input.baseUrl) baseUrl = normalizeAddress(input.baseUrl, "").origin;
+    const credentialRef = input.credential ? randomUUID() : null;
+    if (credentialRef && input.credential) {
+      const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+      try {
+        const sealed = cipher.seal(immutableBinding(id, baseUrl ?? "builtin://local", "", `service:${input.kind}`, credentialRef), input.credential);
+        await tx.insertInto("ai_hub_credentials").values({ id: credentialRef, revision: 1, created_at: now, sealed: JSON.stringify(sealed) }).execute();
+      } finally { cipher.dispose(); }
+    }
+    const row = { id, service_kind: input.kind, provider: input.provider, base_url: baseUrl, credential_ref: credentialRef, enabled: 1, revision: 1, archived_at: null, payload_hash: digest({ kind: input.kind, provider: input.provider, baseUrl }), created_at: now, updated_at: now };
+    await tx.insertInto("ai_hub_services").values(row).execute();
+    await securityAudit(tx, actor, null, "ai.hub_service_created", { id, kind: input.kind, hasCredential: !!credentialRef });
+    return { id, kind: input.kind, provider: input.provider, baseUrl, hasCredential: !!credentialRef, revision: 1 };
+  });
+}
+
+export async function previewLegacyHubImport(db: DB, actor: string) {
+  await checkHubAdmin(db, actor);
+  const row = await (db as any).selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirst();
+  if (!row) return { available: false, digest: null, revision: 0, vendors: [], models: [], warnings: ["legacy_ai_config_missing"] };
+  let value: any;
+  try { value = JSON.parse(row.config); } catch { fail(503, "ai_hub_legacy_config_invalid"); }
+  const vendors = Array.isArray(value.vendors) ? value.vendors.map((v: any) => ({ id: v.id, provider: v.provider, baseUrl: v.baseUrl, hasKey: !!v.apiKey })) : [];
+  const models = Array.isArray(value.models) ? value.models.map((m: any) => ({ id: m.id, vendorId: m.vendorId, model: m.model, alias: m.alias, capabilities: { chat: !!m.tools, vision: !!m.vision, embedding: !!m.embedding, rerank: !!m.rerank, imageGeneration: !!m.imageGeneration } })) : [];
+  return { available: true, digest: digest(value), revision: row.revision, vendors, models, policy: { display: value.display ?? "alias", historyRounds: value.historyRounds ?? 6, maxSteps: value.maxSteps ?? 12 }, warnings: ["legacy_credentials_are_imported_only_as_encrypted_records", "protocol_and_capabilities_require_probe"] };
+}
+
+export async function importLegacyHub(db: DB, actor: string, sourceDigest: string, sourceRevision: number) {
+  return transact(db, async (tx: any) => {
+    await checkHubAdmin(tx, actor);
+    const row = await tx.selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirst();
+    if (!row || row.revision !== sourceRevision) fail(409, "ai_hub_legacy_revision_conflict");
+    let value: any;
+    try { value = JSON.parse(row.config); } catch { fail(503, "ai_hub_legacy_config_invalid"); }
+    if (digest(value) !== sourceDigest) fail(409, "ai_hub_legacy_digest_conflict");
+    const existing = await tx.selectFrom("ai_hub_imports").selectAll().where("source_digest", "=", sourceDigest).executeTakeFirst();
+    if (existing) return { id: existing.id, status: existing.status, idempotent: true };
+    const importId = randomUUID(), now = new Date().toISOString();
+    const warnings: string[] = [], mapping: any = { connections: [], models: [] };
+    const vendorRows = new Map<string, any>();
+    for (const vendor of Array.isArray(value.vendors) ? value.vendors : []) {
+      const connectionId = randomUUID();
+      const origin = canonicalOrigin(vendor.baseUrl ?? "");
+      if (!origin) { warnings.push(`vendor:${vendor.id}:invalid_origin`); continue; }
+      const protocol = vendor.provider === "anthropic" ? "anthropic" : vendor.provider === "google" ? "gemini" : "openai_compatible";
+      const credentialRef = vendor.apiKey ? randomUUID() : null;
+      if (credentialRef) {
+        const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+        try { const sealed = cipher.seal(immutableBinding(connectionId, origin, "/v1", protocol, credentialRef), vendor.apiKey); await tx.insertInto("ai_hub_credentials").values({ id: credentialRef, revision: 1, created_at: now, sealed: JSON.stringify(sealed) }).execute(); } finally { cipher.dispose(); }
+      }
+      const conn = { id: connectionId, source: "direct", provider_family: vendor.provider ?? "compatible", gateway_kind: null, protocol, protocol_revision: 1, origin, base_path: "/v1", name: vendor.name ?? vendor.id ?? "Imported", credential_ref: credentialRef, enabled: 1, revision: 1, archived_at: null, created_at: now, updated_at: now, payload_hash: digest({ origin, protocol, provider: vendor.provider }) };
+      await tx.insertInto("ai_hub_connections").values(conn).execute(); vendorRows.set(vendor.id, conn); mapping.connections.push({ legacyId: vendor.id, id: connectionId });
+    }
+    for (const model of Array.isArray(value.models) ? value.models : []) {
+      const conn = vendorRows.get(model.vendorId); if (!conn) { warnings.push(`model:${model.id}:vendor_missing`); continue; }
+      const capabilities = model.embedding ? ["embedding"] : model.rerank ? ["rerank"] : ["chat", ...(model.vision ? ["vision"] : []), ...(model.imageGeneration ? ["image_generation"] : [])];
+      const modelId = randomUUID();
+      const item = { id: modelId, connection_id: conn.id, upstream_model: model.model, alias: model.alias ?? model.model, capabilities_json: JSON.stringify(capabilities), dimensions: model.embeddingDimensions ?? null, context_limit: model.maxInput ?? 8192, max_output: model.maxOutput ?? 1024, input_rate: model.inputRate ?? 1, output_rate: model.outputRate ?? 1, image_rate: model.imageRate ?? 1, pdf_enabled: model.pdf ? 1 : 0, member_selectable: model.memberSelectable ? 1 : 0, enabled: model.enabled === false ? 0 : 1, archived_at: null, revision: 1, created_at: now, updated_at: now };
+      await tx.insertInto("ai_hub_models").values(item).execute(); mapping.models.push({ legacyId: model.id, id: modelId });
+    }
+    await tx.insertInto("ai_hub_imports").values({ id: importId, source_revision: sourceRevision, source_digest: sourceDigest, status: warnings.length ? "completed_with_warnings" : "completed", mapping_json: JSON.stringify(mapping), warnings_json: JSON.stringify(warnings), actor_id: actor, created_at: now, completed_at: now }).execute();
+    await securityAudit(tx, actor, null, "ai.hub_legacy_imported", { importId, sourceRevision, warningCount: warnings.length });
+    return { id: importId, status: warnings.length ? "completed_with_warnings" : "completed", idempotent: false, warnings };
+  });
+}

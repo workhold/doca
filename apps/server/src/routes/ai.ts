@@ -1,4 +1,5 @@
 import { registerAIHub } from "./ai-hub.js";
+import { registerUnifiedAIHub } from "./ai-hub-unified.js";
 import { readAIConversation } from "../services/ai/conversation.js";
 import { continuationJobStatus } from "../services/ai/continuations.js";
 import { defaultOfficialSkills } from "@core/modules/ai/skills.js";
@@ -110,6 +111,7 @@ export async function registerAI(
   assistants?: AssistantRegistry,
 ) {
   registerAIHub(api, db, admin, options.fetch);
+  registerUnifiedAIHub(api, db, admin);
   const segmentationProfile = options.segmentationProfile ?? await resolveSegmentationProfile();
   const runner = createAIRunner(db, { ...options, segmentationProfile, logger: api.log }, assistants);
   api.addHook("preClose", () => runner.close());

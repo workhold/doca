@@ -26,7 +26,7 @@ it("installs the writable AI Hub model boundary without touching legacy settings
 
     for (const table of tables)
       expect(
-        await db
+        await (db as any)
           .selectFrom("sqlite_master")
           .select("name")
           .where("name", "=", table)
