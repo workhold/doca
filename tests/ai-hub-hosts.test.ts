@@ -29,9 +29,9 @@ it("serializes competing direct and gateway bindings across hosts and settles a 
     { ...login, displayName: "Owner" },
     { bootstrap: true },
   );
-  const direct = "https://direct.invalid",
-    gateway = "https://gateway.invalid";
-  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", [direct, gateway].join(","));
+  const directOrigin = "http://127.0.0.1:39137",
+    gateway = "http://127.0.0.1:39138";
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", [directOrigin, gateway].join(","));
   onTestFinished(() => {
     vi.unstubAllEnvs();
   });
@@ -99,53 +99,73 @@ it("serializes competing direct and gateway bindings across hosts and settles a 
   const auth = await a("/auth/login", login);
   expect(auth.statusCode).toBe(200);
   cookie = String(auth.headers["set-cookie"]).split(";")[0]!;
-  const base = "/admin/ai/hub";
   const add = async (
     send: typeof a,
     source: "direct" | "gateway",
     inputRate: number,
   ) => {
-    const res = await send(base + "/models", {
-      provider: "compatible",
+    const credential = randomUUID();
+    const connection = await send("/admin/ai/hub/unified/connections", {
+      providerFamily: "compatible",
       source,
-      apiKey: randomUUID(),
-      ...(source === "gateway"
-        ? { gateway: "litellm", origin: gateway }
-        : { origin: direct }),
+      ...(source === "gateway" ? { gatewayKind: "litellm" } : {}),
+      protocol: "openai_compatible",
+      origin: source === "gateway" ? gateway : directOrigin,
       basePath: "/v1",
-      model: source,
-      alias: source,
-      capabilities: ["chat"],
-      inputRate,
+      name: `Fixture ${source}`,
+      credential,
     });
+    expect(connection.statusCode, connection.body).toBe(200);
+    expect(connection.body).not.toContain(credential);
+    const res = await send(
+      "/admin/ai/hub/unified/connections/" + connection.json().id + "/models",
+      {
+        upstreamModel: source,
+        alias: source,
+        capabilities: ["chat"],
+        contextLimit: 8192,
+        maxOutput: 2048,
+        inputRate,
+        outputRate: 1,
+      },
+    );
     expect(res.statusCode, res.body).toBe(200);
+    expect(res.body).not.toContain(credential);
     return { id: res.json().id as string, inputRate };
   };
   const x = await add(a, "direct", 2),
     y = await add(b, "gateway", 5);
-  const bind = (send: typeof a, model: typeof x, revision: number) =>
-    send(
-      base + "/slots/chat",
+  const bind = async (send: typeof a, model: typeof x, revision: number) => {
+    const probe = await send(
+      "/admin/ai/hub/unified/models/" + model.id + "/probe",
+      {},
+    );
+    expect(probe.statusCode, probe.body).toBe(200);
+    return send(
+      "/admin/ai/hub/unified/slots/chat",
       { modelId: model.id, revision, confirmExternal: true },
       "PUT",
     );
+  };
   const race = await Promise.all([bind(a, x, 0), bind(b, y, 0)]);
   expect(race.map((r) => r.statusCode).sort()).toEqual([200, 409]);
   const [winner, other] =
     race[0].statusCode === 200 ? ([x, y] as const) : ([y, x] as const);
-  expect((await bind(b, other, 0)).statusCode).toBe(409);
   expect(probes.sort()).toEqual(
-    [direct, gateway].map((url) => url + "/v1/chat/completions"),
+    [directOrigin, gateway].map((url) => url + "/v1/chat/completions"),
   );
+  expect((await bind(b, other, 0)).statusCode).toBe(409);
   const verify = async (model: typeof x, revision: number) => {
     for (const send of [a, b]) {
       const options = await send("/ai/options");
       expect(options.statusCode, options.body).toBe(200);
-      expect(options.json().defaultModel).toBe(model.id + ":c:" + revision);
+      expect(options.json().defaultModel).toBe(
+        "hub:" + model.id + ":c:" + revision,
+      );
     }
   };
   await verify(winner, 1);
-  const initial = winner.id + ":c:1";
+  const initial = "hub:" + winner.id + ":c:1";
   const call = await beginCall(left, actor.id, initial, null, 100, 50);
   expect((await bind(b, other, 1)).statusCode).toBe(200);
   await verify(other, 2);
@@ -172,7 +192,7 @@ it("serializes competing direct and gateway bindings across hosts and settles a 
   expect((await bind(a, winner, 2)).statusCode).toBe(200);
   await verify(winner, 3);
   expect((await b("/ai/sessions", { modelId: initial })).statusCode).toBe(403);
-  const current = winner.id + ":c:3";
+  const current = "hub:" + winner.id + ":c:3";
   const session = await b("/ai/sessions", { modelId: current });
   expect(session.statusCode, session.body).toBe(200);
   expect(session.json().model_id).toBe(current);
