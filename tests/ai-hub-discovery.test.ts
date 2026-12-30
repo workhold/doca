@@ -216,7 +216,10 @@ it.each([200, 503])(
   "rechecks administrator and origin before retry or returning HTTP %i",
   async (status) => {
     const disallow = vi.fn<typeof fetch>(async () => {
-      vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
+      // An explicit non-matching allowlist exercises the policy rejection.
+      // An empty allowlist intentionally permits administrator-entered
+      // loopback, LAN and public origins in the current contract.
+      vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "https://other.invalid");
       return status === 200 ? reply() : new Response(null, { status });
     });
     await expect(run(disallow)).rejects.toMatchObject({ status: 400 });

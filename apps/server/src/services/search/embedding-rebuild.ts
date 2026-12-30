@@ -237,6 +237,7 @@ async function run(
       const changed = await tx
         .updateTable("search_settings")
         .set({
+          embedding_model_id: row.target_model_id,
           generation,
           chunk_index_version: row.target_version,
           updated_at: at,

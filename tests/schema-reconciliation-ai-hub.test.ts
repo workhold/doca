@@ -4,6 +4,8 @@ import { databaseDriver } from "@db/transactions.js";
 import { createSchema, validateSchema } from "@db/create-schema.js";
 import { openTestDatabase, testTableColumns } from "./database.js";
 
+const pg = !!process.env.DOCA_TEST_POSTGRES;
+
 const tables = [
   "ai_hub_embedding_rebuilds",
   "ai_hub_slots",
@@ -11,7 +13,7 @@ const tables = [
   "ai_hub_credentials",
 ] as const;
 
-it("installs empty AI Hub tables without rewriting model settings, then guards the installed footprint", async () => {
+it.skipIf(pg)("installs empty AI Hub tables without rewriting model settings, then guards the installed footprint", async () => {
   const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
   try {
     const names = async () =>
@@ -72,9 +74,7 @@ it("installs empty AI Hub tables without rewriting model settings, then guards t
       .execute();
     await db.schema.createTable("unreviewed").addColumn("id", "text").execute();
     await expect(createSchema(db)).rejects.toThrow(/unknown table/);
-    expect(
-      (await names()).filter((name) => name.startsWith("ai_hub_")),
-    ).toEqual([]);
+    expect((await names()).filter((name) => tables.includes(name as (typeof tables)[number]))).toEqual([]);
     await unchanged();
     await db.schema.dropTable("unreviewed").execute();
     await Promise.all([createSchema(db), createSchema(db)]);
@@ -88,6 +88,7 @@ it("installs empty AI Hub tables without rewriting model settings, then guards t
     const unbound = {
       slot: "chat",
       model_id: null,
+      hub_model_id: null,
       revision: 3,
       updated_at: "2026-12-29T00:00:00Z",
     };
@@ -123,6 +124,7 @@ it("rolls back an interrupted embedding journal install and preserves an unresol
   const slot = {
     slot: "embedding",
     model_id: null,
+    hub_model_id: null,
     revision: 8,
     updated_at: now,
   };

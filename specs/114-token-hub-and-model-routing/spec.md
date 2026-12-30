@@ -3,13 +3,14 @@
 **Level**: full
 **Status**: accepted
 **Created**: 2026-12-28
-**Decision**: The owner separately approved T002 decisions 1–8. T007–T009 extend the approved gateway boundary to operator-allowlisted reverse proxy prefixes. Doca owns this full change to storage, credentials, routing, authorization and accounting. No editor behavior, provider activation, release or deployment is authorized.
+**Result**: partial
+**Decision**: The owner approved all eight compatibility decisions for PR 1. `ai_hub_catalog` remains a read-only models.dev snapshot and historical transition source. `ai_hub_models` is the only writable model truth. T007–T009 extend the approved gateway boundary to operator-allowlisted reverse proxy prefixes. Doca owns this full change to storage, credentials, routing, authorization and accounting. No editor behavior, provider activation, release or deployment is authorized.
 
 ## Scope
 
 Doca currently configures chat, embedding, reranking, image understanding and search summaries through separate paths. This proposal creates one host-owned model catalog and assigns models independently to business slots. The first implementation must preserve direct provider calls as the default and treat an external model gateway as a standard upstream. Doca never embeds a gateway process in its container and never calls a gateway's private administration API.
 
-The proposed slots are `chat`, `embedding`, `rerank`, `vision`, and `search_summary`. A slot may use a direct provider or an OpenAI-compatible gateway. Slot changes are independent, administrator-controlled and hot-reloadable after validation. Existing assistant, search and RAG entry points continue to enforce their own actor permissions, data authorization and cancellation rules.
+The proposed slots are `chat`, `embedding`, `rerank`, `vision`, `image_generation`, and `search_summary`. A slot may use a direct provider or one of four explicitly selected protocols: OpenAI compatible, OpenAI Responses, Anthropic compatible or Gemini compatible. Slot changes are independent, administrator-controlled and hot-reloadable after validation. Existing assistant, search and RAG entry points continue to enforce their own actor permissions, data authorization and cancellation rules.
 
 The catalog uses built-in provider presets plus a versioned offline snapshot of `models.dev` metadata. Refresh is explicitly requested by an administrator and cannot replace a saved model capability declaration without validation. Metadata is advisory. A provider response and the host's capability checks remain authoritative.
 
@@ -36,10 +37,20 @@ Both profiles require the configured compatible model upstream or inference serv
 
 - No gateway process, sidecar, installer or Compose service is added by this document.
 - No `@mastra/rag` dependency or framework-owned retrieval layer is introduced.
-- T003 adds empty host tables. No automatic rewrite of vendor JSON, slot selections or existing vector spaces.
+- PR 1 adds the approved empty host tables through the current schema reconciler. There is no automatic rewrite of vendor JSON, slot selections or existing vector spaces.
 - No automatic conversion of existing provider settings or embedding vectors is implied.
 - No personal model-key vault or personal in-product assistant selector is introduced.
 - Knowledge books remain outside the planned search and light-RAG surface. Their separate lifecycle is not redesigned here.
+
+## PR 1–3 delivery boundary
+
+The owner approved implementation in three independently reviewable PRs.
+
+- **PR 1** updates SDD and contracts, adds the five approved persistence tables (`ai_hub_connections`, `ai_hub_models`, `ai_hub_services`, `ai_hub_policies`, `ai_hub_imports`), adds connection-to-model ownership, credential rotation, six-slot and service contracts, SSRF/DNS protections, redacted legacy preview and idempotent import APIs, and verifies SQLite plus PostgreSQL 17/18. The existing UI remains available.
+- **PR 2** switches the administrator page once to two tabs, Doca AI Hub and Official Skills, using existing Doca/Ant Design components, eight locales, dark mode, narrow layouts and browser regression. It does not introduce a transitional hidden-tab state.
+- **PR 3** changes obsolete write routes to explicit `ai_hub_required` deprecation errors after the old client window is closed, and completes the four official deployment-path and controlled-real-model verification.
+
+No PR may deploy, publish a release artifact, bundle Meilisearch, Infinity or an external gateway, or silently migrate old AI JSON.
 
 ## User scenarios and testing
 
@@ -61,10 +72,10 @@ Before an embedding assignment changes, the host compares a stable vector finger
 
 ## Acceptance
 
-- **AC-001**: A host-owned catalog represents direct and gateway models with capability labels, endpoint origin, credential reference and metadata snapshot version without exposing secret values.
+- **AC-001**: A host-owned writable model store represents direct and gateway models with capability labels, connection origin, credential reference and metadata snapshot version without exposing secret values. `ai_hub_catalog` is read-only and cannot be a second writable source.
 - **AC-002**: Built-in presets and an offline `models.dev` snapshot produce deterministic capability classifications. Failed refresh keeps the last verified snapshot and reports staleness.
-- **AC-003**: Gateway configuration accepts only normalized HTTP(S) origins on an administrator allowlist, uses standard protocol paths and rejects private management API requests.
-- **AC-004**: Each of the five slots can be assigned independently, validated separately and changed without changing another slot. Invalid or unavailable assignments leave the previous assignment active.
+- **AC-003**: Gateway configuration accepts normalized HTTP(S) origins. With no `DOCA_AI_HUB_ALLOWED_ORIGINS`, an administrator may explicitly configure public, loopback or RFC1918 targets. With the variable set, exact canonical-origin and optional base-path grants are required. Both modes reject private management APIs, metadata/link-local destinations, DNS rebinding and redirects.
+- **AC-004**: Each of the six slots can be assigned independently, validated separately and changed without changing another slot. Invalid or unavailable assignments leave the previous assignment active.
 - **AC-005**: Direct and gateway calls use the host model admission, actor authorization, cancellation, timeout, retry, audit and usage-ledger paths. A provider cannot grant access or submit usage facts as trusted input.
 - **AC-006**: Health checks exercise the protocol required by the selected capability and redact credentials, prompts and document content from diagnostics.
 - **AC-007**: Embedding assignments carry a stable vector fingerprint. A dimension, model, provider or preprocessing change blocks incompatible reuse and presents a rebuild or retained-index decision.
@@ -78,7 +89,7 @@ Before an embedding assignment changes, the host compares a stable vector finger
 
 Doca owns model admission, endpoint normalization, credentials, capability declarations, actor authorization, ACL checks, cancellation, retries, audit and usage facts. A provider or gateway only supplies model responses through a standard protocol. The existing [AI runtime contract](../../docs/ai-runtime-contract.md) remains the host boundary for assistant execution.
 
-The catalog and slot resolver are host services. They may call a direct provider or a standard external gateway adapter, but the adapter must not import gateway administration APIs. Doca AI Hub does not replace [SearchHost](../../packages/search-host/README.md), the database keyword fallback or the existing MCP authorization model. Search and RAG callers pass explicit filters and consume authorized results.
+The catalog snapshot, writable model store, connection resolver and slot resolver are host services. They may call a direct provider or a standard external gateway adapter, but the adapter must not import gateway administration APIs. Doca AI Hub does not replace [SearchHost](../../packages/search-host/README.md), the database keyword fallback or the existing MCP authorization model. Search and RAG callers pass explicit filters and consume authorized results.
 
 The [administrator contract](../../docs/ai-runtime-contract.md) and [database contract](../../docs/database-schema-evolution.md) cover the new routes and empty Hub tables. Plugin and runtime SDK exports are unchanged.
 

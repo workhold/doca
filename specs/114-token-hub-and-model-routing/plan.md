@@ -5,7 +5,7 @@
 
 ## Summary
 
-The first implementation is based on `6ae54ac8` (#331). T003–T006 cover host-owned model storage, advisory metadata, independent routing and administrator diagnostics. No external service is installed or activated. The deployment-host CPU result keeps the two-second rerank budget. No BGE model is auto-selected.
+PR 1 is based on the approved `origin/main` baseline `c5e13f3c`. It extends the existing T003–T011 Hub implementation with writable Connection → Models storage, six-slot policy and service contracts, legacy preview/import, and complete network destination validation. No external service is installed or activated. The deployment-host CPU result keeps the two-second rerank budget. No BGE model is auto-selected.
 
 ## Technical context
 
@@ -18,7 +18,7 @@ The first implementation is based on `6ae54ac8` (#331). T003–T006 cover host-o
 ## Constitution check
 
 - `full` is required because this work crosses credentials, persisted settings, public or internal service contracts, AI authorization and deployment boundaries.
-- The current administrator HTTP contract describes the implemented subset. Discovery is in T008. UI and rollout remain future work.
+- The current administrator HTTP contract describes the existing subset. PR 1 adds the connection/model, service, legacy-preview and idempotent-import contracts. UI and rollout remain future work.
 - The owner approved all eight T002 decisions, including the base-path and search-summary clarifications recorded in the spec.
 - No editor package is changed. Doca owns routing, authorization, storage, transport, host chrome and usage policy.
 - No generated verification output belongs in tracked files. Future runs use `artifacts/verification/114-token-hub-and-model-routing/`.
@@ -27,21 +27,21 @@ The first implementation is based on `6ae54ac8` (#331). T003–T006 cover host-o
 
 ### Catalog
 
-Use a host-owned catalog record with provider family, source mode, endpoint origin, model ID, declared capabilities, metadata provenance, status and a credential reference. Store no raw secret in the catalog. Built-in presets provide defaults for direct vendors and standard gateway families. `models.dev` is an advisory metadata source with a pinned offline snapshot and explicit refresh.
+Keep `ai_hub_catalog` read-only for the pinned models.dev snapshot and historical transition rows. Use `ai_hub_connections` for immutable destinations and `ai_hub_models` as the only writable model truth. Store provider family, source mode, protocol, canonical origin, base path, declared capabilities, status and credential reference without raw secrets. Store no raw secret in the catalog. Built-in presets provide defaults for direct vendors and standard gateway families. `models.dev` is an advisory metadata source with a pinned offline snapshot and explicit refresh.
 
 ### Gateway adapter
 
 T007–T009 start from `c1a50734` (#332). This is a full host change to endpoint policy, administrator APIs and metered transport. Existing approved T002 storage, unbound behavior, provider settings and vector identity remain unchanged. No editor, plugin, schema, deployment path, UI or index cutover change is in scope.
 
 - T007 (AC-003, AC-009) keeps origin trust separate from normalized inference prefixes. Require an exact additional operator-approved gateway base for a custom reverse proxy prefix. Reject administrative namespaces even when configured. Check the effective request method and destination, with no redirects.
-- T008 (AC-003, AC-006) uses one gateway transport for the five presets. Discovery is administrator initiated with an existing gateway entry or a transient endpoint and key. Only bounded model IDs leave the host. Discovery cannot choose capabilities, bind slots, import settings or issue private requests. Test both named tool-choice encodings and reject unsupported capabilities.
+- T008 (AC-003, AC-006) uses one gateway transport for the five gateway presets. Discovery is administrator initiated with an existing gateway entry or a transient endpoint and key. Only bounded model IDs leave the host. Discovery cannot choose capabilities, bind slots, import settings or issue private requests. Test both named tool-choice encodings and reject unsupported capabilities.
 - T009 (AC-005, AC-010) exercises direct and gateway failures, timeouts, aborts, controlled retry and settlement. Limit transport retries to safe discovery reads. Keep existing host-managed retries separate from the provider transport. Check two host instances against shared PostgreSQL 17 and 18 for concurrent writes, revocation, consistent reads and idempotent usage facts.
 
-Normalize a configured origin to one canonical origin and append only documented standard paths. Require an administrator allowlist before a request. Support model discovery, chat or Responses, embeddings and rerank only when the selected upstream declares the capability. Do not call provider dashboards or gateway-specific management endpoints. Do not ship a gateway process in Doca's image or official Compose files.
+Normalize a configured origin to one canonical origin and append only documented standard paths. When `DOCA_AI_HUB_ALLOWED_ORIGINS` is set, require an exact administrator allowlist grant. When it is absent, allow only an administrator-confirmed public, loopback or RFC1918 target after DNS A/AAAA validation, IP pinning and metadata/link-local rejection. Support model discovery, chat or Responses, embeddings and rerank only when the selected upstream declares the capability. Do not call provider dashboards or gateway-specific management endpoints. Do not ship a gateway process in Doca's image or official Compose files.
 
 ### Slot resolver
 
-Resolve `chat`, `embedding`, `rerank`, `vision` and `search_summary` independently. Each resolution returns a redacted model descriptor and a capability-specific client to the host runtime. The resolver checks revision, enabled state, capability, endpoint allowlist and model admission on every request. A failed health check never mutates a saved assignment.
+Resolve `chat`, `embedding`, `rerank`, `vision`, `image_generation` and `search_summary` independently. Each resolution returns a redacted model descriptor and a capability-specific client to the host runtime. The resolver checks revision, enabled state, capability, endpoint allowlist and model admission on every request. A failed health check never mutates a saved assignment.
 
 ### Usage and security
 
@@ -59,15 +59,25 @@ A unique active key, renewable lease and conditional state transitions coordinat
 
 Record durable ownership after private index creation. Validate staging and capture a digest of the prior physical inventory before sending swap intent. Persist the returned UID immediately. Use the exact task or unique physical pair in index-swap history as evidence. A matching count alone is insufficient. Compare the old and new manifests and verify actual vectors on the new alias. A failure before publication permits cleanup only of an owned stage. Uncertain outcomes keep both copies, suspend semantic queries and retry evidence collection. Preserve the old index after commit until explicit administrator cleanup. See the [HTTP contract](../../docs/ai-runtime-contract.md#embedding-replacement-and-recovery).
 
+### PR 1 persistence and import contract
+
+PR 1 declares five additive tables through `createCurrentStructure` and `schemaEvolution`. `ai_hub_connections` owns immutable origin, base path, protocol and encrypted credential reference. `ai_hub_models` owns mutable model metadata and is the only writable model truth. `ai_hub_services` owns web-search and web-fetch service references. `ai_hub_policies` owns six-slot and conversation policy data. `ai_hub_imports` records a redacted, digest-bound legacy import receipt. `ai_hub_catalog` remains read-only for models.dev snapshots and historical transition rows. No dual write is allowed.
+
+Legacy `account_settings(id = "ai")` remains byte-for-byte preserved. Preview computes a source revision and digest without writing. Import requires an explicit administrator confirmation, validates every mapping and conflict, writes all approved records in one transaction, and returns the existing receipt for a repeated digest. Failed import leaves old JSON and active legacy routing intact.
+
+Connection credentials are sealed against immutable connection identity, canonical origin, base path, protocol and credential schema version. Rotation creates a new credential row, probes it, then swaps it with CAS. Aliases, rates and context changes do not re-seal the credential. A key rotation never changes an embedding fingerprint or starts a rebuild.
+
+PR 1 must reject DNS answers that include cloud metadata, link-local, private addresses outside explicitly permitted RFC1918 or loopback targets, IPv4-mapped IPv6 bypasses or mixed safe/unsafe answers. The request uses the validated IP set and rejects redirects and private management paths.
+
 ## Delivery phases
 
 T010–T011 use the existing SearchHost version naming, rebuild callback and retention. Bind candidate dimensions and metered embedding calls to the pending operation, leaving the live slot untouched. A durable operation records both targets, fingerprints, configuration generation, slot revision, operator, lease, task identity and verification. Compare the staged inventory to current sources and finish pending updates before publishing. Persist intent before the remote swap and the task ID before polling. Reconcile uncertain outcomes without replay or deletion. Commit matching receipts and slot identity together. Verify retained-row upgrades and recovery on isolated SQLite and PostgreSQL 17/18 and exercise real Meilisearch.
 
-1. **Catalog and contract**. Define records, redacted DTOs, capability checks, preset snapshot and admin diagnostics.
-2. **Direct slot routing**. Move existing direct model callers behind the host resolver without changing their behavior.
-3. **Gateway upstreams**. Add one standard adapter and controlled tests for discovery, chat, embeddings and rerank. Add additional presets without private APIs.
-4. **Vector and index lifecycle**. Add fingerprint persistence and rebuild or alias workflows only after compatibility approval.
-5. **UI, audit and rollout**. Add administrator controls, externalization notices, usage views and release verification.
+1. **PR 1 · persistence and contract**. Define five tables, redacted DTOs, capability checks, connection/model ownership, legacy preview/import and destination security.
+2. **PR 1 · routing preservation**. Resolve six slots while retaining legacy runtime fields and usage/ACL paths.
+3. **PR 1 · gateway security**. Add four protocol contracts, DNS/IP pinning and controlled tests without private APIs.
+4. **Existing T010–T011 lifecycle**. Preserve fingerprint and rebuild/alias workflows without changing index semantics in PR 1.
+5. **PR 2 and PR 3**. Cut the UI once to two tabs, then deprecate old writes and complete deployment/model verification.
 
 ## Acceptance mapping
 
