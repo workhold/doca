@@ -388,6 +388,59 @@ it("generates a redacted legacy preview and performs idempotent encrypted import
     .where("id", "=", "ai")
     .executeTakeFirstOrThrow();
   expect(afterRollback).toEqual(beforeRollback);
+  const reimport = await request("/unified/legacy/import", "POST", {
+    sourceDigest: preview.json().digest,
+    sourceRevision: 4,
+    confirm: true,
+  });
+  expect(reimport.statusCode, reimport.body).toBe(200);
+  expect(reimport.json()).toMatchObject({
+    id: imported.id,
+    status: "completed",
+    idempotent: false,
+  });
+  expect(
+    await db
+      .selectFrom("ai_hub_connections")
+      .select(["enabled", "archived_at"])
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({ enabled: 1, archived_at: null });
+  expect(
+    await db
+      .selectFrom("ai_hub_models")
+      .select(["enabled", "archived_at"])
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({ enabled: 0, archived_at: null });
+  expect(
+    await db.selectFrom("ai_hub_credentials").selectAll().execute(),
+  ).toHaveLength(1);
+  const reboundSlot = await db
+    .selectFrom("ai_hub_slots")
+    .selectAll()
+    .where("slot", "=", "chat")
+    .executeTakeFirstOrThrow();
+  expect(reboundSlot.hub_model_id).toBeNull();
+  const reimportIdempotent = await request("/unified/legacy/import", "POST", {
+    sourceDigest: preview.json().digest,
+    sourceRevision: 4,
+    confirm: true,
+  });
+  expect(reimportIdempotent.statusCode).toBe(200);
+  expect(reimportIdempotent.json()).toMatchObject({
+    id: imported.id,
+    status: "completed",
+    idempotent: true,
+  });
+  const rolledBackAgain = await request("/unified/legacy/rollback", "POST", {
+    importId: imported.id,
+    confirm: true,
+  });
+  expect(rolledBackAgain.statusCode).toBe(200);
+  expect(rolledBackAgain.json()).toMatchObject({
+    id: imported.id,
+    status: "rolled_back",
+    restoredLegacyFallback: true,
+  });
   const repeated = await request("/unified/legacy/rollback", "POST", {
     importId: imported.id,
     confirm: true,
