@@ -4,6 +4,7 @@ import {
   hubUpstreamId,
   resolveGatewayAccess,
 } from "@core/modules/ai/hub.js";
+import { gatewayPinnedFetch } from "@core/modules/ai/gateway.js";
 import { securityAudit } from "@core/modules/identity/accounts.js";
 import { fail } from "@core/shared/errors.js";
 import { readBounded } from "../../plugins/store.js";
@@ -69,7 +70,8 @@ async function request(
   signal: AbortSignal,
 ) {
   try {
-    const response = await fetcher(access.baseUrl + "/models", {
+    const sender = fetcher === globalThis.fetch ? gatewayPinnedFetch : fetcher;
+    const response = await sender(access.baseUrl + "/models", {
       method: "GET",
       redirect: "error",
       signal,

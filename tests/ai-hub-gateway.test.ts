@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { gatewayTransport } from "@core/modules/ai/gateway.js";
+import { createServer } from "node:http";
+import {
+  gatewayPinnedFetch,
+  gatewayTransport,
+  resolveGatewayTarget,
+} from "@core/modules/ai/gateway.js";
 import { resolveGatewayAccess } from "@core/modules/ai/hub.js";
 import type { DB } from "@db/index.js";
 import type { AIModel } from "@core/modules/ai/config.js";
@@ -112,4 +117,56 @@ it("permits only the declared inference operation at send time, even after resol
     vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", host);
   }
   expect(transport).toHaveBeenCalledTimes(4);
+});
+
+it("allows explicitly entered loopback and RFC1918 literals without an allowlist", async () => {
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
+  await expect(resolveGatewayTarget("http://127.0.0.1")).resolves.toEqual([
+    { address: "127.0.0.1", family: 4 },
+  ]);
+  await expect(resolveGatewayTarget("http://192.168.20.10")).resolves.toEqual([
+    { address: "192.168.20.10", family: 4 },
+  ]);
+  await expect(resolveGatewayTarget("http://[::1]")).resolves.toEqual([
+    { address: "::1", family: 6 },
+  ]);
+});
+
+it("rejects metadata, link-local, unspecified and mapped IPv6 destinations", async () => {
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
+  for (const origin of [
+    "http://169.254.169.254",
+    "http://100.100.100.200",
+    "http://169.254.1.20",
+    "http://0.0.0.0",
+    "http://[::ffff:127.0.0.1]",
+  ])
+    await expect(resolveGatewayTarget(origin)).rejects.toMatchObject({
+      status: 400,
+    });
+});
+
+it("uses a pinned loopback address for a real standard HTTP request", async () => {
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
+  const server = createServer((request, response) => {
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ method: request.method, path: request.url }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const response = await gatewayPinnedFetch(
+      `http://127.0.0.1:${port}/v1/models`,
+      { method: "GET" },
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      method: "GET",
+      path: "/v1/models",
+    });
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
 });
