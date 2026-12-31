@@ -2,7 +2,8 @@
 const KEY = "doca.ai.side-open";
 const WIDTH_KEY = "doca.ai.panel-width";
 export const PANEL_WIDTH_DEFAULT = 460;
-export const PANEL_WIDTH_MIN = 300;
+export const PANEL_WIDTH_MIN = 360;
+export const PANEL_WIDTH_MAX = 640;
 const SESSION = /^[a-f0-9-]{36}$/i;
 
 export type SideSurface = "files";
@@ -64,7 +65,10 @@ export function writeSideOpen(userId: string, surface: SideSurface, open: boolea
 }
 
 export function panelWidthMax(viewport: number) {
-  return Math.max(PANEL_WIDTH_MIN, Math.min(960, Math.floor(viewport - 240)));
+  return Math.max(
+    PANEL_WIDTH_MIN,
+    Math.min(PANEL_WIDTH_MAX, Math.floor(viewport * 0.5), Math.floor(viewport - 400)),
+  );
 }
 
 export function clampPanelWidth(width: number, viewport: number) {

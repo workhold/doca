@@ -20,8 +20,13 @@ it("remembers the side panel and its session separately for different users", ()
       memory.delete(key);
     },
   };
-  Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true });
-  expect(sidePanelSurface("#/mail/20117e32-13ad-4c3f-87ec-0541eb39fc97?message=a")).toBeNull();
+  Object.defineProperty(globalThis, "localStorage", {
+    value: store,
+    configurable: true,
+  });
+  expect(
+    sidePanelSurface("#/mail/20117e32-13ad-4c3f-87ec-0541eb39fc97?message=a"),
+  ).toBeNull();
   expect(sidePanelSurface("#/files?path=%5B%5D")).toBe("files");
   expect(sidePanelSurface("#/ai")).toBeNull();
   writeSidePanel("user-b", "files", {
@@ -35,10 +40,10 @@ it("remembers the side panel and its session separately for different users", ()
   });
   expect(readSidePanel("user-a", "files").open).toBe(false);
   expect(readPanelWidth(1400)).toBe(460);
-  expect(clampPanelWidth(120, 1400)).toBe(300);
-  expect(clampPanelWidth(2000, 1400)).toBe(960);
-  expect(clampPanelWidth(520, 700)).toBe(460);
+  expect(clampPanelWidth(120, 1400)).toBe(360);
+  expect(clampPanelWidth(2000, 1400)).toBe(640);
+  expect(clampPanelWidth(520, 700)).toBe(360);
   expect(writePanelWidth(640, 1400)).toBe(640);
   expect(readPanelWidth(1400)).toBe(640);
-  expect(readPanelWidth(700)).toBe(460);
+  expect(readPanelWidth(700)).toBe(360);
 });

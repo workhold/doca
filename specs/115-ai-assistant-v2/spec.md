@@ -1,0 +1,55 @@
+# Feature Specification: Doca AI Assistant V2
+
+**Level**: full
+**Status**: implemented
+**Created**: 2027-01-01
+**Decision**: The approved scope combines the #345 and #284 fixes with a host-owned assistant experience refresh. Editor packages remain unchanged because the current public `doca.ai` bridge already owns selection capture and reveal. Cursor insertion remains out of scope until a public bridge API exists.
+
+## Scope
+
+The Doca host improves Mastra chat reliability and provides a compact V2 assistant shell. The work covers approval recovery, provider context limits, recent-session access, a session details drawer, enabled skill tags, protocol-aware reasoning controls, message-selection follow-up and a bounded document side panel. It does not change the database schema, editor packages, SDD 111 T017 or PR C, external assistant team switching, or deployment paths.
+
+## User Scenarios & Testing
+
+### Approval and context safety
+
+1. Given a job awaiting approval, when an administrator clicks an action, the action submits once, remains disabled while the request and refresh run, and leaves the existing recovery stream intact.
+2. Given a provider listing with `context_window`, when a short new session is created, the model limit is preserved and the context guard does not report a false overflow. A genuinely oversized prompt still fails the existing budget gate.
+
+### Assistant interaction
+
+1. A user can search recent sessions, switch sessions, open a details drawer, delete the current session through the existing confirmation flow and close overlays with Escape.
+2. An enabled Doca Skill is attached as a removable tag. Selecting it never sends its preset text automatically. The selected IDs continue through the existing message contract.
+3. The selected model advertises only its protocol-supported reasoning levels. Switching models resets the level, and unsupported levels are rejected by the server.
+4. Selecting text in an assistant response offers quote and copy actions. The host uses the public AI context and does not inspect editor-private DOM or cursor state.
+
+## Acceptance
+
+- **AC-001**: Approval controls remain actionable while a job is awaiting approval, prevent duplicate submission and retain existing recovery behavior.
+- **AC-002**: Current and legacy provider limit fields, including `context_window`, are accepted without weakening the context-budget gate.
+- **AC-003**: Recent sessions, details, deletion confirmation and Escape dismissal are available through the existing session APIs.
+- **AC-004**: Enabled skills can be attached and removed as input metadata, and skill selection does not submit prompt text.
+- **AC-005**: Options expose protocol and reasoning metadata, the UI renders only supported levels, and the server rejects an incompatible level.
+- **AC-006**: Message quote and copy actions use a host-owned selection helper. No editor-private state or DOM is read.
+- **AC-007**: The document assistant panel clamps to a 360px minimum and 640px maximum subject to available width, with container-safe narrow styling.
+- **AC-008**: Focused regressions, typecheck, build and SDD checks pass. Browser and real-provider checks are recorded separately when unavailable.
+
+## Architecture and contracts
+
+Doca owns session state, authorization, skill IDs, provider metadata, overlay state and panel layout. The editor packages own their public selection and anchor APIs. The message selection helper reads only the assistant message wrapper. The existing `/api/v1/ai/options` and session message endpoint are extended with optional metadata and `reasoning` fields, preserving old clients. No database, editor SDK or deployment contract changes are introduced.
+
+## Compatibility decision
+
+No persisted format or database structure changes. Existing pending-send records accept an optional `reasoning` object and reject malformed values. Existing provider limit aliases are retained. Existing skill and session APIs remain the source of truth. Unsupported reasoning protocol or level values are rejected at the HTTP boundary. No old data is rewritten.
+
+## Design
+
+Small host components provide the history popover, session drawer, skill tags, reasoning choices and assistant-message selection bar. `ai-chat.tsx` wires them to existing session, skill, reference and deletion actions. `runner.ts` translates validated reasoning levels to the provider SDK options. Side-panel bounds are enforced in the existing host layout helper.
+
+## Tasks
+
+See [plan.md](plan.md), [tasks.md](tasks.md) and [validation.md](validation.md).
+
+## References
+
+[Doca SDD workflow](../../docs/sdd.md) · [AI runtime contract](../../docs/ai-runtime-contract.md) · [Editor integration skill](../../skills/doca-editor-integration/SKILL.md)

@@ -1,4 +1,5 @@
 import { routeModels } from "@core/modules/ai/hub.js";
+import { providerPreset } from "@core/modules/ai/providers.js";
 import { executionJobIds, recordExecutionResource, requireConversationJob, type ConversationJob } from "@core/modules/ai/execution.js";
 import { currentAssistantSkills } from "./skill-catalog.js";
 import { createToolPolicy, type SkipApprovals, type ExternalToolOptions, type AssistantToolRuntime } from "./external-tools.js";
@@ -28,6 +29,49 @@ import { workflowFailureDiagnostic } from "./workflow-failure-diagnostic.js";
 import { currentToolModelOutputError } from "./current-tool-model-output.js";
 import { recognizeStoredFile } from "./file-recognition.js";
 import { recoveredDocumentArtifacts } from "./checkpoint.js";
+
+export function reasoningOptionsForRequest(
+  model: { provider?: string; apiMode?: string | null },
+  requested: { kind: string; level: string | number } | undefined,
+) {
+  if (!requested) return undefined;
+  const protocol = providerPreset(model.provider).protocol;
+  if (
+    (requested.kind === "openai" &&
+      ((protocol !== "openai" && protocol !== "azure") || model.apiMode === "chat")) ||
+    (requested.kind === "anthropic" && protocol !== "anthropic") ||
+    (requested.kind === "google" && protocol !== "google")
+  )
+    return undefined;
+  const level = String(requested.level);
+  const allowed =
+    requested.kind === "openai"
+      ? ["low", "medium", "high", "xhigh"]
+      : requested.kind === "anthropic"
+        ? ["off", "low", "medium", "high"]
+        : ["low", "medium", "high"];
+  if (!allowed.includes(level)) return undefined;
+  if (requested.kind === "openai")
+    return { openai: { reasoningEffort: level } };
+  if (requested.kind === "anthropic") {
+    if (level === "off")
+      return { anthropic: { thinking: { type: "disabled" } } };
+    const budgetTokens = {
+      low: 1024,
+      medium: 4096,
+      high: 16384,
+    }[level as "low" | "medium" | "high"]!;
+    return { anthropic: { thinking: { type: "enabled", budgetTokens } } };
+  }
+  return {
+    google: {
+      thinkingConfig: {
+        includeThoughts: true,
+        thinkingLevel: level,
+      },
+    },
+  };
+}
 
 
 import { pluginServices } from "@core/shared/plugin-services.js";
@@ -280,6 +324,7 @@ export type AIInput = {
     id: string;
   };
   skillIds: string[];
+  reasoning?: { kind: "openai" | "anthropic" | "google"; level: string | number };
   webSearch?: boolean;
   skipApprovals?: SkipApprovals;
   retryOf?: string;
@@ -5905,6 +5950,8 @@ export function createAIRunner(
     const canvasReasoning = neededFormats.has("canvas") &&
       model.provider === "compatible" && model.model === "doubao-seed-2.1-lite"
       ? { doca: { thinking: { type: "disabled" } } } : undefined;
+    const selectedReasoning = reasoningOptionsForRequest(model, input.reasoning);
+    const providerReasoning = canvasReasoning ?? selectedReasoning;
     const skills = stablePromptCatalog([
       ...(config.officialSkills ?? defaultOfficialSkills).filter(
         (s) => s.enabled,
@@ -6450,7 +6497,7 @@ export function createAIRunner(
               || !!progress.pendingAccess || progress.plan?.mode === "clarify")),
           abortSignal: signal,
           modelSettings: { maxOutputTokens: model.maxOutput, maxRetries: 0,
-            ...(canvasReasoning ? { providerOptions: canvasReasoning } : {}) } as any,
+            ...(providerReasoning ? { providerOptions: providerReasoning } : {}) } as any,
           onStepFinish: async (step) => {
             const finishedStepId = activeStepId;
             activeStepId = undefined;
@@ -7153,7 +7200,7 @@ export function createAIRunner(
               modelSettings: {
                 maxOutputTokens: Math.min(model.maxOutput, 6000),
                 maxRetries: 0,
-                providerOptions: canvasReasoning ?? { doca: { reasoning: false } },
+                providerOptions: providerReasoning ?? { doca: { reasoning: false } },
               } as any,
             },
           );

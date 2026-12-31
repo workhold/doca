@@ -4,6 +4,7 @@ import {
   collapseOlderExchanges,
   exceedsModelInput,
   fitPromptToModelInput,
+  promptPayloadBytes,
   taskStateFromMessages,
   trimToolCalls,
   trimToolResults,
@@ -257,6 +258,50 @@ it("fits a long in-task prompt into a small model budget instead of aborting", (
   expect(JSON.stringify(fitted)).toContain("都好丑，好好优化下");
   expect(JSON.stringify(fitted)).toContain("已自动压缩");
   expect(fitPromptToModelInput(prompt, 200000)).toBe(prompt);
+});
+
+it("does not misclassify a short new-session prompt with a large model window", () => {
+  const prompt = [
+    { role: "system", content: "你是 Doca 助手" },
+    { role: "user", content: "请概括这段短文档" },
+  ];
+  const tools = [
+    {
+      type: "function",
+      function: {
+        name: "document_read",
+        parameters: { type: "object", properties: {} },
+      },
+    },
+  ];
+  expect(promptPayloadBytes(prompt, tools)).toBeLessThan(1048576 * 4);
+  expect(exceedsModelInput(prompt, 1048576, tools)).toBe(false);
+  expect(fitPromptToModelInput(prompt, 1048576, tools)).toBe(prompt);
+});
+
+it("counts the system and tool contract in the 8192-token context guard", () => {
+  const prompt = [
+    { role: "system", content: "host instructions ".repeat(1900) },
+    { role: "user", content: "帮我处理这个短请求" },
+  ];
+  const tools = [
+    {
+      type: "function",
+      function: {
+        name: "document_read",
+        description: "工具说明 ".repeat(500),
+        parameters: {
+          type: "object",
+          properties: {
+            resourceId: { type: "string", description: "文档标识" },
+          },
+        },
+      },
+    },
+  ];
+  expect(promptPayloadBytes(prompt, tools)).toBeGreaterThan(8192 * 4);
+  expect(exceedsModelInput(prompt, 8192, tools)).toBe(true);
+  expect(fitPromptToModelInput(prompt, 8192, tools)).toEqual(prompt);
 });
 
 it("archives historical prompt context and keeps the current turn intact", () => {

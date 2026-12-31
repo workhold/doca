@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { aiApprovalActionDisabled } from "@web/features/ai/ai-progress-label.js";
 import { discoverAIModels } from "../apps/server/src/services/ai/providers.js";
+import { reasoningOptionsForRequest } from "../apps/server/src/services/ai/runner.js";
 
 it("keeps approval actions enabled while an approval job is waiting", () => {
   expect(aiApprovalActionDisabled("awaiting_approval", false)).toBe(false);
@@ -57,4 +58,51 @@ it("leaves input limits unset for legacy model listings without a context field"
       maxOutput: 4096,
     },
   ]);
+});
+
+it("maps only protocol-supported reasoning levels to provider options", () => {
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "openai", apiMode: "responses" },
+      { kind: "openai", level: "high" },
+    ),
+  ).toEqual({
+    openai: { reasoningEffort: "high" },
+  });
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "openai", apiMode: "responses" },
+      { kind: "openai", level: "off" },
+    ),
+  ).toBeUndefined();
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "openai", apiMode: "chat" },
+      { kind: "openai", level: "high" },
+    ),
+  ).toBeUndefined();
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "anthropic" },
+      { kind: "anthropic", level: "medium" },
+    ),
+  ).toEqual({
+    anthropic: { thinking: { type: "enabled", budgetTokens: 4096 } },
+  });
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "google" },
+      { kind: "google", level: "high" },
+    ),
+  ).toEqual({
+    google: {
+      thinkingConfig: { includeThoughts: true, thinkingLevel: "high" },
+    },
+  });
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "google" },
+      { kind: "google", level: "xhigh" },
+    ),
+  ).toBeUndefined();
 });

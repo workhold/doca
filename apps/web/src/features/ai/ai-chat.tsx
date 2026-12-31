@@ -100,6 +100,8 @@ import {
   ArrowUp,
   ArrowUpRight,
   SquareCheck,
+  ChevronDown,
+  MoreHorizontal,
 } from "lucide-react";
 import {
   assetUrl,
@@ -156,6 +158,16 @@ import {
   AIReferenceTag,
   referenceLabel,
 } from "@web/features/ai/ai-reference-tag.js";
+import {
+  AssistantHistoryPopover,
+  AssistantSessionDrawer,
+  AssistantSkillTags,
+  AssistantReasoningPicker,
+  type AssistantReasoningLevel,
+  type AssistantDrawerItem,
+  type AssistantDrawerTab,
+} from "@web/features/ai/ai-assistant-v2-controls.js";
+import { AIMessageSelection } from "@web/features/ai/ai-message-selection.js";
 import { referenceTextParts } from "@web/features/ai/ai-reference-text.js";
 import { AIQuestionNav } from "@web/features/ai/ai-question-nav.js";
 import { AIPendingQueue } from "@web/features/ai/ai-pending-queue.js";
@@ -288,6 +300,13 @@ type Options = {
     maxInput?: number;
     vision: boolean;
     pdf: boolean;
+    provider?: string;
+    protocol?: string;
+    apiMode?: string | null;
+    reasoning?: {
+      kind: "openai" | "anthropic" | "google";
+      levels: (string | number)[];
+    } | null;
   }[];
 };
 type ChatFile = {
@@ -935,8 +954,15 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     [conversation, setConversation] = useState<Conversation | null>(null),
     [hasDraft, setHasDraft] = useState(false),
     [model, setModel] = useState(""),
+    [reasoningLevel, setReasoningLevel] = useState<AssistantReasoningLevel>("medium"),
     [busy, setBusy] = useState(false),
     [settings, setSettings] = useState(false),
+    [historySearch, setHistorySearch] = useState(""),
+    [historyOpen, setHistoryOpen] = useState(false),
+    [detailsOpen, setDetailsOpen] = useState(false),
+    [drawerTab, setDrawerTab] = useState<AssistantDrawerTab>("files"),
+    [messageQuote, setMessageQuote] = useState<string | null>(null),
+    [reasoningOpen, setReasoningOpen] = useState(false),
     [picking, setPicking] = useState(false),
     [webSearch, setWebSearch] = useState(true),
     [skipApprovals, setSkipApprovals] = useState({
@@ -944,14 +970,16 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       delete: false,
       modify: false,
     }),
-    [list, setList] = useState(full && !runtime.embedded),
+    [list, setList] = useState(false),
     [batch, setBatch] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [skillIds, setSkillIds] = useState<string[]>([]),
     [personalSkills, setPersonalSkills] = useState<any[]>([]),
+    [availableSkills, setAvailableSkills] = useState<any[]>([]),
     [approvalAction, setApprovalAction] = useState<string | null>(null),
     [optimistic, setOptimistic] = useState<ClientMessage[]>([]);
   const approvalActionRef = useRef<string | null>(null);
+  const reasoningModelRef = useRef("");
   const outgoing = useRef(new Map<string, OutgoingMessage>());
   const newSessionRequests = useRef(new Map<string, Promise<Session>>());
   const requestId = useRef<string | null>(null);
@@ -1306,6 +1334,7 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     setOptions(o);
     setSessions(s);
     setPersonalSkills(k.personal);
+    setAvailableSkills([...(k.official ?? []), ...(k.personal ?? [])]);
     setModel(
       (current) =>
         [
@@ -1316,6 +1345,28 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
         ].find((id) => o.models.some((m) => m.id === id)) ?? "",
     );
   };
+  const selectedModel = options?.models.find((item) => item.id === model);
+  const reasoningProfile = selectedModel?.reasoning ?? null;
+  useEffect(() => {
+    if (!selectedModel || reasoningModelRef.current === selectedModel.id) return;
+    reasoningModelRef.current = selectedModel.id;
+    const levels = selectedModel.reasoning?.levels ?? [];
+    setReasoningLevel(
+      (levels[Math.min(1, Math.max(0, levels.length - 1))] as AssistantReasoningLevel) ?? "medium",
+    );
+  }, [selectedModel]);
+  useEffect(() => {
+    if (!historyOpen && !detailsOpen && !settings && !reasoningOpen) return;
+    const closeOverlays = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (detailsOpen) setDetailsOpen(false);
+      else if (historyOpen) setHistoryOpen(false);
+      else if (settings) setSettings(false);
+      else if (reasoningOpen) setReasoningOpen(false);
+    };
+    window.addEventListener("keydown", closeOverlays);
+    return () => window.removeEventListener("keydown", closeOverlays);
+  }, [detailsOpen, historyOpen, reasoningOpen, settings]);
   useEffect(() => {
     const reload = () => {
       if (document.visibilityState === "visible" && (full || ai.open))
@@ -1627,6 +1678,7 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     ai.setSessionId(null);
     if (!full) setList(false);
     ai.setReferences([]);
+    setMessageQuote(null);
     ai.setError("");
   };
   const action = async (fn: () => Promise<unknown>) => {
@@ -1676,22 +1728,34 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       .filter((f) => f.status === "done" && f.response)
       .map((f) => f.response!);
   const snapshotComposer = (choice?: string): PendingSendItem | null => {
-    const text = (choice ?? composerValue()).trim();
+    const typed = (choice ?? composerValue()).trim();
+    const text = [
+      messageQuote ? `“${messageQuote}”` : "",
+      typed,
+    ].filter(Boolean).join("\n\n").trim();
     const attachments = doneFiles();
     const targets = explorerFiles();
-    if (!text && !filesRef.current.length && !folderTargets.length) return null;
+    if (!text && !filesRef.current.length && !folderTargets.length && !skillIds.length) return null;
     return {
       id: crypto.randomUUID(),
       text:
         text ||
         (filesRef.current.length
           ? t("chat.analyzeAttachments")
-          : t("chat.processFolders")),
+          : folderTargets.length
+            ? t("chat.processFolders")
+            : t("chat.personalSkills")),
       attachments,
       files: targets,
       references: ai.references,
       createdAt: new Date().toISOString(),
       modelId: model,
+      reasoning: options?.models.find((m) => m.id === model)?.reasoning
+        ? {
+            kind: options.models.find((m) => m.id === model)!.reasoning!.kind,
+            level: reasoningLevel,
+          }
+        : undefined,
       scope: "all",
       currentResourceId: ai.resource?.id,
       currentFolder: ai.fileContext
@@ -1769,6 +1833,7 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     folderTargetsRef.current = [];
     setFolderTargets([]);
     clearComposer();
+    setMessageQuote(null);
     ai.setReferences([]);
     const key = currentDraftKey.current;
     if (key) {
@@ -3185,10 +3250,31 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                     ? t("chat.folderWelcomeHelp")
                     : t("chat.documentWelcomeHelp")
             }
-            items={suggestions}
+            items={[
+              ...suggestions,
+              ...availableSkills.map((skill) => ({
+                key: `skill:${skill.id}`,
+                icon: <WandSparkles size={18} />,
+                label: skill.name,
+                description: skill.description ?? "",
+              })),
+            ]}
             vertical={!full}
             large={full}
             onSelect={(item) => {
+              const selectedSkill = availableSkills.find(
+                (skill) => item.key === `skill:${skill.id}`,
+              );
+              if (selectedSkill) {
+                setSkillIds((current) =>
+                  current.includes(selectedSkill.id)
+                    ? current
+                    : [...current, selectedSkill.id],
+                );
+                setHasDraft(true);
+                senderRef.current?.focus();
+                return;
+              }
               replaceComposerText(String(item.description));
               senderRef.current?.focus();
             }}
@@ -3211,6 +3297,24 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       items: bubbleItems,
     };
   }
+  const sessionDrawerFiles: AssistantDrawerItem[] = conversation
+    ? conversation.messages.flatMap((message) =>
+        (message.attachments ?? []).map((file) => ({
+          id: file.id,
+          label: file.filename,
+          detail: t("chat.attachments"),
+        })),
+      )
+    : [];
+  const sessionDrawerResources: AssistantDrawerItem[] =
+    conversation?.resources?.map((resource) => ({
+      id: resource.id,
+      label: resource.title,
+      detail: resource.kind,
+    })) ?? [];
+  const sessionDrawerQuestions: AssistantDrawerItem[] = userQuestions(
+    conversation?.messages ?? [],
+  ).map((question) => ({ id: question.id, label: question.text }));
   return (
     <ConfigProvider
       locale={antdLocale(locale)}
@@ -3308,14 +3412,63 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
               </Button>
             </Popover>
           )}
-          <button
-            title={t("chat.sessionList")}
-            aria-label={t("chat.sessionList")}
-            aria-expanded={list}
-            className={list ? "active" : ""}
-            onClick={() => setList(!list)}
+          <Popover
+            trigger="click"
+            placement="bottomLeft"
+            open={historyOpen}
+            onOpenChange={setHistoryOpen}
+            content={
+              <AssistantHistoryPopover
+                open
+                sessions={sessions.map((item) => ({
+                  id: item.id,
+                  title: item.title,
+                  updatedAt: item.updated_at,
+                  status: item.awaitingApproval
+                    ? "awaiting_approval"
+                    : item.running
+                      ? "running"
+                      : item.executionFailed
+                        ? "failed"
+                        : "idle",
+                }))}
+                activeSessionId={ai.sessionId}
+                query={historySearch}
+                onQueryChange={setHistorySearch}
+                onClose={() => setHistoryOpen(false)}
+                onSelect={(id) => {
+                  ai.setSessionId(id);
+                  setMessageQuote(null);
+                  setList(false);
+                  setHistoryOpen(false);
+                }}
+                title={t("chat.sessionList")}
+                emptyLabel={t("chat.historyEmpty")}
+                labels={{
+                  close: t("common.cancel"),
+                  search: t("common.search"),
+                  awaitingApproval: t("chat.waitApproval"),
+                }}
+              />
+            }
           >
-            <MessageSquare size={17} />
+            <button
+              title={t("chat.sessionList")}
+              aria-label={t("chat.sessionList")}
+              aria-expanded={historyOpen}
+              className={historyOpen ? "active ai-v2-current-session" : "ai-v2-current-session"}
+            >
+              <MessageSquare size={16} />
+              <span>{conversation?.session.title ?? t("chat.sessionList")}</span>
+              <ChevronDown size={13} />
+            </button>
+          </Popover>
+          <button
+            title={t("chat.operatedResources")}
+            aria-label={t("chat.operatedResources")}
+            onClick={() => setDetailsOpen(true)}
+          >
+            <MoreHorizontal size={17} />
           </button>
           <button title={t("chat.newSession")} onClick={newSession}>
             <Plus size={18} />
@@ -3545,7 +3698,20 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                   onJump={jumpToQuestion}
                 />
               )}
-              <AIBubbleList items={bubbleItems} listRef={bubbleRef} />
+              <AIMessageSelection
+                labels={{ quote: t("chat.reference"), copy: t("chat.copyAnswer") }}
+                onQuote={(text) => {
+                  setMessageQuote(text);
+                  setHasDraft(true);
+                  ai.setComposerDraft("");
+                  ai.setOpen(true);
+                }}
+                onCopy={(text) => {
+                  void navigator.clipboard?.writeText(text);
+                }}
+              >
+                <AIBubbleList items={bubbleItems} listRef={bubbleRef} />
+              </AIMessageSelection>
               {atHistoryHead &&
                 (windowed.startIndex > 0 ||
                   !!(conversation?.hasMore && more)) && (
@@ -3585,6 +3751,28 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                 insertComposerPlainText(senderRef.current, text);
               }}
               onKeyDownCapture={(event) => {
+                if (
+                  event.key === "Backspace" &&
+                  !composerValue() &&
+                  skillIds.length
+                ) {
+                  event.preventDefault();
+                  setSkillIds((current) => current.slice(0, -1));
+                  return;
+                }
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing &&
+                  messageQuote &&
+                  !composerValue() &&
+                  isComposerEditable(event.target)
+                ) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  void send();
+                  return;
+                }
                 if (
                   event.key !== "Enter" ||
                   !event.shiftKey ||
@@ -3800,6 +3988,37 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                 suffix={false}
                 header={
                   <>
+                    {messageQuote && (
+                      <div className="ai-v2-message-quote-chip" role="status">
+                        <span>✦ {messageQuote}</span>
+                        <button
+                          type="button"
+                          aria-label={t("common.cancel")}
+                          onClick={() => {
+                            setMessageQuote(null);
+                            setHasDraft(!!composerValue().trim());
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
+                    {!!skillIds.length && (
+                      <AssistantSkillTags
+                        skills={skillIds.flatMap((id) => {
+                          const skill = availableSkills.find((item) => item.id === id);
+                          return skill ? [{ id, label: skill.name }] : [];
+                        })}
+                        onRemove={(id) => {
+                          setSkillIds((current) => current.filter((item) => item !== id));
+                          setHasDraft(!!composerValue().trim());
+                        }}
+                        labels={{
+                          current: t("chat.personalSkills"),
+                          remove: (name) => `${t("chat.delete")}: ${name}`,
+                        }}
+                      />
+                    )}
                     <Attachments
                       ref={attachmentRef}
                       style={{ display: files.length ? undefined : "none" }}
@@ -3950,6 +4169,38 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                     </Popover>}
 
                     <span className="ai-flex" />
+                    {reasoningProfile && (
+                      <Popover
+                        trigger="click"
+                        placement="topRight"
+                        open={reasoningOpen}
+                        onOpenChange={setReasoningOpen}
+                        content={
+                          <AssistantReasoningPicker
+                            protocol={reasoningProfile.kind}
+                            modelName={selectedModel?.name ?? model}
+                            value={reasoningLevel}
+                            onChange={setReasoningLevel}
+                            labels={{ title: t("chat.reasoning") }}
+                          />
+                        }
+                      >
+                        <Button
+                          type="text"
+                          size="small"
+                          className="ai-reasoning-trigger"
+                          title={
+                            reasoningProfile.kind === "openai"
+                              ? "reasoning.effort"
+                              : reasoningProfile.kind === "anthropic"
+                                ? "thinking.budget_tokens"
+                                : "thinkingLevel"
+                          }
+                        >
+                          {t("chat.reasoning")}: {String(reasoningLevel)}
+                        </Button>
+                      </Popover>
+                    )}
                     <Select
                       aria-label={t("chat.selectModel")}
                       className="ai-model-select"
@@ -3963,6 +4214,13 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                       placeholder={t("chat.noModel")}
                       onChange={(value) => {
                         setModel(value);
+                        const profile = options?.models.find(
+                          (item) => item.id === value,
+                        )?.reasoning;
+                        setReasoningLevel(
+                          (profile?.levels[Math.min(1, Math.max(0, (profile?.levels.length ?? 0) - 1))] as AssistantReasoningLevel) ??
+                            "medium",
+                        );
                         void runtime.writeModel(value).catch(
                           () => undefined,
                         );
@@ -4034,13 +4292,14 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                       <input
                         type="checkbox"
                         checked={skillIds.includes(s.id)}
-                        onChange={(e) =>
+                        onChange={(e) => {
                           setSkillIds(
                             e.target.checked
                               ? [...skillIds, s.id]
                               : skillIds.filter((id) => id !== s.id),
-                          )
-                        }
+                          );
+                          setHasDraft(e.target.checked || !!composerValue().trim());
+                        }}
                       />
                       {s.name}
                     </label>
@@ -4053,6 +4312,44 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
             </div>
           </div>
         </div>
+        <AssistantSessionDrawer
+          open={detailsOpen}
+          tab={drawerTab}
+          files={sessionDrawerFiles}
+          resources={sessionDrawerResources}
+          questions={sessionDrawerQuestions}
+          onTabChange={setDrawerTab}
+          onClose={() => setDetailsOpen(false)}
+          onSelectItem={(tab, id) => {
+            if (tab === "resources") {
+              const resource = conversation?.resources?.find((item) => item.id === id);
+              if (resource?.href) runtime.navigate(resource.href);
+              else if (resource) openDocument(resource.id);
+            } else if (tab === "questions") {
+              jumpToQuestion(id);
+            }
+            setDetailsOpen(false);
+          }}
+          onDelete={
+            ai.sessionId
+              ? () =>
+                  setDeleteTarget({
+                    id: ai.sessionId!,
+                    active: !!conversation?.jobs.some((job) =>
+                      ["running", "queued", "awaiting_approval"].includes(job.status),
+                    ),
+                  })
+              : undefined
+          }
+          labels={{
+            files: t("chat.sessionFiles"),
+            resources: t("chat.operatedResources"),
+            questions: t("chat.history"),
+            close: t("common.cancel"),
+            delete: t("chat.delete"),
+              empty: t("chat.historyEmpty"),
+          }}
+        />
         {settings && AIUserSettings && (
           <AIUserSettings
             options={options}

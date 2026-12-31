@@ -100,6 +100,7 @@ export async function sendPendingItem(
     currentFolder: item.currentFolder,
     references: item.references,
     skillIds: item.skillIds ?? [],
+    reasoning: item.reasoning,
     webSearch: item.webSearch !== false,
     skipApprovals: item.skipApprovals,
   }, signal);

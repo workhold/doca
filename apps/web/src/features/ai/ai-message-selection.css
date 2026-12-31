@@ -1,0 +1,40 @@
+.ai-message-selection-popover {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  color: light-dark(#292434, #f2effb);
+  background: light-dark(#fff, #26222f);
+  border: 1px solid light-dark(#dfdbe8, #4a4358);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px light-dark(#21183220, #00000066);
+  transform: translate(-50%, -100%);
+}
+
+.ai-message-selection-popover[data-placement="below"] {
+  transform: translate(-50%, 0);
+}
+
+.ai-message-selection-popover button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+}
+
+.ai-message-selection-popover button:hover,
+.ai-message-selection-popover button:focus-visible {
+  background: light-dark(#f0ebfb, #3a314d);
+  outline: none;
+}
