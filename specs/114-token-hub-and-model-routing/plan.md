@@ -97,3 +97,11 @@ Before implementation, preserve existing credentials, settings, vectors and inde
 ## References
 
 [Doca SDD workflow](../../docs/sdd.md) · [AI runtime contract](../../docs/ai-runtime-contract.md) · [Database evolution](../../docs/database-schema-evolution.md) · [Deployment](../../docs/deployment.md)
+
+## Unified administrator follow-up (AC-016, AC-017)
+
+Read the active batch ID from the existing digest-bound receipt and project configuration status without exposing saved secrets. The host owns this administrative read contract, product routing state and layout. There are no editor, schema, credential, import write, rollback or runtime policy changes. Scope the empty state to the connections card and reuse the connection dialog. Exercise localized warnings, reload and rollback in isolation before preview verification.
+
+## Bounded legacy import and skill reads (AC-018)
+
+The administrator approved best-effort import for the temporary old-settings entry point. Keep model inference validation, imported field defaults and the original full-source digest. Validate individual candidates before writing, skip unsupported entries and expose only safe prompts for manual setup. An unreadable source must not block the rest of Hub or be overwritten by a skill save. Reuse the existing receipt and rollback path for successful entries. Keep transaction, encryption and permission failures fatal. Read the official skills and revision separately from model resolution for administrators, members and the assistant catalog. No new persisted formats, compatibility adapters, background imports or schema changes.

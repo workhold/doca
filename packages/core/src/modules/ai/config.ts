@@ -263,6 +263,32 @@ export async function aiConfig(db: DB) {
     revision: row?.revision ?? 0,
   };
 }
+// A skill edit shares the settings revision, but never needs model or service secrets.
+function skillSettings(raw: string): Record<string, unknown> {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    fail(503, "ai_hub_legacy_config_invalid");
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    fail(503, "ai_hub_legacy_config_invalid");
+  return value as Record<string, unknown>;
+}
+
+export async function readOfficialSkills(db: DB) {
+  const row = await db
+    .selectFrom("account_settings")
+    .select(["config", "revision"])
+    .where("id", "=", "ai")
+    .executeTakeFirst();
+  const stored = aiConfigSchema.shape.officialSkills.safeParse(
+    row ? skillSettings(row.config).officialSkills : undefined,
+  );
+  if (!stored.success) fail(503, "ai_hub_invalid_official_skills");
+  return { revision: row?.revision ?? 0, skills: refreshOfficialSkills(stored.data) };
+}
+
 export async function saveOfficialSkills(db: DB, input: unknown, revision: number) {
   const parsed = z.object({ skills: officialSkillSchema.array().max(30) }).strict().safeParse(input);
   if (!parsed.success) fail(400, "ai_hub_invalid_official_skills");
@@ -272,13 +298,7 @@ export async function saveOfficialSkills(db: DB, input: unknown, revision: numbe
     const row = await tx.selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirst();
     const currentRevision = row?.revision ?? 0;
     if (currentRevision !== revision) fail(409, "ai_hub_revision_conflict");
-    let config: Record<string, unknown> = {};
-    if (row) {
-      try {
-        const value = JSON.parse(row.config);
-        if (value && typeof value === "object" && !Array.isArray(value)) config = { ...value };
-      } catch { config = {}; }
-    } else config = storedAIConfig(aiDefaults) as unknown as Record<string, unknown>;
+    const config = row ? skillSettings(row.config) : storedAIConfig(aiDefaults);
     config.officialSkills = parsed.data.skills;
     const nextRevision = currentRevision + 1;
     if (!row) await tx.insertInto("account_settings").values({ id: "ai", config: JSON.stringify(config), revision: nextRevision }).execute();

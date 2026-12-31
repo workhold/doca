@@ -26,10 +26,10 @@ import {
   markUnifiedModelVerified,
   updateUnifiedModel,
   unifiedSlot,
-  unifiedSlots,
+  listUnifiedSlots,
 } from "@core/modules/ai/hub-unification.js";
 import {
-  aiConfig,
+  readOfficialSkills,
   officialSkillSchema,
   saveOfficialSkills,
 } from "@core/modules/ai/config.js";
@@ -70,11 +70,7 @@ export function registerUnifiedAIHub(
   api.get(path + "/official-skills", async (req, reply) => {
     admin(req);
     noStore(reply);
-    const config = await aiConfig(db);
-    return {
-      revision: config.revision,
-      skills: config.officialSkills ?? [],
-    };
+    return readOfficialSkills(db);
   });
   api.put(
     path + "/official-skills",
@@ -276,20 +272,9 @@ export function registerUnifiedAIHub(
   api.get(path + "/slots", async (req, reply) => {
     admin(req);
     noStore(reply);
-    return readSnapshot(db, async (tx: any) => {
-      const rows = await tx.selectFrom("ai_hub_slots").selectAll().execute();
-      return {
-        slots: unifiedSlots.map((slot) => {
-          const row = rows.find((value: any) => value.slot === slot);
-          return {
-            slot,
-            modelId: row?.hub_model_id ?? null,
-            legacyModelId: row?.model_id ?? null,
-            revision: row?.revision ?? 0,
-          };
-        }),
-      };
-    });
+    return readSnapshot(db, async (tx) => ({
+      slots: await listUnifiedSlots(tx),
+    }));
   });
   api.put<{ Params: { slot: string } }>(
     path + "/slots/:slot",
@@ -398,7 +383,7 @@ export function registerUnifiedAIHub(
   api.get(path + "/legacy/preview", async (req, reply) => {
     const actor = admin(req);
     noStore(reply);
-    return previewLegacyHubImport(db, actor.id);
+    return readSnapshot(db, (tx) => previewLegacyHubImport(tx, actor.id));
   });
   api.post(
     path + "/legacy/import",

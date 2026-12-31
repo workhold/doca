@@ -5,12 +5,12 @@ import { createCredentialCipher } from "../../shared/credential-cipher.js";
 import { fail } from "../../shared/errors.js";
 import { securityAudit } from "../identity/accounts.js";
 import { checkHubAdmin } from "./hub.js";
-import { aiConfig } from "./config.js";
 import { allowedOrigin, canonicalOrigin, gatewayBase } from "./gateway.js";
 import { gatewayPinnedFetch, resolveGatewayTarget } from "./gateway.js";
 import { defaultImageProfile } from "./image-model-catalog.js";
 import { transact } from "../../../../db/src/transactions.js";
-import type { AIModel } from "./config.js";
+import { type AIModel, aiConfigSchema, vendorSchema } from "./config.js";
+import { aiProviders } from "./providers.js";
 
 export const unifiedProtocols = [
   "openai_compatible",
@@ -356,6 +356,198 @@ export async function markUnifiedModelVerified(
       revision: next,
     });
     return { id, enabled: true, revision: next };
+  });
+}
+
+// The temporary importer reads only candidates supported by the current Hub.
+// Never run whole-site model validation or resolve credentials to show a preview.
+const legacyVendor = vendorSchema.strip().partial({
+  name: true,
+  apiKey: true,
+  enabled: true,
+});
+const legacyModel = aiConfigSchema.shape.models.element
+  .strip()
+  .partial({
+    maxInput: true,
+    maxOutput: true,
+    tools: true,
+    alias: true,
+    enabled: true,
+  })
+  .extend({ memberSelectable: z.boolean().optional() });
+
+function importAddress(vendor: z.infer<typeof legacyVendor>) {
+  // Check the raw authority and path before URL normalization can erase details.
+  const parts = /^(https?:\/\/[^/?#]+)(\/[^?#]*)?$/i.exec(vendor.baseUrl);
+  const origin = parts && canonicalOrigin(parts[1]!);
+  if (!origin || !allowedOrigin(origin)) return;
+  const path = parts[2]?.replace(/\/$/, "") || "/v1";
+  if (path.endsWith("/")) return;
+  if (
+    aiProviders.some(
+      (p) => p.id === vendor.provider && p.baseUrl === origin + path,
+    )
+  )
+    return { origin, basePath: path };
+  try {
+    return gatewayBase(origin, path);
+  } catch {
+    return;
+  }
+}
+
+async function readLegacySource(db: DB) {
+  const row = await db
+    .selectFrom("account_settings")
+    .select(["config", "revision"])
+    .where("id", "=", "ai")
+    .executeTakeFirst();
+  if (!row) return null;
+  let value: Partial<z.infer<typeof aiConfigSchema>>;
+  try {
+    value = JSON.parse(row.config);
+  } catch {
+    return { invalid: true } as const;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return { invalid: true } as const;
+  return { invalid: false as const, revision: row.revision, value };
+}
+
+// Validate each candidate before deduplicating. A broken entry must not mask
+// a usable model of the same name or abort the SQL transaction.
+async function legacyImportSource(db: DB) {
+  const row = await readLegacySource(db);
+  if (!row || row.invalid) return row;
+  const { value } = row;
+  const rawVendors = Array.isArray(value.vendors) ? value.vendors : [];
+  const rawModels = Array.isArray(value.models) ? value.models : [];
+  const protocols = new Map<string, z.infer<typeof unifiedProtocol>>();
+  const vendors = rawVendors.flatMap((item) => {
+    const parsed = legacyVendor.safeParse(item);
+    if (!parsed.success || protocols.has(parsed.data.id)) return [];
+    const address = importAddress(parsed.data);
+    if (!address) return [];
+    const { id, provider, name, apiKey } = parsed.data;
+    if (name?.includes("\0") || (apiKey && !secret.safeParse(apiKey).success))
+      return [];
+    const protocol: z.infer<typeof unifiedProtocol> =
+      provider === "anthropic"
+        ? "anthropic"
+        : provider === "google"
+          ? "gemini"
+          : "openai_compatible";
+    protocols.set(id, protocol);
+    return [{ ...parsed.data, ...address, protocol }];
+  });
+  const seen = new Set<string>();
+  const models = rawModels.flatMap((item) => {
+    const parsed = legacyModel.safeParse(item);
+    if (!parsed.success) return [];
+    const model = parsed.data;
+    const protocol = protocols.get(model.vendorId);
+    if (!protocol || model.model.includes("\0") || model.alias?.includes("\0"))
+      return [];
+    const capabilities: UnifiedSlot[] = model.embedding
+      ? ["embedding"]
+      : model.rerank
+        ? ["rerank"]
+        : ["chat"];
+    if (!model.embedding && !model.rerank) {
+      if (model.vision) capabilities.push("vision");
+      if (model.imageGeneration) capabilities.push("image_generation");
+    }
+    if (
+      capabilities.some((c) => !capabilityAllowed(protocol, c)) ||
+      (model.embedding && !model.embeddingDimensions)
+    )
+      return [];
+    const key = model.vendorId + ":" + model.model;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ ...model, capabilities }];
+  });
+  return {
+    ...row,
+    vendors,
+    models,
+    skipped:
+      vendors.length !== rawVendors.length ||
+      models.length !== rawModels.length ||
+      (value.vendors !== undefined && !Array.isArray(value.vendors)) ||
+      (value.models !== undefined && !Array.isArray(value.models)),
+  };
+}
+
+// Configuration hints only. Never probe an upstream or resolve a member's
+// personal preferences when rendering the administrator's slot cards.
+export async function listUnifiedSlots(db: DB) {
+  const rows = await db.selectFrom("ai_hub_slots").selectAll().execute();
+  const search = await db
+    .selectFrom("search_settings")
+    .select(["embedding_model_id", "rerank_model_id"])
+    .where("id", "=", "system")
+    .executeTakeFirst();
+  const policy = await db
+    .selectFrom("ai_hub_policies")
+    .select([
+      "image_generate_model_id",
+      "image_reference_model_id",
+      "image_edit_model_id",
+    ])
+    .where("id", "=", "system")
+    .executeTakeFirst();
+  const source = await readLegacySource(db);
+  const config = source?.invalid ? undefined : source?.value;
+  const vendors = Array.isArray(config?.vendors) ? config.vendors : [];
+  const models = Array.isArray(config?.models) ? config.models : [];
+  const legacy = models.filter(
+    (model) =>
+      model?.enabled &&
+      !model.embedding &&
+      !model.rerank &&
+      vendors.some(
+        (v) =>
+          v?.enabled &&
+          v.id === model.vendorId &&
+          (v.apiKey || v.provider === "ollama"),
+      ),
+  );
+  const chat = rows.find((row) => row.slot === "chat");
+  const fallbacks: Record<UnifiedSlot, boolean> = {
+    chat: legacy.some((model) => model.tools),
+    search_summary:
+      !!(chat?.hub_model_id ?? chat?.model_id) ||
+      legacy.some((model) => !model.imageGeneration),
+    vision: legacy.some(
+      (model) => model.id === config?.mediaModel && model.vision,
+    ),
+    image_generation:
+      !!(
+        policy?.image_generate_model_id ||
+        policy?.image_reference_model_id ||
+        policy?.image_edit_model_id
+      ) ||
+      legacy.some(
+        (model) =>
+          model.imageGeneration &&
+          (model.id === config?.imageModel ||
+            Object.values(config?.imageToolModels ?? {}).includes(model.id)),
+      ),
+    embedding: !!search?.embedding_model_id,
+    rerank: !!search?.rerank_model_id,
+  };
+  return unifiedSlots.map((slot) => {
+    const row = rows.find((item) => item.slot === slot);
+    return {
+      slot,
+      modelId: row?.hub_model_id ?? null,
+      legacyModelId: row?.model_id ?? null,
+      fallbackConfigured:
+        !row?.hub_model_id && (!!row?.model_id || fallbacks[slot]),
+      revision: row?.revision ?? 0,
+    };
   });
 }
 
@@ -1056,63 +1248,66 @@ export async function archiveUnifiedService(
 
 export async function previewLegacyHubImport(db: DB, actor: string) {
   await checkHubAdmin(db, actor);
-  const row = await (db as any)
-    .selectFrom("account_settings")
-    .selectAll()
-    .where("id", "=", "ai")
-    .executeTakeFirst();
-  if (!row)
+  const source = await legacyImportSource(db);
+  if (!source || source.invalid)
     return {
       available: false,
+      activeImportId: null,
       digest: null,
       revision: 0,
       vendors: [],
       models: [],
-      warnings: ["legacy_ai_config_missing"],
+      warnings: [source ? "legacy_items_skipped" : "legacy_ai_config_missing"],
     };
-  let value: any;
-  try {
-    value = JSON.parse(row.config);
-  } catch {
-    fail(503, "ai_hub_legacy_config_invalid");
-  }
-  const vendors = Array.isArray(value.vendors)
-    ? value.vendors.map((v: any) => ({
-        id: v.id,
-        provider: v.provider,
-        baseUrl: v.baseUrl,
-        hasKey: !!v.apiKey,
-      }))
-    : [];
-  const models = Array.isArray(value.models)
-    ? value.models.map((m: any) => ({
-        id: m.id,
-        vendorId: m.vendorId,
-        model: m.model,
-        alias: m.alias,
-        capabilities: {
-          chat: !!m.tools,
-          vision: !!m.vision,
-          embedding: !!m.embedding,
-          rerank: !!m.rerank,
-          imageGeneration: !!m.imageGeneration,
-        },
-      }))
-    : [];
+  const { value, revision } = source;
+  const vendors = source.vendors.map((v) => ({
+    id: v.id,
+    provider: v.provider,
+    baseUrl: v.baseUrl,
+    hasKey: !!v.apiKey,
+  }));
+  const models = source.models.map((m) => ({
+    id: m.id,
+    vendorId: m.vendorId,
+    model: m.model,
+    alias: m.alias,
+    capabilities: {
+      chat: !!m.tools,
+      vision: !!m.vision,
+      embedding: !!m.embedding,
+      rerank: !!m.rerank,
+      imageGeneration: !!m.imageGeneration,
+    },
+  }));
+  const sourceDigest = digest(value);
+  const active = await db
+    .selectFrom("ai_hub_imports")
+    .select(["id", "status"])
+    .where("source_digest", "=", sourceDigest)
+    .where("status", "in", ["completed", "completed_with_warnings"])
+    .executeTakeFirst();
   return {
-    available: true,
-    digest: digest(value),
-    revision: row.revision,
+    available: !!active || vendors.length > 0,
+    activeImportId: active?.id ?? null,
+    digest: sourceDigest,
+    revision,
     vendors,
     models,
     policy: {
-      display: value.display ?? "alias",
-      historyRounds: value.historyRounds ?? 6,
-      maxSteps: value.maxSteps ?? 12,
+      display:
+        aiConfigSchema.shape.display.safeParse(value.display).data ?? "alias",
+      historyRounds:
+        aiConfigSchema.shape.historyRounds.safeParse(value.historyRounds)
+          .data ?? 6,
+      maxSteps:
+        aiConfigSchema.shape.maxSteps.safeParse(value.maxSteps).data ?? 12,
     },
     warnings: [
       "legacy_credentials_are_imported_only_as_encrypted_records",
       "protocol_and_capabilities_require_probe",
+      ...(source.skipped || active?.status === "completed_with_warnings"
+        ? ["legacy_items_skipped"]
+        : []),
     ],
   };
 }
@@ -1123,30 +1318,22 @@ export async function importLegacyHub(
   sourceDigest: string,
   sourceRevision: number,
 ) {
-  const source = await (db as any)
-    .selectFrom("account_settings")
-    .selectAll()
-    .where("id", "=", "ai")
-    .executeTakeFirst();
+  await checkHubAdmin(db, actor);
+  const source = await legacyImportSource(db);
+  if (source?.invalid) fail(503, "ai_hub_legacy_config_invalid");
   if (!source || source.revision !== sourceRevision)
     fail(409, "ai_hub_legacy_revision_conflict");
-  let sourceValue: any;
-  try {
-    sourceValue = JSON.parse(source.config);
-  } catch {
-    fail(503, "ai_hub_legacy_config_invalid");
-  }
-  for (const vendor of Array.isArray(sourceValue.vendors)
-    ? sourceValue.vendors
-    : []) {
+  if (digest(source.value) !== sourceDigest)
+    fail(409, "ai_hub_legacy_digest_conflict");
+  // Resolve outside the transaction. A blocked destination must not prevent
+  // importing an unrelated vendor, or authorize a later batch restoration.
+  const reachable = new Set<string>();
+  for (const origin of new Set(source.vendors.map((vendor) => vendor.origin))) {
     try {
-      const parsed = new URL(vendor.baseUrl ?? "");
-      const origin = canonicalOrigin(parsed.origin);
-      if (!origin) fail(400, "ai_hub_invalid_origin");
       await resolveGatewayTarget(origin);
-    } catch (error) {
-      if ((error as { status?: number }).status) throw error;
-      fail(400, "ai_hub_origin_unreachable");
+      reachable.add(origin);
+    } catch {
+      continue;
     }
   }
   return transact(db, async (tx: any) => {
@@ -1213,7 +1400,7 @@ export async function importLegacyHub(
         connectionIds.length
           ? tx
               .selectFrom("ai_hub_connections")
-              .select(["id", "revision"])
+              .select(["id", "revision", "origin", "base_path"])
               .where("id", "in", connectionIds)
               .execute()
           : [],
@@ -1233,6 +1420,15 @@ export async function importLegacyHub(
 
       const now = new Date().toISOString();
       for (const connection of connections) {
+        if (
+          !reachable.has(connection.origin) ||
+          !source.vendors.some(
+            (v) =>
+              v.origin === connection.origin &&
+              v.basePath === connection.base_path,
+          )
+        )
+          fail(422, "ai_hub_legacy_no_importable_items");
         const changed = await tx
           .updateTable("ai_hub_connections")
           .set({
@@ -1279,32 +1475,19 @@ export async function importLegacyHub(
     }
     const importId = randomUUID(),
       now = new Date().toISOString();
-    const warnings: string[] = [],
+    const warnings: string[] = source.skipped ? ["legacy_items_skipped"] : [],
       mapping: any = { connections: [], models: [] };
-    const vendorRows = new Map<string, any>();
-    for (const vendor of Array.isArray(value.vendors) ? value.vendors : []) {
-      const connectionId = randomUUID();
-      let origin: string | undefined;
-      let vendorBasePath = "/v1";
-      try {
-        const parsed = new URL(vendor.baseUrl ?? "");
-        origin = canonicalOrigin(parsed.origin);
-        vendorBasePath = parsed.pathname.replace(/\/$/, "") || "/v1";
-      } catch {
-        origin = undefined;
-      }
-      if (!origin) {
-        warnings.push(`vendor:${vendor.id}:invalid_origin`);
+    const vendorRows = new Map<string, string>();
+    if (!reachable.size) fail(422, "ai_hub_legacy_no_importable_items");
+    for (const vendor of source.vendors) {
+      const { origin, basePath: vendorBasePath, protocol } = vendor;
+      if (!reachable.has(origin)) {
+        warnings.push("legacy_items_skipped");
         continue;
       }
-      const protocol =
-        vendor.provider === "anthropic"
-          ? "anthropic"
-          : vendor.provider === "google"
-            ? "gemini"
-            : "openai_compatible";
+      const connectionId = randomUUID();
       const credentialRef = vendor.apiKey ? randomUUID() : null;
-      if (credentialRef) {
+      if (credentialRef && vendor.apiKey) {
         const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
         try {
           const sealed = cipher.seal(
@@ -1333,13 +1516,13 @@ export async function importLegacyHub(
       const conn = {
         id: connectionId,
         source: "direct",
-        provider_family: vendor.provider ?? "compatible",
+        provider_family: vendor.provider,
         gateway_kind: null,
         protocol,
         protocol_revision: 1,
         origin,
         base_path: vendorBasePath,
-        name: vendor.name ?? vendor.id ?? "Imported",
+        name: vendor.name ?? vendor.id,
         credential_ref: credentialRef,
         enabled: 1,
         revision: 1,
@@ -1354,44 +1537,22 @@ export async function importLegacyHub(
         }),
       };
       await tx.insertInto("ai_hub_connections").values(conn).execute();
-      vendorRows.set(vendor.id, conn);
+      vendorRows.set(vendor.id, connectionId);
       mapping.connections.push({ legacyId: vendor.id, id: connectionId });
     }
-    for (const model of Array.isArray(value.models) ? value.models : []) {
-      const conn = vendorRows.get(model.vendorId);
-      if (!conn) {
+    for (const model of source.models) {
+      const connectionId = vendorRows.get(model.vendorId);
+      if (!connectionId) {
         warnings.push(`model:${model.id}:vendor_missing`);
-        continue;
-      }
-      const capabilities = model.embedding
-        ? ["embedding"]
-        : model.rerank
-          ? ["rerank"]
-          : [
-              "chat",
-              ...(model.vision ? ["vision"] : []),
-              ...(model.imageGeneration ? ["image_generation"] : []),
-            ];
-      if (
-        capabilities.some(
-          (capability) =>
-            !capabilityAllowed(conn.protocol, capability as UnifiedSlot),
-        )
-      ) {
-        warnings.push(`model:${model.id}:capability_not_allowed`);
-        continue;
-      }
-      if (capabilities.includes("embedding") && !model.embeddingDimensions) {
-        warnings.push(`model:${model.id}:dimensions_missing`);
         continue;
       }
       const modelId = randomUUID();
       const item = {
         id: modelId,
-        connection_id: conn.id,
+        connection_id: connectionId,
         upstream_model: model.model,
         alias: model.alias ?? model.model,
-        capabilities_json: JSON.stringify(capabilities),
+        capabilities_json: JSON.stringify(model.capabilities),
         dimensions: model.embeddingDimensions ?? null,
         context_limit: model.maxInput ?? 8192,
         max_output: model.maxOutput ?? 1024,

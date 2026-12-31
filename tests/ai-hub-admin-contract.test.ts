@@ -32,6 +32,17 @@ const requiredKeys = [
   "aiHub.imageOverride.reference",
   "aiHub.imageOverride.edit",
   "aiHub.legacyRollback",
+  "aiHub.legacyActiveHint",
+  "aiHub.legacyEncryptedHint",
+  "aiHub.legacyProbeHint",
+  "aiHub.legacyUnknownHint",
+  "aiHub.legacySkippedHint",
+  "aiHub.legacyManualOnly",
+  "aiHub.legacyPartial",
+  "aiHub.notConfigured",
+  "aiHub.usesChat",
+  "aiHub.setupModelHint",
+  "aiHub.testModelHint",
 ];
 
 it("keeps the administrator IA at two tabs with all six Hub slots", () => {
@@ -78,6 +89,23 @@ it("keeps revision CAS on mutable Hub resources", () => {
   expect(source).toContain("revision: service.revision");
   expect(source).toContain('path(`/models/${model.id}`), "PATCH"');
   expect(source).toContain("revision: model.revision");
+});
+
+it("keeps the Hub interaction polish contract", () => {
+  expect(source).toContain("probeModel");
+  expect(source).toContain("path(`/models/${modelId}/probe`)");
+  expect(source).toContain("legacyPreviewOpen");
+  expect(source).toContain('t("aiHub.legacyImport")');
+  expect(source).toContain('t("aiHub.saveStrategy")');
+  expect(source).not.toContain(
+    'setDialog({ kind: "connection", value: connection })',
+  );
+  expect(css).toContain(".ai-hub-unified button");
+  expect(css).toContain("height: 32px");
+  expect(css).toContain("border-radius: 8px");
+  expect(css).toContain(".ai-hub-card-footer");
+  expect(css).toContain("light-dark(#166534");
+  expect(css).toContain("light-dark(#b42318");
 });
 
 it("has dark-mode and narrow-layout rules for the Hub surface", () => {

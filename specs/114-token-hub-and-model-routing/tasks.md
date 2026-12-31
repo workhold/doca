@@ -49,6 +49,10 @@ PR 1 starts from `origin/main` `c5e13f3c` and covers T015–T024 below. PR 2 is 
 - [ ] T023 Add isolated SQLite and PostgreSQL 17/18 schema, concurrency, security and import tests with retained old rows, rejected unsafe DNS answers, failed imports and repeated startup. Focused SQLite and security coverage is present. A fresh PostgreSQL 17/18 matrix for this PR is still pending. AC-003, AC-008, AC-010, AC-012.
 - [ ] T024 Run PR 1 checks and record actual versions, test commands, limitations and non-deployment status in validation.md. Focused checks pass, but the current full check remains blocked by the local PDF runtime and two unrelated default-hook-timeout cases. AC-012.
 
+- [x] T025 Display the active digest-bound rollback action and localized import guidance across refreshes. AC-016.
+- [x] T026 Keep the four Hub sections available without connections and verify slot guidance, independent controls and responsive layouts. AC-017.
+
 ## References
 
 [Doca SDD workflow](../../docs/sdd.md)
+- [x] T027 Isolate official skill reads from model validation and verify partial, empty and rejected imports with localized manual setup guidance. AC-018.

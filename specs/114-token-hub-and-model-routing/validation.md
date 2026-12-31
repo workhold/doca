@@ -382,3 +382,22 @@ The generated standalone deployment YAML contains only the Doca service and data
 ### PR 3 limitations
 
 The local matrix does not claim a live vendor, Meilisearch or PostgreSQL 17/18 run for this batch. Gateway image generation remains limited to image profiles already supported for the `compatible` provider. Unsupported upstream image IDs fail capability probing rather than silently selecting an adapter. No deployment or release artifact was published.
+
+## Hub administrator follow-up (AC-016, AC-017)
+
+The local follow-up uses Node 24.22.3 and Chrome 159.0.8154.113. The initial panel tests reproduced the missing sections and lost rollback action. The final `pnpm exec vitest run tests/ai-hub*.test.ts tests/i18n.test.ts --maxWorkers=1` passed 126 tests across 17 files, including the administrator contract and rendered panel. `pnpm typecheck` and `pnpm build` passed with the existing Vite chunk-size warning.
+
+- AC-016. `tests/ai-hub-unified.test.ts` passed 12/12 on each of SQLite 3.53.4, PostgreSQL 17.12 and 18.7. The preview excludes mismatched and rolled-back receipts. Isolated Chrome verified redacted warnings, cancellation, explicit import, tab change, reload, rollback, reload and reimport with identical IDs. All eight catalogs include the guidance and warning keys.
+- AC-017. The same Chrome run exercised the real local HTTP server and isolated SQLite with a synthetic vendor. All six cards opened setup guidance and the first connection dialog was reachable. The four sections stayed visible after rollback. With no connections, a web fetch service and a policy change persisted across reloads. Light and dark desktop and dark 390 px layouts had no horizontal overflow. No model probes or external inference traffic were sent.
+- The deliberately incomplete model fixture originally caused both the slot view and the separate Official Skills read to fail. This stage fixed slot display. The subsequent AC-018 run below covers the skill fix.
+
+Local logs, synthetic screenshots and results are under `artifacts/verification/ai-hub-ui-polish/` and its `followup/` directory. These checks do not certify real inference or a public release.
+
+## Official skills and best-effort legacy import (AC-018)
+
+The first isolated regression reproduced HTTP 500 on skill reads with missing model limits, an unsafe save on invalid settings JSON, and a whole-batch failure on a null vendor. The mixed-source test also exposed a duplicate model masking a valid entry before capability validation. The importer now selects validated records and preserves the original source, including skipped entries.
+
+- Node 24.22.3 and pnpm 11.25.0. `pnpm exec vitest run tests/ai-hub*.test.ts tests/i18n.test.ts tests/ai-attachments.test.ts tests/ai-document-skills.test.ts tests/ai-agent-skills.test.ts --maxWorkers=1` passed 171 tests across 20 files. The skill integration test uses the dedicated admin endpoint, including member denial, enabled-only output and a controlled assistant job. Two image fixtures use the existing core setup helper after the former HTTP writer returned 410.
+- `tests/ai-hub-unified.test.ts` passed 17/17 on SQLite 3.53.4 and on each of PostgreSQL 17.12 and 18.7 using isolated databases. Coverage includes skill-only reads and CAS saves, preservation of malformed rows, invalid and duplicate candidates, denied destinations, no empty receipt, rollback and reimport after a partial import. Both temporary PostgreSQL instances stopped.
+- Chrome 159.0.8154.113, isolated Fastify and SQLite. Both the complete configuration and the fixture missing `maxInput` and `maxOutput` loaded the Official Skills tab with HTTP 200. A mixed fixture also verified manual setup navigation, preview, rollback and reimport with stable record IDs. Light and dark layouts included 390 CSS pixels. The synthetic server recorded zero provider calls.
+- `pnpm typecheck` and `pnpm build` passed. The build reported the existing large-chunk advisory. The earlier test preview at `12de8065` covered AC-016 and AC-017. AC-018 ran locally only. No schema, inference validation or deployment changes were required.
