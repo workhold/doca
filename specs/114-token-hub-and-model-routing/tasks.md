@@ -55,3 +55,4 @@ PR 1 starts from `origin/main` `c5e13f3c` and covers T015–T024 below. PR 2 is 
 ## References
 
 [Doca SDD workflow](../../docs/sdd.md)
+- [x] T027 Isolate official skill reads from model validation and verify partial, empty and rejected imports with localized manual setup guidance. AC-018.

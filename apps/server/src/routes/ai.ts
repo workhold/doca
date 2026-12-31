@@ -2,7 +2,6 @@ import { registerAIHub } from "./ai-hub.js";
 import { registerUnifiedAIHub } from "./ai-hub-unified.js";
 import { readAIConversation } from "../services/ai/conversation.js";
 import { continuationJobStatus } from "../services/ai/continuations.js";
-import { defaultOfficialSkills } from "@core/modules/ai/skills.js";
 import { checkAttachments } from "../services/ai/attachments.js";
 import { bindAISessionAttachments, deleteAISessionFiles } from "../services/ai/session-file-folders.js";
 import { captureAIInputFileSnapshot, verifyAIInputFileSnapshot } from "../services/ai/ai-input-file-snapshot.js";
@@ -39,6 +38,7 @@ import { requireCapability } from "@core/modules/access/operation-policy.js";
 import {
   aiConfig,
   aiConfigSchema,
+  readOfficialSkills,
   storedAIConfig,
   aiUser,
   availableModels,
@@ -1492,9 +1492,7 @@ export async function registerAI(
   api.get("/api/v1/ai/skills", async (req) => {
     const actor = auth(req);
     return {
-      official: (
-        (await aiConfig(db)).officialSkills ?? defaultOfficialSkills
-      ).filter((s) => s.enabled),
+      official: (await readOfficialSkills(db)).skills.filter((s) => s.enabled),
       personal: await db
         .selectFrom("ai_skills")
         .selectAll()

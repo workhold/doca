@@ -223,6 +223,8 @@ function safeError(
   const code = errorCode(error);
   const known: Record<string, string> = {
     ai_hub_revision_conflict: "aiHub.conflict",
+    ai_hub_legacy_revision_conflict: "aiHub.conflict",
+    ai_hub_legacy_digest_conflict: "aiHub.conflict",
     ai_hub_rebuild_required: "aiHub.rebuildRequired",
     ai_hub_probe_failed: "aiHub.probeFailed",
     ai_hub_origin_not_allowed: "aiHub.originPolicy",
@@ -1036,6 +1038,8 @@ function legacyWarningKey(code: string): MessageKey {
       return "aiHub.legacyEncryptedHint";
     case "protocol_and_capabilities_require_probe":
       return "aiHub.legacyProbeHint";
+    case "legacy_items_skipped":
+      return "aiHub.legacySkippedHint";
     default:
       return "aiHub.legacyUnknownHint";
   }
@@ -1043,12 +1047,14 @@ function legacyWarningKey(code: string): MessageKey {
 
 function LegacyBanner({
   preview,
-  onReceipt,
+  updatePreview,
+  showConnections,
   refresh,
   notify,
 }: {
   preview: LegacyPreview;
-  onReceipt: (id: string | null) => void;
+  updatePreview: (changes: Partial<LegacyPreview>) => void;
+  showConnections: () => void;
   refresh: () => Promise<void>;
   notify: (message: string) => void;
 }) {
@@ -1058,21 +1064,39 @@ function LegacyBanner({
     [legacyPreviewOpen, setLegacyPreviewOpen] = useState(false);
   const importId = preview.activeImportId;
   const warnings = [...new Set(preview.warnings.map(legacyWarningKey))];
+  const skipped = preview.warnings.includes("legacy_items_skipped");
+  if (!preview.available && !skipped) return null;
   async function runImport() {
     if (!preview.digest || importId) return;
     setBusy(true);
     setError("");
     try {
-      const result = await api<{ id: string }>(path("/legacy/import"), "POST", {
-        sourceDigest: preview.digest,
-        sourceRevision: preview.revision,
-        confirm: true,
+      const result = await api<{ id: string; status: string }>(
+        path("/legacy/import"),
+        "POST",
+        {
+          sourceDigest: preview.digest,
+          sourceRevision: preview.revision,
+          confirm: true,
+        },
+      );
+      const partial = result.status === "completed_with_warnings";
+      updatePreview({
+        activeImportId: result.id,
+        ...(partial && !skipped
+          ? { warnings: [...preview.warnings, "legacy_items_skipped"] }
+          : {}),
       });
-      onReceipt(result.id);
       setLegacyPreviewOpen(false);
-      notify(t("aiHub.imported"));
+      notify(t(partial ? "aiHub.legacyPartial" : "aiHub.imported"));
       await refresh();
     } catch (e) {
+      if (errorCode(e) === "ai_hub_legacy_no_importable_items") {
+        setLegacyPreviewOpen(false);
+        notify("");
+        updatePreview({ available: false, warnings: ["legacy_items_skipped"] });
+        return;
+      }
       setError(safeError(t, e));
     } finally {
       setBusy(false);
@@ -1084,7 +1108,7 @@ function LegacyBanner({
     setError("");
     try {
       await api(path("/legacy/rollback"), "POST", { importId, confirm: true });
-      onReceipt(null);
+      updatePreview({ activeImportId: null });
       notify(t("aiHub.rolledBack"));
       await refresh();
     } catch (e) {
@@ -1101,24 +1125,44 @@ function LegacyBanner({
           <div>
             <strong>{t("aiHub.legacyTitle")}</strong>
             <p>
-              {importId
-                ? t("aiHub.legacyActiveHint")
-                : t("aiHub.legacyHelp", { count: preview.models.length })}
+              {!preview.available
+                ? t("aiHub.legacyManualOnly")
+                : importId
+                  ? t("aiHub.legacyActiveHint")
+                  : t("aiHub.legacyHelp", { count: preview.models.length })}
             </p>
-            <small>{t("aiHub.legacyNoSecrets")}</small>
+            {preview.available && (
+              <small>
+                {t(
+                  skipped ? "aiHub.legacySkippedHint" : "aiHub.legacyNoSecrets",
+                )}
+              </small>
+            )}
           </div>
         </div>
         <div className="ai-hub-inline-actions">
-          <button
-            className={importId ? undefined : "primary"}
-            disabled={busy || !preview.digest}
-            onClick={() => {
-              setError("");
-              setLegacyPreviewOpen(true);
-            }}
-          >
-            {t(importId ? "aiHub.legacyPreview" : "aiHub.previewImport")}
-          </button>
+          {preview.available && (
+            <button
+              className={importId ? undefined : "primary"}
+              disabled={busy || !preview.digest}
+              onClick={() => {
+                setError("");
+                setLegacyPreviewOpen(true);
+              }}
+            >
+              {t(importId ? "aiHub.legacyPreview" : "aiHub.previewImport")}
+            </button>
+          )}
+          {skipped && (
+            <button
+              className={preview.available ? undefined : "primary"}
+              disabled={busy}
+              onClick={showConnections}
+            >
+              {t("aiHub.connectionsTitle")}
+              <ChevronRight size={15} />
+            </button>
+          )}
           {importId && (
             <button
               className="danger"
@@ -1612,6 +1656,7 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
     } | null>(null),
     [confirmBusy, setConfirmBusy] = useState(false);
   const loadSequence = useRef(0);
+  const connectionsCard = useRef<HTMLElement>(null);
   async function load() {
     const sequence = ++loadSequence.current;
     setBusy(true);
@@ -1746,17 +1791,21 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
             ["skills", t("aiHub.skillsTab")],
           ]}
         />
-        {legacy?.available && (
+        {legacy && (
           <LegacyBanner
             key={`${legacy.digest}-${legacy.revision}`}
             preview={legacy}
-            onReceipt={(activeImportId) =>
+            updatePreview={(changes) =>
               setLegacy((current) =>
                 current?.digest === legacy.digest
-                  ? { ...current, activeImportId }
+                  ? { ...current, ...changes }
                   : current,
               )
             }
+            showConnections={() => {
+              connectionsCard.current?.focus({ preventScroll: true });
+              connectionsCard.current?.scrollIntoView?.({ block: "start" });
+            }}
             refresh={load}
             notify={setNotice}
           />
@@ -1818,7 +1867,7 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
             })}
           </div>
         </section>
-        <section className="ai-hub-card">
+        <section className="ai-hub-card" ref={connectionsCard} tabIndex={-1}>
           <SectionHeading
             icon={Server}
             title={t("aiHub.connectionsTitle")}

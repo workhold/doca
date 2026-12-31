@@ -29,7 +29,7 @@ import {
   listUnifiedSlots,
 } from "@core/modules/ai/hub-unification.js";
 import {
-  aiConfig,
+  readOfficialSkills,
   officialSkillSchema,
   saveOfficialSkills,
 } from "@core/modules/ai/config.js";
@@ -70,11 +70,7 @@ export function registerUnifiedAIHub(
   api.get(path + "/official-skills", async (req, reply) => {
     admin(req);
     noStore(reply);
-    const config = await aiConfig(db);
-    return {
-      revision: config.revision,
-      skills: config.officialSkills ?? [],
-    };
+    return readOfficialSkills(db);
   });
   api.put(
     path + "/official-skills",

@@ -118,8 +118,13 @@ The assistant runtime phase leaves job and memory formats unchanged. The indepen
 
 `ai_hub_services` stores independent web-search and web-fetch service references. `ai_hub_policies` stores six-slot policy and conversation defaults while preserving image operation overrides. `ai_hub_imports` stores the source revision, digest, mapping, warnings, actor and completion state for an explicit legacy import. These five tables are additive through the current schema reconciler.
 
-Official skills have their own administrator-only CAS endpoint at
-`PUT /api/v1/admin/ai/hub/unified/official-skills`. The legacy
+Administrators read and save skills with `GET` and revision-checked `PUT` at
+`/api/v1/admin/ai/hub/unified/official-skills`. The administrator view, member
+skill list and assistant catalog read only the skill field and revision. Missing
+legacy model limits cannot prevent those reads. The member and assistant lists
+still filter disabled skills. A save replaces only the skill field and increments
+the settings revision. An unreadable settings object returns 503 without a write.
+The legacy
 `PUT /api/v1/admin/ai/management` and `PUT /api/v1/admin/ai` write endpoints
 return `410 ai_hub_required`. The read-only `GET /api/v1/admin/ai` endpoint,
 member default-model preferences and the unbound legacy configuration fallback
@@ -127,7 +132,7 @@ remain available.
 
 A connection's origin, base path and protocol cannot be edited in place. Key rotation seals a new credential against the immutable connection identity, probes it, and swaps the reference with CAS. The old credential remains until active requests and rollback retention are clear. Rotation never changes the embedding fingerprint.
 
-Legacy `account_settings(id="ai")` is retained byte-for-byte. The administrator's
+Import and rollback leave `account_settings(id="ai")` byte-for-byte intact. The administrator's
 `GET /api/v1/admin/ai/hub/unified/legacy/preview` reads a redacted preview and digest.
 Its `activeImportId` is the matching receipt ID only for `completed` or
 `completed_with_warnings`, otherwise null. It exposes neither the mapping nor stored
@@ -136,6 +141,16 @@ rollback after refresh or tab changes. Viewing or dismissing a preview never imp
 
 Under that same `/unified/legacy` path, `POST /import` requires the preview digest,
 source revision and explicit confirmation. A completed digest is idempotent.
+The temporary importer skips unusable vendors, orphaned or unsupported models
+and duplicate upstream model names on the same connection. The preview contains
+only display-safe candidates. Live destination checks run on confirmation.
+A partial import records `completed_with_warnings`. The preview warning
+`legacy_items_skipped` directs administrators to Connections and models. If no
+destination passes, the UI offers manual setup. A rejected POST returns
+`422 ai_hub_legacy_no_importable_items` without an empty success receipt.
+Permission, revision, encryption and storage errors still fail the operation.
+The digest covers the full source, so any settings edit requires a fresh preview.
+
 `POST /rollback` targets the confirmed receipt. A successful rollback removes the
 action and makes the source eligible for explicit reimport. Reimport restores the
 same connections and models, leaves the models disabled for probing and does not

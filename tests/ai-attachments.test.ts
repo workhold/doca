@@ -247,25 +247,10 @@ it("preserves original downloads, sends normalized images to vision models and r
   await send(sid, [id]);
   expect((await wait(sid)).jobs[0].status).toBe("completed");
   expect(JSON.stringify(requests).includes("data:image/jpeg;base64,")).toBe(true);
-  const config = (
-    await app.inject({ url: "/api/v1/admin/ai", headers: a })
-  ).json().config;
-  const { revision, ...next } = config;
-  next.vendors = next.vendors.map(({ hasKey, ...v }: any) => v);
-  next.models = next.models.map(({ hasKey, ...m }: any) => ({
-    ...m,
-    vision: false,
-  }));
-  expect(
-    (
-      await app.inject({
-        method: "PUT",
-        url: "/api/v1/admin/ai",
-        headers: a,
-        payload: { revision, config: next },
-      })
-    ).statusCode,
-  ).toBe(200);
+  const { revision, ...next } = await aiConfig(db);
+  next.models = next.models.map((model) => ({ ...model, vision: false }));
+  // Seed the legacy fallback directly. Its former HTTP setter now returns 410.
+  expect((await saveAIConfig(db, next, revision)).revision).toBe(revision + 1);
   const denied = await send(sid, [id]);
   expect(denied.statusCode, denied.body).toBe(400);
   expect(denied.body).toContain("图片理解");
@@ -356,16 +341,9 @@ it("uses a configured media model to caption images for text-only chat models", 
     .png()
     .toBuffer();
   const id = (await upload("diagram.png", png)).json().id;
-  const config = (
-    await app.inject({ url: "/api/v1/admin/ai", headers: a })
-  ).json().config;
-  const { revision, ...next } = config;
-  next.vendors = next.vendors.map(({ hasKey, ...v }: any) => v);
-  next.models = next.models.map(({ hasKey, ...m }: any) => ({
-    ...m,
-    vision: false,
-  }));
-  next.models.push({
+  const { revision, ...next } = await aiConfig(db);
+  next.models = next.models.map((model) => ({ ...model, vision: false }));
+  const media = {
     id: "media",
     vendorId: "test-vendor",
     model: "mock-vision",
@@ -375,18 +353,11 @@ it("uses a configured media model to caption images for text-only chat models", 
     maxOutput: 1000,
     vision: true,
     tools: true,
-  });
-  next.mediaModel = "media";
-  expect(
-    (
-      await app.inject({
-        method: "PUT",
-        url: "/api/v1/admin/ai",
-        headers: a,
-        payload: { revision, config: next },
-      })
-    ).statusCode,
-  ).toBe(200);
+  };
+  const stored = await saveAIConfig(db, {
+    ...next, models: [...next.models, media], mediaModel: media.id,
+  }, revision);
+  expect(stored.revision).toBe(revision + 1);
   const sid = await session();
   expect((await send(sid, [id])).statusCode).toBe(200);
   const job = (await wait(sid)).jobs[0];
@@ -547,11 +518,11 @@ it("extracts Office text and formulas without executing document instructions or
   );
 });
 it("lets only admins edit official skills and applies enabled scenario instructions to new jobs", async () => {
-  const get = await app.inject({ url: "/api/v1/admin/ai", headers: a });
-  const { revision, ...config } = get.json().config;
-  config.vendors = config.vendors.map(({ hasKey, ...v }: any) => v);
-  config.models = config.models.map(({ hasKey, ...m }: any) => m);
-  config.officialSkills = [
+  const url = "/api/v1/admin/ai/hub/unified/official-skills";
+  expect((await app.inject({ url, headers: b })).statusCode).toBe(403);
+  const get = await app.inject({ url, headers: a });
+  expect(get.statusCode).toBe(200);
+  const officialSkills = [
     {
       id: "official-test",
       name: "测试助手",
@@ -569,12 +540,12 @@ it("lets only admins edit official skills and applies enabled scenario instructi
       enabled: false,
     },
   ];
-  const body = { revision, config };
+  const body = { revision: get.json().revision, skills: officialSkills };
   expect(
     (
       await app.inject({
         method: "PUT",
-        url: "/api/v1/admin/ai",
+        url,
         headers: b,
         payload: body,
       })
@@ -584,7 +555,7 @@ it("lets only admins edit official skills and applies enabled scenario instructi
     (
       await app.inject({
         method: "PUT",
-        url: "/api/v1/admin/ai",
+        url,
         headers: a,
         payload: body,
       })

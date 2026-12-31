@@ -1,6 +1,5 @@
 import type { DB } from "@db/index.js";
-import { aiConfig } from "@core/modules/ai/config.js";
-import { defaultOfficialSkills } from "@core/modules/ai/skills.js";
+import { readOfficialSkills } from "@core/modules/ai/config.js";
 import { pluginServices } from "@core/shared/plugin-services.js";
 import type { AssistantSkill } from "./external-tools.js";
 
@@ -8,7 +7,7 @@ export async function currentAssistantSkills(
   db: DB,
   userId: string,
 ): Promise<AssistantSkill[]> {
-  const config = await aiConfig(db);
+  const { skills } = await readOfficialSkills(db);
   const personal = await db
     .selectFrom("ai_skills")
     .selectAll()
@@ -16,9 +15,7 @@ export async function currentAssistantSkills(
     .where("enabled", "=", 1)
     .execute();
   return [
-    ...(config.officialSkills ?? defaultOfficialSkills).filter(
-      (skill) => skill.enabled !== false,
-    ),
+    ...skills.filter((skill) => skill.enabled),
     ...[...pluginServices(db).skills.values()].map((skill) => ({
       ...skill,
       formats: [...skill.formats],
