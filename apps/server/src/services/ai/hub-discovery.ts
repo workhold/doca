@@ -1,16 +1,60 @@
+import { z } from "zod";
+import {
+  unifiedProtocol,
+  unifiedGatewayKind,
+} from "@core/modules/ai/hub-unification.js";
 import type { DB } from "@db/index.js";
 import {
   checkHubAdmin,
+  createHubEntry,
   hubUpstreamId,
   resolveGatewayAccess,
 } from "@core/modules/ai/hub.js";
-import { gatewayPinnedFetch } from "@core/modules/ai/gateway.js";
+import {
+  gatewayBase,
+  gatewayPinnedFetch,
+  isLocalHubOrigin,
+} from "@core/modules/ai/gateway.js";
 import { securityAudit } from "@core/modules/identity/accounts.js";
 import { fail } from "@core/shared/errors.js";
 import { readBounded } from "../../plugins/store.js";
 
-type Access = Awaited<ReturnType<typeof resolveGatewayAccess>>;
-type Directory = { models: { id: string }[]; truncated: boolean };
+type Protocol = z.infer<typeof unifiedProtocol>;
+type Access = { baseUrl: string; apiKey?: string; protocol?: Protocol };
+const target = z
+  .object({
+    origin: z.string().max(512),
+    basePath: z.string().max(200).optional(),
+    gateway: unifiedGatewayKind,
+    protocol: unifiedProtocol,
+    providerFamily: z.string().min(1).max(80),
+    apiKey: createHubEntry.shape.apiKey,
+  })
+  .strict();
+
+async function accessFor(db: DB, body: unknown): Promise<Access> {
+  if (!body || typeof body !== "object" || !("protocol" in body))
+    return resolveGatewayAccess(db, body);
+  const input = target.safeParse(body);
+  if (!input.success) fail(400, "ai_hub_invalid_model");
+  const { apiKey, protocol, providerFamily } = input.data;
+  const { origin, basePath } = gatewayBase(
+    input.data.origin,
+    input.data.basePath,
+  );
+  if (
+    !apiKey &&
+    (!isLocalHubOrigin(origin) ||
+      !["ollama", "compatible"].includes(providerFamily))
+  )
+    fail(400, "ai_hub_invalid_model");
+  return { baseUrl: origin + basePath, apiKey, protocol };
+}
+type Directory = {
+  models: { id: string }[];
+  truncated: boolean;
+  protocols?: Protocol[];
+};
 const maxModels = 500;
 const transientCodes = new Set([
   "EAI_AGAIN",
@@ -37,23 +81,46 @@ function temporary(error: unknown) {
 
 // Discovery is advisory. Never accept destinations, pricing, capabilities or
 // other provider-controlled metadata, even for a previously enrolled gateway.
-function project(bytes: Buffer, apiKey: string): Directory {
-  const data = JSON.parse(
+function project(bytes: Buffer, { apiKey, protocol }: Access): Directory {
+  const raw = JSON.parse(
     new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-  )?.data;
+  );
+  // A model directory is only a hint. OpenAI Chat and Responses share
+  // a directory. Never submit an inference request to guess the protocol.
+  const gemini = Array.isArray(raw?.models);
+  const data = gemini ? raw.models : raw?.data;
   if (!Array.isArray(data)) throw new Error();
   const ids = new Set<string>();
   for (const item of data) {
-    const id = item?.id;
+    const id = gemini
+      ? typeof item?.name === "string"
+        ? item.name.replace(/^models\//, "")
+        : undefined
+      : item?.id;
     if (
       typeof id === "string" &&
-      !id.includes(apiKey) &&
+      (!apiKey || !id.includes(apiKey)) &&
       hubUpstreamId.safeParse(id).success
     )
       ids.add(id);
   }
   if (data.length && !ids.size) throw new Error();
+  const protocols: Protocol[] = gemini
+    ? ["gemini"]
+    : (raw?.has_more !== undefined &&
+          ("first_id" in raw || "last_id" in raw)) ||
+        data.some(
+          (m: unknown) =>
+            !!m &&
+            typeof m === "object" &&
+            "type" in m &&
+            m.type === "model" &&
+            "display_name" in m,
+        )
+      ? ["anthropic"]
+      : ["openai_compatible", "openai_responses"];
   return {
+    ...(protocol ? { protocols } : {}),
     models: [...ids]
       .sort()
       .slice(0, maxModels)
@@ -71,11 +138,20 @@ async function request(
 ) {
   try {
     const sender = fetcher === globalThis.fetch ? gatewayPinnedFetch : fetcher;
+    const headers: Record<string, string> = {};
+    if (access.apiKey) {
+      if (access.protocol === "gemini")
+        headers["x-goog-api-key"] = access.apiKey;
+      else if (access.protocol === "anthropic") {
+        headers["x-api-key"] = access.apiKey;
+        headers["anthropic-version"] = "2023-06-01";
+      } else headers.Authorization = "Bearer " + access.apiKey;
+    }
     const response = await sender(access.baseUrl + "/models", {
       method: "GET",
       redirect: "error",
       signal,
-      headers: { Authorization: "Bearer " + access.apiKey },
+      headers,
     });
     if (response.status !== 200) {
       // A socket error while discarding a refusal must not turn a 4xx into a retry.
@@ -83,7 +159,7 @@ async function request(
       if ([502, 503, 504].includes(response.status)) return null;
       throw new Error();
     }
-    return project(await readBounded(response, 1024 * 1024), access.apiKey);
+    return project(await readBounded(response, 1024 * 1024), access);
   } catch (error) {
     if (temporary(error)) return null;
     return fail(502, "ai_hub_discovery_failed");
@@ -105,7 +181,7 @@ export async function discoverHubModels(
   const check = async () => {
     bounded.throwIfAborted();
     await checkHubAdmin(db, actor);
-    const current = await resolveGatewayAccess(db, body);
+    const current = await accessFor(db, body);
     if (
       target &&
       (target.baseUrl !== current.baseUrl || target.apiKey !== current.apiKey)

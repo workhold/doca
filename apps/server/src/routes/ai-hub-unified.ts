@@ -1,3 +1,4 @@
+import { noticeScope } from "../app/session-notice.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { DB } from "@db/index.js";
@@ -23,7 +24,8 @@ import {
   previewLegacyHubImport,
   rotateUnifiedConnectionKey,
   serviceInput,
-  unifiedRuntimeModel,
+  prepareUnifiedProbe,
+  requireVerifiedCapability,
   markUnifiedModelVerified,
   updateUnifiedModel,
   unifiedSlot,
@@ -194,27 +196,19 @@ export function registerUnifiedAIHub(
       const actor = admin(req);
       noStore(reply);
       const modelId = parse(id, req.params.id);
-      // A newly saved candidate is intentionally disabled until this
-      // capability-specific probe succeeds. The probe may inspect it without
-      // making it eligible for a slot first.
-      const expected = await db
-        .selectFrom("ai_hub_models")
-        .select("revision")
-        .where("id", "=", modelId)
-        .executeTakeFirst();
-      if (!expected) fail(404, "ai_hub_model_missing");
-      const model = await unifiedRuntimeModel(db, modelId, true);
-      const slot = model.embedding
-        ? "embedding"
-        : model.rerank
-          ? "rerank"
-          : model.imageGeneration
-            ? "image_generation"
-            : model.tools
-              ? "chat"
-              : model.vision
-                ? "vision"
-                : "search_summary";
+      const input = parse(
+        z
+          .object({
+            slot: unifiedSlot.optional(),
+            revision: revision.optional(),
+          })
+          .strict(),
+        req.body ?? {},
+      );
+      const expected = await readSnapshot(db, (tx) =>
+        prepareUnifiedProbe(tx, modelId, input),
+      );
+      const { model, slot } = expected;
       const controller = new AbortController();
       const abort = () => controller.abort();
       reply.raw.once("close", abort);
@@ -237,6 +231,8 @@ export function registerUnifiedAIHub(
         actor.id,
         modelId,
         expected.revision,
+        slot,
+        expected.connectionRevision,
       );
       await securityAudit(db, actor.id, null, "ai.hub_model_probe", {
         id: modelId,
@@ -245,6 +241,8 @@ export function registerUnifiedAIHub(
       });
       return {
         ...enabled,
+        slot,
+        elapsedMs: result.elapsedMs,
         ok: true,
         dimensions: result.dimensions ?? null,
       };
@@ -338,14 +336,7 @@ export function registerUnifiedAIHub(
             .where("archived_at", "is", null)
             .executeTakeFirst();
           if (!model) fail(404, "ai_hub_model_missing");
-          let capabilities: unknown;
-          try {
-            capabilities = JSON.parse(model.capabilities_json);
-          } catch {
-            fail(503, "ai_hub_model_invalid");
-          }
-          if (!Array.isArray(capabilities) || !capabilities.includes(slot))
-            fail(400, "ai_hub_capability_not_allowed");
+          requireVerifiedCapability(model, slot);
           const connection = await tx
             .selectFrom("ai_hub_connections")
             .select(["enabled", "archived_at"])
@@ -395,7 +386,10 @@ export function registerUnifiedAIHub(
   api.get(path + "/legacy/preview", async (req, reply) => {
     const actor = admin(req);
     noStore(reply);
-    return readSnapshot(db, (tx) => previewLegacyHubImport(tx, actor.id));
+    const preview = await readSnapshot(db, (tx) =>
+      previewLegacyHubImport(tx, actor.id),
+    );
+    return { ...preview, noticeScope: noticeScope(req) };
   });
   api.post(
     path + "/legacy/import",

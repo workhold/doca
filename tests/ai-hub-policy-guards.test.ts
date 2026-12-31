@@ -112,10 +112,24 @@ it("rejects unverified, disabled, archived or non-image overrides before writing
   };
   await invalid(modelId);
   await invalid(randomUUID());
+  await db
+    .updateTable("ai_hub_models")
+    .set({
+      enabled: 1,
+      capabilities_json: '["chat","image_generation"]',
+      verified_capabilities_json: '["chat"]',
+    })
+    .where("id", "=", modelId)
+    .execute();
+  await invalid(modelId);
   for (const capabilities_json of ['["chat"]', '"image_generation"', "{"]) {
     await db
       .updateTable("ai_hub_models")
-      .set({ enabled: 1, capabilities_json })
+      .set({
+        enabled: 1,
+        capabilities_json,
+        verified_capabilities_json: '["image_generation"]',
+      })
       .where("id", "=", modelId)
       .execute();
     await invalid(modelId);
@@ -159,7 +173,10 @@ it("protects each image override during model and connection archive until remov
   const { connectionId, modelId } = await addModel();
   await db
     .updateTable("ai_hub_models")
-    .set({ enabled: 1 })
+    .set((eb) => ({
+      enabled: 1,
+      verified_capabilities_json: eb.ref("capabilities_json"),
+    }))
     .where("id", "=", modelId)
     .execute();
   let revision = 0;
@@ -174,6 +191,14 @@ it("protects each image override during model and connection archive until remov
       ).statusCode,
     ).toBe(200);
     revision++;
+    expect(
+      (
+        await request("/models/" + modelId, "PATCH", {
+          revision: 1,
+          capabilities: ["chat"],
+        })
+      ).statusCode,
+    ).toBe(409);
     expect((await archive("/models/" + modelId)).statusCode).toBe(409);
     expect((await archive("/connections/" + connectionId)).statusCode).toBe(
       409,

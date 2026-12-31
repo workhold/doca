@@ -186,9 +186,8 @@ export function imageProviderRequest(input: ImageProviderInput) {
       code: "image_reference_file_large",
     });
   const base = input.baseUrl.replace(/\/+$/, "");
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${input.apiKey}`,
-  };
+  const headers: Record<string, string> = {};
+  if (input.apiKey) headers.Authorization = `Bearer ${input.apiKey}`;
   const references = images.map(
     (image) => `data:${image.mime};base64,${image.data.toString("base64")}`,
   );

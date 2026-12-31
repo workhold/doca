@@ -39,6 +39,7 @@ it("keeps verified rerank models separate from chat and image grants in AI Hub",
     alias: "R1",
     upstreamModel: "fixture-rank",
     capabilities: ["rerank"],
+    verifiedCapabilities: ["rerank"],
   };
   const slots = [
     { slot: "rerank", modelId: null as string | null, revision: 2 },
@@ -93,7 +94,7 @@ it("keeps verified rerank models separate from chat and image grants in AI Hub",
       catalogs.en["aiHub.noEligibleModel"],
     );
     expect(dialog().querySelector(".primary")).toBeNull();
-    await click('[role="dialog"] footer button');
+    await click('[role="dialog"] header button');
   }
   await click('[data-slot="rerank"] button');
   expect(dialog().textContent).toContain(
@@ -101,17 +102,14 @@ it("keeps verified rerank models separate from chat and image grants in AI Hub",
   );
   const confirm = dialog().querySelector<HTMLButtonElement>("footer .primary")!;
   expect(confirm.disabled).toBe(true);
-  await act(async () => {
-    dialog()
-      .querySelector("input[role=combobox]")!
-      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-  });
-  const choices = Array.from(
-    document.querySelectorAll(".ant-select-item-option"),
-    (option) => option.textContent,
-  );
-  expect(choices).toEqual(["R1 · fixture-rank"]);
-  await click(".ant-select-item-option");
+  const choices = dialog().querySelectorAll("[data-group=readyGroup] label");
+  expect(choices).toHaveLength(1);
+  expect(choices[0]?.textContent).toContain("fixture-rank");
+  expect(
+    dialog().querySelector("[data-group=pendingGroup]")?.textContent,
+  ).toContain("Unverified");
+  expect(dialog().textContent).not.toContain("Inactive");
+  await click("[data-group=readyGroup] input");
   await click('[role="dialog"] input[type="checkbox"]');
   expect(confirm.disabled).toBe(false);
   await click('[role="dialog"] footer .primary');

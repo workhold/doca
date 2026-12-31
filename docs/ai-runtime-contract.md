@@ -112,11 +112,53 @@ The assistant runtime phase leaves job and memory formats unchanged. The indepen
 | POST `/embedding-rebuilds/{id}/cancel` | None | Requests cancellation before swap intent. Returns 409 once the swap may have begun. |
 | DELETE `/embedding-rebuilds/{id}/retained` | JSON body `{"confirm":true}` | Explicitly remove only this operation's confirmed previous index. The caller cannot provide an index name. |
 
-### PR 1 Connection → Models and legacy import contract
+### Connection → Models and legacy import contract
 
 `ai_hub_connections` is the writable connection authority for immutable `source`, `provider_family`, `gateway_kind`, protocol, canonical origin, normalized base path, encrypted `credential_ref`, revision and archive state. `ai_hub_models` is the only writable model authority for the new Connection → Models contract and refers to one connection through `connection_id`. `ai_hub_catalog` is the read-only snapshot and historical-transition authority for new Hub operations. The legacy `/api/v1/admin/ai/hub/models` route rejects writes with `410 ai_hub_required`. No new operation may dual-write catalog and models.
 
 `ai_hub_services` stores independent web-search and web-fetch service references. `ai_hub_policies` stores six-slot policy and conversation defaults while preserving image operation overrides. `ai_hub_imports` stores the source revision, digest, mapping, warnings, actor and completion state for an explicit legacy import. These five tables are additive through the current schema reconciler.
+
+#### Capability verification and model identity
+
+The administrator panel uses `/api/v1/admin/ai/hub/unified`. Its connections
+response separates declared `capabilities` from `verifiedCapabilities`. The
+host stores these as separate arrays. The nullable verification column and its
+upgrade rules are described in [database evolution](database-schema-evolution.md#doca-ai-hub).
+An active pre-upgrade row with SQL NULL and `enabled = 1` inherits its
+declared set. An explicit empty list, a malformed list, a disabled model or
+an archived model grants no capabilities.
+
+- `POST /connections/{id}/models` creates a disabled model. Re-adding an
+  archived upstream identifier on the same connection reuses the row, updates
+  the metadata, increments the revision and resets the verified set to `[]`.
+  An active duplicate still returns 409. Historical references remain intact.
+- `PATCH /models/{id}` checks the revision. A supplied capabilities array
+  replaces the declaration and keeps only verified entries in the intersection.
+  A dimension change withdraws embedding approval. Slots, image overrides,
+  search settings and ongoing index rebuilds protect referenced capabilities.
+  Conflicts return `409 ai_hub_reference_exists`.
+- `POST /models/{id}/probe` accepts a declared `slot` and the current model
+  `revision`. A single declaration can be tested without specifying the slot.
+  The host probes only that capability and checks model and connection revisions
+  again before granting it. The result includes `slot`, `revision`,
+  `verifiedCapabilities`, `elapsedMs` and applicable dimensions.
+  A failed or stale result cannot grant another capability.
+- Binding or releasing a slot requires the current revision and explicit
+  `confirmExternal: true`. The search summary can inherit chat. Each image
+  operation override requires a verified image generation grant. The host
+  enforces verification again for member selection and runtime resolution.
+  Rotation validates the replacement key against verified model capabilities,
+  including image-only models, before committing the change.
+- Local Ollama and compatible inference services can operate without a key
+  on the approved loopback or RFC1918 targets. The host omits provider
+  authentication headers in that case. Other new connections require a key.
+  Gateway image probes and submissions pin the approved destination and use
+  the images generation or edit endpoint. The image adapter applies its
+  28 MiB response limit, while text probes retain the 256 KiB cap.
+  Normal destination restrictions,
+  DNS validation, pinning and redirect rejection still apply.
+
+#### Doca Skill
 
 Administrators read and save skills with `GET` and revision-checked `PUT` at
 `/api/v1/admin/ai/hub/unified/official-skills`. The administrator view, member
@@ -124,6 +166,17 @@ skill list and assistant catalog read only the skill field and revision. Missing
 legacy model limits cannot prevent those reads. The member and assistant lists
 still filter disabled skills. A save replaces only the skill field and increments
 the settings revision. An unreadable settings object returns 503 without a write.
+
+The four editor manuals appear before the knowledge and file guides.
+Each built-in entry retains its enabled state. Only fields explicitly named
+in its optional `overrideFields` array (`name`, `description`, `content`,
+`formats`) replace shipped values. Unmarked fields continue to track updates.
+An empty array resets customization. Custom entries require a nonblank name,
+description and body. The Skill tab refreshes its own endpoint independently.
+Skills do not contribute to legacy import identity.
+
+#### Existing settings and runtime routing
+
 The legacy
 `PUT /api/v1/admin/ai/management` and `PUT /api/v1/admin/ai` write endpoints
 return `410 ai_hub_required`. The read-only `GET /api/v1/admin/ai` endpoint,
@@ -140,7 +193,7 @@ Both service creation and updates validate the provider against the service kind
 Changing a keyed service's provider or endpoint requires a fresh credential.
 
 When `chatMemberSwitchEnabled` is explicitly enabled, the assistant also
-offers enabled, member-selectable chat models on active connections. The
+offers verified, enabled, member-selectable chat models on active connections. The
 primary chat binding appears once. A vision or image binding alone grants no
 chat selection. Additional choices carry both model and policy revisions in
 `hub:<model-id>:m:<model-revision>:<policy-revision>`. A changed revision
@@ -151,7 +204,7 @@ A Hub binding or policy can run with incomplete legacy settings. The host
 keeps independently validated fields in memory and ignores unusable entries.
 Legacy models require an unambiguous vendor and complete routing data.
 Image overrides for generate, reference and edit require an enabled,
-unarchived image-generation model on an enabled, unarchived connection.
+unarchived model verified for image generation on an active connection.
 The policy endpoint rejects invalid targets with `409 ai_hub_model_unavailable`.
 Existing invalid overrides are ignored at runtime and must be cleared or
 replaced before saving. These reads never repair stored settings.
@@ -162,6 +215,11 @@ Its `activeImportId` is the matching receipt ID only for `completed` or
 `completed_with_warnings`, otherwise null. It exposes neither the mapping nor stored
 credential references. The Hub localizes warning codes and uses this receipt to show
 rollback after refresh or tab changes. Viewing or dismissing a preview never imports.
+The `hasLegacy` flag controls a dismissible notice. Its opaque `noticeScope`
+is specific to the current login. Only the dismissal marker is saved in
+browser storage. A new login can see the notice again. The connections menu
+retains migration details and requires explicit rollback confirmation.
+Preview errors offer a local retry without blocking the other settings.
 
 Under that same `/unified/legacy` path, `POST /import` requires the preview digest,
 source revision and explicit confirmation. A completed digest is idempotent.
@@ -200,7 +258,9 @@ Ordinary model and connection archive requests are blocked by references from sl
 
 The no-allowlist mode is limited to administrator-confirmed public, loopback and RFC1918 targets. A hostname is resolved to every A and AAAA answer, every answer is checked against metadata, link-local, private, mapped IPv6 and other reserved ranges, and the approved address set is pinned for the request. A later resolution change fails closed. Redirects are rejected. Requests to private management paths such as `/admin`, `/api/channel`, `/key`, `/token`, `/settings`, `/credentials` and `/metrics` are rejected regardless of operator grants. These checks apply to direct providers, gateway discovery, probes and model calls.
 
-### Model descriptors and trust
+### Historical catalog descriptors and trust
+
+The following describes existing catalog records. New connections and models use the unified contract above.
 
 Provide `source` (direct or gateway), `provider`, `origin`, upstream `model`, display `alias` and unique `capabilities` drawn from the six slot names. Optional fields include `basePath`, `apiMode`, Azure `apiVersion`, `maxInput`, `maxOutput`, `inputRate` and `outputRate`. The default limits are 8192 input and 1024 output with both rates at 1. Only Ollama can omit the key. Embedding requires positive `dimensions`. Each embedding or rerank model must declare that one capability alone. Other models can serve multiple slots, each with independent checks.
 
@@ -210,7 +270,12 @@ Direct mode accepts the selected provider's built-in HTTPS origin. When `DOCA_AI
 
 A reverse proxy can expose one extra path segment followed by `/v1`. For example, an operator can allow `https://models.example.org` in `DOCA_AI_HUB_ALLOWED_ORIGINS` and separately list `https://models.example.org/gateway/v1` in the comma-separated `DOCA_AI_HUB_GATEWAY_BASES` on every host. The descriptor then uses `basePath` equal to `/gateway/v1`. Both grants are required for a custom path. The case-sensitive prefix starts with an ASCII letter and has at most 63 letters, digits, underscores or hyphens. [Endpoint policy](../packages/core/src/modules/ai/gateway.ts) rejects reserved namespaces such as admin, key and channel. Operator grants cannot override those rules. Use a dedicated trusted inference origin. The operator controls the actual reverse proxy mapping.
 
-[Discovery](../apps/server/src/services/ai/hub-discovery.ts) calls only `GET {base}/models`. The host rechecks the administrator and authorized destination before each attempt and before returning results. A stored key cannot be redirected to another base. The response must contain a `data` array within 1 MiB. Only valid, deduplicated model IDs are returned in sorted order, up to 500. No name, rate, token, endpoint or capability metadata is imported. A transient transport error or HTTP 502, 503 or 504 permits one additional GET within the same 15-second budget. No replay follows a redirect, HTTP 429, rejected authorization or malformed JSON. Discovery records a redacted security audit and makes no billable inference attempt. An invalid target returns 400, an unavailable directory returns 502 and deadline expiry returns 504. Clients may cancel an outstanding request.
+[Discovery](../apps/server/src/services/ai/hub-discovery.ts) calls only `GET {base}/models`. The host rechecks the administrator and authorized destination before each attempt and before returning results. A stored key cannot be redirected to another base. Directory responses are limited to 1 MiB. Transient discovery with a
+`protocol` and `providerFamily` can return advisory `protocols` from
+OpenAI or Anthropic `data` entries or Gemini `models` entries. Chat and
+Responses can share a directory. Discovery leaves both as candidates
+and never grants a capability. Administrators select the models to add.
+A failed item can be retried without resubmitting successful items. Only valid, deduplicated model IDs are returned in sorted order, up to 500. No name, rate, token, endpoint or capability metadata is imported. A transient transport error or HTTP 502, 503 or 504 permits one additional GET within the same 15-second budget. No replay follows a redirect, HTTP 429, rejected authorization or malformed JSON. Discovery records a redacted security audit and makes no billable inference attempt. An invalid target returns 400, an unavailable directory returns 502 and deadline expiry returns 504. Clients may cancel an outstanding request.
 
 | Declared use | Upstream route | Gate |
 | --- | --- | --- |

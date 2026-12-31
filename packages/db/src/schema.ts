@@ -131,6 +131,8 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     upstream_model: string;
     alias: string;
     capabilities_json: string;
+    // NULL preserves pre-verification grants only for enabled models. New candidates use "[]".
+    verified_capabilities_json: Generated<string | null>;
     dimensions: number | null;
     context_limit: number | null;
     max_output: number | null;

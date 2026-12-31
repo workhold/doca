@@ -1,3 +1,4 @@
+import { gatewayTransport } from "@core/modules/ai/gateway.js";
 import { executionJobIds } from "@core/modules/ai/execution.js";
 import { objectKey } from "../storage-policy.js";
 import { registerStoredObject } from "../stored-objects.js";
@@ -253,7 +254,7 @@ export async function testAIImageModel(model: AIModel, fetcher: typeof fetch = f
     const output = await invokeImageProvider({
       profile, model: model.model, baseUrl: model.baseUrl, apiKey: model.apiKey ?? "",
       operation, prompt: "Doca 图片连接测试，请生成简单彩色几何图形。", size: model.imageSize ?? profile.defaultSize, images,
-    }, { fetch: fetcher });
+    }, { fetch: gatewayTransport(model, fetcher) });
     return {
       usage: { inputTokens: { total: output.inputTokens }, outputTokens: { total: output.outputTokens } },
       nativeUsage: output.usage, images: 1,
@@ -390,7 +391,7 @@ export async function generateImageAsset(
   if (!options.exportOnly && !validImageSize(profile, size)) fail(400, "所选模型不支持该图片尺寸", { code: "image_size_invalid" });
   if (viewport) edit = await prepareImageEdit(profile.editMechanism, input.prompt, selectedReferences, input.editRegions, { width: dimensions[0]!, height: dimensions[1]! });
   // Validate the exact transport before reserving a paid attempt or a usage call.
-  const providerInput = { profile, model: model.model, baseUrl: model.baseUrl, apiKey: model.apiKey!, operation,
+  const providerInput = { profile, model: model.model, baseUrl: model.baseUrl, apiKey: model.apiKey ?? "", operation,
     prompt: edit.prompt, size, images: edit.images, ...(edit.mask ? { mask: edit.mask } : {}) };
   if (!options.exportOnly) await validateImageProviderInput(providerInput, options.signal);
   const transportImages = edit.images;
@@ -558,7 +559,12 @@ export async function generateImageAsset(
       if(revision) await revision.validate(db);
       options.signal?.throwIfAborted();
       try {
-        output = await invokeImageProvider(providerInput, { fetch: options.fetch, signal: options.signal });
+        output = await invokeImageProvider(providerInput, {
+          fetch: model.gateway || model.localKeyless
+            ? gatewayTransport(model, options.fetch ?? fetch)
+            : options.fetch,
+          signal: options.signal,
+        });
       } catch (error) {
         if (error instanceof ImageProviderHttpError && [400, 401, 403, 404, 422, 429].includes(error.upstreamStatus)) {
           await settleCall(db, call!.id, { input: 0, output: 0, images: 0, raw: { images: 0, upstreamStatus: error.upstreamStatus } }, "failed");

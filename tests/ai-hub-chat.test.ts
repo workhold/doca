@@ -109,7 +109,7 @@ it("runs a member's tool-enabled chat using the Hub assignment from Web options 
     cookie: string,
     path: string,
     payload?: object,
-    method: "GET" | "POST" | "PUT" = payload ? "POST" : "GET",
+    method: "GET" | "POST" | "PUT" | "PATCH" = payload ? "POST" : "GET",
   ) => {
     const res = await app.inject({
       method,
@@ -157,6 +157,22 @@ it("runs a member's tool-enabled chat using the Hub assignment from Web options 
   );
   expect(model.statusCode, model.body).toBe(200);
   const id = model.json().id;
+  const resource = "/admin/ai/hub/unified/models/" + id;
+  expect(
+    (await call(user, resource + "/probe", { slot: "chat", revision: 1 }))
+      .statusCode,
+  ).toBe(403);
+  expect(
+    (
+      await call(
+        user,
+        resource,
+        { capabilities: ["vision"], revision: 1 },
+        "PATCH",
+      )
+    ).statusCode,
+  ).toBe(403);
+  expect(sent).toHaveLength(0);
   const probe = await call(
     admin,
     "/admin/ai/hub/unified/models/" + id + "/probe",

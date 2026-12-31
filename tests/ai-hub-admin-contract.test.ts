@@ -3,10 +3,21 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { catalogs, locales } from "@doca/i18n";
 
-const source = readFileSync(
-  resolve(process.cwd(), "apps/web/src/features/ai/ai-hub-unified.tsx"),
-  "utf8",
-);
+const source = [
+  "ai-hub-unified.tsx",
+  "hub-model-dialogs.tsx",
+  "hub-slot.tsx",
+  "hub-skills.tsx",
+  "hub-migration.tsx",
+  "hub-view.ts",
+]
+  .map((name) =>
+    readFileSync(
+      resolve(process.cwd(), "apps/web/src/features/ai", name),
+      "utf8",
+    ),
+  )
+  .join("\n");
 const css = readFileSync(
   resolve(process.cwd(), "apps/web/src/features/ai/ai-hub-unified.css"),
   "utf8",
@@ -14,6 +25,13 @@ const css = readFileSync(
 
 const requiredKeys = [
   "aiHub.title",
+  "aiHub.migrationNotice",
+  "aiHub.pageTitle",
+  "aiHub.addCapability",
+  "aiHub.rollbackConsent",
+  "aiHub.inheritChat",
+  "aiHub.imageOptions",
+  "aiHub.memoryHelp",
   "aiHub.skillsTab",
   "aiHub.slot.chat",
   "aiHub.slot.search_summary",
@@ -46,7 +64,7 @@ const requiredKeys = [
 ];
 
 it("keeps the administrator IA at two tabs with all six Hub slots", () => {
-  expect(source).toContain('items={[\n            ["hub", t("aiHub.title")],');
+  expect(source).toMatch(/items=\{\[\s*\["hub", t\("aiHub.title"\)\]/);
   expect(source).toContain('["skills", t("aiHub.skillsTab")]');
   for (const slot of [
     "chat",
@@ -93,7 +111,7 @@ it("keeps revision CAS on mutable Hub resources", () => {
 
 it("keeps the Hub interaction polish contract", () => {
   expect(source).toContain("probeModel");
-  expect(source).toContain("path(`/models/${modelId}/probe`)");
+  expect(source).toContain("path(`/models/${model.id}/probe`)");
   expect(source).toContain("legacyPreviewOpen");
   expect(source).toContain('t("aiHub.legacyImport")');
   expect(source).toContain('t("aiHub.saveStrategy")');

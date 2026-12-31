@@ -274,3 +274,57 @@ it("shares a 15 second deadline across attempts and does not leak cancellation r
   expect(aborting).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(await audit())).not.toContain(apiKey);
 });
+
+it("projects protocol candidates only from the requested model directory", async () => {
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json({
+      models: [
+        { name: "models/gemini-test", apiKey },
+        { name: "models/" + apiKey },
+      ],
+    }),
+  );
+  const result = await run(fetcher, {
+    ...input,
+    protocol: "gemini",
+    providerFamily: "google",
+    basePath: "/v1beta",
+  });
+  expect(result).toEqual({
+    models: [{ id: "gemini-test" }],
+    truncated: false,
+    protocols: ["gemini"],
+  });
+  const [url, opts] = fetcher.mock.calls[0]!;
+  expect(url).toBe(origin + "/v1beta/models");
+  expect(new Headers(opts?.headers).get("x-goog-api-key")).toBe(apiKey);
+  expect(JSON.stringify(result)).not.toContain(apiKey);
+  const openai = await run(async () => reply(), {
+    ...input,
+    protocol: "openai_compatible",
+    providerFamily: "compatible",
+  });
+  expect(openai).toMatchObject({
+    protocols: ["openai_compatible", "openai_responses"],
+  });
+});
+it("allows a keyless local directory without ever sending an empty credential", async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => reply());
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
+  const local = {
+    gateway: "openai-compatible",
+    origin: "http://127.0.0.1:7997",
+    protocol: "openai_compatible",
+    providerFamily: "compatible",
+  };
+  expect(await run(fetcher, local)).toMatchObject({
+    models: [{ id: "alpha" }],
+  });
+  expect(
+    new Headers(fetcher.mock.calls[0]?.[1]?.headers).has("authorization"),
+  ).toBe(false);
+  await expect(run(fetcher, { ...local, origin })).rejects.toMatchObject({
+    status: 400,
+  });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

@@ -15,6 +15,7 @@ const secret = "unified-secret-" + randomUUID();
 let db: DB;
 let app: Awaited<ReturnType<typeof createApp>>;
 let cookie: string;
+const adminLogin = { login: "hub-owner", password: randomUUID() };
 
 function request(
   path: string,
@@ -33,7 +34,7 @@ beforeEach(async () => {
   vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", upstream);
   vi.stubEnv("DOCA_CREDENTIAL_MASTER_KEY", randomBytes(32).toString("hex"));
   db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
-  const login = { login: "hub-owner", password: randomUUID() };
+  const login = adminLogin;
   await createUser(
     db,
     { ...login, displayName: "Hub Owner" },
@@ -172,7 +173,10 @@ it("rotates credentials through declared capability probes instead of requiring 
   const modelId = model.json().id;
   await db
     .updateTable("ai_hub_models")
-    .set({ enabled: 1 })
+    .set((eb) => ({
+      enabled: 1,
+      verified_capabilities_json: eb.ref("capabilities_json"),
+    }))
     .where("id", "=", modelId)
     .execute();
   const probed: string[] = [];
@@ -230,7 +234,10 @@ it("uses writable model bindings for all six slots and rejects stale revisions",
   expect(bound.statusCode).toBe(404);
   await db
     .updateTable("ai_hub_models")
-    .set({ enabled: 1 })
+    .set((eb) => ({
+      enabled: 1,
+      verified_capabilities_json: eb.ref("capabilities_json"),
+    }))
     .where("id", "=", modelId)
     .execute();
   const verified = await request("/unified/slots/image_generation", "PUT", {
@@ -743,9 +750,13 @@ it("generates a redacted legacy preview and performs idempotent encrypted import
     .selectFrom("ai_hub_models")
     .selectAll()
     .executeTakeFirstOrThrow();
+  expect(importedModel.verified_capabilities_json).toBe("[]");
   await db
     .updateTable("ai_hub_models")
-    .set({ enabled: 1 })
+    .set((eb) => ({
+      enabled: 1,
+      verified_capabilities_json: eb.ref("capabilities_json"),
+    }))
     .where("id", "=", importedModel.id)
     .execute();
   await db
@@ -816,9 +827,13 @@ it("generates a redacted legacy preview and performs idempotent encrypted import
   expect(
     await db
       .selectFrom("ai_hub_models")
-      .select(["enabled", "archived_at"])
+      .select(["enabled", "archived_at", "verified_capabilities_json"])
       .executeTakeFirstOrThrow(),
-  ).toMatchObject({ enabled: 0, archived_at: null });
+  ).toMatchObject({
+    enabled: 0,
+    archived_at: null,
+    verified_capabilities_json: "[]",
+  });
   expect(
     await db.selectFrom("ai_hub_credentials").selectAll().execute(),
   ).toHaveLength(1);
@@ -899,7 +914,10 @@ it("protects referenced connections from archive and permits archive after unbin
   const modelId = model.json().id;
   await db
     .updateTable("ai_hub_models")
-    .set({ enabled: 1 })
+    .set((eb) => ({
+      enabled: 1,
+      verified_capabilities_json: eb.ref("capabilities_json"),
+    }))
     .where("id", "=", modelId)
     .execute();
   await request("/unified/slots/chat", "PUT", {
@@ -955,7 +973,10 @@ it("keeps search settings and legacy slot references aligned with Hub bindings",
   const modelId = model.json().id;
   await db
     .updateTable("ai_hub_models")
-    .set({ enabled: 1 })
+    .set((eb) => ({
+      enabled: 1,
+      verified_capabilities_json: eb.ref("capabilities_json"),
+    }))
     .where("id", "=", modelId)
     .execute();
   const bound = await request("/unified/slots/rerank", "PUT", {
@@ -1015,7 +1036,10 @@ it("keeps search settings and legacy slot references aligned with Hub bindings",
   const embeddingId = embeddingModel.json().id;
   await db
     .updateTable("ai_hub_models")
-    .set({ enabled: 1 })
+    .set((eb) => ({
+      enabled: 1,
+      verified_capabilities_json: eb.ref("capabilities_json"),
+    }))
     .where("id", "=", embeddingId)
     .execute();
   const embeddingBound = await request("/unified/slots/embedding", "PUT", {
@@ -1140,6 +1164,17 @@ it("uses the image-generation probe before enabling a pure image model", async (
   expect(probed.statusCode, probed.body).toBe(200);
   expect(probed.json()).toMatchObject({ ok: true, enabled: true });
   expect(imageFetch).toHaveBeenCalledWith(
+    expect.stringContaining("/images/generations"),
+    expect.objectContaining({ method: "POST" }),
+  );
+  const rotated = await request(
+    `/unified/connections/${connection.json().id}/rotate`,
+    "POST",
+    { credential: randomUUID(), revision: 1 },
+  );
+  expect(rotated.statusCode, rotated.body).toBe(200);
+  expect(imageFetch).toHaveBeenCalledTimes(2);
+  expect(imageFetch).toHaveBeenLastCalledWith(
     expect.stringContaining("/images/generations"),
     expect.objectContaining({ method: "POST" }),
   );
@@ -1300,7 +1335,10 @@ async function bindTestChat(id: string) {
   // Stand in for an already probed test model without an external inference.
   await db
     .updateTable("ai_hub_models")
-    .set({ enabled: 1 })
+    .set((eb) => ({
+      enabled: 1,
+      verified_capabilities_json: eb.ref("capabilities_json"),
+    }))
     .where("id", "=", id)
     .execute();
   const response = await request("/unified/slots/chat", "PUT", {
@@ -1524,11 +1562,11 @@ it("guard batch retains a referenced connection and denies a stale probe after r
   const { markUnifiedModelVerified } =
     await import("@core/modules/ai/hub-unification.js");
   await expect(
-    markUnifiedModelVerified(db, user.id, modelId, 1),
+    markUnifiedModelVerified(db, user.id, modelId, 1, "chat", 1),
   ).rejects.toMatchObject({ status: 409 });
   expect((await confirmImport(initial)).json().id).toBe(importId);
   await expect(
-    markUnifiedModelVerified(db, user.id, modelId, 1),
+    markUnifiedModelVerified(db, user.id, modelId, 1, "chat", 1),
   ).rejects.toMatchObject({ status: 409 });
   expect((await hubSnapshot()).connections[0]).toMatchObject({
     id: connectionId,
@@ -1548,6 +1586,7 @@ it("guard batch blocks active image policy rollback atomically and rejects attac
     .set({
       enabled: 1,
       capabilities_json: JSON.stringify(["image_generation"]),
+      verified_capabilities_json: JSON.stringify(["image_generation"]),
     })
     .where("id", "=", modelId)
     .execute();
@@ -1602,4 +1641,93 @@ it("skips ambiguous vendor identifiers without discarding unrelated connections"
   expect(preview.models.map((m: { id: string }) => m.id)).toEqual(["safe"]);
   expect((await confirmImport(preview)).statusCode).toBe(200);
   expect((await hubSnapshot()).connections).toHaveLength(1);
+});
+
+it("keys migration reminders to the authenticated login and ignores settings created for skills alone", async () => {
+  const first = await previewBatch();
+  expect(first.hasLegacy).toBe(false);
+  expect(first.noticeScope).toMatch(/^[a-f0-9]{64}$/);
+  expect(cookie).not.toContain(first.noticeScope);
+  const result = await request("/unified/official-skills", "PUT", {
+    revision: 0,
+    skills: [],
+  });
+  expect(result.statusCode).toBe(200);
+  expect(await previewBatch()).toMatchObject({
+    hasLegacy: false,
+    noticeScope: first.noticeScope,
+  });
+  await db
+    .updateTable("account_settings")
+    .set({ config: JSON.stringify(legacyFixture()) })
+    .where("id", "=", "ai")
+    .execute();
+  expect(await previewBatch()).toMatchObject({
+    hasLegacy: true,
+    noticeScope: first.noticeScope,
+  });
+  const account = adminLogin;
+  for (let n = 0; n < 2; n++) {
+    const previous = (await previewBatch()).noticeScope;
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: { host: "localhost:39146", origin },
+      payload: account,
+    });
+    cookie = String(login.headers["set-cookie"]).split(";")[0]!;
+    const scope = (await previewBatch()).noticeScope;
+    expect(scope).toMatch(/^[a-f0-9]{64}$/);
+    expect(scope).not.toBe(previous);
+  }
+});
+
+it("retains only explicitly tuned manual fields and can reset them without reviving disabled skills", async () => {
+  const path = "/unified/official-skills";
+  const { skills, revision } = (await request(path)).json();
+  const [first, ...others] = skills;
+  expect(skills.map((skill: { id: string }) => skill.id)).toEqual([
+    "writing",
+    "spreadsheet",
+    "canvas",
+    "presentation",
+    "knowledge",
+    "files",
+  ]);
+  const edited = {
+    ...first,
+    enabled: false,
+    name: "stale",
+    content: "Team style",
+    overrideFields: ["content"],
+  };
+  const write = await request(path, "PUT", {
+    revision,
+    skills: [edited, ...others],
+  });
+  expect(write.statusCode).toBe(200);
+  const current = (await request(path)).json();
+  expect(current.skills[0]).toMatchObject({
+    name: first.name,
+    content: "Team style",
+    enabled: false,
+    overrideFields: ["content"],
+  });
+  const reset = await request(path, "PUT", {
+    revision: current.revision,
+    skills: [{ ...edited, overrideFields: [] }, ...others],
+  });
+  expect(reset.statusCode).toBe(200);
+  expect((await request(path)).json().skills[0]).toEqual({
+    ...first,
+    enabled: false,
+  });
+  expect(
+    (
+      await request(path, "PUT", {
+        revision: current.revision,
+        skills: [edited],
+      })
+    ).statusCode,
+  ).toBe(409);
 });

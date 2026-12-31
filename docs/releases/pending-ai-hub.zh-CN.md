@@ -7,3 +7,7 @@ Doca AI Hub 统一管理员管理的 AI 连接、模型、六个能力槽位、�
 旧 `account_settings(ai)` 仍作为只读回退。Hub 会先显示脱敏预览，管理员明确确认后才执行幂等导入。按导入回执回滚时只解除该批次的 Hub 绑定，并保留旧 JSON、用量、审计、会话和索引。
 
 [数据库升级说明](../database-schema-evolution.zh-CN.md#doca-ai-hub)在 SQLite 和 PostgreSQL 17/18 现有兼容代际内新增五张 AI Hub 表。`ai_hub_models` 是可写的 Connection → Models 真相源，`ai_hub_catalog` 保留为只读的 models.dev 快照和历史过渡表。启动时保留原有厂商密钥和向量。升级前一并备份数据库、文件、配置、原有凭据主密钥和索引。[部署说明](../deployment.zh-CN.md#doca-ai-hub)记录可选企业来源限制以及始终启用的 SSRF/DNS pin 防护。
+
+升级后，验证列 `verified_capabilities_json` 为 `NULL` 的已启用模型沿用已声明的能力。新增能力需逐项测试。在同一连接下重新添加已归档的同一上游模型时，系统复用原记录并清空验证状态，需重新测试后才能绑定。请同步升级 Web 和所有宿主。
+
+管理员可在「AI 能力 → Doca Skill」中微调六项内置技能或新增团队技能。只有明确修改过的字段才覆盖后续系统更新。恢复默认内容会保留启停状态。AI Hub 迁移通知可在本次登录期间关闭，仍可通过「连接与模型」右上角的更多菜单查看详情或确认回滚。请在下一版本下线旧配置前完成迁移。

@@ -63,3 +63,11 @@ PR 1 starts from `origin/main` `c5e13f3c` and covers T015–T024 below. PR 2 is 
 - [x] T029 Isolate malformed legacy runtime configuration and resolve authorized selectable chat models. AC-020.
 - [x] T030 Validate image and service references, protect parent connections and verify repeat rollback and restore. AC-021.
 - [x] T031 Separate import identity from official skills and verify historical batch handling. AC-022.
+
+## Second guard batch
+
+- [x] T032 Implement verified capability storage, archive restoration, guarded edits and runtime admission. AC-023.
+- [x] T033 Complete the six slot, connection, discovery, probe and retry flows. AC-024.
+- [x] T034 Separate service selection and conversation defaults. Isolate legacy preview and confirm rollback. AC-025.
+- [x] T035 Deliver peer administration tabs, skill editing, translations and responsive checks. AC-026.
+- [x] T036 Verify isolated upgrades, runtime, UI, build and documentation. AC-023–026.

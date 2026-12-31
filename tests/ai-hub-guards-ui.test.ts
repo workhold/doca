@@ -232,6 +232,7 @@ it("requires a new service key when changing provider even with the same default
 const model = {
   connectionId: "conn",
   capabilities: ["image_generation"],
+  verifiedCapabilities: ["image_generation"],
   enabled: true,
 };
 const imageFixture = {
@@ -254,11 +255,23 @@ it.each(["generate", "reference", "edit"] as const)(
   "only offers active, verified image models for %s",
   async (operation) => {
     await render(imageFixture);
+    await click(
+      document.querySelector<HTMLButtonElement>(
+        "[data-slot=image_generation] button",
+      )!,
+    );
+    await click(dialog().querySelector("summary")!);
     const key = `aiHub.imageOverride.${operation}` as const;
     const choices = await options(key);
     expect(choices.map((o) => o.textContent)).toEqual(["Eligible"]);
     await click(choices[0]!);
-    await click(button("aiHub.saveStrategy"));
+    expect(button("aiHub.saveOverrides").disabled).toBe(true);
+    await click(
+      dialog().querySelector<HTMLInputElement>(
+        ".hub-image-settings input[type=checkbox]",
+      )!,
+    );
+    await click(button("aiHub.saveOverrides"));
     const prop = {
       generate: "imageGenerateModelId",
       reference: "imageReferenceModelId",
@@ -283,8 +296,22 @@ it("does not resubmit a stale image override when saving an unrelated change", a
   expect(document.querySelector(".ai-hub-subgrid")?.textContent).not.toContain(
     "untested",
   );
+  await click(
+    document.querySelector<HTMLButtonElement>(
+      "[data-slot=image_generation] button",
+    )!,
+  );
+  expect(
+    dialog().querySelector(".hub-image-settings [role=alert]"),
+  ).toBeTruthy();
   await select("aiHub.imageOverride.generate", "Eligible");
-  expect(save.disabled).toBe(false);
+  await click(
+    dialog().querySelector<HTMLInputElement>(
+      ".hub-image-settings input[type=checkbox]",
+    )!,
+  );
+  expect(button("aiHub.saveOverrides").disabled).toBe(false);
+  expect(save.disabled).toBe(true);
 });
 
 const retained = {

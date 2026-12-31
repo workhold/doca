@@ -422,3 +422,25 @@ release and optional workload checks keep their previous status.
 - `pnpm typecheck` and `pnpm build` passed with the existing Vite chunk-size warning. Logs are local under `artifacts/verification/hub-guards/` (`hub-all.log`, `pg-17.log`, `pg-18.log`, `live-meili.log`, `adjacent-final.log`, `typecheck.log`, `build.log`).
 - `pnpm sdd:check`, `pnpm docs:check`, `git diff --check` and the staged diff check passed. The documentation check covered all eight locales.
 - No schema change, real provider traffic, shared site mutation, browser device run, deployment or release.
+
+## Second guard batch
+
+Baseline `b8e405ec68d92879c798b6fa38ded8dcd5d5488a`. The local V2 prototype informed the administrator flows. All model and account data below were isolated fixtures.
+
+| Acceptance | Evidence |
+| --- | --- |
+| AC-023 | Created pre-column databases with the baseline tree. SQLite 3.53.4 and PostgreSQL 17.12 and 18.7 reopened them with the same model rows, connection, settings and binding. The nullable text column has no default. Exercised repeated and concurrent reconciliation, refusal on an unknown table or a lost column, disabled and NULL states, malformed receipts, stale probes, reference conflicts, restore and rollback. Existing historical calls still protect model archive. |
+| AC-024 | Verified per-capability grants from declaration through probe, binding and inference, dimension invalidation, mixed PDF and ranking, member denial, image-only key rotation, empty-connection setup, protocol candidates, batch retry and restoring summary inheritance. A real loopback server checked that local requests omit authentication headers. A 300 KiB synthetic image exercised the adapter's own response limit. A separate temporary Meilisearch 1.59.0 instance passed all seven cutover tests with synthetic vectors. |
+| AC-025 | Tested an empty site, login-scoped notice dismissal through refresh and tab changes, a new login, isolated preview failure and retry, import and confirmed rollback. Switched both web services and changed all five defaults while preserving operation-specific image choices. |
+| AC-026 | Tested six guides, four editor manuals first, enabled state, explicit overrides, reset, revision conflicts, required description, custom formats and editing. Reloading skills calls only the skills endpoint. Chrome 159.0.8154.113 exercised 20 flows and captured 61 screenshots, including eight locales on both tabs, light and dark mode, 1440 px and 390 px. No unexpected external requests, browser errors, test secret echoes or horizontal overflow in the captured states. |
+
+Initial browser checks caught a 400 when releasing the summary binding and an obscured archive error. Both were corrected and retested. Dedicated HTTP tests reproduced an empty bearer header, a rejected image above the text response cap and public keyless creation before the fixes. No live provider, physical phone, production data, deployment or release was used.
+
+Local evidence is under `artifacts/verification/hub-v2/`. See `schema/upgrade-*.log`, `runtime/matrix.log`, `runtime/live-cutover.log`, `keyless-green.log`, `ui-3.log`, `browser/report.json` and `browser/final.log`. The code, schema and contract changes belong to the Doca host. The editor packages and deployment topology are unchanged.
+
+### Batch checks
+
+- Node 24.22.3 and pnpm 11.25.0. `NODE_OPTIONS=--max-old-space-size=8192 pnpm typecheck` passed after the default heap was exhausted. `pnpm build` completed the extension, canvas renderer and Web builds with the Vite chunk-size advisory.
+- `pnpm exec vitest run tests/ai-hub*.test.ts tests/ai-rerank-ui.test.ts tests/i18n.test.ts tests/schema-reconciliation-ai-hub.test.ts tests/ai-attachments.test.ts tests/ai-agent-skills.test.ts tests/ai-document-skills.test.ts --maxWorkers=1` passed 240 tests in 27 files on SQLite. The UI and locale subset passed 75 tests in seven files. A separate four-file run covering Hub, image adapters and image operations passed 174 tests. These suites overlap. The logs are `final-tests.log`, `ui-3.log` and `keyless-green.log`.
+- `pnpm sdd:check`, `pnpm docs:check`, `pnpm docs:build` and `git diff --check` passed. The documentation build covered 874 editions in eight languages.
+- The 17-file backend matrix passed 129 of 129 tests on SQLite 3.53.4. PostgreSQL 17.12 and 18.7 each passed 128 tests, with the SQLite-only installed footprint case in `tests/schema-reconciliation-ai-hub.test.ts` skipped on both. The dedicated upgrade tests exercised both PostgreSQL versions. Both temporary clusters were stopped and their disposable data directories removed.

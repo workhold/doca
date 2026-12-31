@@ -59,6 +59,7 @@ import { Type, type TSchema } from "@sinclair/typebox";
 import Fastify, { type FastifyRequest, type HTTPMethods } from "fastify";
 import { sql } from "kysely";
 import { randomBytes, randomUUID } from "node:crypto";
+import { markNoticeSession } from "./session-notice.js";
 import { authorize } from "@core/modules/access/queries.js";
 import {
   createUser,
@@ -338,6 +339,8 @@ export async function createApp(db: DB, options: CreateAppOptions) {
       scopedPlugins.set(req,scoped.plugin_id);user={id:scoped.id,display_name:scoped.display_name,admin:scoped.admin,public_id:undefined};
     }
     sessionTokens.set(req, user && token ? token : null);
+    if (user?.admin && token && path === "/api/v1/admin/ai/hub/unified/legacy/preview")
+      markNoticeSession(req, token);
     if (path.startsWith("/api/v1/plugin-platform/")) {
       const pluginId = path.split("/")[4];
       if (!pluginComposition.plugins.some(plugin => plugin.id === pluginId)) fail(404, "Plugin unavailable");
