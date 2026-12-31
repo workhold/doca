@@ -2136,6 +2136,7 @@
   "chat.folderOrganizePrompt": "Vérifiez le dossier actuel et proposez comment l’organiser.",
   "chat.relatedDocuments": "Documents connexes",
   "chat.sessionList": "Conversations",
+  "chat.recentChats": "Conversations récentes",
   "chat.newSession": "Nouvelle conversation",
   "chat.preferences": "Préférences, utilisation et outils",
   "chat.openFull": "Ouvrir l’assistant complet",

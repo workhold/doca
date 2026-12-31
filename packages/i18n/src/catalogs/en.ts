@@ -2317,6 +2317,7 @@ export const en = {
     "Review the current folder and suggest how to organize it",
   "chat.relatedDocuments": "Related documents",
   "chat.sessionList": "Conversations",
+  "chat.recentChats": "Recent chats",
   "chat.newSession": "New conversation",
   "chat.preferences": "Preferences, usage, and tools",
   "chat.openFull": "Open full assistant",

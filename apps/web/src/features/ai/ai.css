@@ -2312,3 +2312,147 @@ body.ai-panel-resizing {
   .ai-v2-skill-tags { padding-inline: 8px; }
   .ai-approval-card .ant-btn { min-width: 0; flex: 1; }
 }
+
+/* V2 shell owns the full-page chrome. The document and browser surfaces keep
+ * their host-specific actions while sharing the same conversation state. */
+.ai-v2-shell {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  position: relative;
+}
+.ai-v2-surface-full .ai-chat-header {
+  min-height: 54px;
+  padding: 10px 24px;
+  border-bottom: 1px solid light-dark(#ebe8ef, var(--doca-dark-subtle, #30343b));
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
+}
+.ai-v2-surface-full .assistant-identity,
+.ai-v2-surface-full .ai-session-status,
+.ai-v2-surface-full .ai-chat-header > .ai-flex {
+  display: none;
+}
+.ai-v2-surface-full .ai-chat-header .ai-v2-current-session {
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(420px, 45vw);
+  margin-right: auto;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: light-dark(#2b2730, #f0edf5);
+  background: transparent;
+  font-weight: 600;
+}
+.ai-v2-surface-full .ai-chat-header .ai-v2-current-session span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-v2-surface-full .ai-chat-header .ai-v2-current-session:hover,
+.ai-v2-surface-full .ai-chat-header .ai-v2-current-session.active {
+  background: light-dark(#f4f0fa, var(--doca-dark-raised, #25282e));
+}
+.ai-v2-surface-full .ai-chat-body {
+  min-height: 0;
+  background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
+}
+.ai-v2-surface-full .ai-session-list {
+  display: none;
+}
+.ai-v2-surface-full .ai-messages {
+  padding: 28px clamp(20px, 8vw, 120px);
+}
+.ai-v2-surface-full .ai-chat-body > .ai-conversation {
+  width: 100%;
+}
+.ai-v2-surface-full.ai-empty-state .ai-chat-body {
+  align-items: center;
+}
+.ai-v2-surface-full.ai-empty-state .ai-conversation {
+  justify-content: center;
+  gap: 0;
+}
+.ai-v2-surface-full.ai-empty-state .ai-messages {
+  flex: 0 0 auto;
+  width: min(880px, 100%);
+  max-height: none;
+  overflow: visible;
+  padding: 18px 24px 8px;
+}
+.ai-v2-surface-full.ai-empty-state .ai-composer {
+  width: min(760px, calc(100% - 48px));
+  margin: 0 auto 42px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.ai-v2-surface-full .ai-composer .ant-sender {
+  border: 1px solid light-dark(#dcd7e6, var(--doca-dark-subtle, #3b3f47));
+  border-radius: 18px;
+  background: light-dark(#fff, #202329);
+  box-shadow: 0 8px 30px #2d1c4c12;
+}
+.ai-v2-surface-full .ai-composer .ant-sender:focus-within {
+  border-color: light-dark(#a993d4, #8b6ce0);
+  box-shadow: 0 8px 30px #7051be20;
+}
+.ai-v2-surface-full .ai-official-prompts {
+  max-width: 780px;
+  margin: 18px auto 0;
+}
+.ai-v2-surface-full .ai-official-prompts .ant-prompts-item {
+  min-height: 58px;
+  border: 1px solid light-dark(#e9e4ef, var(--doca-dark-subtle, #30343b));
+  border-radius: 14px;
+  background: light-dark(#fff, var(--doca-dark-raised, #25282e));
+  box-shadow: 0 3px 12px #2d1c4c08;
+}
+.ai-v2-surface-full .ai-official-prompts .ant-prompts-item:hover {
+  border-color: light-dark(#b9a4dc, #8b6ce0);
+  background: light-dark(#fbf9fe, #2c2636);
+}
+.ai-v2-surface-full .ai-chat-header > button:not(.ai-v2-current-session) {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.ai-v2-surface-document-side .ai-chat-header {
+  min-height: 46px;
+  padding: 7px 12px;
+}
+.ai-v2-surface-document-side .ai-session-list {
+  display: none;
+}
+.ai-document-panel {
+  container-type: inline-size;
+  container-name: ai-chat;
+}
+.ai-document-panel .ai-chat {
+  min-width: 0;
+}
+@container ai-chat (max-width: 410px) {
+  .ai-v2-surface-document-side .ai-chat-header {
+    gap: 2px;
+    padding-inline: 8px;
+  }
+  .ai-v2-surface-document-side .ai-chat-header > button {
+    flex: 0 0 30px;
+  }
+  .ai-v2-surface-document-side .ai-v2-current-session {
+    max-width: 42cqw;
+  }
+  .ai-v2-surface-document-side .ai-composer {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 1160px) {
+  .app-shell:has(.ai-document-open) .sidebar {
+    display: none;
+  }
+  .app-shell:has(.ai-document-open) .workspace {
+    grid-column: 1 / -1;
+  }
+}

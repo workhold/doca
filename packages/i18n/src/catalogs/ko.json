@@ -2136,6 +2136,7 @@
   "chat.folderOrganizePrompt": "현재 폴더를 검토하고 어떻게 정리하는 것이 좋은지 제안해 주세요.",
   "chat.relatedDocuments": "관련 문서",
   "chat.sessionList": "대화",
+  "chat.recentChats": "최근 대화",
   "chat.newSession": "새로운 대화",
   "chat.preferences": "설정, 사용 방법, 도구",
   "chat.openFull": "전체 도우미를 열기",

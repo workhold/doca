@@ -2138,6 +2138,7 @@ export const zh = {
   "chat.folderOrganizePrompt": "分析当前文件夹的内容，并提出整理建议",
   "chat.relatedDocuments": "关联文档",
   "chat.sessionList": "会话列表",
+  "chat.recentChats": "最近对话",
   "chat.newSession": "新建会话",
   "chat.preferences": "偏好、用量与工具",
   "chat.openFull": "打开完整助手",

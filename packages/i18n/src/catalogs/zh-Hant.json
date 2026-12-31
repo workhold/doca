@@ -2136,6 +2136,7 @@
   "chat.folderOrganizePrompt": "分析當前資料夾的內容，並提出整理建議",
   "chat.relatedDocuments": "關聯文件",
   "chat.sessionList": "會話列表",
+  "chat.recentChats": "最近對話",
   "chat.newSession": "新建會話",
   "chat.preferences": "偏好、用量與工具",
   "chat.openFull": "開啟完整助手",
