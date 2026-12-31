@@ -1,61 +1,72 @@
-# Implementation Plan: Assistant registry and pluggable runtime
+# Implementation Plan: ExternalAssistantRuntime in isolation
 
 **Spec**: [SDD 111](spec.md)
-**Date**: 2026-12-28
+**Reviewed base**: `83b44122` · 2026-12-31
 
-## Summary
+## Delivery boundary
 
-PR A is the implemented Mastra host lifecycle baseline. The former hosted Codex plan is superseded. Future PR B adds a controlled external assistant runtime and application-store plugin contract. PR C adds administrator-only installation, team selection, durable binding and rollback after the compatibility decision is approved.
+PR A is the implemented Mastra lifecycle. PR B ends at T017. The next work after acceptance is Mastra reliability, beginning with [#345](https://github.com/workhold/doca/issues/345) and [#284](https://github.com/workhold/doca/issues/284). PR C is parked. This revision changes the design only.
+
+This is a `full` change because host authorization, external disclosure, runtime contracts and persisted usage facts are involved. The [five decisions](data-model.md#pr-b-review) must be confirmed before implementing them. Doca owns routing, authority, usage, tools and delivery. The independently running reference process owns its orchestration. No editor behavior or editor package changes are involved.
 
 ```text
-administrator -> app-store manifest -> trust/readiness -> team default
-new chat -> immutable runtime binding -> host scheduler
-          -> Mastra or ExternalAssistantRuntime
-          -> host ACL/tool gateway -> citation validation -> delivery
-member's personal agent -> standard MCP grants -> independent MCP job
+Ordinary chat    -> existing host scheduler -> Mastra
+Personal agent   -> existing MCP service -> explicit MCP grants
+Isolated harness -> verified descriptor -> ExternalAssistantRuntime
+                     |                   <-> one approved assistant endpoint
+                     +-> host-authorized reads and AI Hub chat inference
+                     +-> check sources and citations -> one test result
 ```
 
-## Technical context and constitution check
+## PR B implementation sequence
 
-The current internal contract is implemented in `packages/ai-runtime` and the Mastra adapter. The host owns composition in `apps/server/src/plugins/composition.ts`, execution authority, tool policy, usage and delivery. The plugin SDK is a trusted server-process boundary and is not a sandbox. A future assistant package therefore needs explicit trust, endpoint, package, update, rollback and isolation rules.
+### T012 · Admission and readiness
 
-This is `full` because it crosses authentication and authorization, external credentials, public or internal runtime contracts, persisted routing and deployment boundaries. No code, schema or package is changed by this documentation revision. Compatibility approval remains separate.
+Use a host-private external descriptor validator adjacent to the [registry](../../apps/server/src/services/ai/runtime/registry.ts). Follow [B1 and B2](data-model.md#pr-b-review). A signature, compatible SDK range, contract version, allowed destination, approval of data classes and live capability checks are all required. Reject identity conflicts, unsigned or altered manifests, unsupported memory and unavailable required tools or model slots. Readiness returns bounded reason codes and version information. It sends no documents or inference requests.
 
-## PR A · Retained baseline
+Use a separate registry and database in the harness. Only its dedicated test worker may claim fixture jobs. Leave [production composition](../../apps/server/src/plugins/composition.ts), the private v2 runtime contract, business plugin loader and ordinary Mastra factory unchanged. No new public SDK, HTTP selector, environment switch, installation path, store UI or deployment component.
 
-Keep the existing registry, Mastra adapter, scheduler, host pause operations, MCP separation, memory projection, usage settlement, delivery idempotence and browser restrictions. Re-run its current tests when later slices are implemented. Do not remove current exports or claim that a future external runtime is already available.
+### T013–T014 · External turn v1
 
-## PR B · ExternalAssistantRuntime and store plugin contract
+Implement a host adapter using `AssistantRuntime.execute` and current host checks. Reject external `resume` before network or billing. The host owns a live isolated member job, lease and budget. The remote process receives only the projected request. Never serialize internal `AssistantExecutionRequest`, context, job or tool handles.
 
-1. Define a manifest with immutable package identity, contract range, capabilities, endpoint declaration, tool namespaces, model slots, deployment mode, readiness requirements and data-externalization text.
-2. Define a standard single-turn stream with request metadata, progress or text deltas, host-approved tool requests, cited references, terminal result, bounded error and cancellation events.
-3. Add a host adapter that validates manifest and endpoint policy, obtains short-lived AI Hub credentials when needed, translates stream events and fences late callbacks.
-4. Reuse host handlers for `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read`. Recheck ACL and content hash at read and delivery time.
-5. Test a controlled external endpoint and an optional approved staging assistant. A protocol double proves adapter behavior only and cannot establish deployment readiness.
+| Direction | Proposed wire behavior |
+| --- | --- |
+| Host to reference process | HTTPS POST to the preapproved turn path with protocol version, opaque turn ID, round, deadline and sanitized question or result of one host action. Include only admitted schemas and opaque resource handles. |
+| Process to host | UTF-8 NDJSON records with the same version, turn ID, round and strictly increasing sequence. Allow bounded progress, text deltas and host-issued citation handles. |
+| Round boundary | Exactly one last record, either a tool request, a chat inference request, a final answer or a bounded error. Verify the complete round and clean EOF before acting. A request ends the round. Doca validates and executes at most one action and POSTs its result as the next round of the same turn. No callback URL or second user turn. |
+| Completion | Require one final result for success. Buffer untrusted text until the host verifies output. Only host-defined progress may be visible earlier. Close on cancellation, loss of trust, expiry, unknown or duplicate events, out-of-order data, trailing bytes or an incomplete round. No automatic reconnect or replay. |
 
-## PR C · Administrator team selection and recovery
+Start with limits of 64 KiB per record, 1 MiB aggregate decoded response bytes, 256 records and 16 host actions per turn, 30 seconds idle and 120 seconds total. Apply lower host step, time, token and cost limits first. Bound outbound projections too. Reject oversize data before buffering or invoking tools. Use the same abort signal across transport, inference and tools. Unknown completion is an interruption. A remote error never supplies the user-facing message or a destination.
 
-1. Add application-store install, enable, disable, readiness, select, switch-back and emergency-stop operations for site administrators only. Filter assistant entries from member stores.
-2. Persist one server-owned assistant binding per ordinary session and job after the compatibility agreement. Keep MCP, browser and restricted entry policies separate.
-3. Coordinate revisioned policy across instances and fence disabled generations before cancellation, wake, retry, inference, tool calls and final delivery.
-4. Add member notices, stale-draft handling, audit records and rollback. Never silently reroute existing sessions.
-5. Verify retained data on isolated SQLite and PostgreSQL 17/18, repeated and concurrent startup, old clients, two workers, cancellation, revocation and restore.
+### T015 · Read tools and evidence
 
-## Acceptance mapping
+Use the [existing handlers](../../apps/server/src/services/ai/runner.ts) through a small host-owned interface. Keep the original authorization and resource recording. Do not forward the complete tool catalog or invoke a user's MCP service.
 
-| Acceptance | Planned change | Verification |
-| --- | --- | --- |
-| AC-001 | Retain PR A | Existing runtime, delivery and MCP suites |
-| AC-002–004 | Manifest, trust and readiness | Package fixtures, allowlist and failure tests |
-| AC-005–007 | Host gateway and stream | Tool ACL, stream, cancellation and revocation tests |
-| AC-008 | Host usage | Ledger and retry tests with controlled endpoint |
-| AC-009–011 | Binding and team policy | Two-instance, stale client and recovery tests |
-| AC-012 | Store filtering and MCP boundary | Web and API authorization tests |
+| Allowed operation | External result and final check |
+| --- | --- |
+| `knowledge_search`, `file_search` | Bounded hits in the approved scope. Recheck every disclosed resource, including file identity and current metadata. A search hit alone cannot substantiate an unseen document body. |
+| `rag_retrieve` | Require current RAG access, site enablement, approved source and snippet. Validate content hash and anchor against the current source. |
+| `document_outline`, `document_read` | Bounded structure or sections. Record document identity, revision and a digest of disclosed content. Never grant write or download authority. |
 
-## Validation and recovery
+Check the member, session, active job, lease, model permission and policy before each operation, before sending any result out and before delivery. Keep a host-only map of every disclosed source and citation handle. Recheck **all** disclosed sources even when omitted from the answer. Changed, deleted or inaccessible sources invalidate delivery. Resolve citations from this turn only. Never turn model-provided links or IDs into evidence. Preserve the existing Mastra review and delivery semantics.
 
-Do not begin schema or credential changes before the separate compatibility decision. Back up databases, plugin archives, file storage, protected configuration and any runtime state before an approved rollout. On readiness or activation failure retain the previous assistant. On disable or endpoint loss fence the affected generation and preserve history. Never let an older worker consume a job carrying an unsupported binding.
+### T016 · Inference, accounting and failure cases
 
-## References
+Use the current [host](../../apps/server/src/services/ai/runtime/lifecycle.ts) and [meter](../../packages/core/src/modules/ai/usage.ts) for chat and indirect retrieval attempts. Enforce [B4 and B5](data-model.md#pr-b-review) with a per-attempt host action sequence. Mark an action claimed before reservation or any provider I/O. Remote action IDs do not grant permission or deduplicate charges. Recheck lease and cancellation immediately before sending. Disable opaque transport retries. Every newly admitted provider attempt must have its own reservation. A repeated event, failed delivery or uncertain provider result cannot initiate another call.
 
-[Doca SDD workflow](../../docs/sdd.md) · [AI runtime contract](../../docs/ai-runtime-contract.md) · [Plugin development](../../docs/plugin-development.md) · [Database evolution](../../docs/database-schema-evolution.md)
+Use a controlled endpoint to force invalid frames, denied tools, policy changes, loss of lease, unknown cost, duplicate results and cancellation. Exercise old and new snapshot reads using isolated SQLite and PostgreSQL 17/18. Keep exact evidence in [validation.md](validation.md). Recheck the ordinary Mastra, browser and MCP paths.
+
+### T017 · Independent reference assistant required
+
+Run a separately approved reference process outside the Doca host over mutually authenticated TLS. It may issue a read, request host-mediated chat inference and return a cited answer. Use an approved real model, a disposable test member and synthetic content. Record destination, egress scope, limits, duration, call attribution and denial or cancellation evidence. Neither a protocol double nor a successful model probe completes T017. If authorization or the endpoint is unavailable, leave T017 pending and report the gap. No production rollout is part of acceptance.
+
+## Stop and recovery
+
+Stop the harness and revoke the test trust entry. Abort streams, settle known usage and retain unresolved calls for review. Verify ordinary jobs still dispatch to Mastra, old checkpoints are readable and no test selector, secret, package or external queue item remains. Preserve audit and billing records. See [recovery and future records](data-model.md).
+
+## PR C deferred
+
+T018–T023 stay out of PR B. A future restart must separately approve package and policy persistence, immutable session and job bindings, checkpoint recovery, old clients, backups and mixed-worker handling. Only then consider administrator installation, enablement, selection, switch-back, emergency stop, member notices and two-instance recovery. T024–T025 close the whole SDD later. PR B must still document its actual internal contracts and limitations at delivery.
+
+[Current AI contract](../../docs/ai-runtime-contract.md) · [Plugin development](../../docs/plugin-development.md) · [Database evolution](../../docs/database-schema-evolution.md)
