@@ -10,9 +10,16 @@ import { readAnyRevisionRawImageCandidateRecord } from "../apps/server/src/servi
 import { reconstructRevisionProviderReferences } from "../apps/server/src/services/ai/image-revision-provider-references.js";
 import { prepareImageEditMask } from "../apps/server/src/services/ai/image-edit-mask.js";
 import type { ImageRevisionLocalPreview } from "../apps/server/src/services/ai/image-revision-contract.js";
-import { systemErrorReason } from "@core/shared/errors.js";
+import { fail, systemErrorReason } from "@core/shared/errors.js";
+import { pluginServices } from "@core/shared/plugin-services.js";
+import {
+  addUnifiedModel,
+  createUnifiedConnection,
+  markUnifiedModelVerified,
+  modelInput,
+} from "@core/modules/ai/hub-unification.js";
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -346,6 +353,7 @@ beforeEach(async () => {
   await setup();
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   await db.destroy();
   await rm(root, { recursive: true, force: true });
@@ -447,6 +455,158 @@ async function actualFor(preview: ImageRevisionLocalPreview) {
   const w = preview.binding.localFacts.workspace;
   return png("#11cc77", { width: w.width, height: w.height });
 }
+
+async function hubEditModel(override: boolean) {
+  const origin = "http://127.0.0.1:39271";
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", origin);
+  vi.stubEnv("DOCA_CREDENTIAL_MASTER_KEY", randomBytes(32).toString("hex"));
+  await saveAIConfig(db, aiDefaults, 1);
+  const connection = await createUnifiedConnection(db, owner.id, {
+    name: "Isolated image provider",
+    source: "direct",
+    origin,
+    basePath: "/v1",
+    protocol: "openai_compatible",
+    providerFamily: "doubao",
+    credential: randomUUID(),
+  });
+  async function verified(upstreamModel: string) {
+    const model = await addUnifiedModel(
+      db,
+      owner.id,
+      modelInput.parse({
+        connectionId: connection.id,
+        alias: upstreamModel,
+        upstreamModel,
+        capabilities: ["image_generation"],
+      }),
+    );
+    await markUnifiedModelVerified(
+      db,
+      owner.id,
+      model.id,
+      model.revision,
+      "image_generation",
+      connection.revision,
+    );
+    return model.id;
+  }
+  const updated_at = new Date().toISOString();
+  const primary = await verified("doubao-seedream-5-0-pro-260628");
+  await db
+    .insertInto("ai_hub_slots")
+    .values({
+      slot: "image_generation",
+      model_id: null,
+      hub_model_id: primary,
+      revision: 3,
+      updated_at,
+    })
+    .execute();
+  if (!override) return `hub:${primary}:i:3`;
+  const edit = await verified("doubao-seedream-5-0-flash-260915");
+  await db
+    .insertInto("ai_hub_policies")
+    .values({
+      id: "system",
+      revision: 7,
+      updated_at,
+      chat_member_switch_enabled: 0,
+      display_mode: "alias",
+      history_rounds: 6,
+      max_steps: 12,
+      memory_enabled: 1,
+      image_generate_model_id: null,
+      image_reference_model_id: null,
+      image_edit_model_id: edit,
+      web_search_service_id: null,
+      web_fetch_service_id: null,
+    })
+    .execute();
+  return `hub:${edit}:i:7`;
+}
+
+it.each(["slot", "override", "legacy"])(
+  "uses the same %s image model for the original edit, local preview, revalidation and paid revision",
+  async (route) => {
+    const expected =
+      route === "legacy" ? "image" : await hubEditModel(route === "override");
+    const original = await base();
+    const usage = () =>
+      db.selectFrom("ai_calls").select(["model_id", "state"]).execute();
+    const charge = { model_id: expected, state: "confirmed" };
+    expect(await usage()).toEqual([charge]);
+    await upgrade();
+    const input = localInput(original.assetId);
+    const prepared = await prepareSavedLocalRevision(db, ctx, input, runtime());
+    expect(prepared.modelId).toBe(expected);
+    expect(await usage()).toEqual([charge]);
+    const fetch = provider(await actualFor(prepared.previewBinding));
+    await reviseSavedLocalImageAsset(db, ctx, input, randomUUID(), {
+      storage: runtime(),
+      expectedModelId: prepared.modelId,
+      expectedPreview: prepared.previewBinding,
+      fetch: fetch as typeof globalThis.fetch,
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(await usage()).toEqual([charge, charge]);
+  },
+);
+
+it("rechecks ai.create for a saved local preview without reserving another charge", async () => {
+  await hubEditModel(false);
+  const original = await base();
+  await upgrade();
+  pluginServices(db).policies.set("deny-edit", {
+    id: "deny-edit",
+    async check(input) {
+      if (input.action === "ai.create") fail(403, "denied by policy");
+    },
+  });
+  await expect(
+    prepareSavedLocalRevision(db, ctx, localInput(original.assetId), runtime()),
+  ).rejects.toMatchObject({ status: 403, message: "denied by policy" });
+  expect(await calls()).toBe(1);
+});
+
+it.each(["before execution", "during admission"])(
+  "rejects a replaced Hub slot %s even if the image profile is unchanged",
+  async (when) => {
+    await hubEditModel(false);
+    const { input, prepared } = await preparedBase();
+    const fetch = provider(await actualFor(prepared.previewBinding));
+    const rebind = () =>
+      db
+        .updateTable("ai_hub_slots")
+        .set({ revision: 4 })
+        .where("slot", "=", "image_generation")
+        .execute();
+    if (when === "before execution") await rebind();
+    else {
+      pluginServices(db).policies.set("rebind", {
+        id: "rebind",
+        async check(input) {
+          if (input.action === "assets.upload") await rebind();
+        },
+      });
+    }
+    const result = await reviseSavedLocalImageAsset(
+      db,
+      ctx,
+      input,
+      randomUUID(),
+      {
+        storage: runtime(),
+        expectedModelId: prepared.modelId,
+        expectedPreview: prepared.previewBinding,
+        fetch: fetch as typeof globalThis.fetch,
+      },
+    ).catch((error) => error);
+    expect(systemErrorReason(result)?.code).toBe("image_revision_base_stale");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await calls()).toBe(1);
+  },
+);
 function rawOptions() {
   return {
     storage: runtime(),
@@ -468,6 +628,7 @@ it("keeps immutable saved revisions readable after a real formal clarification w
     randomUUID(),
     {
       storage: runtime(),
+      expectedModelId: prepared.modelId,
       expectedPreview: prepared.previewBinding,
       fetch: (async () =>
         Response.json({
@@ -548,6 +709,7 @@ it("keeps immutable saved revisions readable after a real formal clarification w
   await expect(
     reviseSavedLocalImageAsset(db, ctx, nextInput, randomUUID(), {
       storage: runtime(),
+      expectedModelId: beforeBind.modelId,
       expectedPreview: beforeBind.previewBinding,
       fetch: provider,
     }),
@@ -635,6 +797,7 @@ it("explicitly upgrades the same scope and uses actual viewport/identity/origina
     }),
     id = randomUUID(),
     result = await reviseSavedLocalImageAsset(db, ctx, input, id, {
+      expectedModelId: prepared.modelId,
       expectedPreview: prepared.previewBinding,
       storage: runtime(),
       fetch: fetch as any,
@@ -774,6 +937,7 @@ it.each([
     args = { ...input, maskReceiptId: randomUUID() };
   await expect(
     reviseSavedLocalImageAsset(db, ctx, args, rejectedOperationId, {
+      expectedModelId: prepared.modelId,
       expectedPreview: expected,
       storage: runtime(),
       fetch: fetch as any,
@@ -805,6 +969,7 @@ it("retains a confirmed actual raw and ordinal when the current pointer changes 
     });
   });
   const error = await reviseSavedLocalImageAsset(db, ctx, input, id, {
+    expectedModelId: prepared.modelId,
     expectedPreview: prepared.previewBinding,
     storage: runtime(),
     fetch: fetch as any,
@@ -848,6 +1013,7 @@ it("preserves returned actual raw and confirmed fee when an invalid native provi
   );
   await expect(
     reviseSavedLocalImageAsset(db, ctx, input, id, {
+      expectedModelId: prepared.modelId,
       expectedPreview: prepared.previewBinding,
       storage: runtime(),
       fetch: fetch as any,
@@ -883,6 +1049,7 @@ it("keeps an unknown paid POST counted, never invents returned raw and never ret
       throw new TypeError("isolated network response lost");
     });
   const error = await reviseSavedLocalImageAsset(db, ctx, input, id, {
+    expectedModelId: prepared.modelId,
     expectedPreview: prepared.previewBinding,
     storage: runtime(),
     fetch: fetch as any,
@@ -915,6 +1082,7 @@ it("keeps an unknown paid POST counted, never invents returned raw and never ret
     nextId = randomUUID();
   await expect(
     reviseSavedLocalImageAsset(db, ctx, input, nextId, {
+      expectedModelId: prepared.modelId,
       expectedPreview: prepared.previewBinding,
       storage: runtime(),
       fetch: nextFetch as any,
@@ -936,6 +1104,7 @@ it("rejects saved-local raw2 through old original raw/mask and whole-only raw1 r
   const { input, prepared } = await preparedBase(),
     id = randomUUID(),
     result = await reviseSavedLocalImageAsset(db, ctx, input, id, {
+      expectedModelId: prepared.modelId,
       expectedPreview: prepared.previewBinding,
       storage: runtime(),
       fetch: provider(await actualFor(prepared.previewBinding)) as any,

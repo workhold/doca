@@ -22,7 +22,7 @@ import {
 } from "./gateway.js";
 import { defaultImageProfile } from "./image-model-catalog.js";
 import { transact } from "../../../../db/src/transactions.js";
-import { type AIModel, aiConfigSchema, vendorSchema } from "./config.js";
+import { type AIModel, aiConfigSchema, hubPolicyContext, vendorSchema } from "./config.js";
 import { aiProviders, webServiceProviders } from "./providers.js";
 
 export const unifiedProtocols = [
@@ -854,6 +854,7 @@ export async function listUnifiedHub(db: DB) {
       revision: row.revision,
       hasCredential: !!row.credential_ref,
     })),
+    policyContext: await hubPolicyContext(db, policies),
     policy: policies
       ? { ...policies, memory_enabled: !!policies.memory_enabled }
       : null,

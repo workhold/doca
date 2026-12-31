@@ -265,6 +265,14 @@ export async function testAIImageModel(model: AIModel, fetcher: typeof fetch = f
   }
 }
 
+/** Use the same scoped grant for ordinary image calls and saved-edit previews. */
+export async function routedImageModelId(db: DB, operation: ImageOperation | "export") {
+  const config = await routeModels(db, await aiConfig(db), ["image_generation", "vision"]);
+  return operation === "export"
+    ? config.imageModel || Object.values(config.imageToolModels ?? {}).find(Boolean) || ""
+    : imageModelIdForOperation(config, operation);
+}
+
 export async function generateImageAsset(
   db: DB,
   ctx: ToolContext,
@@ -283,16 +291,13 @@ export async function generateImageAsset(
     /** Isolated URL-download test seam; provider credentials are never passed. */
     downloadImage?: (url: string, signal?: AbortSignal) => Promise<Buffer>;
     /** Explicit whole/local contract. Caller validates current base and actual view proof. */
-    savedRevision?: { binding: ImageRevisionAnyBinding; previewBinding?:ImageRevisionLocalPreview; validate: (db: DB) => Promise<void> };
+    savedRevision?: { binding: ImageRevisionAnyBinding; previewBinding?:ImageRevisionLocalPreview; validate: (db: DB, modelId: string) => Promise<void> };
   } = {},
 ) {
   if (input.aspectRatio && input.size)
     fail(400, "图片长宽比和尺寸只能选择一个");
-  const config = await routeModels(db, await aiConfig(db), ["image_generation", "vision"]);
   const operation = options.operation ?? "generate";
-  const modelId = options.exportOnly
-    ? config.imageModel || Object.values(config.imageToolModels ?? {}).find(Boolean) || ""
-    : imageModelIdForOperation(config, operation);
+  const modelId = await routedImageModelId(db, options.exportOnly ? "export" : operation);
   if (!modelId)
     fail(400, "未配置图片生成模型，请管理员在 AI 模型管理的工具配置中选择", { code: "image_model_missing" });
   const { model, profile } = await requireImageModel(
@@ -409,7 +414,7 @@ export async function generateImageAsset(
     await lockAIUser(tx, ctx.actor.id);
     await checkJob(tx, ctx);
     if (referenceIds.length) await checkImageReferences(tx, ctx, referenceIds);
-    if(revision) await revision.validate(tx);
+    if (revision) await revision.validate(tx, model.id);
     const resource = input.resourceId
       ? (await checkScope(tx, ctx, input.resourceId, true)).resource
       : undefined;
@@ -556,7 +561,7 @@ export async function generateImageAsset(
       providerPixels = referenceImages[0]!.data;
       settled = true;
     } else {
-      if(revision) await revision.validate(db);
+      if (revision) await revision.validate(db, model.id);
       options.signal?.throwIfAborted();
       try {
         output = await invokeImageProvider(providerInput, {
@@ -663,7 +668,7 @@ export async function generateImageAsset(
       await requireCapability(tx, ctx.actor.id, "ai.create");
       if (referenceIds.length)
         await checkImageReferences(tx, ctx, referenceIds);
-      if(revision) await revision.validate(tx);
+      if (revision) await revision.validate(tx, model.id);
       if (input.resourceId) await checkScope(tx, ctx, input.resourceId, true);
       await requireCapability(tx, ctx.actor.id, "assets.upload");
       await checkStorage(tx, ctx.actor.id, rendered.data.length);

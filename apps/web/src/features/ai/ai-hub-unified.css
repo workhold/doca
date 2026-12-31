@@ -703,7 +703,8 @@
   }
 }
 
-.hub-slot-dialog label.ant-radio-wrapper {
+.hub-slot-dialog label.ant-radio-wrapper,
+.hub-first-policy label.ant-radio-wrapper {
   display: inline-flex;
   align-items: center;
   gap: 0;
@@ -729,4 +730,15 @@
 }
 .ai-hub-heading .ai-hub-refresh {
   flex-shrink: 0;
+}
+
+.hub-first-policy .ant-radio-group {
+  display: grid;
+  gap: 12px;
+  margin-block: 14px;
+}
+.hub-first-policy label.ant-radio-wrapper {
+  font-weight: 400;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }

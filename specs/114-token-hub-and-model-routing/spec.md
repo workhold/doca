@@ -8,9 +8,9 @@
 
 ## Scope
 
-Doca currently configures chat, embedding, reranking, image understanding and search summaries through separate paths. This proposal creates one host-owned model catalog and assigns models independently to business slots. The first implementation must preserve direct provider calls as the default and treat an external model gateway as a standard upstream. Doca never embeds a gateway process in its container and never calls a gateway's private administration API.
+Doca AI Hub manages connections, model capabilities and assignments in the host. Direct provider calls are the default. Administrators can also use a standard external gateway. Doca never embeds a gateway process in its container and never calls a gateway's private administration API.
 
-The proposed slots are `chat`, `embedding`, `rerank`, `vision`, `image_generation`, and `search_summary`. A slot may use a direct provider or one of four explicitly selected protocols: OpenAI compatible, OpenAI Responses, Anthropic compatible or Gemini compatible. Slot changes are independent, administrator-controlled and hot-reloadable after validation. Existing assistant, search and RAG entry points continue to enforce their own actor permissions, data authorization and cancellation rules.
+The six slots are `chat`, `embedding`, `rerank`, `vision`, `image_generation`, and `search_summary`. A slot may use a direct provider or one of four explicitly selected protocols (OpenAI compatible, OpenAI Responses, Anthropic compatible or Gemini compatible). Slot changes are independent, administrator-controlled and hot-reloadable after validation. Existing assistant, search and RAG entry points continue to enforce their own actor permissions, data authorization and cancellation rules.
 
 The catalog uses built-in provider presets plus a versioned offline snapshot of `models.dev` metadata. Refresh is explicitly requested by an administrator and cannot replace a saved model capability declaration without validation. Metadata is advisory. A provider response and the host's capability checks remain authoritative.
 
@@ -44,7 +44,7 @@ Both profiles require the configured compatible model upstream or inference serv
 
 ## PR 1–3 delivery boundary
 
-The owner approved implementation in three independently reviewable PRs.
+The owner approved implementation in three independently reviewable PRs. This section records the original split. The merged implementation is in #337, #339 and #342. Later guard batches refine these contracts. Profile B (T004C) remains a conditional comparison outside the current verification scope.
 
 - **PR 1** updates SDD and contracts, adds the five approved persistence tables (`ai_hub_connections`, `ai_hub_models`, `ai_hub_services`, `ai_hub_policies`, `ai_hub_imports`), adds connection-to-model ownership, credential rotation, six-slot and service contracts, SSRF/DNS protections, redacted legacy preview and idempotent import APIs, and verifies SQLite plus PostgreSQL 17/18. The existing UI remains available.
 - **PR 2** switches the administrator page once to two tabs, Doca AI Hub and Official Skills, using existing Doca/Ant Design components, eight locales, dark mode, narrow layouts and browser regression. It does not introduce a transitional hidden-tab state.
@@ -147,3 +147,12 @@ Doca owns the AI administration shell, model verification, skill settings, crede
 - **AC-024**. Route each slot through verified, pending and other candidates. Support summary inheritance, advanced image overrides, timed probes, protocol candidates, local keyless inference, selective discovery imports, failed-item retries and image key rotation.
 - **AC-025**. Keep four Hub sections visible and manage active web services separately from five conversation defaults. Scope dismissible migration guidance to the login and isolate preview errors. Explain rollback and require confirmation.
 - **AC-026**. Show AI capabilities with peer Hub and Skill tabs. Refresh skills independently, distinguish built-in manuals from team skills, preserve stored choices and validate descriptions and formats. List the four editor manuals before the other two built-ins. Only fields marked in `overrideFields` override shipped instructions, and reset preserves the enabled state. Check eight locales, keyboard interaction, light and dark layouts and a 390 px viewport.
+
+## Third guard batch at e9b49d2d
+
+Full scope covers administrator API projections, existing model grants and routing. Doca owns these settings, the administration page and the server-side image tool. No editor package, database structure or deployment changes are involved.
+
+- **AC-027**. Initialize all three policy writers from the same effective display, history, steps and memory settings. Explain the source. Obtain an explicit decision on first activation before changing member choice rights. Preserve revision checks, old preferences, original settings and unrelated fields.
+- **AC-028**. Distinguish selected Hub services, legacy providers, built-in fetch and missing or unavailable services. Clearing a binding must describe the actual fallback before and after saving. Expose no legacy credential, raw configuration or upstream error.
+- **AC-029**. Resolve saved local edits against the same authorized image route as normal image operations during preparation and execution. Exercise Hub-only, operation-specific, legacy, denied and changed bindings.
+- **AC-030**. A failed rebuild history request must leave the four settings sections and skill navigation usable. Provide an independent retry, suppress stale responses and prevent unsafe cleanup when status is unknown.

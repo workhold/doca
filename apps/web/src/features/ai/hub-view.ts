@@ -76,6 +76,9 @@ export type HubData = {
   models: Model[];
   services: Service[];
   policy: Policy | null;
+  policyContext: Awaited<
+    ReturnType<typeof import("@core/modules/ai/config.js").hubPolicyContext>
+  >;
 };
 export type RebuildOperation = {
   operationId: string;
@@ -195,6 +198,7 @@ export function rebuildPath(suffix = "") {
   return `/admin/ai/hub/embedding-rebuilds${suffix}`;
 }
 
+export type PolicyDraft = ReturnType<typeof policyDraft>;
 export function policyDraft(policy: Policy | null) {
   return {
     revision: policy?.revision ?? 0,

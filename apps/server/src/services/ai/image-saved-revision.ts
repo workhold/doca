@@ -5,8 +5,7 @@ import { z } from "zod";
 import type { DB } from "@db/index.js";
 import { transact } from "@db/transactions.js";
 import { fail } from "@core/shared/errors.js";
-import { lockAIUser,aiConfig,requireImageModel } from "@core/modules/ai/config.js";
-import { imageModelIdForOperation } from "@core/modules/ai/image-model-catalog.js";
+import { lockAIUser, requireImageModel } from "@core/modules/ai/config.js";
 import {
   checkJob,
   digest,
@@ -25,6 +24,7 @@ import {
   readReferenceImages,
   readRawImageCandidate,
   generateImageAsset,
+  routedImageModelId,
   type ImageInput,
 } from "./images.js";
 import { readAnyRevisionRawImageCandidateRecord } from "./image-candidates.js";
@@ -349,10 +349,11 @@ export async function validateSavedImageRevisionBinding(
     const {localFacts,...whole}=binding;
     if(digest({...whole,mode:"whole"})!==digest(current))fail(409,"局部续改来源或当前成品已变化",{code:"image_revision_base_stale"});
     const [base]=await readReferenceImages(db,ctx,[binding.base.referenceImageId],storage);
-    const config=await aiConfig(db),id=imageModelIdForOperation(config,"edit");
-    const {profile}=await requireImageModel(db,ctx.actor.id,id,"edit");
+    const id = await routedImageModelId(db, "edit");
+    const { model, profile } = await requireImageModel(db, ctx.actor.id, id, "edit");
     const prepared=await prepareSavedLocalBitmap(base!.data,localFacts.region,profile,localFacts.contextPaddingPixels);
     if(digest(prepared.facts)!==digest(localFacts))fail(409,"局部续改工作窗口或模型规格已变化",{code:"image_revision_base_stale"});
+    return model.id;
   } else if (digest(current) !== digest(binding))
     fail(409, "成品续改绑定、字节或当前指针已经改变", {
       code: "image_revision_base_stale",
@@ -496,7 +497,7 @@ export async function prepareSavedLocalRevision(db:DB,ctx:ToolContext,input:z.in
   const parsed=imageEditSavedLocalInputSchema.parse(input);
   const whole=await bindSavedImageRevision(db,ctx,parsed.originalReferenceImageId,parsed.baseAssetId,storage);
   if(whole.version!==2)fail(409,"局部续改需要显式升级至批次v5",{code:"image_revision_batch_upgrade_required"});
-  const config=await aiConfig(db),id=imageModelIdForOperation(config,"edit");
+  const id = await routedImageModelId(db, "edit");
   const {model,profile}=await requireImageModel(db,ctx.actor.id,id,"edit");
   if((parsed.referenceImageIds?.length??0)+2>profile.maxReferences)fail(400,"当前模型无法容纳成品窗口、身份参考及原页上下文",{code:"image_reference_limit",data:{count:profile.maxReferences}});
   const [original,base]=await readReferenceImages(db,ctx,[parsed.originalReferenceImageId,parsed.baseAssetId],storage);
@@ -509,12 +510,20 @@ export async function prepareSavedLocalRevision(db:DB,ctx:ToolContext,input:z.in
 }
 
 export async function reviseSavedLocalImageAsset(db:DB,ctx:ToolContext,input:z.infer<typeof imageEditSavedLocalInputSchema>,operationId:string,
-  options:Parameters<typeof generateImageAsset>[4]&{expectedPreview:ReturnType<typeof imageRevisionLocalPreviewSchema.parse>;assertCurrent?:()=>void}){
+  options:Parameters<typeof generateImageAsset>[4]&{expectedPreview:ReturnType<typeof imageRevisionLocalPreviewSchema.parse>;expectedModelId:string;assertCurrent?:()=>void}){
   const prepared=await prepareSavedLocalRevision(db,ctx,input,options.storage);
-  if(digest(prepared.previewBinding)!==digest(options.expectedPreview))fail(409,"局部续改预览、当前底图或工作窗口已经改变",{code:"image_revision_base_stale"});
+  if (prepared.modelId !== options.expectedModelId || digest(prepared.previewBinding) !== digest(options.expectedPreview))
+    fail(409, "局部续改预览、当前底图或模型已经改变", { code: "image_revision_base_stale" });
   options.assertCurrent?.();
   const {region,contextPaddingPixels,baseAssetId,originalReferenceImageId,...args}=imageEditSavedLocalInputSchema.parse(input);
   return generateImageAsset(db,ctx,{...args,size:prepared.binding.localFacts.provider.requestedSize,referenceImageIds:[baseAssetId,...(args.referenceImageIds??[]),originalReferenceImageId]},operationId,
     {...options,operation:"edit",batchAttemptScope:prepared.binding.attemptScope,savedRevision:{binding:prepared.binding,previewBinding:prepared.previewBinding,
-      validate:async tx=>{options.assertCurrent?.();await validateSavedImageRevisionBinding(tx,ctx,prepared.binding,options.storage);options.assertCurrent?.();}}});
+      validate: async (tx, modelId) => {
+        options.assertCurrent?.();
+        const currentId = await validateSavedImageRevisionBinding(tx, ctx, prepared.binding, options.storage);
+        // Identical image profiles can belong to different grants or revisions.
+        if (currentId !== prepared.modelId || modelId !== prepared.modelId)
+          fail(409, "局部续改的模型授权已变化", { code: "image_revision_base_stale" });
+        options.assertCurrent?.();
+      }}});
 }

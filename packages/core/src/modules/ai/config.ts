@@ -10,7 +10,7 @@ import type { DB } from "../../../../db/src/index.js";
 import { databaseDriver, transact } from "../../../../db/src/transactions.js";
 import { fail } from "../../shared/errors.js";
 import { requireCapability } from "../access/operation-policy.js";
-import { aiProviders, embeddingSource, supportsRerank, webServiceProviders } from "./providers.js";
+import { aiProviders, embeddingSource, supportsRerank, webSearchConfigured, webServiceProviders } from "./providers.js";
 import { defaultImageProfile, imageProfileForModel, imageOperations, validImageSize, type ImageOperation } from "./image-model-catalog.js";
 
 function emptyToUndefined(value: unknown) {
@@ -263,6 +263,69 @@ function validLegacyEntries<T extends { id: string }>(raw: unknown, schema: z.Zo
   });
 }
 
+type ServiceBindings = { web_search_service_id: string | null; web_fetch_service_id: string | null };
+
+async function policyServices(db: DB, policy: ServiceBindings, mode: "runtime" | "preview") {
+  const serviceIds = [policy.web_search_service_id, policy.web_fetch_service_id].filter((id): id is string => !!id);
+  const serviceRows = serviceIds.length
+    ? await db.selectFrom("ai_hub_services").selectAll().where("id", "in", serviceIds).execute()
+    : [];
+  const serviceConfig = async <K extends keyof typeof webServiceProviders>(id: string | null, kind: K) => {
+    if (!id) return undefined;
+    const service = serviceRows.find((item) => item.id === id);
+    if (!service || service.service_kind !== kind || !service.enabled || service.archived_at) return undefined;
+    let apiKey: string | null = null;
+    if (service.credential_ref) {
+      const credential = await db.selectFrom("ai_hub_credentials").select("sealed").where("id", "=", service.credential_ref).executeTakeFirst();
+      if (!credential) return undefined;
+      let cipher: ReturnType<typeof createCredentialCipher> | undefined;
+      try {
+        cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
+        const binding = hubServiceBinding(service.id, service.base_url, kind, service.credential_ref);
+        apiKey = cipher.open(binding, JSON.parse(credential.sealed));
+      } catch (error) {
+        // A missing host key must still stop inference. Administrators need
+        // to be able to inspect and repair the binding without that key.
+        if (!cipher && mode === "runtime") throw error;
+        return undefined;
+      } finally {
+        cipher?.dispose();
+      }
+    }
+    const provider = webServiceProviders[kind].find((name) => name === service.provider);
+    if (!provider) return undefined;
+    return { provider: provider as (typeof webServiceProviders)[K][number], baseUrl: service.base_url ?? undefined, apiKey };
+  };
+  return {
+    webSearch: await serviceConfig(policy.web_search_service_id, "web_search"),
+    webFetch: await serviceConfig(policy.web_fetch_service_id, "web_fetch"),
+  };
+}
+
+// Preview the validated fields that would survive the first policy write.
+// Never project resolved credentials, raw settings, provider URLs or model IDs.
+export async function hubPolicyContext(db: DB, policy?: ServiceBindings) {
+  const row = await db.selectFrom("account_settings").select("config").where("id", "=", "ai").executeTakeFirst();
+  const legacy = await runtimeLegacyConfig(db, row?.config, true);
+  const bound = policy && await policyServices(db, policy, "preview");
+  return {
+    defaults: {
+      display_mode: legacy.display,
+      history_rounds: legacy.historyRounds,
+      max_steps: legacy.maxSteps,
+      memory_enabled: legacy.memoryEnabled,
+    },
+    webSearch: {
+      fallback: !legacy.webSearch ? null : webSearchConfigured(legacy.webSearch) ? legacy.webSearch.provider : "unavailable",
+      unavailable: !!policy?.web_search_service_id && !webSearchConfigured(bound?.webSearch),
+    },
+    webFetch: {
+      fallback: legacy.webFetch?.provider ?? "builtin",
+      unavailable: !!policy?.web_fetch_service_id && !bound?.webFetch,
+    },
+  };
+}
+
 export async function aiConfig(db: DB) {
   const row = await db
     .selectFrom("account_settings")
@@ -272,26 +335,7 @@ export async function aiConfig(db: DB) {
   const policy = await db.selectFrom("ai_hub_policies").selectAll().where("id", "=", "system").executeTakeFirst();
   const legacy = await runtimeLegacyConfig(db, row?.config, !!policy);
   if (!policy) return { ...legacy, revision: row?.revision ?? 0 };
-  const serviceIds = [policy.web_search_service_id, policy.web_fetch_service_id].filter(Boolean);
-  const serviceRows = serviceIds.length
-    ? await (db as any).selectFrom("ai_hub_services").selectAll().where("id", "in", serviceIds).execute()
-    : [];
-  const serviceConfig = async (id: string | null, kind: "web_search" | "web_fetch") => {
-    if (!id) return undefined;
-    const service = serviceRows.find((item: any) => item.id === id);
-    if (!service || service.service_kind !== kind || !service.enabled || service.archived_at) return undefined;
-    let apiKey: string | null = null;
-    if (service.credential_ref) {
-      const credential = await (db as any).selectFrom("ai_hub_credentials").select("sealed").where("id", "=", service.credential_ref).executeTakeFirst();
-      if (!credential) return undefined;
-      const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
-      try { apiKey = cipher.open(hubServiceBinding(service.id, service.base_url, kind, service.credential_ref), JSON.parse(credential.sealed)); }
-      catch { return undefined; }
-      finally { cipher.dispose(); }
-    }
-    if (!webServiceProviders[kind].some((provider) => provider === service.provider)) return undefined;
-    return { provider: service.provider as any, baseUrl: service.base_url ?? undefined, apiKey };
-  };
+  const { webSearch, webFetch } = await policyServices(db, policy, "runtime");
   const { activeImageOverrideIds } = await import("./hub-unification.js");
   const overrides = {
     generate: policy.image_generate_model_id,
@@ -312,8 +356,8 @@ export async function aiConfig(db: DB) {
     memoryEnabled: policy.memory_enabled == null ? legacy.memoryEnabled : !!policy.memory_enabled,
     chatMemberSwitchEnabled: policy.chat_member_switch_enabled == null ? undefined : !!policy.chat_member_switch_enabled,
     imageToolModels,
-    webSearch: policy.web_search_service_id == null ? legacy.webSearch : await serviceConfig(policy.web_search_service_id, "web_search"),
-    webFetch: policy.web_fetch_service_id == null ? legacy.webFetch : await serviceConfig(policy.web_fetch_service_id, "web_fetch"),
+    webSearch: policy.web_search_service_id == null ? legacy.webSearch : webSearch,
+    webFetch: policy.web_fetch_service_id == null ? legacy.webFetch : webFetch,
     revision: row?.revision ?? 0,
   };
 }

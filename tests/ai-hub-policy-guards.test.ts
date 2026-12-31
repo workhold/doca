@@ -355,3 +355,183 @@ it("enforces revision zero on first policy write and a single winner per revisio
     );
   }
 });
+
+it("projects validated first-write settings without creating policy or disclosing legacy secrets", async () => {
+  const config = JSON.stringify({
+    display: "real",
+    historyRounds: 17,
+    maxSteps: 31,
+    memoryEnabled: false,
+    webSearch: { provider: "brave", apiKey: "search-private" },
+    webFetch: {
+      provider: "firecrawl",
+      apiKey: "fetch-private",
+      baseUrl: "https://private.invalid/path",
+    },
+  });
+  await db
+    .insertInto("account_settings")
+    .values({ id: "ai", config, revision: 8 })
+    .execute();
+  const { aiConfig } = await import("@core/modules/ai/config.js");
+  const before = await aiConfig(db);
+  const snapshot = await request("/connections");
+  expect(snapshot.statusCode).toBe(200);
+  expect(snapshot.body).not.toMatch(/private|apiKey|credential_ref/);
+  expect(snapshot.json().policy).toBeNull();
+  expect(snapshot.json().policyContext).toEqual({
+    defaults: {
+      display_mode: "real",
+      history_rounds: 17,
+      max_steps: 31,
+      memory_enabled: true,
+    },
+    webSearch: { fallback: "brave", unavailable: false },
+    webFetch: { fallback: "firecrawl", unavailable: false },
+  });
+  expect(before).toMatchObject({
+    memoryEnabled: true,
+    display: "real",
+    historyRounds: 17,
+    maxSteps: 31,
+  });
+  expect(await db.selectFrom("ai_hub_policies").selectAll().execute()).toEqual(
+    [],
+  );
+  const created = await request("/services", "POST", {
+    kind: "web_search",
+    provider: "searxng",
+  });
+  expect(created.statusCode).toBe(200);
+  const value = {
+    ...policy,
+    displayMode: "real",
+    historyRounds: 17,
+    maxSteps: 31,
+    webSearchServiceId: created.json().id,
+  };
+  expect((await request("/policy", "PUT", value)).statusCode).toBe(200);
+  expect(
+    (await request("/connections")).json().policyContext.webSearch,
+  ).toEqual({ fallback: "brave", unavailable: true });
+  expect((await aiConfig(db)).webSearch?.provider).toBe("searxng");
+  expect(
+    (
+      await request("/policy", "PUT", {
+        ...value,
+        revision: 1,
+        webSearchServiceId: null,
+      })
+    ).statusCode,
+  ).toBe(200);
+  expect(
+    (await request("/connections")).json().policyContext.webSearch,
+  ).toEqual({ fallback: "brave", unavailable: false });
+  expect(await aiConfig(db)).toMatchObject({
+    webSearch: before.webSearch,
+    webFetch: before.webFetch,
+    historyRounds: 17,
+    maxSteps: 31,
+  });
+  expect(
+    await db
+      .selectFrom("account_settings")
+      .select(["config", "revision"])
+      .where("id", "=", "ai")
+      .executeTakeFirst(),
+  ).toEqual({ config, revision: 8 });
+});
+
+it("separates built-in fetch, missing search and malformed legacy settings from Hub availability", async () => {
+  for (const config of [
+    undefined,
+    "broken-json",
+    JSON.stringify({ models: [null], maxSteps: 108 }),
+  ]) {
+    if (config)
+      await db
+        .insertInto("account_settings")
+        .values({ id: "ai", revision: 1, config })
+        .onConflict((oc) => oc.column("id").doUpdateSet({ config }))
+        .execute();
+    const response = await request("/connections");
+    expect(response.statusCode).toBe(200);
+    expect(response.json().policyContext).toEqual({
+      defaults: {
+        display_mode: "alias",
+        history_rounds: 6,
+        max_steps: 12,
+        memory_enabled: true,
+      },
+      webSearch: { fallback: null, unavailable: false },
+      webFetch: { fallback: "builtin", unavailable: false },
+    });
+  }
+});
+
+it("flags a broken Hub fetch binding separately from its legacy fallback", async () => {
+  const { aiConfig } = await import("@core/modules/ai/config.js");
+  await db
+    .insertInto("account_settings")
+    .values({
+      id: "ai",
+      revision: 1,
+      config: JSON.stringify({ webFetch: { provider: "jina", apiKey: null } }),
+    })
+    .execute();
+  const service = await request("/services", "POST", {
+    kind: "web_fetch",
+    provider: "firecrawl",
+    credential: "encrypted-only",
+  });
+  expect(service.statusCode).toBe(200);
+  const id = service.json().id;
+  expect(
+    (await request("/policy", "PUT", { ...policy, webFetchServiceId: id }))
+      .statusCode,
+  ).toBe(200);
+  const active = await request("/connections");
+  expect(active.json().policyContext.webFetch).toEqual({
+    fallback: "jina",
+    unavailable: false,
+  });
+  expect(active.body).not.toMatch(/encrypted-only|credential_ref|sealed/);
+  await db
+    .updateTable("ai_hub_services")
+    .set({ enabled: 0 })
+    .where("id", "=", id)
+    .execute();
+  expect((await request("/connections")).json().policyContext.webFetch).toEqual(
+    { fallback: "jina", unavailable: true },
+  );
+  expect((await aiConfig(db)).webFetch).toBeUndefined();
+});
+
+it("keeps the Hub readable if the selected service cannot open its credential", async () => {
+  const service = await request("/services", "POST", {
+    kind: "web_search",
+    provider: "brave",
+    credential: "do-not-echo",
+  });
+  expect(service.statusCode).toBe(200);
+  expect(
+    (
+      await request("/policy", "PUT", {
+        ...policy,
+        webSearchServiceId: service.json().id,
+      })
+    ).statusCode,
+  ).toBe(200);
+  vi.stubEnv("DOCA_CREDENTIAL_MASTER_KEY", undefined);
+  const { aiConfig } = await import("@core/modules/ai/config.js");
+  await expect(aiConfig(db)).rejects.toMatchObject({ code: "missing-key" });
+  const response = await request("/connections");
+  expect(response.statusCode).toBe(200);
+  expect(response.json().policyContext.webSearch).toEqual({
+    fallback: null,
+    unavailable: true,
+  });
+  expect(response.body).not.toMatch(
+    /do-not-echo|DOCA_CREDENTIAL_MASTER_KEY|ciphertext/,
+  );
+});

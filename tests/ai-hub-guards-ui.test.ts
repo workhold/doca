@@ -51,6 +51,31 @@ async function options(key: Label) {
 async function select(key: Label, value: string) {
   await click((await options(key)).find((o) => o.textContent === value)!);
 }
+const policyContext = {
+  defaults: {
+    display_mode: "real",
+    history_rounds: 17,
+    max_steps: 31,
+    memory_enabled: true,
+  },
+  webSearch: { fallback: "brave", unavailable: false },
+  webFetch: { fallback: "firecrawl", unavailable: false },
+};
+async function decideFirstPolicy(allow: boolean) {
+  expect(
+    api.mock.calls.filter(([url]) => url.endsWith("/policy")),
+  ).toHaveLength(0);
+  const prompt = document.querySelector<HTMLElement>(".hub-first-policy")!;
+  expect(prompt).toBeTruthy();
+  const save = prompt.querySelector<HTMLButtonElement>("button.primary")!;
+  expect(save.disabled).toBe(true);
+  await click(
+    prompt.querySelectorAll<HTMLInputElement>("input[type=radio]")[
+      allow ? 0 : 1
+    ]!,
+  );
+  await click(save);
+}
 async function render({
   connections = [],
   models = [],
@@ -66,7 +91,7 @@ async function render({
 } = {}) {
   api.mockImplementation(async (path, method) => {
     if (path.endsWith("/connections") && !method)
-      return { connections, models, policy, services };
+      return { connections, models, policy, services, policyContext };
     if (path.endsWith("/slots")) return { slots: [] };
     if (path.endsWith("/legacy/preview"))
       return { available: false, warnings: [] };
@@ -272,6 +297,7 @@ it.each(["generate", "reference", "edit"] as const)(
       )!,
     );
     await click(button("aiHub.saveOverrides"));
+    await decideFirstPolicy(false);
     const prop = {
       generate: "imageGenerateModelId",
       reference: "imageReferenceModelId",
@@ -280,7 +306,14 @@ it.each(["generate", "reference", "edit"] as const)(
     expect(api).toHaveBeenCalledWith(
       prefix + "/unified/policy",
       "PUT",
-      expect.objectContaining({ [prop]: "eligible" }),
+      expect.objectContaining({
+        [prop]: "eligible",
+        displayMode: "real",
+        historyRounds: 17,
+        maxSteps: 31,
+        memoryEnabled: true,
+        chatMemberSwitchEnabled: false,
+      }),
     );
   },
 );
@@ -356,5 +389,101 @@ it("does not offer cleanup for an unconfirmed swap and redacts server errors", a
   );
   expect(document.body.textContent).not.toContain(
     "untrusted private upstream error",
+  );
+});
+
+it("cancels first policy activation without a write and preserves unrelated live settings on retry", async () => {
+  await render();
+  expect(field("aiHub.historyRounds").value).toBe("17");
+  expect(field("aiHub.maxSteps").value).toBe("31");
+  await click(button("aiHub.saveStrategy"));
+  await click(button("common.cancel", dialog()));
+  expect(
+    api.mock.calls.filter(([url]) => url.endsWith("/policy")),
+  ).toHaveLength(0);
+  await click(button("aiHub.saveStrategy"));
+  await decideFirstPolicy(true);
+  expect(api).toHaveBeenCalledWith(
+    prefix + "/unified/policy",
+    "PUT",
+    expect.objectContaining({
+      revision: 0,
+      displayMode: "real",
+      historyRounds: 17,
+      maxSteps: 31,
+      memoryEnabled: true,
+      chatMemberSwitchEnabled: true,
+    }),
+  );
+});
+it("shows inherited providers and asks for member choice before a first service assignment", async () => {
+  await render({
+    services: [
+      { id: "search", kind: "web_search", provider: "tavily", enabled: true },
+    ],
+  });
+  expect(label("aiHub.webSearch").textContent).toContain("brave");
+  expect(label("aiHub.webFetch").textContent).toContain("firecrawl");
+  await select("aiHub.webSearch", "tavily");
+  await decideFirstPolicy(false);
+  expect(api).toHaveBeenCalledWith(
+    prefix + "/unified/policy",
+    "PUT",
+    expect.objectContaining({
+      revision: 0,
+      webSearchServiceId: "search",
+      displayMode: "real",
+      historyRounds: 17,
+      maxSteps: 31,
+      chatMemberSwitchEnabled: false,
+    }),
+  );
+});
+it("describes clearing a saved service and preserves the saved policy and choice", async () => {
+  await render({
+    policy: {
+      revision: 3,
+      history_rounds: 8,
+      chat_member_switch_enabled: 1,
+      web_search_service_id: "abc",
+      memory_enabled: false,
+    },
+    services: [
+      { id: "abc", kind: "web_search", provider: "tavily", enabled: true },
+      { id: "new", kind: "web_search", provider: "searxng", enabled: true },
+    ],
+  });
+  expect(label("aiHub.webSearch").textContent).toContain("brave");
+  expect(field("aiHub.historyRounds").value).toBe("8");
+  await select("aiHub.webSearch", "searxng");
+  expect(api).toHaveBeenCalledWith(
+    prefix + "/unified/policy",
+    "PUT",
+    expect.objectContaining({
+      revision: 3,
+      webSearchServiceId: "new",
+      historyRounds: 8,
+      chatMemberSwitchEnabled: true,
+      memoryEnabled: false,
+    }),
+  );
+  expect(document.querySelector(".hub-first-policy")).toBeNull();
+});
+
+it("restores the inherited service on cancel so the same provider can be selected again", async () => {
+  await render({
+    services: [
+      { id: "search", kind: "web_search", provider: "tavily", enabled: true },
+    ],
+  });
+  await select("aiHub.webSearch", "tavily");
+  await click(button("common.cancel", dialog()));
+  expect(label("aiHub.webSearch").textContent).toContain("brave");
+  await select("aiHub.webSearch", "tavily");
+  await decideFirstPolicy(false);
+  expect(api).toHaveBeenCalledWith(
+    prefix + "/unified/policy",
+    "PUT",
+    expect.objectContaining({ webSearchServiceId: "search" }),
   );
 });

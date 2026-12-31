@@ -1,3 +1,4 @@
+import { webSearchConfigured } from "@core/modules/ai/providers.js";
 import { fail } from "@core/shared/errors.js";
 import type { AIConfig } from "@core/modules/ai/config.js";
 
@@ -55,10 +56,7 @@ export async function searchWeb(
   fetcher: typeof fetch = fetch,
   constraints?: WebSearchConstraints,
 ): Promise<{ sources: WebSource[]; provider: string; query: string }> {
-  if (
-    !config ||
-    (config.provider === "searxng" ? !config.baseUrl : !config.apiKey)
-  )
+  if (!config || !webSearchConfigured(config))
     fail(400, "联网搜索尚未配置，请管理员在 AI 设置中填写搜索服务配置");
   const abort = AbortSignal.any([
     AbortSignal.timeout(20000),

@@ -209,6 +209,49 @@ The policy endpoint rejects invalid targets with `409 ai_hub_model_unavailable`.
 Existing invalid overrides are ignored at runtime and must be cleared or
 replaced before saving. These reads never repair stored settings.
 
+#### Effective policy and service selection
+
+The administrator snapshot from `GET /api/v1/admin/ai/hub/unified/connections`
+keeps `policy` null until a policy is saved. Its `policyContext` adds a
+read-only projection from the same database snapshot.
+
+- `defaults` contains `display_mode`, `history_rounds`, `max_steps` and
+  `memory_enabled` resolved for first activation. It accounts for validated
+  legacy fields and host rules, including personal memory availability.
+- `webSearch` and `webFetch` each contain `fallback` and `unavailable`.
+  The former describes what clearing the Hub binding will select. It is
+  a provider name, `builtin` for built-in fetch, null for absent search or
+  `unavailable` for an incomplete legacy search provider. The latter flags
+  a broken selected binding or missing required search inputs. These checks
+  make no outbound call. This projection never includes API keys, ciphertext,
+  secret references, URLs or raw settings.
+- A null service ID removes only the Hub selection. The previously configured
+  legacy provider can then be used again. A broken selected search binding
+  does not silently switch to a different search provider. If the fetcher
+  receives no provider it uses built-in page fetching. A missing host master
+  key still prevents credential-dependent execution. The administrator can
+  inspect the unavailable binding without receiving the key error.
+
+The Web administrator uses this snapshot for conversation defaults, service
+selection and advanced image overrides. Before the first `PUT /policy` it
+requires a decision about member choice. Existing personal preferences do
+not authorize extra Hub models. Disabling the switch keeps saved preferences
+and prevents selecting a new personal default. The same revision check
+applies to every writer. Cancelling sends no write and a conflict never
+causes an automatic retry. Update the Web client and server together.
+
+Saved local image edits use the same routed edit model as ordinary image
+requests, including the operation override and its revision. Preparation,
+approval and execution recheck the selection. Changed grants invalidate the
+preview even when both models use the same image profile. Existing asset
+checks and usage settlement remain in force.
+
+Rebuild history loads separately. An unavailable history leaves the Hub
+and skills accessible and hides cleanup actions. Retry checks current slot
+bindings when a swap could have completed during the interruption.
+
+#### Import and rollback
+
 Import and rollback leave `account_settings(id="ai")` byte-for-byte intact. The administrator's
 `GET /api/v1/admin/ai/hub/unified/legacy/preview` reads a redacted preview and digest.
 Its `activeImportId` is the matching receipt ID only for `completed` or

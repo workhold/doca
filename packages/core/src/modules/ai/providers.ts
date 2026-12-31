@@ -3,6 +3,12 @@ export const webServiceProviders = {
   web_fetch: ["builtin", "firecrawl", "jina", "tavily"],
 } as const;
 
+export function webSearchConfigured(
+  service?: { provider: string; baseUrl?: string | null; apiKey?: string | null },
+) {
+  return service?.provider === "searxng" ? !!service.baseUrl : !!service?.apiKey;
+}
+
 // Provider presets describe protocols/endpoints, not a frozen list of model versions.
 export const aiProviders = [
   {

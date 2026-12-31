@@ -2,7 +2,7 @@
 
 **Spec**: [SDD 114](spec.md) · [Plan](plan.md) · [Validation](validation.md)
 
-PR 1 starts from `origin/main` `c5e13f3c` and covers T015–T024 below. PR 2 is the one-time two-tab UI cutover. PR 3 deprecates old writes and completes deployment/model verification. #335 is not a prerequisite and its four-tab UI is not used.
+The unified backend (#337), two-tab UI (#339) and HTTP cutover (#342) shipped to main before the follow-ups. The four-tab proposal in #335 is superseded. Use the latest batch in [validation.md](validation.md) for test scope. A checked task records completed work at the stated revision. It does not imply a release or live provider acceptance.
 
 ## Preparation and contracts
 
@@ -39,15 +39,15 @@ PR 1 starts from `origin/main` `c5e13f3c` and covers T015–T024 below. PR 2 is 
 ## PR 1 · backend and persistence
 
 - [x] T015 Update SDD and authoritative AI/database contracts with the approved eight compatibility decisions and the three-PR boundary. AC-001, AC-003, AC-008, AC-011.
-- [ ] T016 Add `ai_hub_connections`, `ai_hub_models`, `ai_hub_services`, `ai_hub_policies` and `ai_hub_imports` to the current DDL and schema reconciler. Keep `ai_hub_catalog` read-only and preserve all legacy rows. The additive schema is implemented, while the legacy catalog write route remains until PR 3. AC-001, AC-008.
+- [x] T016 Add `ai_hub_connections`, `ai_hub_models`, `ai_hub_services`, `ai_hub_policies` and `ai_hub_imports` to the current DDL and schema reconciler. Keep `ai_hub_catalog` read-only and preserve all legacy rows. The catalog write route was retired in #342. AC-001, AC-008.
 - [x] T017 Implement Connection → Models DTOs and ownership. Enforce immutable origin/base path/protocol, model-level CAS edits, soft archive and reference protection for slots, member preferences, sessions, jobs, calls, image overrides and rebuilds. The create, metadata PATCH, slot CAS and archive paths are implemented. AC-001, AC-004, AC-010.
 - [x] T018 Implement connection credential rotation with host encryption, immutable identity binding, probe-before-CAS replacement and delayed old-credential cleanup. Do not migrate or dual-write `vendors[].apiKey`; rotation does not alter embedding fingerprints. AC-001, AC-005, AC-007.
-- [ ] T019 Add the six-slot policy and service contracts. Preserve image generate/reference/edit overrides, search_summary fallback, existing web-search/web-fetch ACLs, usage and cancellation. The six-slot records, policy and service creation contracts are implemented. Full runtime migration of every legacy write path remains for PR 3. AC-004, AC-005, AC-009.
+- [x] T019 Add the six-slot policy and service contracts. Preserve image generate/reference/edit overrides, search_summary fallback, existing web-search/web-fetch ACLs, usage and cancellation. The runtime and HTTP cutover landed in #342. AC-004, AC-005, AC-009.
 - [x] T020 Enforce protocol and capability matrix for OpenAI compatible, OpenAI Responses, Anthropic compatible and Gemini compatible. Protocol detection and `/models` remain candidates only; each model requires a capability-specific probe. AC-003, AC-006.
 - [x] T021 Complete destination security. When allowlist is absent, permit only administrator-confirmed public, loopback and RFC1918 targets after full DNS A/AAAA inspection and IP pinning. Reject metadata/link-local, IPv4-mapped bypasses, rebinding, redirects and private management paths. AC-003, AC-009.
 - [x] T022 Add redacted legacy `account_settings(id="ai")` preview, digest-bound idempotent import, explicit confirmation, transaction rollback and import receipts. Preserve old JSON and legacy routing until activation. AC-008, AC-010.
-- [ ] T023 Add isolated SQLite and PostgreSQL 17/18 schema, concurrency, security and import tests with retained old rows, rejected unsafe DNS answers, failed imports and repeated startup. Focused SQLite and security coverage is present. A fresh PostgreSQL 17/18 matrix for this PR is still pending. AC-003, AC-008, AC-010, AC-012.
-- [ ] T024 Run PR 1 checks and record actual versions, test commands, limitations and non-deployment status in validation.md. Focused checks pass, but the current full check remains blocked by the local PDF runtime and two unrelated default-hook-timeout cases. AC-012.
+- [x] T023 Add isolated SQLite and PostgreSQL 17/18 schema, concurrency, security and import tests with retained old rows, rejected unsafe DNS answers, failed imports and repeated startup. See the retained PR 1 evidence, the AC-023 upgrade matrix and the current branch rerun. AC-003, AC-008, AC-010, AC-012.
+- [x] T024 Run PR 1 checks and record actual versions, test commands, limitations and non-deployment status in validation.md. Keep the original local failures separate from subsequent reruns. AC-012.
 
 - [x] T025 Display the active digest-bound rollback action and localized import guidance across refreshes. AC-016.
 - [x] T026 Keep the four Hub sections available without connections and verify slot guidance, independent controls and responsive layouts. AC-017.
@@ -71,3 +71,11 @@ PR 1 starts from `origin/main` `c5e13f3c` and covers T015–T024 below. PR 2 is 
 - [x] T034 Separate service selection and conversation defaults. Isolate legacy preview and confirm rollback. AC-025.
 - [x] T035 Deliver peer administration tabs, skill editing, translations and responsive checks. AC-026.
 - [x] T036 Verify isolated upgrades, runtime, UI, build and documentation. AC-023–026.
+
+## Third guard batch
+
+- [x] T037 Reproduce and align policy initialization across all three writers and test member authorization and conflicts. AC-027.
+- [x] T038 Show effective and fallback service states without returning secrets. AC-028.
+- [x] T039 Exercise and align saved local edit preparation and validation with ordinary image routing. AC-029.
+- [x] T040 Isolate rebuild history loading, retry and recovery. AC-030.
+- [x] T041 Run isolated matrices, browser and local checks, reconcile earlier evidence and update current contracts. AC-027–030.

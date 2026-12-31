@@ -21,7 +21,7 @@ import {
   modelConnectionReason,
   modelConnectionDetail,
 } from "../services/ai/providers.js";
-import { aiProviders } from "@core/modules/ai/providers.js";
+import { aiProviders, webSearchConfigured } from "@core/modules/ai/providers.js";
 import { usageOf } from "../services/ai/model.js";
 import { suggestDocumentText } from "../services/ai/document-suggestion.js";
 import { testAIEmbeddingModel } from "../services/ai/embeddings.js";
@@ -260,10 +260,7 @@ export async function registerAI(
       enabled: true,
       memoryAvailable: config.memoryEnabled,
       memberModelSwitchEnabled: config.chatMemberSwitchEnabled !== false,
-      webSearchAvailable:
-        config.webSearch?.provider === "searxng"
-          ? !!config.webSearch.baseUrl
-          : !!config.webSearch?.apiKey,
+      webSearchAvailable: webSearchConfigured(config.webSearch),
       preferences: prefs,
       uploadLimits: await userUploadLimits(db, user.id),
       defaultModel: config.defaultModel,
