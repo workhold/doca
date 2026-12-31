@@ -401,3 +401,24 @@ The first isolated regression reproduced HTTP 500 on skill reads with missing mo
 - `tests/ai-hub-unified.test.ts` passed 17/17 on SQLite 3.53.4 and on each of PostgreSQL 17.12 and 18.7 using isolated databases. Coverage includes skill-only reads and CAS saves, preservation of malformed rows, invalid and duplicate candidates, denied destinations, no empty receipt, rollback and reimport after a partial import. Both temporary PostgreSQL instances stopped.
 - Chrome 159.0.8154.113, isolated Fastify and SQLite. Both the complete configuration and the fixture missing `maxInput` and `maxOutput` loaded the Official Skills tab with HTTP 200. A mixed fixture also verified manual setup navigation, preview, rollback and reimport with stable record IDs. Light and dark layouts included 390 CSS pixels. The synthetic server recorded zero provider calls.
 - `pnpm typecheck` and `pnpm build` passed. The build reported the existing large-chunk advisory. The earlier test preview at `12de8065` covered AC-016 and AC-017. AC-018 ran locally only. No schema, inference validation or deployment changes were required.
+
+## Post-344 first guard batch
+
+Locally verified on `codex/114-ai-hub-guards` from `09568909` with Node 24.22.3,
+pnpm 11.25.0 and Vitest 4.1.11. This record covers T028–T031 only. Earlier
+release and optional workload checks keep their previous status.
+
+| Acceptance | Evidence |
+| --- | --- |
+| AC-019 | React and Ant Design interaction tests reset connection and service targets, clear secrets and ignore a late discovery response. Cancelling retained-index cleanup sent no DELETE. Confirmation sent a single operation-specific request. Unconfirmed swaps offered no cleanup. |
+| AC-020 | Isolated HTTP and core tests exercised invalid JSON, incomplete records, orphaned models, retained valid fields and usable Hub chat. Member choices excluded hidden, unverified, archived and inactive entries. Preferences, sessions, exact credential resolution, usage settlement, revoked grants, permission denial and mixed chat/image capabilities were exercised. |
+| AC-021 | All three image overrides were checked in the UI and API. Invalid stored overrides were skipped in routing and slot status. Tests exercised provider lists for service creation and update, credential changes, concurrent policy saves, manual siblings, retained references, blocked rollback, stale probes, disabled restoration and repeat rollback. The dedicated rerank slot excluded pending and inactive candidates. |
+| AC-022 | Both current and historical whole-object receipts survived skill changes. A stale preview was rejected. An unprovable overlap could not duplicate a connection. Duplicate vendor identifiers were skipped while unrelated candidates imported. Reimport reused the original receipt and encrypted records. |
+
+- `pnpm exec vitest run tests/ai-hub*.test.ts --maxWorkers=1` passed all 141 tests in 19 files on each run. The default fixture uses SQLite 3.53.4. The other runs selected isolated PostgreSQL 17.12 and 18.7 schemas via `DOCA_TEST_POSTGRES`. Browser component tests used jsdom.
+- Repeated `tests/ai-hub-cutover.test.ts` with `TEST_DOCA_CHUNK_MEILI` set to a temporary loopback Meilisearch 1.59.0. All seven cases passed, including live index checks with synthetic vectors. The PostgreSQL and Meilisearch instances were stopped.
+- The additional document suggestion, image, rerank, rerank UI and i18n suites passed 129 tests in five files. The rerank UI test initially targeted the retired management form. It now checks isolated role selection, actual consent and the scoped Hub write.
+- Initial tests also reproduced a disabled primary inference path for a mixed-capability model, an incorrect image fallback indicator and ambiguous vendor selection. The corrected runs include those regressions. Type checking initially identified a widened display policy type. The runtime now validates that enum.
+- `pnpm typecheck` and `pnpm build` passed with the existing Vite chunk-size warning. Logs are local under `artifacts/verification/hub-guards/` (`hub-all.log`, `pg-17.log`, `pg-18.log`, `live-meili.log`, `adjacent-final.log`, `typecheck.log`, `build.log`).
+- `pnpm sdd:check`, `pnpm docs:check`, `git diff --check` and the staged diff check passed. The documentation check covered all eight locales.
+- No schema change, real provider traffic, shared site mutation, browser device run, deployment or release.

@@ -304,6 +304,10 @@ export async function hubModel(
     if (slot === "vision" && !model.vision) invalid();
     if (slot === "image_generation" && !model.imageGeneration) invalid();
     if (slot === "chat" && !model.tools) invalid();
+    // Only the image grant participates in image billing. A multi-purpose
+    // model bound to chat must remain eligible for text inference.
+    if (slot !== "image_generation" && model.imageGeneration)
+      return { ...model, imageGeneration: false, imageProfile: undefined, imageSize: undefined };
     return model;
   }
   const row = await loadEntry(db, id);
@@ -368,6 +372,18 @@ export async function routeModels<T extends AIConfig>(
   const bindings = await hubBindings(db, slots);
   const models = [...config.models],
     vendors = [...config.vendors];
+  const primaryChatId = bindings.chat?.modelId;
+  function attach(model: AIModel, id: string) {
+    models.push({ ...model, id, vendorId: id });
+    vendors.push({
+      id,
+      name: model.alias,
+      provider: model.provider!,
+      baseUrl: model.baseUrl,
+      apiKey: null,
+      enabled: true,
+    });
+  }
   const imageToolModels = { ...(config.imageToolModels ?? {}) };
   for (const slot of slots) {
     const current = bindings[slot];
@@ -383,15 +399,12 @@ export async function routeModels<T extends AIConfig>(
     bindings[slot] = { ...current, modelId: id };
     if (onlyId && onlyId !== id) continue;
     const model = await hubModel(db, catalogId, slot, scoped && !onlyId);
-    models.push({ ...model, id, vendorId: id });
-    vendors.push({
-      id,
-      name: model.alias,
-      provider: model.provider!,
-      baseUrl: model.baseUrl,
-      apiKey: null,
-      enabled: true,
-    });
+    attach(model, id);
+  }
+  if (config.chatMemberSwitchEnabled === true && slots.includes("chat")) {
+    const { selectableChatModels } = await import("./hub-unification.js");
+    for (const candidate of await selectableChatModels(db, primaryChatId, onlyId))
+      attach(candidate, candidate.id);
   }
   // Image operation overrides are policy-owned model IDs rather than slot
   // rows. Resolve them through the same Hub credential and capability checks,
@@ -409,24 +422,19 @@ export async function routeModels<T extends AIConfig>(
         .executeTakeFirst()
     : null;
   if (policy) {
-    for (const [operation, rawId] of [
+    const overrides = [
       ["generate", policy.image_generate_model_id],
       ["reference", policy.image_reference_model_id],
       ["edit", policy.image_edit_model_id],
-    ] as const) {
-      if (!rawId) continue;
+    ] as const;
+    const { activeImageOverrideIds } = await import("./hub-unification.js");
+    const active = await activeImageOverrideIds(db, overrides.map(([, id]) => id));
+    for (const [operation, rawId] of overrides) {
+      if (!rawId || !active.has(rawId)) continue;
       const id = `hub:${rawId}:i:${policy.revision}`;
       if (!models.some((model) => model.id === id)) {
         const model = await hubModel(db, rawId, "image_generation");
-        models.push({ ...model, id, vendorId: id });
-        vendors.push({
-          id,
-          name: model.alias,
-          provider: model.provider!,
-          baseUrl: model.baseUrl,
-          apiKey: null,
-          enabled: true,
-        });
+        attach(model, id);
       }
       imageToolModels[operation] = id;
     }

@@ -27,6 +27,10 @@ import {
   X,
 } from "lucide-react";
 import { Input, InputNumber, Select, Switch } from "antd";
+import {
+  providerPreset,
+  webServiceProviders,
+} from "@core/modules/ai/providers.js";
 import type { MessageKey, MessageValues } from "@doca/i18n";
 import { useI18n } from "@web/shared/i18n.js";
 import { api } from "@web/shared/api.js";
@@ -229,6 +233,8 @@ function safeError(
     ai_hub_probe_failed: "aiHub.probeFailed",
     ai_hub_origin_not_allowed: "aiHub.originPolicy",
     ai_hub_connection_unavailable: "aiHub.connectionUnavailable",
+    ai_hub_model_unavailable: "aiHub.unavailable",
+    ai_hub_index_unconfirmed: "aiHub.blocked",
     ai_hub_reference_exists: "aiHub.referenceExists",
     ai_hub_credential_required_for_endpoint_change:
       "aiHub.credentialEndpointChange",
@@ -302,6 +308,29 @@ function ConfirmDialog({
   );
 }
 
+function connectionDefaults(
+  source: Connection["source"],
+  providerFamily = source === "direct" ? "deepseek" : "compatible",
+  gatewayKind: string | null = null,
+) {
+  const preset = providerPreset(providerFamily);
+  const endpoint = preset.baseUrl ? new URL(preset.baseUrl) : null;
+  return {
+    source,
+    providerFamily,
+    gatewayKind,
+    protocol:
+      preset.protocol === "google"
+        ? "gemini"
+        : preset.protocol === "anthropic"
+          ? "anthropic"
+          : "openai_compatible",
+    origin: endpoint?.origin ?? "",
+    basePath: endpoint && endpoint.pathname !== "/" ? endpoint.pathname : "/v1",
+    credential: "",
+  };
+}
+
 function ConnectionDialog({
   connection,
   close,
@@ -324,48 +353,60 @@ function ConnectionDialog({
           name: connection.name,
           credential: "",
         }
-      : {
-          source: "direct",
-          providerFamily: "deepseek",
-          gatewayKind: null,
-          protocol: "openai_compatible",
-          origin: "https://api.deepseek.com",
-          basePath: "/v1",
-          name: "",
-          credential: "",
-        },
+      : { ...connectionDefaults("direct"), name: "" },
   );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [discoverBusy, setDiscoverBusy] = useState(false),
     [discovered, setDiscovered] = useState<string[]>([]);
   const isEdit = !!connection;
-  const patch = (value: Partial<typeof draft>) =>
-    setDraft((current) => ({ ...current, ...value }));
+  const discovery = useRef<AbortController | null>(null);
+  useEffect(() => () => discovery.current?.abort(), []);
+  const ready =
+    !!draft.credential &&
+    !!draft.origin.trim() &&
+    !!draft.basePath.trim() &&
+    (draft.source === "direct" || !!draft.gatewayKind);
+  function changeTarget(value: Partial<ConnectionDraft>) {
+    // A pending discovery response must never populate another destination.
+    discovery.current?.abort();
+    setDiscoverBusy(false);
+    setDiscovered([]);
+    setError("");
+    setDraft((current) => ({ ...current, credential: "", ...value }));
+  }
   async function discover() {
-    if (draft.source !== "gateway" || !draft.gatewayKind || !draft.credential)
-      return;
+    if (busy || discoverBusy || !ready || !draft.gatewayKind) return;
+    const controller = new AbortController();
+    discovery.current = controller;
     setDiscoverBusy(true);
     setError("");
     try {
       const result = await api<{
         models: { id: string }[];
         truncated: boolean;
-      }>("/admin/ai/hub/discover", "POST", {
-        gateway: draft.gatewayKind,
-        origin: draft.origin,
-        basePath: draft.basePath,
-        apiKey: draft.credential,
-      });
-      setDiscovered(result.models.map((model) => model.id));
+      }>(
+        "/admin/ai/hub/discover",
+        "POST",
+        {
+          gateway: draft.gatewayKind,
+          origin: draft.origin,
+          basePath: draft.basePath,
+          apiKey: draft.credential,
+        },
+        controller.signal,
+      );
+      if (!controller.signal.aborted)
+        setDiscovered(result.models.map((model) => model.id));
     } catch (e) {
-      setError(safeError(t, e));
+      if (!controller.signal.aborted) setError(safeError(t, e));
     } finally {
-      setDiscoverBusy(false);
+      if (!controller.signal.aborted) setDiscoverBusy(false);
     }
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy || !ready) return;
     setBusy(true);
     setError("");
     try {
@@ -402,7 +443,7 @@ function ConnectionDialog({
               {t("aiHub.connectionKind")}
               <Select
                 value={draft.source}
-                onChange={(source) => patch({ source })}
+                onChange={(source) => changeTarget(connectionDefaults(source))}
                 options={[
                   { value: "direct", label: t("aiHub.directProvider") },
                   {
@@ -417,7 +458,15 @@ function ConnectionDialog({
               <Select
                 showSearch
                 value={draft.providerFamily}
-                onChange={(providerFamily) => patch({ providerFamily })}
+                onChange={(providerFamily) =>
+                  changeTarget(
+                    connectionDefaults(
+                      draft.source,
+                      providerFamily,
+                      draft.gatewayKind,
+                    ),
+                  )
+                }
                 options={(draft.source === "direct"
                   ? directProviders
                   : ["compatible"]
@@ -429,7 +478,11 @@ function ConnectionDialog({
                 {t("aiHub.gatewayKind")}
                 <Select
                   value={draft.gatewayKind}
-                  onChange={(gatewayKind) => patch({ gatewayKind })}
+                  onChange={(gatewayKind) =>
+                    changeTarget(
+                      connectionDefaults("gateway", "compatible", gatewayKind),
+                    )
+                  }
                   options={gatewayKinds.map((value) => ({
                     value,
                     label: value,
@@ -441,7 +494,7 @@ function ConnectionDialog({
               {t("aiHub.protocol")}
               <Select
                 value={draft.protocol}
-                onChange={(protocol) => patch({ protocol })}
+                onChange={(protocol) => changeTarget({ protocol })}
                 options={protocols.map((value) => ({
                   value,
                   label: text(t, `aiHub.protocol.${value}`),
@@ -454,7 +507,7 @@ function ConnectionDialog({
                 required
                 maxLength={120}
                 value={draft.name}
-                onChange={(e) => patch({ name: e.target.value })}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               />
             </label>
             <label>
@@ -463,7 +516,7 @@ function ConnectionDialog({
                 required
                 type="url"
                 value={draft.origin}
-                onChange={(e) => patch({ origin: e.target.value })}
+                onChange={(e) => changeTarget({ origin: e.target.value })}
               />
             </label>
             <label>
@@ -471,7 +524,7 @@ function ConnectionDialog({
               <Input
                 required
                 value={draft.basePath}
-                onChange={(e) => patch({ basePath: e.target.value })}
+                onChange={(e) => changeTarget({ basePath: e.target.value })}
               />
             </label>
           </>
@@ -486,7 +539,7 @@ function ConnectionDialog({
                 : t("aiHub.apiKeyPlaceholder")
             }
             value={draft.credential}
-            onChange={(e) => patch({ credential: e.target.value })}
+            onChange={(e) => changeTarget({ credential: e.target.value })}
           />
         </label>
         <p className="subtle">{t("aiHub.secretNote")}</p>
@@ -494,7 +547,7 @@ function ConnectionDialog({
           <div className="ai-hub-discovery">
             <button
               type="button"
-              disabled={discoverBusy || !draft.credential || !draft.gatewayKind}
+              disabled={busy || discoverBusy || !ready}
               onClick={() => void discover()}
             >
               {discoverBusy ? t("common.loading") : t("aiHub.discoverModels")}
@@ -517,11 +570,7 @@ function ConnectionDialog({
           <button type="button" disabled={busy} onClick={close}>
             {t("common.cancel")}
           </button>
-          <button
-            className="primary"
-            disabled={busy || !draft.credential}
-            type="submit"
-          >
+          <button className="primary" disabled={busy || !ready} type="submit">
             {busy ? t("common.loading") : t("common.confirm")}
           </button>
         </footer>
@@ -928,8 +977,17 @@ function ServiceDialog({
   );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const providers: readonly string[] = webServiceProviders[draft.kind];
+  const requiresNewKey =
+    service?.hasCredential &&
+    (draft.provider !== service.provider ||
+      (draft.baseUrl || null) !== service.baseUrl);
+  const canSave =
+    providers.includes(draft.provider) &&
+    (!requiresNewKey || !!draft.credential);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!canSave || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -967,7 +1025,15 @@ function ServiceDialog({
           <Select
             disabled={!!service}
             value={draft.kind}
-            onChange={(kind) => setDraft((current) => ({ ...current, kind }))}
+            onChange={(kind) =>
+              setDraft({
+                ...draft,
+                kind,
+                provider: "",
+                baseUrl: "",
+                credential: "",
+              })
+            }
             options={[
               { value: "web_search", label: t("aiHub.webSearch") },
               { value: "web_fetch", label: t("aiHub.webFetch") },
@@ -976,11 +1042,11 @@ function ServiceDialog({
         </label>
         <label>
           {t("aiHub.serviceProvider")}
-          <Input
-            required
-            value={draft.provider}
-            onChange={(e) =>
-              setDraft((current) => ({ ...current, provider: e.target.value }))
+          <Select
+            value={draft.provider || undefined}
+            options={providers.map((value) => ({ value, label: value }))}
+            onChange={(provider) =>
+              setDraft({ ...draft, provider, baseUrl: "", credential: "" })
             }
           />
         </label>
@@ -990,7 +1056,7 @@ function ServiceDialog({
             type="url"
             value={draft.baseUrl ?? ""}
             onChange={(e) =>
-              setDraft((current) => ({ ...current, baseUrl: e.target.value }))
+              setDraft({ ...draft, baseUrl: e.target.value, credential: "" })
             }
           />
         </label>
@@ -1000,7 +1066,11 @@ function ServiceDialog({
             autoComplete="new-password"
             value={draft.credential}
             placeholder={
-              service?.hasCredential ? t("aiHub.keyRotatePlaceholder") : ""
+              requiresNewKey
+                ? t("aiHub.credentialEndpointChange")
+                : service?.hasCredential
+                  ? t("aiHub.keyRotatePlaceholder")
+                  : ""
             }
             onChange={(e) =>
               setDraft((current) => ({
@@ -1019,11 +1089,7 @@ function ServiceDialog({
           <button type="button" disabled={busy} onClick={close}>
             {t("common.cancel")}
           </button>
-          <button
-            className="primary"
-            disabled={busy || !draft.provider}
-            type="submit"
-          >
+          <button className="primary" disabled={busy || !canSave} type="submit">
             {busy ? t("common.loading") : t("common.confirm")}
           </button>
         </footer>
@@ -1261,25 +1327,46 @@ function RebuildOperations({
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState<string | null>(null);
-  const active = (status: string) =>
-    ["queued", "building", "draining", "cancelling"].includes(status);
+  const [error, setError] = useState("");
+  const [pendingCleanup, setPendingCleanup] = useState<string | null>(null);
+  const canCancel = (status: string) =>
+    ["queued", "building", "draining"].includes(status);
+  const blocked = items.some(
+    (item) =>
+      canCancel(item.status) ||
+      ["cancelling", "swapping", "verifying", "ambiguous"].includes(
+        item.status,
+      ),
+  );
+  const retained = (item: RebuildOperation) =>
+    item.status === "completed" && item.retained && item.swapConfirmed;
+  const target = items.find(
+    (item) => item.operationId === pendingCleanup && retained(item),
+  );
   if (!items.length) return null;
   async function cancel(operationId: string) {
     setBusy(operationId);
+    setError("");
     try {
       await api(rebuildPath(`/${operationId}/cancel`), "POST");
       await refresh();
+    } catch (e) {
+      setError(safeError(t, e));
     } finally {
       setBusy(null);
     }
   }
   async function cleanup(operationId: string) {
+    setPendingCleanup(null);
     setBusy(operationId);
+    setError("");
     try {
       await api(rebuildPath(`/${operationId}/retained`), "DELETE", {
         confirm: true,
       });
       await refresh();
+    } catch (e) {
+      setError(safeError(t, e));
     } finally {
       setBusy(null);
     }
@@ -1291,6 +1378,19 @@ function RebuildOperations({
         title={t("aiHub.rebuilds")}
         help={t("aiHub.rebuildsHelp")}
       />
+      {error && (
+        <div role="alert" className="ai-hub-alert">
+          {error}
+        </div>
+      )}
+      {target && !blocked && (
+        <ConfirmDialog
+          title={t("aiHub.cleanupOldIndex")}
+          message={t("aiHub.cleanupHelp")}
+          confirm={() => void cleanup(target.operationId)}
+          close={() => setPendingCleanup(null)}
+        />
+      )}
       {items.map((item) => (
         <div className="ai-hub-operation" key={item.operationId}>
           <div>
@@ -1305,7 +1405,7 @@ function RebuildOperations({
               </p>
             )}
           </div>
-          {active(item.status) && (
+          {canCancel(item.status) && (
             <button
               disabled={busy === item.operationId}
               onClick={() => void cancel(item.operationId)}
@@ -1313,16 +1413,14 @@ function RebuildOperations({
               {t("common.cancel")}
             </button>
           )}
-          {item.status === "completed" &&
-            item.retained &&
-            item.swapConfirmed && (
-              <button
-                disabled={busy === item.operationId}
-                onClick={() => void cleanup(item.operationId)}
-              >
-                <Trash2 size={14} /> {t("aiHub.cleanupOldIndex")}
-              </button>
-            )}
+          {retained(item) && (
+            <button
+              disabled={!!busy || blocked}
+              onClick={() => setPendingCleanup(item.operationId)}
+            >
+              <Trash2 size={14} /> {t("aiHub.cleanupOldIndex")}
+            </button>
+          )}
         </div>
       ))}
     </section>
@@ -1354,7 +1452,16 @@ function PolicyCard({
     webFetchServiceId: policy?.web_fetch_service_id ?? null,
   }));
   const [busy, setBusy] = useState(false);
+  const imageModels = models.filter((m) =>
+    m.capabilities.includes("image_generation"),
+  );
+  const invalidOverride = [
+    draft.imageGenerateModelId,
+    draft.imageReferenceModelId,
+    draft.imageEditModelId,
+  ].some((id) => id != null && !imageModels.some((model) => model.id === id));
   async function submit() {
+    if (busy || invalidOverride) return;
     setBusy(true);
     try {
       await save({ ...draft, revision: policy?.revision ?? 0 });
@@ -1362,9 +1469,6 @@ function PolicyCard({
       setBusy(false);
     }
   }
-  const imageModels = models.filter((m) =>
-    m.capabilities.includes("image_generation"),
-  );
   return (
     <section className="ai-hub-card">
       <SectionHeading
@@ -1425,12 +1529,18 @@ function PolicyCard({
         />
         {t("aiHub.memoryEnabled")}
       </div>
+      {invalidOverride && (
+        <div role="alert" className="ai-hub-alert">
+          {t("aiHub.invalidImageOverride")}
+        </div>
+      )}
       <div className="ai-hub-subgrid">
         {(["generate", "reference", "edit"] as const).map((operation) => (
           <label key={operation}>
             {text(t, `aiHub.imageOverride.${operation}`)}
             <Select
               allowClear
+              labelRender={({ label }) => label ?? t("aiHub.unavailable")}
               value={
                 operation === "generate"
                   ? (draft.imageGenerateModelId ?? undefined)
@@ -1485,7 +1595,7 @@ function PolicyCard({
       <footer className="ai-hub-card-footer">
         <button
           className="primary"
-          disabled={busy}
+          disabled={busy || invalidOverride}
           onClick={() => void submit()}
         >
           {busy ? t("common.loading") : t("aiHub.saveStrategy")}
@@ -1755,6 +1865,13 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
       </section>
     );
   const hasConnections = data.connections.length > 0;
+  const activeConnectionIds = new Set(
+    data.connections.filter((c) => c.enabled && !c.archivedAt).map((c) => c.id),
+  );
+  const eligibleModels = data.models.filter(
+    (m) =>
+      m.enabled && !m.archivedAt && activeConnectionIds.has(m.connectionId),
+  );
   const hasChatBinding = bindings.some(
     (item) => item.slot === "chat" && (item.modelId || item.legacyModelId),
   );
@@ -2112,7 +2229,7 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
         <PolicyCard
           key={data.policy?.revision ?? 0}
           policy={data.policy}
-          models={data.models}
+          models={eligibleModels}
           services={data.services}
           save={savePolicy}
         />
@@ -2144,7 +2261,7 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
           slot={dialog.value.slot}
           binding={dialog.value.binding}
           addConnection={hasConnections ? undefined : openConnection}
-          models={data.models}
+          models={eligibleModels}
           close={() => setDialog(null)}
           saved={async (queued) => {
             if (queued) setNotice(t("aiHub.rebuildQueued"));

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createCredentialCipher } from "../../shared/credential-cipher.js";
 import { lockSearchSettings, requireNoRebuild } from "./embedding-rebuild.js";
+import { alignSkillImportReceipt, duplicateLegacyIds } from "./legacy-import-identity.js";
 import { routeModels } from "./hub.js";
 import { defaultOfficialSkills } from "./skills.js";
 import { z } from "zod";
@@ -9,7 +10,7 @@ import type { DB } from "../../../../db/src/index.js";
 import { databaseDriver, transact } from "../../../../db/src/transactions.js";
 import { fail } from "../../shared/errors.js";
 import { requireCapability } from "../access/operation-policy.js";
-import { aiProviders, embeddingSource, supportsRerank } from "./providers.js";
+import { aiProviders, embeddingSource, supportsRerank, webServiceProviders } from "./providers.js";
 import { defaultImageProfile, imageProfileForModel, imageOperations, validImageSize, type ImageOperation } from "./image-model-catalog.js";
 
 function emptyToUndefined(value: unknown) {
@@ -211,17 +212,64 @@ export const aiDefaults: AIConfig = {
   officialSkills: defaultOfficialSkills,
   webFetch: { provider: "builtin", apiKey: null },
 };
+// Invalid old settings must not prevent a separately authorized Hub binding
+// from being used. Never repair stored JSON or fill in a model's missing
+// endpoint, limits, vendor ID or credentials.
+async function runtimeLegacyConfig(db: DB, raw: string | undefined, hasPolicy: boolean) {
+  if (raw === undefined) return resolveConfig(aiConfigSchema.parse(aiDefaults));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = null;
+  }
+  const value = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? existingImageDefaults(parsed as Record<string, unknown>)
+    : null;
+  const strict = value && aiConfigSchema.safeParse({ ...aiDefaults, ...value });
+  if (
+    strict?.success &&
+    !duplicateLegacyIds(strict.data.vendors ?? []).size &&
+    !duplicateLegacyIds(strict.data.models).size &&
+    strict.data.models.every((m) => strict.data.vendors?.some((v) => v.id === m.vendorId))
+  )
+    return resolveConfig(strict.data);
+
+  const bound = hasPolicy || await db.selectFrom("ai_hub_slots").select("slot")
+    .where((eb) => eb.or([eb("hub_model_id", "is not", null), eb("model_id", "is not", null)]))
+    .executeTakeFirst();
+  if (!bound) fail(503, "ai_hub_legacy_config_invalid");
+
+  const valid: Record<string, unknown> = { ...aiDefaults };
+  for (const [key, schema] of Object.entries(aiConfigSchema.shape)) {
+    if (key === "vendors" || key === "models" || !Object.hasOwn(value ?? {}, key)) continue;
+    const field = schema.safeParse(value?.[key]);
+    if (field.success) valid[key] = field.data;
+  }
+  // Only a complete and unambiguous vendor/model pair may remain routable.
+  const vendors = validLegacyEntries(value?.vendors, vendorSchema);
+  const models = validLegacyEntries(value?.models, linkedModelSchema)
+    .filter((m) => vendors.some((v) => v.id === m.vendorId));
+  return resolveConfig(aiConfigSchema.parse({ ...valid, vendors, models }));
+}
+
+function validLegacyEntries<T extends { id: string }>(raw: unknown, schema: z.ZodType<T>) {
+  if (!Array.isArray(raw) || raw.length > 50) return [];
+  const duplicates = duplicateLegacyIds(raw);
+  return raw.flatMap((entry) => {
+    const parsed = schema.safeParse(entry);
+    return parsed.success && !duplicates.has(parsed.data.id) ? [parsed.data] : [];
+  });
+}
+
 export async function aiConfig(db: DB) {
   const row = await db
     .selectFrom("account_settings")
     .selectAll()
     .where("id", "=", "ai")
     .executeTakeFirst();
-  const legacy = resolveConfig(aiConfigSchema.parse({
-    ...aiDefaults,
-    ...existingImageDefaults(row ? JSON.parse(row.config) : {}),
-  }));
-  const policy = await (db as any).selectFrom("ai_hub_policies").selectAll().where("id", "=", "system").executeTakeFirst();
+  const policy = await db.selectFrom("ai_hub_policies").selectAll().where("id", "=", "system").executeTakeFirst();
+  const legacy = await runtimeLegacyConfig(db, row?.config, !!policy);
   if (!policy) return { ...legacy, revision: row?.revision ?? 0 };
   const serviceIds = [policy.web_search_service_id, policy.web_fetch_service_id].filter(Boolean);
   const serviceRows = serviceIds.length
@@ -230,7 +278,7 @@ export async function aiConfig(db: DB) {
   const serviceConfig = async (id: string | null, kind: "web_search" | "web_fetch") => {
     if (!id) return undefined;
     const service = serviceRows.find((item: any) => item.id === id);
-    if (!service || !service.enabled || service.archived_at) return undefined;
+    if (!service || service.service_kind !== kind || !service.enabled || service.archived_at) return undefined;
     let apiKey: string | null = null;
     if (service.credential_ref) {
       const credential = await (db as any).selectFrom("ai_hub_credentials").select("sealed").where("id", "=", service.credential_ref).executeTakeFirst();
@@ -240,19 +288,24 @@ export async function aiConfig(db: DB) {
       catch { return undefined; }
       finally { cipher.dispose(); }
     }
-    const providers = kind === "web_search" ? ["tavily", "brave", "searxng"] : ["builtin", "firecrawl", "jina", "tavily"];
-    if (!providers.includes(service.provider)) return undefined;
+    if (!webServiceProviders[kind].some((provider) => provider === service.provider)) return undefined;
     return { provider: service.provider as any, baseUrl: service.base_url ?? undefined, apiKey };
   };
-  const imageToolModels = {
-    ...(legacy.imageToolModels ?? {}),
-    ...(policy.image_generate_model_id ? { generate: policy.image_generate_model_id } : {}),
-    ...(policy.image_reference_model_id ? { reference: policy.image_reference_model_id } : {}),
-    ...(policy.image_edit_model_id ? { edit: policy.image_edit_model_id } : {}),
+  const { activeImageOverrideIds } = await import("./hub-unification.js");
+  const overrides = {
+    generate: policy.image_generate_model_id,
+    reference: policy.image_reference_model_id,
+    edit: policy.image_edit_model_id,
   };
+  const active = await activeImageOverrideIds(db, Object.values(overrides));
+  const imageToolModels = { ...legacy.imageToolModels };
+  for (const operation of imageOperations) {
+    const id = overrides[operation];
+    if (id && active.has(id)) imageToolModels[operation] = id;
+  }
   return {
     ...legacy,
-    display: policy.display_mode ?? legacy.display,
+    display: aiConfigSchema.shape.display.safeParse(policy.display_mode).data ?? legacy.display,
     historyRounds: policy.history_rounds ?? legacy.historyRounds,
     maxSteps: policy.max_steps ?? legacy.maxSteps,
     memoryEnabled: policy.memory_enabled == null ? legacy.memoryEnabled : !!policy.memory_enabled,
@@ -299,6 +352,7 @@ export async function saveOfficialSkills(db: DB, input: unknown, revision: numbe
     const currentRevision = row?.revision ?? 0;
     if (currentRevision !== revision) fail(409, "ai_hub_revision_conflict");
     const config = row ? skillSettings(row.config) : storedAIConfig(aiDefaults);
+    if (row) await alignSkillImportReceipt(tx, config);
     config.officialSkills = parsed.data.skills;
     const nextRevision = currentRevision + 1;
     if (!row) await tx.insertInto("account_settings").values({ id: "ai", config: JSON.stringify(config), revision: nextRevision }).execute();
@@ -314,9 +368,10 @@ export async function saveOfficialSkills(db: DB, input: unknown, revision: numbe
 function existingImageDefaults(input: Record<string, any>) {
   if (!Array.isArray(input.models)) return input;
   return { ...input, models: input.models.map((value: Record<string, any>) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
     const { imageEditApi: _discarded, ...model } = value;
     if (!model.imageGeneration || model.imageProfile) return model;
-    const vendor = input.vendors?.find((item: Record<string, any>) => item.id === model.vendorId);
+    const vendor = Array.isArray(input.vendors) ? input.vendors.find((item) => item?.id === model.vendorId) : undefined;
     const profile = defaultImageProfile(vendor?.provider, model.model);
     return profile ? { ...model, imageProfile: profile.id, imageSize: profile.defaultSize } : model;
   }) };
@@ -574,6 +629,9 @@ export async function availableModels(db: DB, userId: string) {
   const config = await routeModels(db, await aiConfig(db), ["chat", "vision", "image_generation"]);
   const models = config.models.filter(
     (m) =>
+      // A vision or image binding may also advertise tools. It does not
+      // itself grant a member the right to select that model for chat.
+      (!m.id.startsWith("hub:") || m.id === config.bindings.chat?.modelId || m.id.includes(":m:")) &&
       m.enabled &&
       !m.embedding &&
       !m.rerank &&
