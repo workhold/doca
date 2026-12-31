@@ -47,7 +47,12 @@ import {
   requireModel,
   saveAIConfig,
 } from "@core/modules/ai/config.js";
-import { aiPeriods, usageSummary, settleCall } from "@core/modules/ai/usage.js";
+import {
+  aiPeriods,
+  publicModelSnapshot,
+  usageSummary,
+  settleCall,
+} from "@core/modules/ai/usage.js";
 import {
   digest,
   readAIDocument,
@@ -590,7 +595,7 @@ export async function registerAI(
                   };
           return {
             ...call,
-            model_snapshot: snapshot,
+            model_snapshot: publicModelSnapshot(snapshot),
             callKind: snapshot.callKind ?? "chat",
             input_tokens: metrics?.input ?? null,
             output_tokens: metrics?.output ?? null,

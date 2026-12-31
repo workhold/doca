@@ -15,7 +15,11 @@ import {
   type TransmittedToolImage,
 } from "./tool-media.js";
 import { modelPromptImages } from "./model-image.js";
-import { beginCall, settleCall } from "@core/modules/ai/usage.js";
+import {
+  beginCall,
+  settleCall,
+  type AssistantAttributionBase,
+} from "@core/modules/ai/usage.js";
 import {
   MODEL_INPUT_BYTE_FACTOR,
   fitPromptToModelInput,
@@ -86,6 +90,7 @@ export async function meteredModel(
     frames: TransmittedToolImage[],
   ) => { complete(): void; abort(): void },
   normalizePromptImages: (prompt: any[]) => Promise<any[]> = modelPromptImages,
+  assistantAttribution?: AssistantAttributionBase,
 ) {
   const { model } = await requireInferenceModel(db, userId, modelId);
   const base = createAIModel(model, fetcher);
@@ -182,6 +187,9 @@ export async function meteredModel(
           jobId,
           inputUpper,
           maxOutput,
+          undefined,
+          undefined,
+          assistantAttribution,
         );
         let observation:
           ReturnType<NonNullable<typeof preparedPrompt>> | undefined;

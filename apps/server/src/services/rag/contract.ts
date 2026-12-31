@@ -1,4 +1,5 @@
 import type { Actor } from "@core/modules/identity/passwords.js";
+import type { AssistantAttributionBase } from "@core/modules/ai/usage.js";
 import { z } from "zod";
 
 export const maxRagChars = 24_000;
@@ -56,6 +57,7 @@ export interface RagService {
     execution?: {
       beforeSharing: (items: RagChunk[]) => Promise<void>;
       jobId?: string;
+      attribution?: AssistantAttributionBase;
     },
   ): Promise<{ items: RagChunk[] }>;
   resolve(actor: Actor, ref: RagReference, scope?: RagScope): Promise<RagChunk>;
@@ -74,5 +76,6 @@ export interface QueryableRagService extends RagService {
     actor: Actor,
     question: RagQuestion,
     signal: AbortSignal,
+    attribution?: AssistantAttributionBase,
   ): AsyncIterable<AnswerEvent>;
 }

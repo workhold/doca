@@ -1,8 +1,8 @@
 # PR B source review
 
-[Specification](spec.md) · [Plan](plan.md) · [Pending compatibility decisions](data-model.md)
+[Specification](spec.md) · [Plan](plan.md) · [Approved compatibility decisions](data-model.md)
 
-Rechecked against Doca `83b441222a69ea5aa1dc3d51375f0608245edb37` (#351) on 2026-12-31. The previous review at `ce7ec0fc` predates the unified AI Hub. The proposed external adapter has no production registration.
+Rechecked against Doca `83b441222a69ea5aa1dc3d51375f0608245edb37` (#351) on 2026-12-31. The previous review at `ce7ec0fc` predates the unified AI Hub. The isolated external adapter is now implemented locally and still has no production registration.
 
 ## Implemented boundaries and gaps
 

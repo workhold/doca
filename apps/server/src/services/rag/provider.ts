@@ -6,6 +6,7 @@ import { fail } from "@core/shared/errors.js";
 import { chunkSearchSource, type ChunkMatch } from "../search/chunk-source.js";
 import type { SearchQueryContext } from "../search/sources.js";
 import type { RagInput, RagReference, RagScope } from "./contract.js";
+import type { AssistantAttributionBase } from "@core/modules/ai/usage.js";
 
 type Kind = RagReference["sourceKind"];
 export type Candidate = ChunkMatch & { id: string; kind: Kind; score: number };
@@ -16,6 +17,7 @@ export interface RagProvider {
     input: RagInput,
     scope?: RagScope,
     signal?: AbortSignal,
+    execution?: { attribution?: AssistantAttributionBase },
   ): Promise<{
     hits: Candidate[];
     checkCurrent(): Promise<void>;
@@ -33,6 +35,7 @@ type SearchRuntime = {
     query: string,
     actor: Actor,
     signal?: AbortSignal,
+    attribution?: AssistantAttributionBase,
   ): Promise<number[] | undefined>;
 };
 
@@ -48,6 +51,7 @@ export class MeilisearchRagProvider implements RagProvider {
     input: RagInput,
     scope?: RagScope,
     signal?: AbortSignal,
+    execution?: { attribution?: AssistantAttributionBase },
   ) {
     signal?.throwIfAborted();
     const runtime = this.runtime;
@@ -73,11 +77,20 @@ export class MeilisearchRagProvider implements RagProvider {
     const vector =
       input.mode === "keyword"
         ? undefined
-        : await runtime.queryVector(query, actor, signal).catch((error) => {
-            signal?.throwIfAborted();
-            if (input.mode === "ai") throw error;
-            return undefined;
-          });
+        : await runtime
+            .queryVector(
+              query,
+              actor,
+              signal,
+              execution?.attribution
+                ? { ...execution.attribution, slot: "embedding" }
+                : undefined,
+            )
+            .catch((error) => {
+              signal?.throwIfAborted();
+              if (input.mode === "ai") throw error;
+              return undefined;
+            });
     if (!vector && input.mode === "ai") unavailable();
 
     // Keep several candidates per final slot so repeated chunks from one

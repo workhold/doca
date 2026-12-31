@@ -10,15 +10,15 @@ PR A tasks are historical implementation records. The active design ends at T017
 - [x] T002 Reproduce ordinary and browser lifecycle, approval, delivery, memory, usage and MCP baselines. AC-001.
 - [x] T003–T011 Implement and verify the Doca-owned Mastra registry and host lifecycle. AC-001.
 
-## PR B · ExternalAssistantRuntime (design under review)
+## PR B · ExternalAssistantRuntime (T012–T016 implemented locally; T017 pending)
 
-Review [B1–B5](data-model.md#pr-b-review) first. Record the owner's decisions, including any amendments, before implementing the affected contracts. Approval of the design does not authorize sending documents to an endpoint.
+B1–B5 were approved before implementation. The implementation remains isolated and does not authorize sending documents to an endpoint. T017 still requires separate real-environment approval and evidence.
 
-- [ ] T012 Implement the signed external manifest validator and non-disclosing readiness checks in isolation. Keep the v2 shape check, plugin SDK and production registration unchanged. AC-001, AC-002, AC-004, AC-013.
-- [ ] T013 Implement turn v1 framing, byte and event limits, host continuations and terminal-state checks. Reject malformed, duplicate and late events before effects. AC-006, AC-007, AC-013.
-- [ ] T014 Implement the isolated host adapter, explicit endpoint admission and host-mediated chat. Reject credential forwarding, checkpoint resume, silent failover and replay. AC-002, AC-004, AC-007, AC-013.
-- [ ] T015 Expose only `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read` under one host policy. Recheck source identity, access and citations before disclosure and delivery. AC-005, AC-007, AC-012.
-- [ ] T016 Test the controlled endpoint, cancellation, revocation, billing, indirect retrieval, retry deduplication, old snapshots and unchanged caller contracts on SQLite and PostgreSQL 17/18. AC-001, AC-005, AC-006, AC-007, AC-008, AC-013.
+- [x] T012 Implement the signed external manifest validator and non-disclosing readiness checks in isolation. Keep the v2 shape check, plugin SDK and production registration unchanged. AC-001, AC-002, AC-004, AC-013.
+- [x] T013 Implement turn v1 framing, byte and event limits, host continuations and terminal-state checks. Reject malformed, duplicate and late events before effects. AC-006, AC-007, AC-013.
+- [x] T014 Implement the isolated host adapter, explicit endpoint admission and host-mediated chat. Reject credential forwarding, checkpoint resume, silent failover and replay. AC-002, AC-004, AC-007, AC-013.
+- [x] T015 Expose only `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read` under one host policy. Recheck source identity, access and citations before disclosure and delivery. AC-005, AC-007, AC-012.
+- [x] T016 Test the controlled endpoint, cancellation, revocation, billing, indirect retrieval, retry deduplication, old snapshots and unchanged caller contracts on SQLite and PostgreSQL 17/18. AC-001, AC-005, AC-006, AC-007, AC-008, AC-013.
 - [ ] T017 Verify an approved independent reference process with a real host-metered model. Record sanitized evidence, contract updates, known limits and teardown. Simulations alone leave this open. AC-004, AC-005, AC-006, AC-007, AC-008, AC-013, AC-014.
 
 ## After PR B · Mastra first

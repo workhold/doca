@@ -7,7 +7,7 @@
 
 PR A is the implemented Mastra lifecycle. PR B ends at T017. The next work after acceptance is Mastra reliability, beginning with [#345](https://github.com/workhold/doca/issues/345) and [#284](https://github.com/workhold/doca/issues/284). PR C is parked. This revision changes the design only.
 
-This is a `full` change because host authorization, external disclosure, runtime contracts and persisted usage facts are involved. The [five decisions](data-model.md#pr-b-review) must be confirmed before implementing them. Doca owns routing, authority, usage, tools and delivery. The independently running reference process owns its orchestration. No editor behavior or editor package changes are involved.
+This is a `full` change because host authorization, external disclosure, runtime contracts and persisted usage facts are involved. The [five decisions](data-model.md#pr-b-review) were approved for this isolated implementation. Doca owns routing, authority, usage, tools and delivery. The independently running reference process owns its orchestration. No editor behavior or editor package changes are involved.
 
 ```text
 Ordinary chat    -> existing host scheduler -> Mastra

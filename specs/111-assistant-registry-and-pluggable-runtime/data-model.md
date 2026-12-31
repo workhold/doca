@@ -4,7 +4,7 @@
 
 ## PR B review
 
-**Awaiting explicit decisions B1–B5.** Applies to the Doca 0.3.39 source tree at `83b44122`, private runtime contract `2` and plugin SDK source `0.2.0`. The current [runtime contract](../../docs/ai-runtime-contract.md) remains authoritative. These proposals do not activate an endpoint or authorize data transfer.
+**B1–B5 approved for the isolated PR B implementation.** Applies to the Doca 0.3.39 source tree at `83b44122`, private runtime contract `2` and plugin SDK source `0.2.0`. The current [runtime contract](../../docs/ai-runtime-contract.md) remains authoritative. These proposals do not activate an endpoint or authorize data transfer.
 
 | Decision | Recommended behavior | Existing contract and recovery |
 | --- | --- | --- |

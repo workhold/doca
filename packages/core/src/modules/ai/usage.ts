@@ -32,6 +32,65 @@ type ProviderUsage = {
   images?: number;
   raw?: unknown;
 };
+export type AssistantAttributionSlot =
+  "chat" | "embedding" | "rerank" | "vision" | "search_summary";
+export type AssistantAttributionBase = {
+  version: 1;
+  assistantId: string;
+  assistantVersion: string;
+  slot: AssistantAttributionSlot;
+  turnAttemptId: string;
+};
+type AssistantAttribution = AssistantAttributionBase & {
+  providerAttemptId: string;
+};
+const attributionSlots = new Set<AssistantAttributionSlot>([
+  "chat",
+  "embedding",
+  "rerank",
+  "vision",
+  "search_summary",
+]);
+function validAttribution(value: AssistantAttributionBase) {
+  return (
+    !!value &&
+    value.version === 1 &&
+    typeof value.assistantId === "string" &&
+    value.assistantId.length > 0 &&
+    value.assistantId.length <= 128 &&
+    typeof value.assistantVersion === "string" &&
+    value.assistantVersion.length > 0 &&
+    value.assistantVersion.length <= 64 &&
+    attributionSlots.has(value.slot) &&
+    typeof value.turnAttemptId === "string" &&
+    value.turnAttemptId.length > 0 &&
+    value.turnAttemptId.length <= 128
+  );
+}
+export function providerAttemptAttribution(
+  base: AssistantAttributionBase,
+): AssistantAttribution {
+  if (!validAttribution(base)) throw new Error("invalid assistant attribution");
+  return { ...base, providerAttemptId: randomUUID() };
+}
+export function publicModelSnapshot(snapshot: Record<string, unknown>) {
+  const allowed = [
+    "id",
+    "model",
+    "provider",
+    "displayName",
+    "callKind",
+    "usageRates",
+    "inputRate",
+    "outputRate",
+    "imageRate",
+  ] as const;
+  return Object.fromEntries(
+    allowed
+      .filter((key) => Object.prototype.hasOwnProperty.call(snapshot, key))
+      .map((key) => [key, snapshot[key]]),
+  );
+}
 type UsageRates = ReturnType<typeof modelUsageRates>;
 const precise = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
 function ratedUsage(
@@ -79,6 +138,7 @@ export async function beginCall(
   outputUpper: number,
   imageCount?: number,
   imageSize?: string,
+  attribution?: AssistantAttributionBase,
 ) {
   return reserveCall(
     db,
@@ -89,6 +149,8 @@ export async function beginCall(
     outputUpper,
     imageCount,
     imageSize,
+    undefined,
+    attribution,
   );
 }
 
@@ -108,6 +170,7 @@ export function beginEmbeddingCall(
   modelId: string,
   active: ActiveEmbedding,
   inputUpper: number,
+  attribution?: AssistantAttributionBase,
 ) {
   return reserveCall(
     db,
@@ -119,6 +182,7 @@ export function beginEmbeddingCall(
     undefined,
     undefined,
     { kind: "embedding", active },
+    attribution,
   );
 }
 
@@ -176,6 +240,7 @@ export function beginCandidateEmbeddingCall(
   lease: CandidateLease,
   modelId: string,
   inputUpper: number,
+  attribution?: AssistantAttributionBase,
 ) {
   return reserveCall(
     db,
@@ -187,6 +252,7 @@ export function beginCandidateEmbeddingCall(
     undefined,
     undefined,
     { kind: "embedding", lease },
+    attribution,
   );
 }
 
@@ -198,6 +264,7 @@ export function beginRerankCall(
   purpose: RerankPurpose,
   inputUpper: number,
   jobId?: string,
+  attribution?: AssistantAttributionBase,
 ) {
   return reserveCall(
     db,
@@ -212,6 +279,7 @@ export function beginRerankCall(
       kind: "rerank",
       purpose,
     },
+    attribution,
   );
 }
 
@@ -299,6 +367,7 @@ async function reserveCall(
   imageCount?: number,
   imageSize?: string,
   search?: EmbeddingAttempt | { kind: "rerank"; purpose: RerankPurpose },
+  attribution?: AssistantAttributionBase,
 ) {
   const id = randomUUID();
   return transact(db, async (tx) => {
@@ -355,6 +424,9 @@ async function reserveCall(
           displayName: displayModel(config, model),
           callKind,
           usageRates: rates,
+          ...(attribution
+            ? { assistantAttribution: providerAttemptAttribution(attribution) }
+            : {}),
         }),
         periods: JSON.stringify(aiPeriods("UTC")),
         state: "reserved",

@@ -21,6 +21,7 @@ import {
   candidateEmbeddingModel,
   settleCall,
 } from "@core/modules/ai/usage.js";
+import type { AssistantAttributionBase } from "@core/modules/ai/usage.js";
 import { activeActor } from "@core/modules/access/queries.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { fail } from "@core/shared/errors.js";
@@ -123,6 +124,7 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
     texts: string[],
     userId: string | null,
     signal?: AbortSignal,
+    attribution?: AssistantAttributionBase,
   ) {
     signal?.throwIfAborted();
     const inputUpper = texts.reduce(
@@ -136,6 +138,7 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
             selected.lease,
             selected.model.id,
             inputUpper,
+            attribution,
           )
         : await beginEmbeddingCall(
             db,
@@ -143,6 +146,7 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
             selected.model.id,
             selected,
             inputUpper,
+            attribution,
           );
     let usage: {
       input: number;
@@ -236,6 +240,7 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
     query: string,
     actor: Actor,
     signal?: AbortSignal,
+    attribution?: AssistantAttributionBase,
   ) {
     signal?.throwIfAborted();
     await activeActor(db, actor);
@@ -262,7 +267,13 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
       if (pending.size >= maxQueries)
         fail(503, "向量服务繁忙", { code: "search_embedding_unavailable" });
       const controller = new AbortController();
-      const loading = request(selected, [query], actor.id, controller.signal)
+      const loading = request(
+        selected,
+        [query],
+        actor.id,
+        controller.signal,
+        attribution,
+      )
         .then(async ([vector]) => {
           // A live query can overlap the remote swap. Never cache or return
           // its vector once the read gate closes or the identity changes.

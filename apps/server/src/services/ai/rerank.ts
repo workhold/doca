@@ -1,6 +1,7 @@
 import { gatewayTransport } from "@core/modules/ai/gateway.js";
 import type { AIModel } from "@core/modules/ai/config.js";
 import { beginRerankCall, settleCall } from "@core/modules/ai/usage.js";
+import type { AssistantAttributionBase } from "@core/modules/ai/usage.js";
 import type { DB } from "@db/index.js";
 import { supportsRerank } from "@core/modules/ai/providers.js";
 import { fail } from "@core/shared/errors.js";
@@ -14,6 +15,7 @@ type Request = {
   query: string;
   documents: readonly string[];
   signal?: AbortSignal;
+  attribution?: AssistantAttributionBase;
 };
 
 type Ranking = {
@@ -60,6 +62,7 @@ export async function rerankPassages(
       purpose,
       bytes,
       input.jobId,
+      input.attribution,
     );
   } catch {
     signal?.throwIfAborted();

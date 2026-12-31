@@ -3,7 +3,7 @@
 **Level**: full
 **Status**: accepted
 **Created**: 2026-12-27
-**Decision**: PR A established the Mastra lifecycle and private registry. The next deliverable ends at PR B, an isolated `ExternalAssistantRuntime` reference integration. The product direction is accepted. The five [PR B compatibility decisions](data-model.md#pr-b-review) are pending. PR C is deferred. The hosted local Codex proposal stays retired.
+**Decision**: PR A established the Mastra lifecycle and private registry. PR B implements an isolated `ExternalAssistantRuntime` reference integration. B1–B5 were explicitly approved for this isolated implementation. PR C is deferred. The hosted local Codex proposal stays retired.
 
 ## Scope
 
@@ -74,7 +74,7 @@ No editor package is involved. No new public SDK export is claimed in this revis
 
 ## Compatibility decision
 
-**PR B pending** — Review [B1–B5](data-model.md#pr-b-review) before implementation. The only proposed persistent change in B is optional attribution in new external calls' existing usage snapshots. No DDL, production registration, new token service or historical conversion is proposed.
+**PR B implemented locally** — B1–B5 are approved and implemented without DDL, production registration, a new token service or historical conversion. `assistantAttribution` is optional and appears only in newly admitted external provider-attempt snapshots. Public responses and integration events continue to omit it. T017 real-environment acceptance remains pending.
 
 **PR C deferred** — T018 retains a separate decision for package archives, administrator selection, session and job bindings, checkpoint recovery, credential references and mixed workers. Neither PR A nor SDD 114 grants that approval.
 
