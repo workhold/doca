@@ -1011,6 +1011,7 @@ export function AIChat({
     [messageQuote, setMessageQuote] = useState<string | null>(null),
     [reasoningOpen, setReasoningOpen] = useState(false),
     [picking, setPicking] = useState(false),
+    [composerMenuOpen, setComposerMenuOpen] = useState(false),
     [webSearch, setWebSearch] = useState(true),
     [skipApprovals, setSkipApprovals] = useState({
       create: false,
@@ -1411,6 +1412,22 @@ export function AIChat({
   };
   const selectedModel = options?.models.find((item) => item.id === model);
   const reasoningProfile = selectedModel?.reasoning ?? null;
+  const chooseModel = (value: string) => {
+    setModel(value);
+    const profile = options?.models.find(
+      (item) => item.id === value,
+    )?.reasoning;
+    setReasoningLevel(
+      (profile?.levels[
+        Math.min(1, Math.max(0, (profile?.levels.length ?? 0) - 1))
+      ] as AssistantReasoningLevel) ?? "medium",
+    );
+    void runtime.writeModel(value).catch(() => undefined);
+    if (ai.sessionId && runtime.workspaceActions)
+      void action(() =>
+        api(`/ai/sessions/${ai.sessionId}`, "PATCH", { modelId: value }),
+      );
+  };
   useEffect(() => {
     if (!selectedModel || reasoningModelRef.current === selectedModel.id)
       return;
@@ -3848,6 +3865,7 @@ export function AIChat({
             items={full ? welcomeItems.slice(0, 4) : welcomeItems}
             vertical={!full}
             large={full}
+            showPrompts={!full}
             onSelect={(item) => {
               const selectedSkill = availableSkills.find(
                 (skill) => item.key === `skill:${skill.id}`,
@@ -4097,8 +4115,13 @@ export function AIChat({
             >
               <MoreHorizontal size={17} />
             </button>
-            <button title={t("chat.newSession")} onClick={newSession}>
+            <button
+              className="ai-v2-new-session"
+              title={t("chat.newSession")}
+              onClick={newSession}
+            >
               <Plus size={18} />
+              {full && <span>{t("chat.newSession")}</span>}
             </button>
             {!full && (
               <AIQuestionNav
@@ -4349,7 +4372,7 @@ export function AIChat({
                 )}
                 <AIMessageSelection
                   labels={{
-                    quote: t("chat.reference"),
+                    quote: t("chat.quoteFollowup"),
                     copy: t("chat.copyAnswer"),
                   }}
                   onQuote={(text) => {
@@ -4735,129 +4758,140 @@ export function AIChat({
                   footer={(_, { components: { SendButton } }) => (
                     <div className="ai-composer-tools">
                       {runtime.workspaceActions && (
-                        <Button
-                          type="text"
-                          onClick={() => setFileSourceOpen(true)}
-                          className="ai-upload-trigger"
-                          disabled={busy}
-                          title={t("chat.upload")}
-                          aria-label={t("chat.upload")}
-                        >
-                          <Plus size={20} />
-                        </Button>
-                      )}
-
-                      {runtime.workspaceActions && SearchPanel && (
                         <Popover
                           trigger="click"
                           placement="topLeft"
-                          open={picking}
-                          onOpenChange={setPicking}
-                          destroyOnHidden
-                          styles={{
-                            container: {
-                              padding: 8,
-                              borderRadius: 12,
-                              border: "1px solid #e7e5ed",
-                              boxShadow: "0 8px 32px #201b3020",
-                            },
-                          }}
+                          open={composerMenuOpen}
+                          onOpenChange={setComposerMenuOpen}
                           content={
-                            <SearchPanel
-                              compact
-                              select={(r) => {
-                                setPicking(false);
-                                // Preserve the insertion point while the search input has focus.
-                                const range = composerSelection.current;
-                                senderRef.current?.focus();
-                                if (
-                                  range &&
-                                  composerRef.current?.contains(
-                                    range.startContainer,
-                                  )
-                                ) {
-                                  const selection = window.getSelection();
-                                  selection?.removeAllRanges();
-                                  selection?.addRange(range);
-                                }
-                                insertReference({
-                                  resourceId: r.id,
-                                  label: r.title,
-                                  format: r.format,
-                                });
-                              }}
-                            />
-                          }
-                        >
-                          <Button
-                            type="text"
-                            title={t("chat.reference")}
-                            aria-label={t("chat.reference")}
-                          >
-                            <AtSign size={17} />
-                          </Button>
-                        </Popover>
-                      )}
-                      <Button
-                        type={webSearch ? "primary" : "text"}
-                        size="small"
-                        disabled={!options?.webSearchAvailable}
-                        aria-label={t("chat.webSearch")}
-                        aria-pressed={webSearch}
-                        title={
-                          options?.webSearchAvailable
-                            ? t("chat.webHelp")
-                            : t("chat.webUnavailable")
-                        }
-                        onClick={() => setWebSearch((value) => !value)}
-                      >
-                        <Globe size={16} />
-                        {full && t("chat.web")}
-                      </Button>
-                      {runtime.workspaceActions && (
-                        <Popover
-                          trigger="click"
-                          placement="topLeft"
-                          content={
-                            <div className="ai-skip-approvals">
-                              <small>{t("chat.approvalHelp")}</small>
-                              {(
-                                [
-                                  ["create", t("chat.createActions")],
-                                  ["delete", t("chat.deleteActions")],
-                                  ["modify", t("chat.updateActions")],
-                                ] as const
-                              ).map(([key, label]) => (
-                                <Checkbox
-                                  key={key}
-                                  checked={skipApprovals[key]}
-                                  onChange={(e) =>
-                                    setSkipApprovals((value) => ({
-                                      ...value,
-                                      [key]: e.target.checked,
-                                    }))
+                            <div className="ai-v2-tool-menu" role="menu">
+                              <Button
+                                type="text"
+                                role="menuitem"
+                                className="ai-v2-tool-menu-item"
+                                disabled={busy}
+                                onClick={() => {
+                                  setComposerMenuOpen(false);
+                                  setFileSourceOpen(true);
+                                }}
+                              >
+                                <Plus size={16} />
+                                {t("chat.upload")}
+                              </Button>
+                              {SearchPanel && (
+                                <Popover
+                                  trigger="click"
+                                  placement="rightTop"
+                                  open={picking}
+                                  onOpenChange={setPicking}
+                                  destroyOnHidden
+                                  content={
+                                    <SearchPanel
+                                      compact
+                                      select={(r) => {
+                                        setPicking(false);
+                                        setComposerMenuOpen(false);
+                                        // Preserve the insertion point while the search input has focus.
+                                        const range = composerSelection.current;
+                                        senderRef.current?.focus();
+                                        if (
+                                          range &&
+                                          composerRef.current?.contains(
+                                            range.startContainer,
+                                          )
+                                        ) {
+                                          const selection =
+                                            window.getSelection();
+                                          selection?.removeAllRanges();
+                                          selection?.addRange(range);
+                                        }
+                                        insertReference({
+                                          resourceId: r.id,
+                                          label: r.title,
+                                          format: r.format,
+                                        });
+                                      }}
+                                    />
                                   }
                                 >
-                                  {label}
-                                </Checkbox>
-                              ))}
+                                  <Button
+                                    type="text"
+                                    role="menuitem"
+                                    className="ai-v2-tool-menu-item"
+                                  >
+                                    <AtSign size={16} />
+                                    {t("chat.reference")}
+                                  </Button>
+                                </Popover>
+                              )}
+                              <Button
+                                type={webSearch ? "primary" : "text"}
+                                role="menuitem"
+                                className="ai-v2-tool-menu-item"
+                                disabled={!options?.webSearchAvailable}
+                                aria-pressed={webSearch}
+                                title={
+                                  options?.webSearchAvailable
+                                    ? t("chat.webHelp")
+                                    : t("chat.webUnavailable")
+                                }
+                                onClick={() => {
+                                  setWebSearch((value) => !value);
+                                  setComposerMenuOpen(false);
+                                }}
+                              >
+                                <Globe size={16} />
+                                {t("chat.webSearch")}
+                              </Button>
+                              <Popover
+                                trigger="click"
+                                placement="rightTop"
+                                content={
+                                  <div className="ai-skip-approvals">
+                                    <small>{t("chat.approvalHelp")}</small>
+                                    {(
+                                      [
+                                        ["create", t("chat.createActions")],
+                                        ["delete", t("chat.deleteActions")],
+                                        ["modify", t("chat.updateActions")],
+                                      ] as const
+                                    ).map(([key, label]) => (
+                                      <Checkbox
+                                        key={key}
+                                        checked={skipApprovals[key]}
+                                        onChange={(e) =>
+                                          setSkipApprovals((value) => ({
+                                            ...value,
+                                            [key]: e.target.checked,
+                                          }))
+                                        }
+                                      >
+                                        {label}
+                                      </Checkbox>
+                                    ))}
+                                  </div>
+                                }
+                              >
+                                <Button
+                                  type="text"
+                                  role="menuitem"
+                                  className="ai-v2-tool-menu-item"
+                                  title={t("chat.skipApprovalHelp")}
+                                >
+                                  <ShieldCheck size={16} />
+                                  {t("chat.approvals")}
+                                </Button>
+                              </Popover>
                             </div>
                           }
                         >
                           <Button
-                            type={
-                              skipApprovals.create ||
-                              skipApprovals.delete ||
-                              skipApprovals.modify
-                                ? "primary"
-                                : "text"
-                            }
-                            size="small"
-                            title={t("chat.skipApprovalHelp")}
-                            aria-label={t("chat.skipApproval")}
+                            type="text"
+                            className="ai-v2-tool-menu-trigger"
+                            title={t("chat.upload")}
+                            aria-label={t("chat.upload")}
                           >
-                            <ShieldCheck size={16} />
-                            {full && t("chat.approvals")}
+                            <Plus size={20} />
                           </Button>
                         </Popover>
                       )}
@@ -4875,6 +4909,15 @@ export function AIChat({
                               modelName={selectedModel?.name ?? model}
                               value={reasoningLevel}
                               onChange={setReasoningLevel}
+                              models={(options?.models ?? [])
+                                .filter((item) => !!item.reasoning)
+                                .map((item) => ({
+                                  id: item.id,
+                                  name: item.name,
+                                  protocol: item.reasoning?.kind,
+                                }))}
+                              onModelChange={chooseModel}
+                              active={reasoningOpen}
                               labels={{ title: t("chat.reasoning") }}
                             />
                           }
@@ -4906,27 +4949,7 @@ export function AIChat({
                             : undefined
                         }
                         placeholder={t("chat.noModel")}
-                        onChange={(value) => {
-                          setModel(value);
-                          const profile = options?.models.find(
-                            (item) => item.id === value,
-                          )?.reasoning;
-                          setReasoningLevel(
-                            (profile?.levels[
-                              Math.min(
-                                1,
-                                Math.max(0, (profile?.levels.length ?? 0) - 1),
-                              )
-                            ] as AssistantReasoningLevel) ?? "medium",
-                          );
-                          void runtime.writeModel(value).catch(() => undefined);
-                          if (ai.sessionId && runtime.workspaceActions)
-                            void action(() =>
-                              api(`/ai/sessions/${ai.sessionId}`, "PATCH", {
-                                modelId: value,
-                              }),
-                            );
-                        }}
+                        onChange={chooseModel}
                         options={options?.models.map((m) => ({
                           value: m.id,
                           label: m.name,
@@ -4978,6 +5001,51 @@ export function AIChat({
                     full ? t("chat.placeholder") : t("chat.documentPlaceholder")
                   }
                 />
+                {full && showEmptyStage && (
+                  <div
+                    className="ai-v2-skill-pills"
+                    aria-label={t("chat.personalSkills")}
+                  >
+                    {(availableSkills.length
+                      ? availableSkills.slice(0, 4).map((skill) => ({
+                          key: `skill:${skill.id}`,
+                          label: skill.name,
+                          description: skill.description ?? "",
+                          skillId: skill.id,
+                        }))
+                      : suggestions.slice(0, 4).map((item) => ({
+                          key: item.key,
+                          label: item.label,
+                          description: item.description,
+                          skillId: undefined,
+                        }))
+                    ).map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className="ai-v2-skill-pill"
+                        onClick={() => {
+                          if (item.skillId) {
+                            setSkillIds((current) =>
+                              current.includes(item.skillId!)
+                                ? current
+                                : [...current, item.skillId!],
+                            );
+                            setHasDraft(true);
+                          } else {
+                            replaceComposerText(item.description);
+                            setHasDraft(!!item.description.trim());
+                          }
+                          senderRef.current?.focus();
+                        }}
+                        title={item.description}
+                      >
+                        <WandSparkles size={14} aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {!!personalSkills.length && (
                   <details>
                     <summary>{t("chat.personalSkills")}</summary>

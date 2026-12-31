@@ -2189,6 +2189,7 @@ export const zh = {
   "chat.dropHelp": "松开后加入文件；文件夹会导入到我的文件，并作为本次操作对象",
   "chat.upload": "上传文件或图片",
   "chat.reference": "引用知识库或文档",
+  "chat.quoteFollowup": "引用追问",
   "chat.webSearch": "联网搜索",
   "chat.webHelp": "允许本轮检索互联网公开资料",
   "chat.webUnavailable": "管理员尚未配置联网搜索",

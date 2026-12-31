@@ -2371,6 +2371,7 @@ export const en = {
     "Drop to attach files. Folders will be imported into My folders and included in this task.",
   "chat.upload": "Upload files or images",
   "chat.reference": "Reference libraries or documents",
+  "chat.quoteFollowup": "Quote follow-up",
   "chat.webSearch": "Web search",
   "chat.webHelp": "Allow searching public web sources for this turn",
   "chat.webUnavailable":

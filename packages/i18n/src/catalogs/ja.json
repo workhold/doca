@@ -2183,6 +2183,7 @@
   "chat.dropHelp": "ファイルを添付するためにダウンロードします。フォルダは「My folders」にインポートされ、このタスクに含まれます。",
   "chat.upload": "ファイルや画像をアップロードする",
   "chat.reference": "参照ライブラリや文書",
+  "chat.quoteFollowup": "引用して質問",
   "chat.webSearch": "ウェブ検索",
   "chat.webHelp": "この度、公共のウェブソースを検索することを許可します。",
   "chat.webUnavailable": "ウェブ検索は管理者によって設定されていません",

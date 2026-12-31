@@ -2183,6 +2183,7 @@
   "chat.dropHelp": "鬆開後加入檔案；資料夾會匯入到我的檔案，並作為本次操作物件",
   "chat.upload": "上傳檔案或圖片",
   "chat.reference": "引用知識庫或文件",
+  "chat.quoteFollowup": "引用追問",
   "chat.webSearch": "聯網搜尋",
   "chat.webHelp": "允許本輪檢索網際網路公開資料",
   "chat.webUnavailable": "管理員尚未配置聯網搜尋",

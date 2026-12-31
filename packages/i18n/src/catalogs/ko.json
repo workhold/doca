@@ -2183,6 +2183,7 @@
   "chat.dropHelp": "파일을 첨부하기 위해 떨어뜨리세요. 폴더는 ‘내 폴더’에 가져와서 이 작업에 포함됩니다.",
   "chat.upload": "파일이나 이미지를 업로드하세요.",
   "chat.reference": "참고 라이브러리 또는 문서",
+  "chat.quoteFollowup": "인용해 후속 질문",
   "chat.webSearch": "웹 검색",
   "chat.webHelp": "이번에는 공개 웹 자료를 검색할 수 있도록 허용합니다.",
   "chat.webUnavailable": "웹 검색은 관리자에 의해 설정되지 않았습니다.",

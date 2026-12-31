@@ -2,7 +2,9 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 import { Search, Trash2, X } from "lucide-react";
@@ -283,6 +285,12 @@ export type AssistantReasoningOption = {
   description?: string;
 };
 
+export type AssistantReasoningModelOption = {
+  id: string;
+  name: string;
+  protocol?: AssistantReasoningProtocol;
+};
+
 export function reasoningOptionsForProtocol(
   protocol: AssistantReasoningProtocol,
 ): readonly AssistantReasoningOption[] {
@@ -312,12 +320,62 @@ export type AssistantReasoningPickerProps = {
   modelName: string;
   value: AssistantReasoningLevel;
   onChange: (value: AssistantReasoningLevel) => void;
+  models?: readonly AssistantReasoningModelOption[];
+  onModelChange?: (modelId: string) => void;
+  active?: boolean;
   labels?: {
     title?: string;
     unsupported?: string;
     back?: string;
+    modelList?: string;
+    modelBack?: string;
+    field?: string;
   };
 };
+
+export function reasoningProtocolField(protocol: AssistantReasoningProtocol) {
+  switch (protocol) {
+    case "openai":
+      return "reasoning.effort";
+    case "anthropic":
+      return "thinking.budget_tokens";
+    case "google":
+      return "thinkingLevel";
+    default:
+      return "";
+  }
+}
+
+function reasoningProtocolDescription(protocol: AssistantReasoningProtocol) {
+  switch (protocol) {
+    case "openai":
+      return "OpenAI 推理模型使用 reasoning.effort";
+    case "anthropic":
+      return "Anthropic 思考模型使用 thinking.budget_tokens";
+    case "google":
+      return "Google 推理模型使用 thinkingLevel";
+    default:
+      return "";
+  }
+}
+
+export function reasoningSliderIndexFromClientX(
+  clientX: number,
+  left: number,
+  width: number,
+  optionCount: number,
+) {
+  if (optionCount < 2) return 0;
+  const ratio = Math.min(1, Math.max(0, (clientX - left) / Math.max(1, width)));
+  return Math.round(ratio * (optionCount - 1));
+}
+
+export function reasoningSliderPercent(index: number, optionCount: number) {
+  if (optionCount < 2) return 100;
+  return (
+    (Math.min(optionCount - 1, Math.max(0, index)) / (optionCount - 1)) * 100
+  );
+}
 
 /** Protocol-aware reasoning choices. Transport serialization remains host-owned. */
 export function AssistantReasoningPicker({
@@ -325,9 +383,16 @@ export function AssistantReasoningPicker({
   modelName,
   value,
   onChange,
+  models = [],
+  onModelChange,
+  active = true,
   labels,
 }: AssistantReasoningPickerProps) {
   const options = reasoningOptionsForProtocol(protocol);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [modelListOpen, setModelListOpen] = useState(false);
+  const dragging = useRef(false);
   const selectedIndex = Math.max(
     0,
     options.findIndex((item) => item.value === value),
@@ -336,6 +401,91 @@ export function AssistantReasoningPicker({
     const item = options[Math.min(options.length - 1, Math.max(0, index))];
     if (item) onChange(item.value);
   };
+
+  const selectFromClientX = (clientX: number) => {
+    const track = trackRef.current;
+    if (!track || options.length < 2) return;
+    const bounds = track.getBoundingClientRect();
+    select(
+      reasoningSliderIndexFromClientX(
+        clientX,
+        bounds.left,
+        bounds.width,
+        options.length,
+      ),
+    );
+  };
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (options.length < 2) return;
+    dragging.current = true;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    selectFromClientX(event.clientX);
+  };
+
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (dragging.current) selectFromClientX(event.clientX);
+  };
+
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    dragging.current = false;
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !active || !options.length) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    const ratio = Math.max(1, window.devicePixelRatio || 1);
+    const resize = () => {
+      const width = Math.max(120, canvas.clientWidth || 240);
+      const height = Math.max(24, canvas.clientHeight || 36);
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      canvas.style.height = `${height}px`;
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    };
+    resize();
+    const hue = 258 + selectedIndex * 13;
+    let frame = 0;
+    let raf = 0;
+    const draw = (time: number) => {
+      const width = Math.max(120, canvas.clientWidth || 240);
+      const height = Math.max(24, canvas.clientHeight || 36);
+      context.clearRect(0, 0, width, height);
+      const gradient = context.createLinearGradient(0, 0, width, 0);
+      gradient.addColorStop(0, `hsla(${hue}, 75%, 68%, .12)`);
+      gradient.addColorStop(0.5, `hsla(${hue + 24}, 82%, 68%, .7)`);
+      gradient.addColorStop(1, `hsla(${hue + 55}, 80%, 70%, .12)`);
+      context.fillStyle = gradient;
+      context.fillRect(0, height * 0.2, width, height * 0.6);
+      const count = Math.max(5, 4 + selectedIndex * 3);
+      for (let index = 0; index < count; index += 1) {
+        const phase = time / (700 - selectedIndex * 50) + index * 1.73;
+        const x = ((phase * 38 + (index * width) / count) % (width + 24)) - 12;
+        const y = height / 2 + Math.sin(phase * 1.4) * height * 0.25;
+        const radius = 1.2 + ((index + frame) % 3) * 0.45;
+        context.fillStyle = `hsla(${hue + index * 7}, 86%, 78%, .82)`;
+        context.beginPath();
+        context.arc(x, y, radius, 0, Math.PI * 2);
+        context.fill();
+      }
+      frame += 1;
+      raf = requestAnimationFrame(draw);
+    };
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(resize);
+    observer?.observe(canvas);
+    raf = requestAnimationFrame(draw);
+    return () => {
+      observer?.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [active, options.length, selectedIndex]);
 
   if (!options.length)
     return (
@@ -348,41 +498,122 @@ export function AssistantReasoningPicker({
       className="ai-v2-reasoning-picker"
       aria-label={labels?.title ?? "思考深度"}
     >
-      <header>
+      <header className="ai-v2-reasoning-header">
         <strong>{labels?.title ?? "思考深度"}</strong>
-        <span>{modelName}</span>
-      </header>
-      <div
-        className="ai-v2-reasoning-slider"
-        role="slider"
-        tabIndex={0}
-        aria-valuemin={0}
-        aria-valuemax={options.length - 1}
-        aria-valuenow={selectedIndex}
-        aria-valuetext={options[selectedIndex]?.label}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-            event.preventDefault();
-            select(selectedIndex - 1);
-          }
-          if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-            event.preventDefault();
-            select(selectedIndex + 1);
-          }
-        }}
-      >
-        {options.map((item, index) => (
+        {models.length && onModelChange ? (
           <button
-            key={item.value}
             type="button"
-            className={index === selectedIndex ? "is-active" : undefined}
-            aria-pressed={index === selectedIndex}
-            onClick={() => select(index)}
+            className="ai-v2-reasoning-model"
+            onClick={() => setModelListOpen((open) => !open)}
+            aria-expanded={modelListOpen}
           >
-            {item.label}
+            {modelListOpen ? (labels?.modelBack ?? "返回深度") : modelName}
           </button>
-        ))}
-      </div>
+        ) : (
+          <span className="ai-v2-reasoning-model">{modelName}</span>
+        )}
+      </header>
+      {modelListOpen && models.length && onModelChange ? (
+        <div
+          className="ai-v2-reasoning-model-list"
+          role="listbox"
+          aria-label={labels?.modelList ?? "选择模型"}
+        >
+          {models.map((model) => (
+            <button
+              key={model.id}
+              type="button"
+              role="option"
+              aria-selected={model.name === modelName}
+              onClick={() => {
+                onModelChange(model.id);
+                setModelListOpen(false);
+              }}
+            >
+              {model.name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div
+            className="ai-v2-reasoning-protocol"
+            data-reasoning-field={reasoningProtocolField(protocol)}
+          >
+            {labels?.field ?? reasoningProtocolDescription(protocol)}
+          </div>
+          <canvas
+            ref={canvasRef}
+            className="ai-v2-reasoning-energy"
+            aria-hidden="true"
+          />
+          <div
+            ref={trackRef}
+            className="ai-v2-reasoning-slider"
+            role="slider"
+            tabIndex={0}
+            aria-valuemin={0}
+            aria-valuemax={options.length - 1}
+            aria-valuenow={selectedIndex}
+            aria-valuetext={options[selectedIndex]?.label}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onKeyDown={(event) => {
+              if (event.key === "Home") {
+                event.preventDefault();
+                select(0);
+              } else if (event.key === "End") {
+                event.preventDefault();
+                select(options.length - 1);
+              } else if (
+                event.key === "ArrowLeft" ||
+                event.key === "ArrowDown"
+              ) {
+                event.preventDefault();
+                select(selectedIndex - 1);
+              } else if (
+                event.key === "ArrowRight" ||
+                event.key === "ArrowUp"
+              ) {
+                event.preventDefault();
+                select(selectedIndex + 1);
+              }
+            }}
+          >
+            <span
+              className="ai-v2-reasoning-slider-fill"
+              style={{
+                width: `${reasoningSliderPercent(selectedIndex, options.length)}%`,
+              }}
+            />
+            <span
+              className="ai-v2-reasoning-slider-thumb"
+              style={{
+                left: `${reasoningSliderPercent(selectedIndex, options.length)}%`,
+              }}
+            />
+            <span className="ai-v2-reasoning-slider-labels">
+              {options.map((item, index) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={item.label}
+                  className={index === selectedIndex ? "is-active" : undefined}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    select(index);
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </span>
+          </div>
+        </>
+      )}
     </section>
   );
 }

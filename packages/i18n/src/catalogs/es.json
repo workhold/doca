@@ -2183,6 +2183,7 @@
   "chat.dropHelp": "Deje caer para adjuntar archivos. Las carpetas se importarán a Mis carpetas y se incluirán en esta tarea.",
   "chat.upload": "Subir archivos o imágenes",
   "chat.reference": "Bibliotecas de referencia o documentos",
+  "chat.quoteFollowup": "Preguntar con la cita",
   "chat.webSearch": "Búsqueda en la web",
   "chat.webHelp": "Permite buscar en fuentes web públicas para este tema.",
   "chat.webUnavailable": "La búsqueda en la web no ha sido configurada por un administrador",
