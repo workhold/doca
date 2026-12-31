@@ -3,18 +3,17 @@
 **Spec**: [SDD 114](spec.md)
 **Result**: partial
 
-## Current PR 1 verification status
+## Historical PR 1 verification status
 
-This section is the authoritative status for the current `codex/114-ai-hub-pr1`
-worktree based on `origin/main` `c5e13f3c`. It supersedes any earlier summary
-that described a complete PR 1 matrix. No deployment, release or remote push
-was performed.
+This section records the original local run on `codex/114-ai-hub-pr1` based
+on `c5e13f3c`. Keep its limitations scoped to that checkout. Later matrices
+and fixes have their own entries below. T004C remains conditional and no
+live vendor acceptance is inferred from isolated checks.
 
 ### PR 1 review follow-up
 
 The following follow-up changes were implemented after the initial PR 1
-review. They are included in commit `dce6209a` and have not been pushed or
-deployed.
+review. They were recorded in commit `dce6209a` before the merge of #337.
 
 - `PUT /api/v1/admin/ai/hub/unified/slots/:slot` now uses the existing
   embedding fingerprint and rebuild admission path. An incompatible embedding
@@ -444,3 +443,59 @@ Local evidence is under `artifacts/verification/hub-v2/`. See `schema/upgrade-*.
 - `pnpm exec vitest run tests/ai-hub*.test.ts tests/ai-rerank-ui.test.ts tests/i18n.test.ts tests/schema-reconciliation-ai-hub.test.ts tests/ai-attachments.test.ts tests/ai-agent-skills.test.ts tests/ai-document-skills.test.ts --maxWorkers=1` passed 240 tests in 27 files on SQLite. The UI and locale subset passed 75 tests in seven files. A separate four-file run covering Hub, image adapters and image operations passed 174 tests. These suites overlap. The logs are `final-tests.log`, `ui-3.log` and `keyless-green.log`.
 - `pnpm sdd:check`, `pnpm docs:check`, `pnpm docs:build` and `git diff --check` passed. The documentation build covered 874 editions in eight languages.
 - The 17-file backend matrix passed 129 of 129 tests on SQLite 3.53.4. PostgreSQL 17.12 and 18.7 each passed 128 tests, with the SQLite-only installed footprint case in `tests/schema-reconciliation-ai-hub.test.ts` skipped on both. The dedicated upgrade tests exercised both PostgreSQL versions. Both temporary clusters were stopped and their disposable data directories removed.
+
+## Third guard batch at e9b49d2d
+
+The baseline was `e9b49d2d9b837d1c784137ec27928f3495cd13bc` (#350).
+The host owns these settings, model grants and operation status. This batch
+changes no editor package, table, persisted format or grant rule. The owner
+approved first-write inheritance and explicit member choice, and confirmed that
+clearing a service removes only its Hub binding. No historical records or old
+settings were rewritten. Updating or reverting the Web client and server
+together preserves the stored data.
+
+### Reproduction and regression coverage
+
+| Acceptance | Pre-fix observation | Local verification |
+| --- | --- | --- |
+| AC-027 | Changing only history from 17 to 19 replaced real model names with aliases, reduced the step limit from 31 to 12 and turned off member choice. | The policy card, active service selectors and image overrides use the same resolved defaults. Checked both member choices, cancel without a write, conflicts and existing policies. The legacy memory flag in the fixture resolves to true under the host's existing rule. Saving preserves the effective value. |
+| AC-028 | Clearing a binding displayed an unconfigured service while the host used Brave and Firecrawl. | Checked the provider shown before and after clearing, built-in fetch, absent search, incomplete SearXNG, malformed old settings and unavailable selected services. Cancelling an initial selection restores the displayed value and permits selecting the same option again. A missing master key leaves the snapshot readable and still blocks credential-dependent execution. No secret or raw endpoint was exposed in the new fields. |
+| AC-029 | Saved local image edits failed in preview with `image_model_not_enabled` when the only usable route was the Hub slot or its edit override. | Exercised both routes through preview and execution, legacy-only routing, revoked permission, and a change to a different grant with the same model profile. Stale proofs are rejected before an additional provider call or charge. |
+| AC-030 | Returning HTTP 500 for the first rebuild history request hid all four administration sections. | Delayed and failed history requests now allow the page to render. Verified local retry, cancellation, ignored late responses, preserved policy drafts and refreshed bindings after a missed swap. Cleanup remains unavailable while history is unknown. |
+
+Local evidence in `artifacts/verification/hub-closeout/` includes
+`browser/red/report.json`, `image/red.log`, `policy-red.log`,
+`select-red.log`, `missing-key-red.log` and `missed-cutover-red.log`.
+The first full run also found a stale rerank test fixture missing the new
+administrator snapshot. The corrected shared fixture keeps the original
+grant assertions. See `check-first.log` and `ui-final.log`.
+
+### Local verification
+
+- Node 24.22.3, pnpm 11.25.0 and WeasyPrint 70.0. With an 8 GiB Node heap
+  and four Vitest workers, `pnpm check` passed on rerun. Application tests
+  had 4,397 passes and 20 skips. Extension, canvas renderer and Web builds
+  succeeded with the Vite chunk size warning. DSH type checks and both
+  builds passed with 337 tests passing and five skipped. See `check.log`.
+- The same 19 backend suites ran with one worker per database. SQLite 3.53.4
+  passed 201 of 201. PostgreSQL 17.12 and 18.7 each passed 200 with one
+  SQLite-only footprint test skipped. See `backend.txt`, `matrix.sh` and
+  `matrix.log`. Both temporary PostgreSQL clusters were stopped and removed.
+- The image regression ran 240 tests across six files in SQLite. The seven
+  Web and locale suites passed 84 tests. See `image/green.log` and
+  `ui-final.log`.
+- Meilisearch 1.59.0 on loopback passed seven cutover checks with synthetic
+  vectors in `meili/cutover.log`.
+- Headless Chrome 159.0.8154.113 ran five flows with 15 interaction checks
+  and 37 screenshots. The local Fastify app used an isolated SQLite database.
+  Checks covered all eight locales, light and dark themes and widths of
+  1440 and 390 CSS pixels. Model probes used controlled responses and the
+  browser injected the rebuild error. See `browser/final.json` and
+  `browser/README.md`.
+
+- `pnpm sdd:check`, `pnpm docs:check`, `pnpm test:sdd`, `pnpm test:docs`,
+  `pnpm docs:build` and `git diff --check` passed. See `docs.log`.
+
+These suites overlap. No real provider, physical phone, shared test site,
+deployment or release was exercised in this batch. The optional T004C
+Profile B comparison remains outside this run.

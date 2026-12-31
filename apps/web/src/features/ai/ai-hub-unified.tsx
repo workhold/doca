@@ -20,7 +20,7 @@ import {
   Trash2,
   Waypoints,
 } from "lucide-react";
-import { Dropdown, Input, InputNumber, Select, Switch } from "antd";
+import { Dropdown, Input, InputNumber, Radio, Select, Switch } from "antd";
 import { webServiceProviders } from "@core/modules/ai/providers.js";
 
 import { useI18n } from "@web/shared/i18n.js";
@@ -52,6 +52,7 @@ import {
   type SlotBinding,
   type RebuildOperation,
   type Policy,
+  type PolicyDraft,
 } from "./hub-view.js";
 const slotIcons = {
   chat: MessageSquare,
@@ -257,6 +258,16 @@ function ServiceDialog({
   );
 }
 
+const rebuilding = (item: RebuildOperation) =>
+  [
+    "queued",
+    "building",
+    "draining",
+    "swapping",
+    "verifying",
+    "cancelling",
+  ].includes(item.status);
+
 function RebuildOperations({
   items,
   refresh,
@@ -271,11 +282,7 @@ function RebuildOperations({
   const canCancel = (status: string) =>
     ["queued", "building", "draining"].includes(status);
   const blocked = items.some(
-    (item) =>
-      canCancel(item.status) ||
-      ["cancelling", "swapping", "verifying", "ambiguous"].includes(
-        item.status,
-      ),
+    (item) => rebuilding(item) || item.status === "ambiguous",
   );
   const retained = (item: RebuildOperation) =>
     item.status === "completed" && item.retained && item.swapConfirmed;
@@ -366,15 +373,75 @@ function RebuildOperations({
   );
 }
 
+function FirstPolicyDialog({
+  submit,
+  close,
+}: {
+  submit: (enabled: boolean) => Promise<void>;
+  close: () => void;
+}) {
+  const { t } = useI18n();
+  const [enabled, setEnabled] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function confirm() {
+    if (enabled === undefined || busy) return;
+    setBusy(true);
+    try {
+      await submit(enabled);
+      close();
+    } catch (e) {
+      setError(safeError(t, e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      title={t("aiHub.memberSwitch")}
+      close={() => !busy && close()}
+      className="ai-hub-dialog hub-first-policy modal-compact"
+    >
+      <p>{t("aiHub.firstChoice")}</p>
+      <Radio.Group
+        value={enabled}
+        disabled={busy}
+        onChange={(e) => setEnabled(e.target.value)}
+      >
+        <Radio value={true}>{t("aiHub.allowChoice")}</Radio>
+        <Radio value={false}>{t("aiHub.denyChoice")}</Radio>
+      </Radio.Group>
+      {error && (
+        <div className="ai-hub-alert" role="alert">
+          {error}
+        </div>
+      )}
+      <footer>
+        <button disabled={busy} onClick={close}>
+          {t("common.cancel")}
+        </button>
+        <button
+          className="primary"
+          disabled={busy || enabled === undefined}
+          onClick={() => void confirm()}
+        >
+          {busy ? t("common.loading") : t("common.confirm")}
+        </button>
+      </footer>
+    </Dialog>
+  );
+}
+
 function ActiveServices({
   policy,
+  context,
   services,
   save,
   blocked,
 }: {
   policy: Policy | null;
   services: Service[];
-  save: (value: Record<string, unknown>) => Promise<void>;
+  context: HubData["policyContext"];
+  save: (value: PolicyDraft) => Promise<void>;
   blocked: boolean;
 }) {
   const { t } = useI18n();
@@ -385,14 +452,24 @@ function ActiveServices({
       {(["web_search", "web_fetch"] as const).map((kind) => {
         const field =
           kind === "web_search" ? "webSearchServiceId" : "webFetchServiceId";
+        const { fallback, unavailable } =
+          kind === "web_search" ? context.webSearch : context.webFetch;
+        const inherited = !fallback
+          ? t("aiHub.notConfigured")
+          : fallback === "builtin"
+            ? t("aiHub.builtinFetch")
+            : fallback === "unavailable"
+              ? t("aiHub.unavailable")
+              : t("aiHub.legacyService", { provider: fallback });
         return (
           <label key={field}>
             {kind === "web_search" ? t("aiHub.webSearch") : t("aiHub.webFetch")}
             <Select
               allowClear
               disabled={saving || blocked}
-              value={draft[field] ?? undefined}
-              placeholder={t("aiHub.notConfigured")}
+              value={draft[field]}
+              placeholder={inherited}
+              labelRender={({ label }) => label ?? t("aiHub.unavailable")}
               options={services
                 .filter((s) => s.kind === kind && s.enabled)
                 .map((s) => ({
@@ -408,6 +485,16 @@ function ActiveServices({
                 }
               }}
             />
+            {draft[field] && (
+              <small>{t("aiHub.afterClear", { service: inherited })}</small>
+            )}
+            {unavailable && (
+              <small role="alert">
+                {kind === "web_fetch"
+                  ? t("aiHub.fetchFallback")
+                  : t("aiHub.searchUnavailable")}
+              </small>
+            )}
           </label>
         );
       })}
@@ -421,7 +508,7 @@ function PolicyCard({
 }: {
   policy: Policy | null;
   invalidOverride: boolean;
-  save: (value: Record<string, unknown>) => Promise<void>;
+  save: (value: PolicyDraft) => Promise<void>;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(() => policyDraft(policy));
@@ -480,19 +567,28 @@ function PolicyCard({
           />
         </label>
       </div>
-      <div className="ai-hub-switch-row">
-        <Switch
-          aria-label={t("aiHub.memberSwitch")}
-          checked={draft.chatMemberSwitchEnabled}
-          onChange={(chatMemberSwitchEnabled) =>
-            setDraft((v) => ({ ...v, chatMemberSwitchEnabled }))
-          }
-        />
-        <div>
-          {t("aiHub.memberSwitch")}
-          <small>{t("aiHub.memberSwitchHelp")}</small>
+      {draft.revision === 0 ? (
+        <div className="ai-hub-switch-row">
+          <div>
+            {t("aiHub.memberSwitch")}
+            <small>{t("aiHub.beforeActivation")}</small>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="ai-hub-switch-row">
+          <Switch
+            aria-label={t("aiHub.memberSwitch")}
+            checked={draft.chatMemberSwitchEnabled}
+            onChange={(chatMemberSwitchEnabled) =>
+              setDraft((v) => ({ ...v, chatMemberSwitchEnabled }))
+            }
+          />
+          <div>
+            {t("aiHub.memberSwitch")}
+            <small>{t("aiHub.memberSwitchHelp")}</small>
+          </div>
+        </div>
+      )}
       <div className="ai-hub-switch-row">
         <Switch
           aria-label={t("aiHub.memoryEnabled")}
@@ -649,11 +745,13 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
   const { t } = useI18n();
   const [data, setData] = useState<HubData | null>(null),
     [bindings, setBindings] = useState<SlotBinding[]>([]),
-    [operations, setOperations] = useState<RebuildOperation[]>([]),
+    [operations, setOperations] = useState<RebuildOperation[] | null>([]),
+    [historyLoading, setHistoryLoading] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [dialog, setDialog] = useState<HubEditor | null>(null),
     [probeBusy, setProbeBusy] = useState<string | null>(null),
+    [firstPolicy, setFirstPolicy] = useState<PolicyDraft | null>(null),
     [pendingConfirm, setPendingConfirm] = useState<{
       title: string;
       message: string;
@@ -662,22 +760,26 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
     } | null>(null),
     [confirmBusy, setConfirmBusy] = useState(false);
   const loadSequence = useRef(0);
+  const mounted = useRef(false);
+  const bindingSequence = useRef(0);
+  const historyRequest = useRef<AbortController | null>(null);
+  const awaitingCutover = useRef(false);
   const connectionsCard = useRef<HTMLElement>(null);
   async function fetchHub() {
+    if (!mounted.current) return;
     const sequence = ++loadSequence.current;
+    const bindingRead = ++bindingSequence.current;
 
     setError("");
     try {
-      const [hub, slotResult, rebuilds] = await Promise.all([
+      const [hub, slotResult] = await Promise.all([
         api<HubData>(path("/connections")),
         api<{ slots: SlotBinding[] }>(path("/slots")),
-        api<{ items: RebuildOperation[] }>(rebuildPath()),
       ]);
       if (sequence !== loadSequence.current) return;
       setData(hub);
-      setBindings(slotResult.slots);
-
-      setOperations(rebuilds.items);
+      if (bindingRead === bindingSequence.current)
+        setBindings(slotResult.slots);
       return hub;
     } catch (e) {
       if (sequence === loadSequence.current) setError(safeError(t, e));
@@ -686,40 +788,72 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
   async function load() {
     await fetchHub();
   }
+  async function refreshOperations() {
+    if (!mounted.current) return;
+    historyRequest.current?.abort();
+    const request = new AbortController();
+    historyRequest.current = request;
+    const { signal } = request;
+    setHistoryLoading(true);
+    try {
+      const { items } = await api<{ items: RebuildOperation[] }>(
+        rebuildPath(),
+        undefined,
+        undefined,
+        signal,
+      );
+      if (signal.aborted) return;
+      const running = items.some(rebuilding);
+      // A completed swap can change the binding. Leave unsaved policy drafts alone.
+      const missedCutover =
+        operations === null && items.some((item) => item.swapConfirmed);
+      if (!running && (awaitingCutover.current || missedCutover)) {
+        const bindingRead = ++bindingSequence.current;
+        const { slots } = await api<{ slots: SlotBinding[] }>(
+          path("/slots"),
+          undefined,
+          undefined,
+          signal,
+        );
+        if (signal.aborted) return;
+        if (bindingRead === bindingSequence.current) setBindings(slots);
+      }
+      awaitingCutover.current = running;
+      setOperations(items);
+    } catch {
+      if (!signal.aborted) setOperations(null);
+    } finally {
+      if (!signal.aborted) setHistoryLoading(false);
+    }
+  }
   useEffect(() => {
+    mounted.current = true;
     void load();
+    void refreshOperations();
     return () => {
+      mounted.current = false;
       loadSequence.current++;
+      historyRequest.current?.abort();
     };
   }, []);
   useEffect(() => {
-    if (
-      !operations.some((item) =>
-        [
-          "queued",
-          "building",
-          "draining",
-          "swapping",
-          "verifying",
-          "cancelling",
-        ].includes(item.status),
-      )
-    )
-      return;
-    const timer = window.setInterval(() => void load(), 2500);
-    return () => window.clearInterval(timer);
-  }, [
-    operations.map((item) => `${item.operationId}:${item.status}`).join(","),
-  ]);
+    if (historyLoading || !operations?.some(rebuilding)) return;
+    const timer = window.setTimeout(() => void refreshOperations(), 2500);
+    return () => window.clearTimeout(timer);
+  }, [operations, historyLoading]);
   const modelById = useMemo(
     () => new Map((data?.models ?? []).map((model) => [model.id, model])),
     [data],
   );
-  async function savePolicy(value: Record<string, unknown>) {
+  async function putPolicy(value: PolicyDraft) {
+    await api(path("/policy"), "PUT", value);
+    setNotice(t("aiHub.changesSaved"));
+    await load();
+  }
+  async function savePolicy(value: PolicyDraft) {
+    if (value.revision === 0) return setFirstPolicy(value);
     try {
-      await api(path("/policy"), "PUT", value);
-      setNotice(t("aiHub.changesSaved"));
-      await load();
+      await putPolicy(value);
     } catch (e) {
       setError(safeError(t, e));
     }
@@ -747,8 +881,9 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
     (m) =>
       !m.archivedAt && activeConnections.some((c) => c.id === m.connectionId),
   );
+  const policy = data.policy ?? data.policyContext.defaults;
   const invalidOverride = invalidImageOverride(
-    policyDraft(data.policy),
+    policyDraft(policy),
     activeModels,
   );
   const hasConnections = data.connections.length > 0;
@@ -828,7 +963,21 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
             );
           })}
         </div>
-        <RebuildOperations items={operations} refresh={load} />
+        {operations === null ? (
+          <section className="ai-hub-operations">
+            <div className="ai-hub-alert" role="alert">
+              {t("aiHub.rebuildHistoryFailed")}
+            </div>
+            <button
+              disabled={historyLoading}
+              onClick={() => void refreshOperations()}
+            >
+              {t("shell.retry")}
+            </button>
+          </section>
+        ) : (
+          <RebuildOperations items={operations} refresh={refreshOperations} />
+        )}
       </section>
       <section className="ai-hub-card" ref={connectionsCard} tabIndex={-1}>
         <SectionHeading
@@ -1013,8 +1162,9 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
           }
         />
         <ActiveServices
+          context={data.policyContext}
           save={savePolicy}
-          policy={data.policy}
+          policy={policy}
           services={data.services}
           blocked={invalidOverride}
         />
@@ -1070,7 +1220,7 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
 
       <PolicyCard
         key={data.policy?.revision ?? 0}
-        policy={data.policy}
+        policy={policy}
         invalidOverride={invalidOverride}
         save={savePolicy}
       />
@@ -1113,6 +1263,7 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
       )}
       {dialog?.kind === "slot" && (
         <SlotDialog
+          firstSave={setFirstPolicy}
           slot={dialog.value.slot}
           binding={dialog.value.binding}
           resumed={dialog.value.resumed}
@@ -1132,12 +1283,17 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
           }
           connections={activeConnections}
           models={activeModels}
-          policy={data.policy}
+          policy={policy}
           reload={load}
           close={() => setDialog(null)}
           saved={async (queued) => {
             setDialog(null);
             setNotice(t(queued ? "aiHub.rebuildQueued" : "aiHub.changesSaved"));
+            if (queued) {
+              awaitingCutover.current = true;
+              setOperations([]);
+              void refreshOperations();
+            }
             await load();
           }}
         />
@@ -1147,6 +1303,14 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
           service={dialog.value}
           close={() => setDialog(null)}
           saved={load}
+        />
+      )}
+      {firstPolicy && (
+        <FirstPolicyDialog
+          close={() => setFirstPolicy(null)}
+          submit={(chatMemberSwitchEnabled) =>
+            putPolicy({ ...firstPolicy, chatMemberSwitchEnabled })
+          }
         />
       )}
       {pendingConfirm && (

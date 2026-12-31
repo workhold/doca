@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { policyContext } from "./fixtures/hub-policy-context.js";
 import { catalogs } from "@doca/i18n";
 import { LocaleProvider } from "@web/shared/i18n.js";
 import { AIHubUnified } from "@web/features/ai/ai-hub-unified.js";
@@ -70,7 +71,13 @@ beforeEach(() => {
   skippedItems = false;
   api.mockImplementation(async (path, method, body) => {
     if (path === prefix + "/connections")
-      return { connections: [], models: [], services: [], policy: null };
+      return {
+        connections: [],
+        models: [],
+        services: [],
+        policyContext,
+        policy: null,
+      };
     if (path === prefix + "/slots")
       return {
         slots: slots.map((slot) => ({
@@ -147,6 +154,16 @@ it("keeps slots, services and policy available before the first connection", asy
   ).toBeTruthy();
   expect(button(messages["aiHub.addService"])?.disabled).toBe(false);
   await click(button(messages["aiHub.saveStrategy"]));
+  await click(
+    document.querySelector<HTMLInputElement>(
+      ".hub-first-policy input[type=radio]",
+    ),
+  );
+  await click(
+    document.querySelector<HTMLButtonElement>(
+      ".hub-first-policy button.primary",
+    ),
+  );
   expect(api).toHaveBeenCalledWith(
     prefix + "/policy",
     "PUT",
@@ -308,6 +325,203 @@ it("keeps operational cards available when the legacy preview fails", async () =
   expect(document.body.textContent).not.toContain("internal-only");
 });
 
+const historyPath = "/admin/ai/hub/embedding-rebuilds";
+const retainedIndex = {
+  operationId: "previous",
+  updatedAt: "2026-01-01",
+  status: "completed",
+  retained: true,
+  swapConfirmed: true,
+};
+
+it("renders settings without waiting for rebuild history and retries just the failed section", async () => {
+  const original = api.getMockImplementation()!;
+  let reject!: (error: Error) => void;
+  const pending = new Promise((_, fail) => {
+    reject = fail;
+  });
+  let reads = 0;
+  api.mockImplementation((url, ...args) =>
+    url === historyPath
+      ? ++reads === 1
+        ? pending
+        : Promise.resolve({ items: [] })
+      : original(url, ...args),
+  );
+  await render();
+  expect(document.querySelectorAll(".ai-hub-card")).toHaveLength(4);
+  expect(button(messages["aiHub.skillsTab"])).toBeTruthy();
+  await act(async () => reject(Error("private-upstream-detail")));
+  expect(document.body.textContent).not.toContain("private-upstream-detail");
+  expect(document.querySelectorAll("[data-slot]")).toHaveLength(6);
+  expect(
+    document.querySelector(".ai-hub-operations [role=alert]"),
+  ).toBeTruthy();
+  api.mockClear();
+  await click(button(messages["shell.retry"]));
+  expect(api.mock.calls.map(([url]) => url)).toEqual([historyPath]);
+  expect(button(messages["aiHub.cleanupOldIndex"])).toBeUndefined();
+});
+
+it("rechecks the embedding binding before exposing cleanup when the first history read missed a cutover", async () => {
+  const original = api.getMockImplementation()!;
+  let first = true;
+  api.mockImplementation(async (url, ...args) => {
+    if (url === historyPath) {
+      if (first) {
+        first = false;
+        throw Error("history unavailable");
+      }
+      return { items: [retainedIndex] };
+    }
+    return original(url, ...args);
+  });
+  await render();
+  api.mockClear();
+  await click(button(messages["shell.retry"]));
+  expect(api.mock.calls.map(([url]) => url)).toEqual([
+    historyPath,
+    prefix + "/slots",
+  ]);
+  expect(button(messages["aiHub.cleanupOldIndex"])?.disabled).toBe(false);
+});
+
+it("discards a late poll after cancellation and rechecks slot bindings on recovery without replacing policy", async () => {
+  vi.useFakeTimers();
+  try {
+    const original = api.getMockImplementation()!;
+    let resolve!: (result: unknown) => void;
+    const pending = new Promise((done) => {
+      resolve = done;
+    });
+    let reads = 0;
+    api.mockImplementation(async (url, ...args) => {
+      if (url === historyPath) {
+        reads++;
+        if (reads === 1)
+          return {
+            items: [
+              retainedIndex,
+              {
+                operationId: "active",
+                status: "building",
+                updatedAt: "2026-01-02",
+              },
+            ],
+          };
+        if (reads === 2) return pending;
+        if (reads === 3) throw Error("status unavailable");
+        return { items: [retainedIndex] };
+      }
+      if (url === historyPath + "/active/cancel") return {};
+      if (url === prefix + "/slots" && reads >= 4)
+        return { slots: [{ slot: "embedding", fallbackConfigured: true }] };
+      return original(url, ...args);
+    });
+    await render();
+    expect(button(messages["aiHub.cleanupOldIndex"])?.disabled).toBe(true);
+    api.mockClear();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+    });
+    expect(api.mock.calls.map(([url]) => url)).toEqual([historyPath]);
+    await click(button(messages["common.cancel"]));
+    expect(api).toHaveBeenCalledWith(historyPath + "/active/cancel", "POST");
+    await act(async () => resolve({ items: [retainedIndex] }));
+    expect(button(messages["aiHub.cleanupOldIndex"])).toBeUndefined();
+    await click(button(messages["shell.retry"]));
+    expect(
+      document.querySelector("[data-slot=embedding]")?.textContent,
+    ).toContain(messages["aiHub.fallback.embedding"]);
+    expect(
+      api.mock.calls.some(([url]) => url === prefix + "/connections"),
+    ).toBe(false);
+    expect(button(messages["aiHub.cleanupOldIndex"])?.disabled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("blocks cleanup of previously retained indexes as soon as a new rebuild is queued", async () => {
+  const original = api.getMockImplementation()!;
+  let queued = false;
+  let reject!: (error: Error) => void;
+  const pending = new Promise((_, fail) => {
+    reject = fail;
+  });
+  api.mockImplementation(async (url, method, body) => {
+    if (url === historyPath)
+      return queued ? pending : { items: [retainedIndex] };
+    if (url === prefix + "/connections")
+      return {
+        ...(await original(url)),
+        connections: [{ id: "c", enabled: true, name: "Local" }],
+        models: [
+          {
+            id: "m",
+            connectionId: "c",
+            alias: "M",
+            enabled: true,
+            capabilities: ["embedding"],
+            verifiedCapabilities: ["embedding"],
+          },
+        ],
+      };
+    if (url === prefix + "/slots/embedding" && method === "PUT") {
+      if (!body.confirmRebuild) throw Error("ai_hub_rebuild_required");
+      queued = true;
+      return { operationId: "next" };
+    }
+    return original(url, method, body);
+  });
+  await render();
+  expect(button(messages["aiHub.cleanupOldIndex"])?.disabled).toBe(false);
+  await click(
+    document.querySelector<HTMLButtonElement>("[data-slot=embedding] button"),
+  );
+  await click(
+    document.querySelector<HTMLInputElement>(
+      ".hub-slot-dialog input[type=checkbox]",
+    ),
+  );
+  const submit = () =>
+    click(
+      document.querySelector<HTMLButtonElement>(
+        ".hub-slot-dialog footer .primary",
+      ),
+    );
+  await submit();
+  await submit();
+  expect(document.body.textContent).toContain(messages["aiHub.rebuildQueued"]);
+  expect(button(messages["aiHub.cleanupOldIndex"])).toBeUndefined();
+  await act(async () => reject(Error("history unavailable")));
+  expect(button(messages["aiHub.cleanupOldIndex"])).toBeUndefined();
+});
+
+it("does not restart a rebuild poll after leaving Hub while cancellation is in flight", async () => {
+  const original = api.getMockImplementation()!;
+  let finish!: () => void;
+  const pending = new Promise<void>((done) => {
+    finish = done;
+  });
+  api.mockImplementation(async (url, ...args) => {
+    if (url === historyPath)
+      return {
+        items: [
+          { operationId: "active", status: "queued", updatedAt: "2026-01-02" },
+        ],
+      };
+    if (url === historyPath + "/active/cancel") return pending;
+    return original(url, ...args);
+  });
+  await render();
+  await click(button(messages["common.cancel"]));
+  await click(button(messages["aiHub.skillsTab"]));
+  api.mockClear();
+  await act(async () => finish());
+  expect(api).not.toHaveBeenCalled();
+});
+
 it("moves a single summary capability through declaration and probe, then supports explicit inheritance", async () => {
   const conn = {
     id: "gw",
@@ -336,6 +550,7 @@ it("moves a single summary capability through declaration and probe, then suppor
         connections: [conn],
         models: [{ ...model }],
         services: [],
+        policyContext,
         policy: null,
       };
     if (url === prefix + "/slots") return { slots: [binding] };
@@ -430,6 +645,7 @@ it("shows a sanitized reference error inside the archive dialog", async () => {
       return {
         connections: [{ id: "ref", enabled: true, name: "ref" }],
         models: [],
+        policyContext,
         policy: null,
         services: [],
       };

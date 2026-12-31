@@ -17,6 +17,7 @@ import {
   type Slot,
   type SlotBinding,
   type Policy,
+  type PolicyDraft,
 } from "./hub-view.js";
 
 export async function testCapability(model: Model, slot: Slot) {
@@ -33,11 +34,13 @@ export async function testCapability(model: Model, slot: Slot) {
 function ImageOverrides({
   models,
   policy,
+  firstSave,
   busy,
   run,
 }: {
   models: Model[];
   policy: Policy | null;
+  firstSave: (draft: PolicyDraft) => void;
   busy: boolean;
   run: (action: () => Promise<void>) => void;
 }) {
@@ -98,11 +101,12 @@ function ImageOverrides({
       )}
       <button
         disabled={!changed || busy || invalid || (needsConsent && !consent)}
-        onClick={() =>
+        onClick={() => {
+          if (draft.revision === 0) return firstSave(draft);
           run(async () => {
             await api(path("/policy"), "PUT", draft);
-          })
-        }
+          });
+        }}
       >
         {t("aiHub.saveOverrides")}
       </button>
@@ -117,6 +121,7 @@ type Props = {
   models: Model[];
   connections: Connection[];
   policy: Policy | null;
+  firstSave: (draft: PolicyDraft) => void;
   addModel: () => void;
   addConnection: () => void;
   close: () => void;
@@ -130,6 +135,7 @@ export function SlotDialog({
   models,
   connections,
   policy,
+  firstSave,
   addModel,
   addConnection,
   close,
@@ -380,6 +386,7 @@ export function SlotDialog({
             <ImageOverrides
               key={policy?.revision ?? 0}
               policy={policy}
+              firstSave={firstSave}
               models={ready}
               busy={busy}
               run={(action) => void change("image", action)}

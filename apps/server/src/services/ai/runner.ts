@@ -2419,7 +2419,7 @@ export function createAIRunner(
       const current=await prepareSavedLocalRevision(db,ctx,args,options.storage);
       if(digest(current.previewBinding)!==digest(proof.previewBinding)||current.modelId!==proof.modelId)fail(409,"已查看局部预览已失效",{code:"image_revision_base_stale"});
       requireResolvedPaidImageAttempt();
-      const result=await reviseSavedLocalImageAsset(db,ctx,args,operationId(rootJobId,{imageEditSavedLocal:args,preview:proof.previewBinding.bindingDigest}),{signal,storage:options.storage,fetch:options.imageFetch,expectedPreview:proof.previewBinding,assertCurrent}).catch(error=>{
+      const result=await reviseSavedLocalImageAsset(db,ctx,args,operationId(rootJobId,{imageEditSavedLocal:args,preview:proof.previewBinding.bindingDigest}),{signal,storage:options.storage,fetch:options.imageFetch,expectedPreview:proof.previewBinding,expectedModelId:proof.modelId,assertCurrent}).catch(error=>{
         progress.imageGenerationError=error instanceof AppError?error.message:"局部图片续改未完成，费用和结果待核对";
         progress.imageGenerationFailure=error instanceof AppError?systemErrorReason(error):{code:"image_result_uncertain"};
         if(["image_result_uncertain","image_save_failed","image_save_failed_retry_blocked","image_request_already_executed"].includes(progress.imageGenerationFailure?.code??""))unresolvedImageAttempt??={message:progress.imageGenerationError,reason:progress.imageGenerationFailure!};

@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { policyContext } from "./fixtures/hub-policy-context.js";
 import { catalogs } from "@doca/i18n";
 import { LocaleProvider } from "@web/shared/i18n.js";
 import { AIAdmin } from "@web/features/ai/ai-admin.js";
@@ -62,6 +63,7 @@ it("keeps verified rerank models separate from chat and image grants in AI Hub",
           },
         ],
         policy: null,
+        policyContext,
         services: [],
       };
     if (path === base + "/legacy/preview")

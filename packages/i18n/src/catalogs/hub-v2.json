@@ -21,7 +21,17 @@
     "aiHub.stepsHelp": "Limit the number of steps in a single run.",
     "aiHub.memoryHelp": "Allow the assistant to use saved memories.",
     "aiHub.changesSaved": "Changes saved",
-    "aiHub.verifiedCount": "Verified {count}/{total}"
+    "aiHub.verifiedCount": "Verified {count}/{total}",
+    "aiHub.beforeActivation": "Current settings apply. Members can still use their previous model preferences. Choose whether to allow switching when you first save.",
+    "aiHub.firstChoice": "Saving activates the team policy. Existing personal preferences are kept. Choose how members can select a model.",
+    "aiHub.allowChoice": "Allow switching, including verified Hub models marked for member selection",
+    "aiHub.denyChoice": "Keep extra Hub models unavailable and prevent setting a new personal default",
+    "aiHub.builtinFetch": "Built-in page fetcher",
+    "aiHub.legacyService": "Legacy service · {provider}",
+    "aiHub.afterClear": "After clearing this selection · {service}",
+    "aiHub.fetchFallback": "Selected service unavailable. Pages use the built-in fetcher.",
+    "aiHub.searchUnavailable": "Selected service unavailable. Check its address and credentials.",
+    "aiHub.rebuildHistoryFailed": "Could not load the embedding index rebuild history."
   },
   "zh": {
     "aiHub.pageTitle": "AI 能力",
@@ -45,7 +55,17 @@
     "aiHub.stepsHelp": "限制助手处理单次请求的执行步数。",
     "aiHub.memoryHelp": "允许助手在对话中使用已保存的记忆。",
     "aiHub.changesSaved": "更改已保存",
-    "aiHub.verifiedCount": "已验证 {count}/{total}"
+    "aiHub.verifiedCount": "已验证 {count}/{total}",
+    "aiHub.beforeActivation": "当前沿用已有设置，成员仍可使用原有模型偏好。首次保存时选择是否允许切换模型。",
+    "aiHub.firstChoice": "保存后团队策略将生效，已有的个人偏好会保留。请选择成员如何使用对话模型。",
+    "aiHub.allowChoice": "允许切换，包括已验证且允许成员自选的 Hub 模型",
+    "aiHub.denyChoice": "不开放额外的 Hub 模型，也不允许设置新的个人默认模型",
+    "aiHub.builtinFetch": "内置网页抓取",
+    "aiHub.legacyService": "沿用旧服务 · {provider}",
+    "aiHub.afterClear": "清除选择后 · {service}",
+    "aiHub.fetchFallback": "所选服务不可用，当前使用内置网页抓取。",
+    "aiHub.searchUnavailable": "所选搜索服务不可用，请检查地址和凭据。",
+    "aiHub.rebuildHistoryFailed": "向量索引重建记录加载失败。"
   },
   "zh-Hant": {
     "aiHub.pageTitle": "AI 能力",
@@ -69,7 +89,17 @@
     "aiHub.stepsHelp": "限制助理處理單次請求的執行步數。",
     "aiHub.memoryHelp": "允許助理在對話中使用已儲存的記憶。",
     "aiHub.changesSaved": "變更已儲存",
-    "aiHub.verifiedCount": "已驗證 {count}/{total}"
+    "aiHub.verifiedCount": "已驗證 {count}/{total}",
+    "aiHub.beforeActivation": "目前沿用既有設定，成員仍可使用原有模型偏好。首次儲存時請選擇是否允許切換模型。",
+    "aiHub.firstChoice": "儲存後團隊策略將生效，既有的個人偏好會保留。請選擇成員如何使用對話模型。",
+    "aiHub.allowChoice": "允許切換，包括已驗證且允許成員自選的 Hub 模型",
+    "aiHub.denyChoice": "不開放額外的 Hub 模型，也不允許設定新的個人預設模型",
+    "aiHub.builtinFetch": "內建網頁擷取",
+    "aiHub.legacyService": "沿用舊服務 · {provider}",
+    "aiHub.afterClear": "清除選擇後 · {service}",
+    "aiHub.fetchFallback": "所選服務無法使用，目前使用內建網頁擷取。",
+    "aiHub.searchUnavailable": "所選搜尋服務無法使用，請檢查位址和憑證。",
+    "aiHub.rebuildHistoryFailed": "向量索引重建記錄載入失敗。"
   },
   "ja": {
     "aiHub.pageTitle": "AI 機能",
@@ -93,7 +123,17 @@
     "aiHub.stepsHelp": "1 回のリクエストで実行できるステップ数です。",
     "aiHub.memoryHelp": "保存したメモリの使用を許可します。",
     "aiHub.changesSaved": "変更を保存しました",
-    "aiHub.verifiedCount": "確認済み {count}/{total}"
+    "aiHub.verifiedCount": "確認済み {count}/{total}",
+    "aiHub.beforeActivation": "現在の設定とメンバーの従来のモデル設定が有効です。初回保存時にモデルの切り替えを許可するか選択します。",
+    "aiHub.firstChoice": "保存するとチームのポリシーが適用されます。個人の設定は保持されます。メンバーのモデル選択方法を指定してください。",
+    "aiHub.allowChoice": "切り替えを許可する（メンバーが選択可能な検証済み Hub モデルを含む）",
+    "aiHub.denyChoice": "追加の Hub モデルを公開せず、個人の既定モデルの新規設定も許可しない",
+    "aiHub.builtinFetch": "組み込みのページ取得",
+    "aiHub.legacyService": "従来のサービス · {provider}",
+    "aiHub.afterClear": "選択解除後 · {service}",
+    "aiHub.fetchFallback": "選択したサービスを利用できないため、組み込みのページ取得を使います。",
+    "aiHub.searchUnavailable": "選択した検索サービスを利用できません。アドレスと認証情報を確認してください。",
+    "aiHub.rebuildHistoryFailed": "ベクトルインデックスの再構築履歴を読み込めませんでした。"
   },
   "ko": {
     "aiHub.pageTitle": "AI 기능",
@@ -117,7 +157,17 @@
     "aiHub.stepsHelp": "요청당 실행 단계 수를 제한합니다.",
     "aiHub.memoryHelp": "저장된 기억을 대화에 사용하도록 허용합니다.",
     "aiHub.changesSaved": "변경 사항을 저장했습니다",
-    "aiHub.verifiedCount": "검증됨 {count}/{total}"
+    "aiHub.verifiedCount": "검증됨 {count}/{total}",
+    "aiHub.beforeActivation": "현재 설정과 멤버의 기존 모델 환경설정이 적용됩니다. 처음 저장할 때 모델 전환 허용 여부를 선택하세요.",
+    "aiHub.firstChoice": "저장하면 팀 정책이 적용됩니다. 기존 개인 설정은 유지됩니다. 멤버의 대화 모델 선택 방식을 지정하세요.",
+    "aiHub.allowChoice": "멤버가 선택할 수 있는 검증된 Hub 모델을 포함하여 전환 허용",
+    "aiHub.denyChoice": "추가 Hub 모델을 제공하지 않고 새 개인 기본 모델 설정도 허용하지 않음",
+    "aiHub.builtinFetch": "기본 제공 웹페이지 가져오기",
+    "aiHub.legacyService": "기존 서비스 · {provider}",
+    "aiHub.afterClear": "선택 해제 후 · {service}",
+    "aiHub.fetchFallback": "선택한 서비스를 사용할 수 없어 기본 제공 기능으로 웹페이지를 가져옵니다.",
+    "aiHub.searchUnavailable": "선택한 검색 서비스를 사용할 수 없습니다. 주소와 인증 정보를 확인하세요.",
+    "aiHub.rebuildHistoryFailed": "벡터 색인 재구축 기록을 불러올 수 없습니다."
   },
   "fr": {
     "aiHub.pageTitle": "Fonctionnalités IA",
@@ -141,7 +191,17 @@
     "aiHub.stepsHelp": "Limite d’étapes pour chaque requête.",
     "aiHub.memoryHelp": "Autorisez l’utilisation des souvenirs enregistrés.",
     "aiHub.changesSaved": "Modifications enregistrées",
-    "aiHub.verifiedCount": "Vérifiés {count}/{total}"
+    "aiHub.verifiedCount": "Vérifiés {count}/{total}",
+    "aiHub.beforeActivation": "Les réglages actuels et les préférences des membres restent actifs. Choisissez si les membres peuvent changer de modèle au premier enregistrement.",
+    "aiHub.firstChoice": "L’enregistrement active la politique de l’équipe et conserve les préférences personnelles. Choisissez comment les membres sélectionnent leur modèle.",
+    "aiHub.allowChoice": "Autoriser le changement, y compris vers les modèles Hub vérifiés et proposés aux membres",
+    "aiHub.denyChoice": "Ne pas proposer de modèles Hub supplémentaires ni autoriser un nouveau modèle personnel par défaut",
+    "aiHub.builtinFetch": "Récupération de pages intégrée",
+    "aiHub.legacyService": "Ancien service · {provider}",
+    "aiHub.afterClear": "Après effacement · {service}",
+    "aiHub.fetchFallback": "Le service choisi est indisponible. La récupération intégrée est utilisée.",
+    "aiHub.searchUnavailable": "Service de recherche indisponible. Vérifiez l’adresse et les identifiants.",
+    "aiHub.rebuildHistoryFailed": "Impossible de charger l’historique des reconstructions de l’index vectoriel."
   },
   "es": {
     "aiHub.pageTitle": "Funciones de IA",
@@ -165,7 +225,17 @@
     "aiHub.stepsHelp": "Limita los pasos por solicitud.",
     "aiHub.memoryHelp": "Permite usar recuerdos guardados en el chat.",
     "aiHub.changesSaved": "Cambios guardados",
-    "aiHub.verifiedCount": "Verificadas {count}/{total}"
+    "aiHub.verifiedCount": "Verificadas {count}/{total}",
+    "aiHub.beforeActivation": "Se mantienen los ajustes y las preferencias de modelo actuales. Al guardar por primera vez, decide si los miembros pueden cambiar de modelo.",
+    "aiHub.firstChoice": "Al guardar se activa la política del equipo y se conservan las preferencias personales. Elige cómo pueden seleccionar el modelo los miembros.",
+    "aiHub.allowChoice": "Permitir el cambio, incluidos los modelos verificados de Hub disponibles para los miembros",
+    "aiHub.denyChoice": "No ofrecer modelos de Hub adicionales ni permitir elegir un nuevo modelo personal predeterminado",
+    "aiHub.builtinFetch": "Lectura web integrada",
+    "aiHub.legacyService": "Servicio anterior · {provider}",
+    "aiHub.afterClear": "Al borrar la selección · {service}",
+    "aiHub.fetchFallback": "El servicio seleccionado no está disponible. Se usa la lectura integrada.",
+    "aiHub.searchUnavailable": "El servicio de búsqueda no está disponible. Revisa la dirección y las credenciales.",
+    "aiHub.rebuildHistoryFailed": "No se pudo cargar el historial de reconstrucción del índice vectorial."
   },
   "ru": {
     "aiHub.pageTitle": "Возможности ИИ",
@@ -189,6 +259,16 @@
     "aiHub.stepsHelp": "Ограничение числа шагов для одного запроса.",
     "aiHub.memoryHelp": "Разрешить использование сохранённых воспоминаний.",
     "aiHub.changesSaved": "Изменения сохранены",
-    "aiHub.verifiedCount": "Проверено {count}/{total}"
+    "aiHub.verifiedCount": "Проверено {count}/{total}",
+    "aiHub.beforeActivation": "Действуют текущие настройки и прежние предпочтения участников. При первом сохранении укажите, можно ли менять модель.",
+    "aiHub.firstChoice": "Сохранение активирует правила команды. Личные настройки сохранятся. Укажите, как участники смогут выбирать модель.",
+    "aiHub.allowChoice": "Разрешить переключение, включая проверенные модели Hub, доступные для выбора участниками",
+    "aiHub.denyChoice": "Не предлагать дополнительные модели Hub и не разрешать выбор новой личной модели по умолчанию",
+    "aiHub.builtinFetch": "Встроенная загрузка страниц",
+    "aiHub.legacyService": "Прежний сервис · {provider}",
+    "aiHub.afterClear": "После сброса · {service}",
+    "aiHub.fetchFallback": "Выбранный сервис недоступен. Используется встроенная загрузка страниц.",
+    "aiHub.searchUnavailable": "Выбранный поиск недоступен. Проверьте адрес и учётные данные.",
+    "aiHub.rebuildHistoryFailed": "Не удалось загрузить историю перестроения векторного индекса."
   }
 }
