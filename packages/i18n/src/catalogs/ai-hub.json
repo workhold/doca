@@ -245,7 +245,8 @@
     "aiHub.setupModelHint": "Add a connection, add a model that supports this capability, then select “Test capability”.",
     "aiHub.testModelHint": "Select “Test capability” on a compatible model. Add a model to a connection first if needed.",
     "aiHub.usesChat": "Uses the main chat model",
-    "aiHub.legacyActiveHint": "The legacy configuration has been imported. You can roll back this import."
+    "aiHub.legacyActiveHint": "The legacy configuration has been imported. You can roll back this import.",
+    "aiHub.invalidImageOverride": "An image model is unavailable. Clear the affected override or select a verified model before saving."
   },
   "zh": {
     "aiHub.title": "Doca AI Hub",
@@ -493,7 +494,8 @@
     "aiHub.setupModelHint": "请先添加连接，再添加支持此能力的模型，点击「测试能力」。",
     "aiHub.testModelHint": "选择支持此能力的模型，点击「测试能力」。如果还没有合适的模型，请先在连接下添加。",
     "aiHub.usesChat": "沿用主对话模型",
-    "aiHub.legacyActiveHint": "当前旧配置已导入，可回滚本次导入。"
+    "aiHub.legacyActiveHint": "当前旧配置已导入，可回滚本次导入。",
+    "aiHub.invalidImageOverride": "图片模型不可用，请清除对应的指定模型或选择已验证的模型，再保存策略。"
   },
   "zh-Hant": {
     "aiHub.title": "Doca AI Hub",
@@ -741,7 +743,8 @@
     "aiHub.setupModelHint": "請先新增連線，再新增支援此功能的模型，點選「測試能力」。",
     "aiHub.testModelHint": "選擇支援此功能的模型，點選「測試能力」。如無合適的模型，請先在連線下新增。",
     "aiHub.usesChat": "沿用主要對話模型",
-    "aiHub.legacyActiveHint": "舊設定已匯入，您可復原本次匯入。"
+    "aiHub.legacyActiveHint": "舊設定已匯入，您可復原本次匯入。",
+    "aiHub.invalidImageOverride": "圖片模型無法使用。請清除對應的指定模型，或選擇已驗證的模型再儲存。"
   },
   "ja": {
     "aiHub.title": "Doca AI Hub",
@@ -989,7 +992,8 @@
     "aiHub.setupModelHint": "接続を追加し、この機能に対応するモデルを追加してから「機能テスト」を選択してください。",
     "aiHub.testModelHint": "対応モデルの「機能テスト」を選択してください。対応モデルがなければ、まず接続に追加してください。",
     "aiHub.usesChat": "メインチャットのモデルを使用",
-    "aiHub.legacyActiveHint": "旧設定をインポートしました。このインポートは取り消せます。"
+    "aiHub.legacyActiveHint": "旧設定をインポートしました。このインポートは取り消せます。",
+    "aiHub.invalidImageOverride": "利用できない画像モデルがあります。該当する指定を解除するか、検証済みのモデルを選択してから保存してください。"
   },
   "ko": {
     "aiHub.title": "Doca AI Hub",
@@ -1237,7 +1241,8 @@
     "aiHub.setupModelHint": "연결을 추가한 후 이 기능을 지원하는 모델을 추가하고 ‘기능 테스트’를 선택하세요.",
     "aiHub.testModelHint": "지원되는 모델에서 ‘기능 테스트’를 선택하세요. 해당 모델이 없으면 먼저 연결에 추가하세요.",
     "aiHub.usesChat": "기본 채팅 모델 사용",
-    "aiHub.legacyActiveHint": "이전 설정을 가져왔습니다. 이번 가져오기를 되돌릴 수 있습니다."
+    "aiHub.legacyActiveHint": "이전 설정을 가져왔습니다. 이번 가져오기를 되돌릴 수 있습니다.",
+    "aiHub.invalidImageOverride": "사용할 수 없는 이미지 모델이 있습니다. 해당 설정을 지우거나 검증된 모델을 선택한 후 저장하세요."
   },
   "fr": {
     "aiHub.title": "Doca AI Hub",
@@ -1485,7 +1490,8 @@
     "aiHub.setupModelHint": "Ajoutez une connexion, puis un modèle compatible. Cliquez sur « Tester la capacité ».",
     "aiHub.testModelHint": "Cliquez sur « Tester la capacité » pour un modèle compatible. Si nécessaire, ajoutez-en un à une connexion.",
     "aiHub.usesChat": "Utilise le modèle du chat principal",
-    "aiHub.legacyActiveHint": "L’ancienne configuration a été importée. Vous pouvez annuler cette importation."
+    "aiHub.legacyActiveHint": "L’ancienne configuration a été importée. Vous pouvez annuler cette importation.",
+    "aiHub.invalidImageOverride": "Un modèle d’image est indisponible. Effacez la sélection concernée ou choisissez un modèle vérifié avant d’enregistrer."
   },
   "es": {
     "aiHub.title": "Doca AI Hub",
@@ -1733,7 +1739,8 @@
     "aiHub.setupModelHint": "Añade una conexión y un modelo compatible. Luego selecciona «Probar capacidad».",
     "aiHub.testModelHint": "Selecciona «Probar capacidad» en un modelo compatible. Si aún no tienes uno, añádelo a una conexión.",
     "aiHub.usesChat": "Usa el modelo del chat principal",
-    "aiHub.legacyActiveHint": "Se ha importado la configuración anterior. Puedes deshacer esta importación."
+    "aiHub.legacyActiveHint": "Se ha importado la configuración anterior. Puedes deshacer esta importación.",
+    "aiHub.invalidImageOverride": "Un modelo de imagen no está disponible. Borra la selección correspondiente o elige un modelo verificado antes de guardar."
   },
   "ru": {
     "aiHub.title": "Doca AI Hub",
@@ -1981,6 +1988,7 @@
     "aiHub.setupModelHint": "Добавьте подключение и модель с этой функцией, затем нажмите «Проверить функцию».",
     "aiHub.testModelHint": "Нажмите «Проверить функцию» у подходящей модели. Если такой модели нет, сначала добавьте её в подключение.",
     "aiHub.usesChat": "Используется модель основного чата",
-    "aiHub.legacyActiveHint": "Прежние настройки импортированы. Этот импорт можно отменить."
+    "aiHub.legacyActiveHint": "Прежние настройки импортированы. Этот импорт можно отменить.",
+    "aiHub.invalidImageOverride": "Модель изображений недоступна. Сбросьте выбор для этой операции или выберите проверенную модель перед сохранением."
   }
 }

@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { catalogs } from "@doca/i18n";
 import { LocaleProvider } from "@web/shared/i18n.js";
 import { AIAdmin } from "@web/features/ai/ai-admin.js";
 
@@ -29,40 +30,46 @@ afterEach(async () => {
   api.mockReset();
 });
 
-it("switches to a dedicated rerank role and clears incompatible chat and media assignments", async () => {
+it("keeps verified rerank models separate from chat and image grants in AI Hub", async () => {
+  const base = "/admin/ai/hub/unified";
   const model = {
-    id: "fixture",
-    vendorId: "custom",
+    id: "ranker",
+    connectionId: "gateway",
     enabled: true,
     alias: "R1",
-    model: "fixture-model",
-    tools: true,
-    vision: true,
-    pdf: true,
-    maxInput: 32000,
-    maxOutput: 1024,
+    upstreamModel: "fixture-rank",
+    capabilities: ["rerank"],
   };
-  const vendor = {
-    id: "custom",
-    name: "Custom",
-    provider: "compatible",
-    enabled: true,
-    baseUrl: "https://model.invalid/v1",
-    apiKey: null,
-    hasKey: true,
-  };
-  let config = {
-    revision: 1,
-    vendors: [vendor],
-    models: [model],
-    defaultModel: model.id,
-    mediaModel: model.id,
-  };
+  const slots = [
+    { slot: "rerank", modelId: null as string | null, revision: 2 },
+  ];
   api.mockImplementation(async (path, method, body) => {
-    if (path === "/admin/ai") return { config };
-    if (path === "/admin/ai/management" && method === "PUT") {
-      config = { ...body.config, revision: 2 };
-      return { revision: 2 };
+    if (path === base + "/connections")
+      return {
+        connections: [
+          { id: "gateway", enabled: true },
+          { id: "disabled", enabled: false },
+        ],
+        models: [
+          model,
+          { ...model, id: "pending", alias: "Unverified", enabled: false },
+          {
+            ...model,
+            id: "inactive",
+            alias: "Inactive",
+            connectionId: "disabled",
+          },
+        ],
+        policy: null,
+        services: [],
+      };
+    if (path === base + "/legacy/preview")
+      return { available: false, warnings: [] };
+    if (path === "/admin/ai/hub/embedding-rebuilds") return { items: [] };
+    if (path === base + "/slots") return { slots };
+    if (path === base + "/slots/rerank" && method === "PUT") {
+      slots[0] = { slot: "rerank", modelId: body.modelId, revision: 3 };
+      return slots[0];
     }
     throw new Error(path);
   });
@@ -74,52 +81,48 @@ it("switches to a dedicated rerank role and clears incompatible chat and media a
       }),
     ),
   );
-  const click = async (element: HTMLElement) =>
-    act(async () => element.click());
-  const edit = () =>
-    Array.from(document.querySelectorAll("button")).find(
-      (b) => b.textContent === "Edit model",
-    )!;
-  await click(edit());
-  const purpose = document.querySelector<HTMLElement>(
-    '[aria-label="Model use"]',
-  )!;
+  const click = async (selector: string) => {
+    const button = document.querySelector<HTMLElement>(selector);
+    expect(button, selector).toBeTruthy();
+    await act(async () => button!.click());
+  };
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  for (const slot of ["chat", "vision", "image_generation"]) {
+    await click(`[data-slot="${slot}"] button`);
+    expect(dialog().textContent).toContain(
+      catalogs.en["aiHub.noEligibleModel"],
+    );
+    expect(dialog().querySelector(".primary")).toBeNull();
+    await click('[role="dialog"] footer button');
+  }
+  await click('[data-slot="rerank"] button');
+  expect(dialog().textContent).toContain(
+    catalogs.en["aiHub.slotNotice.rerank"],
+  );
+  const confirm = dialog().querySelector<HTMLButtonElement>("footer .primary")!;
+  expect(confirm.disabled).toBe(true);
   await act(async () => {
-    purpose.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    dialog()
+      .querySelector("input[role=combobox]")!
+      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
   });
-  const option = Array.from(
-    document.querySelectorAll<HTMLElement>("[title]"),
-  ).find((e) => e.title === "Rerank");
-  expect(option).toBeDefined();
-  await click(option!);
-  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-    "/rerank",
+  const choices = Array.from(
+    document.querySelectorAll(".ant-select-item-option"),
+    (option) => option.textContent,
   );
-  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-    "Input token rate",
-  );
-  expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain(
-    "Output token rate",
-  );
-  await click(
-    document.querySelector<HTMLButtonElement>("form button.primary")!,
-  );
-  expect(config).toMatchObject({
-    defaultModel: "",
-    mediaModel: "",
-    models: [
-      {
-        id: model.id,
-        rerank: true,
-        embedding: false,
-        tools: false,
-        vision: false,
-        pdf: false,
-        imageGeneration: false,
-      },
+  expect(choices).toEqual(["R1 · fixture-rank"]);
+  await click(".ant-select-item-option");
+  await click('[role="dialog"] input[type="checkbox"]');
+  expect(confirm.disabled).toBe(false);
+  await click('[role="dialog"] footer .primary');
+  expect(api.mock.calls.filter(([, method]) => method === "PUT")).toEqual([
+    [
+      base + "/slots/rerank",
+      "PUT",
+      { revision: 2, modelId: "ranker", confirmExternal: true },
     ],
-  });
-  expect(document.querySelector(".ai-capability-tags")?.textContent).toBe(
-    "Rerank",
+  ]);
+  expect(document.querySelector('[data-slot="rerank"]')?.textContent).toContain(
+    "R1",
   );
 });

@@ -7,6 +7,7 @@ import {
   addUnifiedModel,
   archiveUnifiedConnection,
   archiveUnifiedModel,
+  assertHubPolicyTargets,
   connectionInput,
   createUnifiedConnection,
   createUnifiedService,
@@ -196,6 +197,12 @@ export function registerUnifiedAIHub(
       // A newly saved candidate is intentionally disabled until this
       // capability-specific probe succeeds. The probe may inspect it without
       // making it eligible for a slot first.
+      const expected = await db
+        .selectFrom("ai_hub_models")
+        .select("revision")
+        .where("id", "=", modelId)
+        .executeTakeFirst();
+      if (!expected) fail(404, "ai_hub_model_missing");
       const model = await unifiedRuntimeModel(db, modelId, true);
       const slot = model.embedding
         ? "embedding"
@@ -225,7 +232,12 @@ export function registerUnifiedAIHub(
         reply.raw.removeListener("close", abort);
       }
       if (!result.ok) fail(502, "ai_hub_probe_failed");
-      const enabled = await markUnifiedModelVerified(db, actor.id, modelId);
+      const enabled = await markUnifiedModelVerified(
+        db,
+        actor.id,
+        modelId,
+        expected.revision,
+      );
       await securityAudit(db, actor.id, null, "ai.hub_model_probe", {
         id: modelId,
         ok: true,
@@ -433,14 +445,15 @@ export function registerUnifiedAIHub(
     const input = parse(policyInput, req.body);
     return transact(db, async (tx) => {
       await checkHubAdmin(tx, actor.id);
-      const existing = await (tx as any)
+      const existing = await tx
         .selectFrom("ai_hub_policies")
-        .selectAll()
+        .select("revision")
         .where("id", "=", "system")
         .executeTakeFirst();
       const now = new Date().toISOString();
-      if (existing && existing.revision !== input.revision)
+      if ((existing?.revision ?? 0) !== input.revision)
         fail(409, "ai_hub_revision_conflict");
+      await assertHubPolicyTargets(tx, input);
       const row = {
         id: "system",
         chat_member_switch_enabled: input.chatMemberSwitchEnabled ? 1 : 0,
@@ -456,15 +469,23 @@ export function registerUnifiedAIHub(
         revision: (existing?.revision ?? 0) + 1,
         updated_at: now,
       };
-      if (existing)
-        await (tx as any)
-          .updateTable("ai_hub_policies")
-          .set(row)
-          .where("id", "=", "system")
-          .where("revision", "=", input.revision)
-          .execute();
-      else
-        await (tx as any).insertInto("ai_hub_policies").values(row).execute();
+      const changed = existing
+        ? (
+            await tx
+              .updateTable("ai_hub_policies")
+              .set(row)
+              .where("id", "=", "system")
+              .where("revision", "=", input.revision)
+              .executeTakeFirst()
+          ).numUpdatedRows
+        : (
+            await tx
+              .insertInto("ai_hub_policies")
+              .values(row)
+              .onConflict((c) => c.column("id").doNothing())
+              .executeTakeFirst()
+          ).numInsertedOrUpdatedRows;
+      if (!changed) fail(409, "ai_hub_revision_conflict");
       await securityAudit(tx, actor.id, null, "ai.hub_policy_updated", {
         revision: row.revision,
       });

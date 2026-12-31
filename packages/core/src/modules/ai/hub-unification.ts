@@ -1,16 +1,22 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { DB } from "../../../../db/src/schema.js";
+import type { DB, Schema } from "../../../../db/src/schema.js";
 import { createCredentialCipher } from "../../shared/credential-cipher.js";
-import { fail } from "../../shared/errors.js";
+import { AppError, fail } from "../../shared/errors.js";
+import { activeRebuild } from "./embedding-rebuild.js";
 import { securityAudit } from "../identity/accounts.js";
+import {
+  duplicateLegacyIds,
+  legacyImportDigest,
+  legacyImportReceipt,
+} from "./legacy-import-identity.js";
 import { checkHubAdmin } from "./hub.js";
 import { allowedOrigin, canonicalOrigin, gatewayBase } from "./gateway.js";
 import { gatewayPinnedFetch, resolveGatewayTarget } from "./gateway.js";
 import { defaultImageProfile } from "./image-model-catalog.js";
 import { transact } from "../../../../db/src/transactions.js";
 import { type AIModel, aiConfigSchema, vendorSchema } from "./config.js";
-import { aiProviders } from "./providers.js";
+import { aiProviders, webServiceProviders } from "./providers.js";
 
 export const unifiedProtocols = [
   "openai_compatible",
@@ -101,19 +107,31 @@ export const modelPatch = z
     message: "ai_hub_empty_model_patch",
   });
 
+const serviceProvider = z.enum([
+  ...webServiceProviders.web_search,
+  ...webServiceProviders.web_fetch,
+]);
+function allowsServiceProvider(
+  kind: keyof typeof webServiceProviders,
+  provider: string,
+) {
+  return webServiceProviders[kind]?.some((name) => name === provider);
+}
+
 export const serviceInput = z
   .object({
     kind: z.enum(["web_search", "web_fetch"]),
-    provider: identifier,
+    provider: serviceProvider,
     baseUrl: z.string().max(512).nullable().optional(),
     credential: secret.optional(),
   })
-  .strict();
+  .strict()
+  .refine(({ kind, provider }) => allowsServiceProvider(kind, provider));
 
 export const servicePatch = z
   .object({
     revision: z.number().int().min(1).max(2147483646),
-    provider: identifier.optional(),
+    provider: serviceProvider.optional(),
     baseUrl: z.string().max(512).nullable().optional(),
     credential: secret.optional(),
     enabled: z.boolean().optional(),
@@ -138,6 +156,70 @@ export const policyInput = z
     webFetchServiceId: z.string().uuid().nullable(),
   })
   .strict();
+
+/** Only read routing metadata. Policy validation must never decrypt or probe a key. */
+export async function activeImageOverrideIds(
+  db: DB,
+  ids: readonly (string | null | undefined)[],
+) {
+  const targets = [...new Set(ids.filter((id): id is string => !!id))];
+  const active = new Set<string>();
+  if (!targets.length) return active;
+  const rows = await db
+    .selectFrom("ai_hub_models as m")
+    .innerJoin("ai_hub_connections as c", "c.id", "m.connection_id")
+    .select(["m.id", "m.capabilities_json"])
+    .where("m.id", "in", targets)
+    .where("m.archived_at", "is", null)
+    .where("m.enabled", "=", 1)
+    .where("c.archived_at", "is", null)
+    .where("c.enabled", "=", 1)
+    .execute();
+  for (const row of rows) {
+    let capabilities: unknown;
+    try {
+      capabilities = JSON.parse(row.capabilities_json);
+    } catch {
+      continue;
+    }
+    if (
+      Array.isArray(capabilities) &&
+      capabilities.includes("image_generation")
+    )
+      active.add(row.id);
+  }
+  return active;
+}
+
+export async function assertHubPolicyTargets(
+  tx: DB,
+  input: z.infer<typeof policyInput>,
+) {
+  const images = [
+    input.imageGenerateModelId,
+    input.imageReferenceModelId,
+    input.imageEditModelId,
+  ];
+  const active = await activeImageOverrideIds(tx, images);
+  if (images.some((id) => id && !active.has(id)))
+    fail(409, "ai_hub_model_unavailable");
+  for (const [kind, id] of [
+    ["web_search", input.webSearchServiceId],
+    ["web_fetch", input.webFetchServiceId],
+  ] as const) {
+    if (!id) continue;
+    const service = await tx
+      .selectFrom("ai_hub_services")
+      .select("provider")
+      .where("id", "=", id)
+      .where("service_kind", "=", kind)
+      .where("enabled", "=", 1)
+      .where("archived_at", "is", null)
+      .executeTakeFirst();
+    if (!service || !allowsServiceProvider(kind, service.provider))
+      fail(409, "ai_hub_service_unavailable");
+  }
+}
 
 function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -248,6 +330,71 @@ async function readModel(db: any, id: string) {
   return row;
 }
 
+// Member grants are independent of the six slot bindings. Include the model
+// and policy revisions so re-enabling either cannot revive a revoked grant.
+export async function selectableChatModels(
+  db: DB,
+  primary: string | null | undefined,
+  onlyId?: string,
+): Promise<AIModel[]> {
+  const target = onlyId?.match(/^hub:([a-f0-9-]{36}):m:\d+:\d+$/)?.[1];
+  if (onlyId && !target) return [];
+  let query = db
+    .selectFrom("ai_hub_models as m")
+    .innerJoin("ai_hub_connections as c", "c.id", "m.connection_id")
+    .innerJoin("ai_hub_policies as p", (join) => join.on("p.id", "=", "system"))
+    .selectAll("m")
+    .select([
+      "c.source",
+      "c.provider_family",
+      "c.protocol",
+      "c.origin",
+      "c.base_path",
+      "c.credential_ref",
+      "p.revision as policy_revision",
+    ])
+    .where("p.chat_member_switch_enabled", "=", 1)
+    .where("m.enabled", "=", 1)
+    .where("m.member_selectable", "=", 1)
+    .where("m.archived_at", "is", null)
+    .where("c.enabled", "=", 1)
+    .where("c.archived_at", "is", null)
+    .orderBy("m.created_at")
+    .orderBy("m.id");
+  if (primary) query = query.where("m.id", "!=", primary);
+  if (target) query = query.where("m.id", "=", target);
+  const models: AIModel[] = [];
+  for (const row of await query.execute()) {
+    // UUID plus two decimal int32 revisions fits the 64-character preference.
+    const id = `hub:${row.id}:m:${row.revision}:${row.policy_revision}`;
+    if (onlyId && onlyId !== id) continue;
+    let capabilities: unknown;
+    try {
+      capabilities = JSON.parse(row.capabilities_json);
+    } catch {
+      continue;
+    }
+    if (
+      !Array.isArray(capabilities) ||
+      !capabilities.includes("chat") ||
+      capabilities.includes("embedding") ||
+      capabilities.includes("rerank")
+    )
+      continue;
+    // A multi-purpose model may also generate images. This member grant is
+    // for conversation only, never an independent image-operation override.
+    const model = await projectRuntimeModel(
+      db,
+      row,
+      row,
+      capabilities.filter((c) => c !== "image_generation"),
+      !onlyId,
+    );
+    models.push({ ...model, id, vendorId: id });
+  }
+  return models;
+}
+
 export async function unifiedRuntimeModel(
   db: DB,
   id: string,
@@ -268,20 +415,41 @@ export async function unifiedRuntimeModel(
   } catch {
     fail(503, "ai_hub_model_invalid");
   }
-  const credential = connection.credential_ref
-    ? await (db as any)
-        .selectFrom("ai_hub_credentials")
-        .selectAll()
-        .where("id", "=", connection.credential_ref)
-        .executeTakeFirst()
-    : null;
+  return projectRuntimeModel(db, row, connection, capabilities, false);
+}
+
+// Member discovery projects only model metadata. Only an exact, current grant
+// may resolve its connection credential for an inference request.
+async function projectRuntimeModel(
+  db: DB,
+  row: Schema["ai_hub_models"],
+  connection: Pick<
+    Schema["ai_hub_connections"],
+    | "source"
+    | "provider_family"
+    | "protocol"
+    | "origin"
+    | "base_path"
+    | "credential_ref"
+  >,
+  capabilities: readonly string[],
+  metadataOnly: boolean,
+): Promise<AIModel> {
+  const credential =
+    !metadataOnly && connection.credential_ref
+      ? await (db as any)
+          .selectFrom("ai_hub_credentials")
+          .selectAll()
+          .where("id", "=", connection.credential_ref)
+          .executeTakeFirst()
+      : null;
   let apiKey: string | null = null;
   if (credential) {
     const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
     try {
       apiKey = cipher.open(
         immutableBinding(
-          connection.id,
+          row.connection_id,
           connection.origin,
           connection.base_path,
           connection.protocol,
@@ -308,7 +476,7 @@ export async function unifiedRuntimeModel(
     : undefined;
   return {
     id: row.id,
-    vendorId: connection.id,
+    vendorId: row.connection_id,
     provider: provider as any,
     baseUrl: connection.origin + connection.base_path,
     apiKey,
@@ -339,10 +507,16 @@ export async function markUnifiedModelVerified(
   db: DB,
   actor: string,
   id: string,
+  expectedRevision: number,
 ) {
   return transact(db, async (tx: any) => {
     await checkHubAdmin(tx, actor);
     const row = await readModel(tx, id);
+    const parent = await readConnection(tx, row.connection_id);
+    if (row.archived_at || !parent.enabled || parent.archived_at)
+      fail(409, "ai_hub_model_unavailable");
+    if (row.revision !== expectedRevision)
+      fail(409, "ai_hub_revision_conflict");
     const next = row.revision + 1;
     const result = await tx
       .updateTable("ai_hub_models")
@@ -424,9 +598,10 @@ async function legacyImportSource(db: DB) {
   const rawVendors = Array.isArray(value.vendors) ? value.vendors : [];
   const rawModels = Array.isArray(value.models) ? value.models : [];
   const protocols = new Map<string, z.infer<typeof unifiedProtocol>>();
+  const ambiguousVendors = duplicateLegacyIds(rawVendors);
   const vendors = rawVendors.flatMap((item) => {
     const parsed = legacyVendor.safeParse(item);
-    if (!parsed.success || protocols.has(parsed.data.id)) return [];
+    if (!parsed.success || ambiguousVendors.has(parsed.data.id)) return [];
     const address = importAddress(parsed.data);
     if (!address) return [];
     const { id, provider, name, apiKey } = parsed.data;
@@ -515,6 +690,7 @@ export async function listUnifiedSlots(db: DB) {
       ),
   );
   const chat = rows.find((row) => row.slot === "chat");
+  const imageOverrides = await activeImageOverrideIds(db, Object.values(policy ?? {}));
   const fallbacks: Record<UnifiedSlot, boolean> = {
     chat: legacy.some((model) => model.tools),
     search_summary:
@@ -524,11 +700,7 @@ export async function listUnifiedSlots(db: DB) {
       (model) => model.id === config?.mediaModel && model.vision,
     ),
     image_generation:
-      !!(
-        policy?.image_generate_model_id ||
-        policy?.image_reference_model_id ||
-        policy?.image_edit_model_id
-      ) ||
+      imageOverrides.size > 0 ||
       legacy.some(
         (model) =>
           model.imageGeneration &&
@@ -690,6 +862,8 @@ export async function addUnifiedModel(
   return transact(db, async (tx: any) => {
     await checkHubAdmin(tx, actor);
     const connection = await readConnection(tx, input.connectionId);
+    if (!connection.enabled || connection.archived_at)
+      fail(409, "ai_hub_connection_unavailable");
     validateCapabilities(connection.protocol, input.capabilities);
     const row = {
       id,
@@ -898,21 +1072,38 @@ export async function rotateUnifiedConnectionKey(
 }
 
 async function assertModelNoReferences(tx: any, modelId: string) {
-  const checks: Array<[string, string]> = [
+  const policy = await tx
+    .selectFrom("ai_hub_policies")
+    .select([
+      "image_generate_model_id",
+      "image_reference_model_id",
+      "image_edit_model_id",
+    ])
+    .where("id", "=", "system")
+    .executeTakeFirst();
+  if (policy && Object.values(policy).includes(modelId))
+    fail(409, "ai_hub_reference_exists");
+  const checks: Array<[string, string, boolean?]> = [
     ["ai_hub_slots", "hub_model_id"],
     ["ai_hub_slots", "model_id"],
-    ["ai_users", "default_model"],
+    ["ai_users", "default_model", true],
     ["ai_hub_embedding_rebuilds", "target_model_id"],
     ["ai_hub_embedding_rebuilds", "old_model_id"],
-    ["ai_sessions", "model_id"],
-    ["ai_jobs", "model_id"],
-    ["ai_calls", "model_id"],
+    ["ai_sessions", "model_id", true],
+    ["ai_jobs", "model_id", true],
+    ["ai_calls", "model_id", true],
   ];
-  for (const [table, column] of checks) {
+  for (const [table, column, scoped] of checks) {
+    // Inference IDs include the granting revision. Match the UUID boundary.
     const row = await tx
       .selectFrom(table)
       .select(column)
-      .where(column, "=", modelId)
+      .where((eb: any) => {
+        const exact = eb(column, "=", modelId);
+        return scoped
+          ? eb.or([exact, eb(column, "like", `hub:${modelId}:%`)])
+          : exact;
+      })
       .executeTakeFirst();
     if (row) fail(409, "ai_hub_reference_exists");
   }
@@ -932,20 +1123,23 @@ async function assertModelNoReferences(tx: any, modelId: string) {
     .where("id", "=", "ai")
     .executeTakeFirst();
   if (legacy) {
+    let value;
     try {
-      const value = JSON.parse(legacy.config);
-      const refs = [
-        value.defaultModel,
-        value.imageModel,
-        value.mediaModel,
-        value.imageToolModels?.generate,
-        value.imageToolModels?.reference,
-        value.imageToolModels?.edit,
-      ];
-      if (refs.includes(modelId)) fail(409, "ai_hub_reference_exists");
+      value = JSON.parse(legacy.config);
     } catch {
       fail(503, "ai_hub_legacy_config_invalid");
     }
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      fail(503, "ai_hub_legacy_config_invalid");
+    const refs = [
+      value.defaultModel,
+      value.imageModel,
+      value.mediaModel,
+      value.imageToolModels?.generate,
+      value.imageToolModels?.reference,
+      value.imageToolModels?.edit,
+    ];
+    if (refs.includes(modelId)) fail(409, "ai_hub_reference_exists");
   }
 }
 async function assertNoReferences(tx: any, connectionId: string) {
@@ -1026,6 +1220,8 @@ export async function createUnifiedService(
   actor: string,
   input: z.infer<typeof serviceInput>,
 ) {
+  if (!allowsServiceProvider(input.kind, input.provider))
+    fail(400, "ai_hub_invalid_request");
   const now = new Date().toISOString();
   if (input.baseUrl) {
     const normalized = normalizeAddress(input.baseUrl, "");
@@ -1140,9 +1336,14 @@ export async function updateUnifiedService(
     const row = await readService(tx, id);
     if (row.revision !== input.revision) fail(409, "ai_hub_revision_conflict");
     if (row.archived_at) fail(409, "ai_hub_service_unavailable");
-    const baseChanged =
-      nextBaseUrl !== undefined && nextBaseUrl !== row.base_url;
-    if (baseChanged && row.credential_ref && !input.credential)
+    if (
+      !allowsServiceProvider(row.service_kind, input.provider ?? row.provider)
+    )
+      fail(400, "ai_hub_invalid_request");
+    const destinationChanged =
+      (nextBaseUrl !== undefined && nextBaseUrl !== row.base_url) ||
+      (input.provider !== undefined && input.provider !== row.provider);
+    if (destinationChanged && row.credential_ref && !input.credential)
       fail(400, "ai_hub_credential_required_for_endpoint_change");
     const now = new Date().toISOString();
     let credentialRef = row.credential_ref;
@@ -1279,15 +1480,18 @@ export async function previewLegacyHubImport(db: DB, actor: string) {
       imageGeneration: !!m.imageGeneration,
     },
   }));
-  const sourceDigest = digest(value);
-  const active = await db
-    .selectFrom("ai_hub_imports")
-    .select(["id", "status"])
-    .where("source_digest", "=", sourceDigest)
-    .where("status", "in", ["completed", "completed_with_warnings"])
-    .executeTakeFirst();
+  const {
+    digest: sourceDigest,
+    receipt,
+    ambiguous,
+  } = await legacyImportReceipt(db, value, vendors);
+  const active =
+    receipt?.status === "completed" ||
+    receipt?.status === "completed_with_warnings"
+      ? receipt
+      : null;
   return {
-    available: !!active || vendors.length > 0,
+    available: !ambiguous && (!!active || vendors.length > 0),
     activeImportId: active?.id ?? null,
     digest: sourceDigest,
     revision,
@@ -1305,11 +1509,126 @@ export async function previewLegacyHubImport(db: DB, actor: string) {
     warnings: [
       "legacy_credentials_are_imported_only_as_encrypted_records",
       "protocol_and_capabilities_require_probe",
-      ...(source.skipped || active?.status === "completed_with_warnings"
+      ...(ambiguous ||
+      source.skipped ||
+      active?.status === "completed_with_warnings"
         ? ["legacy_items_skipped"]
         : []),
     ],
   };
+}
+
+const receiptEntries = z.array(z.object({ id: z.string().uuid() }));
+const receiptMapping = z.object({
+  connections: receiptEntries.min(1),
+  models: receiptEntries,
+});
+
+async function importBatch(tx: DB, raw: string) {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    fail(503, "ai_hub_import_mapping_invalid");
+  }
+  const parsed = receiptMapping.safeParse(value);
+  if (!parsed.success) fail(503, "ai_hub_import_mapping_invalid");
+  const connectionIds = parsed.data.connections.map((v) => v.id);
+  const modelIds = parsed.data.models.map((v) => v.id);
+  const connections = await tx
+    .selectFrom("ai_hub_connections")
+    .select(["id", "revision", "origin", "base_path", "archived_at", "enabled"])
+    .where("id", "in", connectionIds)
+    .execute();
+  const models = modelIds.length
+    ? await tx
+        .selectFrom("ai_hub_models")
+        .select(["id", "connection_id", "revision"])
+        .where("id", "in", modelIds)
+        .execute()
+    : [];
+  if (
+    connections.length !== connectionIds.length ||
+    models.length !== modelIds.length
+  )
+    fail(409, "ai_hub_import_records_missing");
+  if (models.some((m) => !connectionIds.includes(m.connection_id)))
+    fail(503, "ai_hub_import_mapping_invalid");
+  return { connections, models, modelIds };
+}
+
+// Revoke this batch's own grants, never another model's. A policy override
+// or a rebuild in flight must be dealt with explicitly before revocation.
+async function guardRollback(tx: DB, ids: string[]) {
+  const policy = await tx
+    .selectFrom("ai_hub_policies")
+    .select([
+      "image_generate_model_id",
+      "image_reference_model_id",
+      "image_edit_model_id",
+    ])
+    .where("id", "=", "system")
+    .executeTakeFirst();
+  if (policy && Object.values(policy).some((id) => id && ids.includes(id)))
+    fail(409, "ai_hub_reference_exists");
+  const operation = await activeRebuild(tx);
+  if (
+    operation &&
+    (ids.includes(operation.target_model_id) ||
+      (operation.old_model_id && ids.includes(operation.old_model_id)))
+  )
+    fail(409, "ai_hub_reference_exists");
+  const job = await tx
+    .selectFrom("ai_jobs")
+    .select("id")
+    .where("status", "in", ["queued", "running", "awaiting_approval"])
+    .where((eb) =>
+      eb.or([
+        eb("model_id", "in", ids),
+        ...ids.map((id) => eb("model_id", "like", `hub:${id}:%`)),
+      ]),
+    )
+    .executeTakeFirst();
+  if (job) fail(409, "ai_hub_reference_exists");
+}
+
+async function retireUnusedParent(
+  tx: DB,
+  id: string,
+  revision: number,
+  now: string,
+) {
+  const child = await tx
+    .selectFrom("ai_hub_models")
+    .select("id")
+    .where("connection_id", "=", id)
+    .where("archived_at", "is", null)
+    .executeTakeFirst();
+  if (child) return false;
+  try {
+    await assertNoReferences(tx, id);
+  } catch (error) {
+    if (
+      error instanceof AppError &&
+      (error.message === "ai_hub_reference_exists" ||
+        error.message === "ai_hub_legacy_config_invalid")
+    )
+      return false;
+    throw error;
+  }
+  const changed = await tx
+    .updateTable("ai_hub_connections")
+    .set({
+      enabled: 0,
+      archived_at: now,
+      updated_at: now,
+      revision: revision + 1,
+    })
+    .where("id", "=", id)
+    .where("revision", "=", revision)
+    .where("archived_at", "is", null)
+    .executeTakeFirst();
+  return !!changed.numUpdatedRows;
 }
 
 export async function importLegacyHub(
@@ -1323,7 +1642,7 @@ export async function importLegacyHub(
   if (source?.invalid) fail(503, "ai_hub_legacy_config_invalid");
   if (!source || source.revision !== sourceRevision)
     fail(409, "ai_hub_legacy_revision_conflict");
-  if (digest(source.value) !== sourceDigest)
+  if (legacyImportDigest(source.value) !== sourceDigest)
     fail(409, "ai_hub_legacy_digest_conflict");
   // Resolve outside the transaction. A blocked destination must not prevent
   // importing an unrelated vendor, or authorize a later batch restoration.
@@ -1351,13 +1670,13 @@ export async function importLegacyHub(
     } catch {
       fail(503, "ai_hub_legacy_config_invalid");
     }
-    if (digest(value) !== sourceDigest)
+    const {
+      digest: currentDigest,
+      receipt: existing,
+      ambiguous,
+    } = await legacyImportReceipt(tx, value, source.vendors);
+    if (ambiguous || currentDigest !== sourceDigest)
       fail(409, "ai_hub_legacy_digest_conflict");
-    const existing = await tx
-      .selectFrom("ai_hub_imports")
-      .selectAll()
-      .where("source_digest", "=", sourceDigest)
-      .executeTakeFirst();
     if (existing) {
       if (
         existing.status === "completed" ||
@@ -1367,56 +1686,18 @@ export async function importLegacyHub(
       if (existing.status !== "rolled_back")
         fail(409, "ai_hub_import_not_reimportable");
 
-      let mapping: {
-        connections?: Array<{ id?: unknown }>;
-        models?: Array<{ id?: unknown }>;
-      };
+      const { connections, models } = await importBatch(
+        tx,
+        existing.mapping_json,
+      );
       let importWarnings: unknown;
       try {
-        mapping = JSON.parse(existing.mapping_json);
         importWarnings = JSON.parse(existing.warnings_json);
       } catch {
         fail(503, "ai_hub_import_mapping_invalid");
       }
-      if (!mapping || typeof mapping !== "object")
-        fail(503, "ai_hub_import_mapping_invalid");
       if (!Array.isArray(importWarnings))
         fail(503, "ai_hub_import_mapping_invalid");
-      const connectionIds = (mapping.connections ?? [])
-        .map((value) => value.id)
-        .filter((value): value is string => typeof value === "string");
-      const modelIds = (mapping.models ?? [])
-        .map((value) => value.id)
-        .filter((value): value is string => typeof value === "string");
-      if (
-        connectionIds.length !== (mapping.connections ?? []).length ||
-        modelIds.length !== (mapping.models ?? []).length ||
-        new Set(connectionIds).size !== connectionIds.length ||
-        new Set(modelIds).size !== modelIds.length
-      )
-        fail(503, "ai_hub_import_mapping_invalid");
-
-      const [connections, models] = await Promise.all([
-        connectionIds.length
-          ? tx
-              .selectFrom("ai_hub_connections")
-              .select(["id", "revision", "origin", "base_path"])
-              .where("id", "in", connectionIds)
-              .execute()
-          : [],
-        modelIds.length
-          ? tx
-              .selectFrom("ai_hub_models")
-              .select(["id", "revision"])
-              .where("id", "in", modelIds)
-              .execute()
-          : [],
-      ]);
-      if (
-        connections.length !== connectionIds.length ||
-        models.length !== modelIds.length
-      )
-        fail(409, "ai_hub_import_records_missing");
 
       const now = new Date().toISOString();
       for (const connection of connections) {
@@ -1429,6 +1710,8 @@ export async function importLegacyHub(
           )
         )
           fail(422, "ai_hub_legacy_no_importable_items");
+        // Retained parents may already serve manually added models.
+        if (connection.enabled && !connection.archived_at) continue;
         const changed = await tx
           .updateTable("ai_hub_connections")
           .set({
@@ -1625,27 +1908,17 @@ export async function rollbackLegacyHubImport(
     if (!String(receipt.status).startsWith("completed"))
       fail(409, "ai_hub_import_not_rollbackable");
 
-    let mapping: {
-      models?: Array<{ id?: string }>;
-      connections?: Array<{ id?: string }>;
-    };
-    try {
-      mapping = JSON.parse(receipt.mapping_json);
-    } catch {
-      fail(503, "ai_hub_import_mapping_invalid");
-    }
-    const modelIds = (mapping.models ?? [])
-      .map((value) => value.id)
-      .filter((value): value is string => !!value);
-    const connectionIds = (mapping.connections ?? [])
-      .map((value) => value.id)
-      .filter((value): value is string => !!value);
+    const { connections, modelIds } = await importBatch(
+      tx,
+      receipt.mapping_json,
+    );
     const now = new Date().toISOString();
 
     // Only clear bindings that still point at this batch. Legacy catalog
     // references remain intact, and no usage, audit, session, or index rows
     // are deleted by rollback.
     if (modelIds.length) {
+      await guardRollback(tx, modelIds);
       const slots = await tx
         .selectFrom("ai_hub_slots")
         .selectAll()
@@ -1695,27 +1968,34 @@ export async function rollbackLegacyHubImport(
       }
       await tx
         .updateTable("ai_hub_models")
-        .set({ enabled: 0, archived_at: now, updated_at: now })
+        .set((eb: any) => ({
+          enabled: 0,
+          archived_at: now,
+          updated_at: now,
+          revision: eb("revision", "+", 1),
+        }))
         .where("id", "in", modelIds)
+        .where("archived_at", "is", null)
         .execute();
     }
-    if (connectionIds.length)
-      await tx
-        .updateTable("ai_hub_connections")
-        .set({ enabled: 0, archived_at: now, updated_at: now })
-        .where("id", "in", connectionIds)
-        .execute();
+    let retired = 0;
+    for (const parent of connections) {
+      if (await retireUnusedParent(tx, parent.id, parent.revision, now))
+        retired++;
+    }
 
-    await tx
+    const changed = await tx
       .updateTable("ai_hub_imports")
       .set({ status: "rolled_back", completed_at: now })
       .where("id", "=", importId)
       .where("status", "like", "completed%")
       .executeTakeFirst();
+    if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
     await securityAudit(tx, actor, null, "ai.hub_legacy_import_rolled_back", {
       importId,
       modelCount: modelIds.length,
-      connectionCount: connectionIds.length,
+      connectionCount: retired,
+      preservedConnections: connections.length - retired,
     });
     return {
       id: importId,

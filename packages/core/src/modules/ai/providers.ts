@@ -1,3 +1,8 @@
+export const webServiceProviders = {
+  web_search: ["tavily", "brave", "searxng"],
+  web_fetch: ["builtin", "firecrawl", "jina", "tavily"],
+} as const;
+
 // Provider presets describe protocols/endpoints, not a frozen list of model versions.
 export const aiProviders = [
   {

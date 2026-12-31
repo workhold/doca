@@ -117,6 +117,10 @@ The owner approved a new empty `ai_hub_embedding_rebuilds` journal in the existi
 - **AC-016**: The administrator preview identifies only the completed receipt for the current legacy digest. Reloading or switching tabs preserves rollback availability. Successful rollback removes it immediately. A new explicit import restores the same batch. Warnings render as localized guidance.
 - **AC-017**: The Doca host always shows all six capability slots, connections and models, web services and conversation policy. Only the connections card has an empty state. Empty slot dialogs guide setup without binding an untested model.
 - **AC-018**: A malformed vendor or model cannot block official skill management or usable records in an explicitly confirmed import. Skip invalid entries, preserve the source and direct administrators to Connections and models for manual setup. Never create an empty successful batch. Keep access, destination, revision, encryption and rollback checks intact.
+- **AC-019**: New connection destinations reset endpoint, protocol, pending discovery and secrets. Retained vector index removal needs a separate explicit confirmation. This is host administration UI, outside the editor SDK.
+- **AC-020**: A valid Hub binding remains usable despite malformed legacy settings. An enabled member switch offers eligible selectable chat models with current grants and usage checks. No unapproved upstream fallback.
+- **AC-021**: Validate image operation overrides and service providers at the write boundary. Preserve active references on archive or import rollback. A restored batch reuses its records without granting any model or rebinding a slot. Dedicated rerank models stay isolated from chat and image choices.
+- **AC-022**: Skill-only changes do not create duplicate imports. Keep the preview revision check, historical receipts, original configuration and audit evidence.
 
 ## Design summary
 

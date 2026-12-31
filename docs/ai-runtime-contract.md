@@ -132,6 +132,30 @@ remain available.
 
 A connection's origin, base path and protocol cannot be edited in place. Key rotation seals a new credential against the immutable connection identity, probes it, and swaps the reference with CAS. The old credential remains until active requests and rollback retention are clear. Rotation never changes the embedding fingerprint.
 
+When creating a connection, changing the source, provider or gateway resets
+the endpoint and protocol. Changing the destination clears the draft credential
+and discards outstanding discovery results. Web search accepts `tavily`, `brave`
+or `searxng`. Web fetch accepts `builtin`, `firecrawl`, `jina` or `tavily`.
+Both service creation and updates validate the provider against the service kind.
+Changing a keyed service's provider or endpoint requires a fresh credential.
+
+When `chatMemberSwitchEnabled` is explicitly enabled, the assistant also
+offers enabled, member-selectable chat models on active connections. The
+primary chat binding appears once. A vision or image binding alone grants no
+chat selection. Additional choices carry both model and policy revisions in
+`hub:<model-id>:m:<model-revision>:<policy-revision>`. A changed revision
+invalidates the old choice. Inference still checks the actor, current grant
+and usage policy. A chat choice does not grant an image operation.
+
+A Hub binding or policy can run with incomplete legacy settings. The host
+keeps independently validated fields in memory and ignores unusable entries.
+Legacy models require an unambiguous vendor and complete routing data.
+Image overrides for generate, reference and edit require an enabled,
+unarchived image-generation model on an enabled, unarchived connection.
+The policy endpoint rejects invalid targets with `409 ai_hub_model_unavailable`.
+Existing invalid overrides are ignored at runtime and must be cleared or
+replaced before saving. These reads never repair stored settings.
+
 Import and rollback leave `account_settings(id="ai")` byte-for-byte intact. The administrator's
 `GET /api/v1/admin/ai/hub/unified/legacy/preview` reads a redacted preview and digest.
 Its `activeImportId` is the matching receipt ID only for `completed` or
@@ -149,12 +173,20 @@ A partial import records `completed_with_warnings`. The preview warning
 destination passes, the UI offers manual setup. A rejected POST returns
 `422 ai_hub_legacy_no_importable_items` without an empty success receipt.
 Permission, revision, encryption and storage errors still fail the operation.
-The digest covers the full source, so any settings edit requires a fresh preview.
+The digest excludes only the top-level `officialSkills` field. Every settings
+edit still requires a fresh preview because confirmation checks the revision.
+The host recognizes an exact historical whole-object digest. A skill save
+aligns a uniquely matched receipt in the same transaction. Ambiguous receipts
+or an unverified overlap in legacy vendor IDs block repeat import and require
+manual setup. A duplicate vendor ID and its dependent models are skipped.
 
-`POST /rollback` targets the confirmed receipt. A successful rollback removes the
-action and makes the source eligible for explicit reimport. Reimport restores the
-same connections and models, leaves the models disabled for probing and does not
-bind any slots. Failed imports leave legacy routing and JSON unchanged.
+`POST /rollback` targets only the confirmed receipt's models and their bindings.
+An active job, image override or in-progress vector rebuild referencing those
+models blocks rollback. Unarchived children and retained references protect the
+parent connection. Explicit reimport reuses the same records and credentials
+without disturbing manual children or their grants. The restored models stay
+disabled until a fresh probe succeeds. No slots are rebound automatically.
+Failed imports leave legacy routing and JSON unchanged.
 
 `GET /api/v1/admin/ai/hub/unified/slots` returns six entries. For an unbound slot,
 `fallbackConfigured` indicates a configured fallback, without a provider probe or
@@ -162,7 +194,7 @@ a member-specific availability check. The Hub keeps all slots, web services and
 conversation defaults visible even before the first model connection. Only the
 connections card displays an empty state.
 
-A model or connection is soft-archived while any slot, member preference, session, queued/running job, historical call, image operation override, embedding rebuild, search setting or service reference exists. Historical model IDs are retained as snapshots and are never rewritten by import or archive. Physical credential and index cleanup require an explicit audited action after all active references are gone.
+Ordinary model and connection archive requests are blocked by references from slots, member preferences, sessions, jobs, historical calls, image overrides, embedding rebuilds or search settings. A policy reference also blocks service archive. Historical model IDs are retained as snapshots and are never rewritten by import or archive. Physical credential and index cleanup require an explicit audited action after all active references are gone. The administrator must confirm the specific retained index before the client requests deletion after a confirmed swap.
 
 ### PR 1 destination security acceptance
 

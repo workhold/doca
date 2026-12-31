@@ -56,3 +56,10 @@ PR 1 starts from `origin/main` `c5e13f3c` and covers T015–T024 below. PR 2 is 
 
 [Doca SDD workflow](../../docs/sdd.md)
 - [x] T027 Isolate official skill reads from model validation and verify partial, empty and rejected imports with localized manual setup guidance. AC-018.
+
+## Post-344 first guard batch
+
+- [x] T028 Reset connection drafts and require explicit index cleanup confirmation. AC-019.
+- [x] T029 Isolate malformed legacy runtime configuration and resolve authorized selectable chat models. AC-020.
+- [x] T030 Validate image and service references, protect parent connections and verify repeat rollback and restore. AC-021.
+- [x] T031 Separate import identity from official skills and verify historical batch handling. AC-022.
