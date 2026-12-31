@@ -339,3 +339,35 @@ it("keeps assistant attribution out of the public admin usage HTTP response", as
     await app.close();
   }
 });
+
+it("keeps malformed historical model snapshots from breaking admin usage", async () => {
+  const origin = "http://localhost:39212";
+  const app = await createApp(db, {
+    origin,
+    ai: { memory: { driver: "sqlite", url: ":memory:" } },
+  });
+  try {
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: { origin, host: "localhost:39212" },
+      payload: { login: "owner", password: testPassword },
+    });
+    const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
+    const call = await beginCall(db, owner.id, "test", null, 10, 10);
+    await db
+      .updateTable("ai_calls")
+      .set({ model_snapshot: "not-json" })
+      .where("id", "=", call.id)
+      .execute();
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/ai/usage",
+      headers: { origin, host: "localhost:39212", cookie },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().calls[0].model_snapshot).toEqual({});
+  } finally {
+    await app.close();
+  }
+});

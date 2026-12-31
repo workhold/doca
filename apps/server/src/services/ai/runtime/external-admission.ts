@@ -15,6 +15,53 @@ export const EXTERNAL_ASSISTANT_TOOL_NAMES = Object.freeze([
 ] as const);
 export type ExternalAssistantToolName =
   (typeof EXTERNAL_ASSISTANT_TOOL_NAMES)[number];
+export const EXTERNAL_ASSISTANT_CAPABILITIES = Object.freeze([
+  "job-execute",
+] as const);
+export const EXTERNAL_ASSISTANT_MODEL_SLOTS = Object.freeze([
+  "chat",
+  "search_summary",
+  "vision",
+] as const);
+export const EXTERNAL_ASSISTANT_PERMISSIONS = Object.freeze([
+  "ai.rag",
+  "document.read",
+  "document.search",
+  "document.outline",
+  "file.read",
+  "file.search",
+  "rag.read",
+] as const);
+const RESERVED_ENDPOINT_SEGMENTS = new Set([
+  "admin",
+  "admins",
+  "administrator",
+  "administration",
+  "internal",
+  "private",
+  "control",
+  "console",
+  "dashboard",
+  "key",
+  "keys",
+  "apikey",
+  "apikeys",
+  "channel",
+  "channels",
+  "auth",
+  "token",
+  "tokens",
+  "billing",
+  "config",
+  "settings",
+  "audit",
+  "secret",
+  "secrets",
+  "credentials",
+  "metrics",
+  "logs",
+]);
+const DESCRIPTOR_MAX_BYTES = 256 * 1024;
 
 export interface ExternalAssistantDescriptor extends AssistantPackageManifest {
   readonly runtimeType: "external";
@@ -42,6 +89,11 @@ export interface ExternalEndpointRule {
 export interface ExternalAssistantTrust {
   readonly signerKeys: Readonly<Record<string, string>>;
   readonly endpoints: readonly ExternalEndpointRule[];
+  readonly trustedDescriptors: readonly {
+    readonly assistantId: string;
+    readonly packageVersion: string;
+    readonly payloadSha256: string;
+  }[];
   readonly docaSdkVersion?: string;
   readonly existingAssistantIds?: ReadonlySet<string>;
 }
@@ -54,6 +106,7 @@ export interface ExternalAssistantAdmission {
 export interface ExternalAssistantReadinessInput {
   readonly availableModelSlots: ReadonlySet<string> | readonly string[];
   readonly availableTools?: ReadonlySet<string> | readonly string[];
+  readonly availablePermissions?: ReadonlySet<string> | readonly string[];
 }
 export interface ExternalAssistantReadiness {
   readonly ok: boolean;
@@ -81,24 +134,56 @@ function decodeSignature(value: string): Buffer {
   if (bytes.length !== 64) reject("invalid_signature_length");
   return bytes;
 }
+function parseVersion(value: string): [number, number, number] | undefined {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value.trim());
+  if (!match) return;
+  const parts = match.slice(1).map(Number);
+  if (parts.some((part) => !Number.isSafeInteger(part) || part < 0)) return;
+  return [parts[0]!, parts[1]!, parts[2]!];
+}
+function compareVersion(a: readonly number[], b: readonly number[]) {
+  for (let index = 0; index < 3; index++) {
+    if ((a[index] ?? 0) !== (b[index] ?? 0))
+      return (a[index] ?? 0) > (b[index] ?? 0) ? 1 : -1;
+  }
+  return 0;
+}
 function sdkRangeSupports(range: string, version: string): boolean {
   const value = range.trim();
-  if (!value) return false;
-  if (value === version || value === `^${version}` || value === `~${version}`)
-    return true;
+  const actual = parseVersion(version);
+  if (!value || !actual) return false;
+  const exact = parseVersion(value);
+  if (exact) return compareVersion(actual, exact) === 0;
+  const caret = /^\^(\d+)\.(\d+)\.(\d+)$/.exec(value);
+  if (caret) {
+    const lower = parseVersion(caret.slice(1).join("."))!;
+    const upper: [number, number, number] =
+      lower[0] > 0
+        ? [lower[0] + 1, 0, 0]
+        : lower[1] > 0
+          ? [0, lower[1] + 1, 0]
+          : [0, 0, lower[2] + 1];
+    return (
+      compareVersion(actual, lower) >= 0 && compareVersion(actual, upper) < 0
+    );
+  }
+  const tilde = /^~(\d+)\.(\d+)\.(\d+)$/.exec(value);
+  if (tilde) {
+    const lower = parseVersion(tilde.slice(1).join("."))!;
+    const upper: [number, number, number] = [lower[0], lower[1] + 1, 0];
+    return (
+      compareVersion(actual, lower) >= 0 && compareVersion(actual, upper) < 0
+    );
+  }
   const match =
     /^>=([0-9]+)\.([0-9]+)\.([0-9]+)\s+<([0-9]+)\.([0-9]+)\.([0-9]+)$/.exec(
       value,
     );
   if (!match) return false;
-  const actual = version.split(".").map(Number);
   const lower = match.slice(1, 4).map(Number);
   const upper = match.slice(4, 7).map(Number);
   return (
-    actual.every((part, index) => part >= (lower[index] ?? 0)) &&
-    actual.every(
-      (part, index) => part < (upper[index] ?? Number.MAX_SAFE_INTEGER),
-    )
+    compareVersion(actual, lower) >= 0 && compareVersion(actual, upper) < 0
   );
 }
 function isNonPublicLiteral(host: string): boolean {
@@ -119,7 +204,7 @@ export function canonicalExternalEndpoint(raw: string): string | undefined {
   if (typeof raw !== "string" || !/^https:\/\//i.test(raw)) return;
   // Inspect the raw spelling before URL normalization. URL would otherwise
   // erase a literal dot segment such as /a/../turn.
-  if (/[\\]|%2e|%2f|%5c|(^|\/)\.{1,2}(?:\/|$)/i.test(raw)) return;
+  if (/[\\?#]|%2e|%2f|%3f|%23|%5c|(^|\/)\.{1,2}(?:\/|$)/i.test(raw)) return;
   if (/^https:\/\/[^/]*@/i.test(raw)) return;
   let parsed: URL;
   try {
@@ -141,6 +226,13 @@ export function canonicalExternalEndpoint(raw: string): string | undefined {
     parsed.pathname.split("/").some((part) => part === "." || part === "..")
   )
     return;
+  if (
+    parsed.pathname
+      .split("/")
+      .filter(Boolean)
+      .some((part) => RESERVED_ENDPOINT_SEGMENTS.has(part.toLowerCase()))
+  )
+    return;
   parsed.pathname = parsed.pathname.replace(/\/$/, "") || "/";
   return parsed.toString();
 }
@@ -156,8 +248,85 @@ function endpointMatches(
     } catch {
       return false;
     }
-    return origin === parsed.origin && rule.path === parsed.pathname;
+    const path = rule.path.replace(/\/$/, "") || "/";
+    return origin === parsed.origin && path === parsed.pathname;
   });
+}
+function hasDuplicateJsonKeys(payload: string): boolean {
+  let offset = 0;
+  const whitespace = () => {
+    while (/\s/.test(payload[offset] ?? "")) offset++;
+  };
+  const string = () => {
+    const start = offset++;
+    while (offset < payload.length) {
+      const char = payload[offset++];
+      if (char === "\\") offset++;
+      else if (char === '"')
+        return JSON.parse(payload.slice(start, offset)) as string;
+    }
+    throw new Error("unterminated string");
+  };
+  const value = (): void => {
+    whitespace();
+    const char = payload[offset];
+    if (char === '"') {
+      string();
+      return;
+    }
+    if (char === "{") {
+      offset++;
+      const keys = new Set<string>();
+      whitespace();
+      if (payload[offset] === "}") {
+        offset++;
+        return;
+      }
+      for (;;) {
+        whitespace();
+        if (payload[offset] !== '"') throw new Error("invalid object key");
+        const key = string();
+        if (keys.has(key)) throw new Error("duplicate object key");
+        keys.add(key);
+        whitespace();
+        if (payload[offset++] !== ":") throw new Error("invalid object colon");
+        value();
+        whitespace();
+        const next = payload[offset++];
+        if (next === "}") return;
+        if (next !== ",") throw new Error("invalid object separator");
+      }
+    }
+    if (char === "[") {
+      offset++;
+      whitespace();
+      if (payload[offset] === "]") {
+        offset++;
+        return;
+      }
+      for (;;) {
+        value();
+        whitespace();
+        const next = payload[offset++];
+        if (next === "]") return;
+        if (next !== ",") throw new Error("invalid array separator");
+      }
+    }
+    const rest = payload.slice(offset);
+    const match =
+      /^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(
+        rest,
+      );
+    if (!match) throw new Error("invalid json value");
+    offset += match[0].length;
+  };
+  try {
+    value();
+    whitespace();
+    return offset !== payload.length;
+  } catch (error) {
+    return error instanceof Error && error.message === "duplicate object key";
+  }
 }
 function parseDescriptor(payload: string): ExternalAssistantDescriptor {
   let value: unknown;
@@ -167,7 +336,29 @@ function parseDescriptor(payload: string): ExternalAssistantDescriptor {
     reject("invalid_descriptor_json");
   }
   if (!value || typeof value !== "object") reject("invalid_descriptor");
+  if (hasDuplicateJsonKeys(payload)) reject("duplicate_descriptor_key");
   const descriptor = value as Partial<ExternalAssistantDescriptor>;
+  const allowedFields = new Set([
+    "assistantId",
+    "packageVersion",
+    "runtimeType",
+    "supportedDocaSdkRange",
+    "capabilities",
+    "modelRequirements",
+    "toolNamespaces",
+    "requiredPermissions",
+    "memoryScope",
+    "approvalPolicy",
+    "uiEntryPoints",
+    "deploymentMode",
+    "descriptorVersion",
+    "protocolVersion",
+    "endpoint",
+    "dataDestination",
+    "readinessRequirements",
+  ]);
+  if (Object.keys(value).some((key) => !allowedFields.has(key)))
+    reject("unknown_descriptor_field");
   const required = [
     descriptor.assistantId,
     descriptor.packageVersion,
@@ -176,6 +367,14 @@ function parseDescriptor(payload: string): ExternalAssistantDescriptor {
     descriptor.dataDestination,
   ];
   if (required.some((item) => typeof item !== "string" || !item.trim()))
+    reject("invalid_descriptor");
+  if (
+    descriptor.dataDestination !== "host-mediated" ||
+    descriptor.assistantId!.length > 128 ||
+    descriptor.packageVersion!.length > 64 ||
+    descriptor.supportedDocaSdkRange!.length > 128 ||
+    descriptor.endpoint!.length > 2048
+  )
     reject("invalid_descriptor");
   if (
     descriptor.descriptorVersion !== EXTERNAL_ASSISTANT_DESCRIPTOR_VERSION ||
@@ -193,18 +392,31 @@ function parseDescriptor(payload: string): ExternalAssistantDescriptor {
     !Array.isArray(descriptor.capabilities) ||
     !descriptor.capabilities.includes("job-execute") ||
     new Set(descriptor.capabilities).size !== descriptor.capabilities.length ||
-    !descriptor.capabilities.every((item) => typeof item === "string")
+    !descriptor.capabilities.every((item) =>
+      EXTERNAL_ASSISTANT_CAPABILITIES.includes(
+        item as (typeof EXTERNAL_ASSISTANT_CAPABILITIES)[number],
+      ),
+    )
   )
     reject("invalid_capabilities");
   if (
     !Array.isArray(descriptor.modelRequirements) ||
+    descriptor.modelRequirements.length === 0 ||
     descriptor.modelRequirements.some(
-      (item) => typeof item !== "string" || !item.trim(),
-    )
+      (item) =>
+        typeof item !== "string" ||
+        !item.trim() ||
+        !EXTERNAL_ASSISTANT_MODEL_SLOTS.includes(
+          item as (typeof EXTERNAL_ASSISTANT_MODEL_SLOTS)[number],
+        ),
+    ) ||
+    new Set(descriptor.modelRequirements).size !==
+      descriptor.modelRequirements.length
   )
     reject("invalid_model_requirements");
   if (
     !Array.isArray(descriptor.toolNamespaces) ||
+    descriptor.toolNamespaces.length === 0 ||
     descriptor.toolNamespaces.some(
       (item) =>
         !EXTERNAL_ASSISTANT_TOOL_NAMES.includes(
@@ -217,15 +429,24 @@ function parseDescriptor(payload: string): ExternalAssistantDescriptor {
   if (
     !Array.isArray(descriptor.requiredPermissions) ||
     descriptor.requiredPermissions.some(
-      (item) => typeof item !== "string" || !item.trim(),
-    )
+      (item) =>
+        typeof item !== "string" ||
+        !item.trim() ||
+        !EXTERNAL_ASSISTANT_PERMISSIONS.includes(
+          item as (typeof EXTERNAL_ASSISTANT_PERMISSIONS)[number],
+        ),
+    ) ||
+    new Set(descriptor.requiredPermissions).size !==
+      descriptor.requiredPermissions.length
   )
     reject("invalid_permissions");
   if (
     !Array.isArray(descriptor.readinessRequirements) ||
     descriptor.readinessRequirements.some(
-      (item) => typeof item !== "string" || !item.trim(),
-    )
+      (item) => typeof item !== "string" || !item.trim() || item.length > 128,
+    ) ||
+    new Set(descriptor.readinessRequirements).size !==
+      descriptor.readinessRequirements.length
   )
     reject("invalid_readiness");
   return Object.freeze({
@@ -248,9 +469,10 @@ export function admitExternalAssistant(
     !signed.payloadSha256
   )
     reject("invalid_envelope");
-  const payloadSha256 = createHash("sha256")
-    .update(Buffer.from(signed.payload, "utf8"))
-    .digest("hex");
+  const payloadBytes = Buffer.from(signed.payload, "utf8");
+  if (payloadBytes.byteLength > DESCRIPTOR_MAX_BYTES)
+    reject("descriptor_too_large");
+  const payloadSha256 = createHash("sha256").update(payloadBytes).digest("hex");
   if (payloadSha256 !== signed.payloadSha256.toLowerCase())
     reject("descriptor_digest_mismatch");
   const key = trust.signerKeys[signed.signerId];
@@ -283,8 +505,18 @@ export function admitExternalAssistant(
     )
   )
     reject("sdk_range_not_supported");
+  const trusted = trust.trustedDescriptors.find(
+    (entry) =>
+      entry.assistantId === descriptor.assistantId &&
+      entry.packageVersion === descriptor.packageVersion &&
+      entry.payloadSha256.toLowerCase() === payloadSha256,
+  );
+  if (!trusted) reject("untrusted_descriptor");
   return Object.freeze({
-    descriptor,
+    descriptor: Object.freeze({
+      ...descriptor,
+      endpoint,
+    }) as ExternalAssistantDescriptor,
     signerId: signed.signerId,
     payloadSha256,
     endpoint,
@@ -295,12 +527,15 @@ export function checkExternalAssistantReadiness(
   input: ExternalAssistantReadinessInput,
 ): ExternalAssistantReadiness {
   const models = new Set(input.availableModelSlots);
-  const tools = new Set(input.availableTools ?? EXTERNAL_ASSISTANT_TOOL_NAMES);
+  const tools = new Set(input.availableTools ?? []);
+  const permissions = new Set(input.availablePermissions ?? []);
   const reasons: string[] = [];
   for (const required of admission.descriptor.modelRequirements)
     if (!models.has(required)) reasons.push("model_slot_unavailable");
   for (const tool of admission.descriptor.toolNamespaces)
     if (!tools.has(tool)) reasons.push("tool_unavailable");
+  for (const permission of admission.descriptor.requiredPermissions)
+    if (!permissions.has(permission)) reasons.push("permission_unavailable");
   return {
     ok: reasons.length === 0,
     reasonCodes: Object.freeze([...new Set(reasons)]),

@@ -18,7 +18,7 @@ B1–B5 were approved before implementation. The implementation remains isolated
 - [x] T013 Implement turn v1 framing, byte and event limits, host continuations and terminal-state checks. Reject malformed, duplicate and late events before effects. AC-006, AC-007, AC-013.
 - [x] T014 Implement the isolated host adapter, explicit endpoint admission and host-mediated chat. Reject credential forwarding, checkpoint resume, silent failover and replay. AC-002, AC-004, AC-007, AC-013.
 - [x] T015 Expose only `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read` under one host policy. Recheck source identity, access and citations before disclosure and delivery. AC-005, AC-007, AC-012.
-- [x] T016 Test the controlled endpoint, cancellation, revocation, billing, indirect retrieval, retry deduplication, old snapshots and unchanged caller contracts on SQLite and PostgreSQL 17/18. AC-001, AC-005, AC-006, AC-007, AC-008, AC-013.
+- [x] T016 Test the controlled endpoint, cancellation, revocation, billing, indirect retrieval, retry deduplication, old snapshots and unchanged caller contracts on isolated SQLite. PostgreSQL 17/18 matrix execution remains pending CI. AC-001, AC-005, AC-006, AC-007, AC-008, AC-013.
 - [ ] T017 Verify an approved independent reference process with a real host-metered model. Record sanitized evidence, contract updates, known limits and teardown. Simulations alone leave this open. AC-004, AC-005, AC-006, AC-007, AC-008, AC-013, AC-014.
 
 ## After PR B · Mastra first

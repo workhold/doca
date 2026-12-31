@@ -57,6 +57,15 @@ function signed(
 const trust = {
   signerKeys: { "publisher.test": publicKey },
   endpoints: [{ origin: "https://assistant.example.test", path: "/turn" }],
+  trustedDescriptors: [
+    {
+      assistantId: descriptor.assistantId,
+      packageVersion: descriptor.packageVersion,
+      payloadSha256: createHash("sha256")
+        .update(Buffer.from(JSON.stringify(descriptor), "utf8"))
+        .digest("hex"),
+    },
+  ],
   docaSdkVersion: "0.2.0",
 };
 
@@ -69,6 +78,7 @@ describe("external assistant admission", () => {
       checkExternalAssistantReadiness(admission, {
         availableModelSlots: ["chat"],
         availableTools: ["document_read"],
+        availablePermissions: ["document.read"],
       }),
     ).toMatchObject({ ok: true, reasonCodes: [] });
   });
@@ -90,13 +100,51 @@ describe("external assistant admission", () => {
     expect(() =>
       admitExternalAssistant(
         signed({ ...descriptor, supportedDocaSdkRange: "^9.0.0" }),
-        trust,
+        {
+          ...trust,
+          trustedDescriptors: [
+            {
+              assistantId: descriptor.assistantId,
+              packageVersion: descriptor.packageVersion,
+              payloadSha256: createHash("sha256")
+                .update(
+                  Buffer.from(
+                    JSON.stringify({
+                      ...descriptor,
+                      supportedDocaSdkRange: "^9.0.0",
+                    }),
+                    "utf8",
+                  ),
+                )
+                .digest("hex"),
+            },
+          ],
+        },
       ),
     ).toThrowError("sdk_range_not_supported");
     expect(() =>
       admitExternalAssistant(
         signed({ ...descriptor, endpoint: "https://other.example.test/turn" }),
-        trust,
+        {
+          ...trust,
+          trustedDescriptors: [
+            {
+              assistantId: descriptor.assistantId,
+              packageVersion: descriptor.packageVersion,
+              payloadSha256: createHash("sha256")
+                .update(
+                  Buffer.from(
+                    JSON.stringify({
+                      ...descriptor,
+                      endpoint: "https://other.example.test/turn",
+                    }),
+                    "utf8",
+                  ),
+                )
+                .digest("hex"),
+            },
+          ],
+        },
       ),
     ).toThrowError("endpoint_not_allowed");
     expect(() =>
@@ -112,7 +160,10 @@ describe("external assistant admission", () => {
       "http://assistant.example.test/turn",
       "https://user:secret@assistant.example.test/turn",
       "https://assistant.example.test/turn?x=1",
+      "https://assistant.example.test/turn?",
+      "https://assistant.example.test/turn#",
       "https://assistant.example.test/a/../turn",
+      "https://assistant.example.test/admin/turn",
       "https://169.254.169.254/turn",
     ])
       expect(canonicalExternalEndpoint(value)).toBeUndefined();
@@ -142,11 +193,124 @@ describe("external assistant admission", () => {
       checkExternalAssistantReadiness(admission, {
         availableModelSlots: [],
         availableTools: [],
+        availablePermissions: [],
       }),
     ).toEqual({
       ok: false,
-      reasonCodes: ["model_slot_unavailable", "tool_unavailable"],
+      reasonCodes: [
+        "model_slot_unavailable",
+        "tool_unavailable",
+        "permission_unavailable",
+      ],
       protocolVersion: "1",
     });
+  });
+
+  it("uses standard semver ranges and pins the admitted descriptor tuple", () => {
+    const payload = JSON.stringify({
+      ...descriptor,
+      supportedDocaSdkRange: ">=0.2.0 <1.0.0",
+    });
+    const envelope = signed({
+      ...descriptor,
+      supportedDocaSdkRange: ">=0.2.0 <1.0.0",
+    });
+    const digest = createHash("sha256")
+      .update(Buffer.from(payload, "utf8"))
+      .digest("hex");
+    const admitted = admitExternalAssistant(
+      { ...envelope, payload, payloadSha256: digest },
+      {
+        ...trust,
+        trustedDescriptors: [
+          { ...trust.trustedDescriptors[0]!, payloadSha256: digest },
+        ],
+      },
+    );
+    expect(admitted.descriptor.endpoint).toBe(endpoint);
+    expect(() =>
+      admitExternalAssistant(
+        signed({ ...descriptor, supportedDocaSdkRange: "^0.2.0" }),
+        { ...trust, docaSdkVersion: "0.2.1" },
+      ),
+    ).not.toThrow();
+    expect(() =>
+      admitExternalAssistant(
+        signed({ ...descriptor, supportedDocaSdkRange: "~0.2.0" }),
+        {
+          ...trust,
+          docaSdkVersion: "0.2.5",
+          trustedDescriptors: [
+            {
+              ...trust.trustedDescriptors[0]!,
+              payloadSha256: createHash("sha256")
+                .update(
+                  Buffer.from(
+                    JSON.stringify({
+                      ...descriptor,
+                      supportedDocaSdkRange: "~0.2.0",
+                    }),
+                    "utf8",
+                  ),
+                )
+                .digest("hex"),
+            },
+          ],
+        },
+      ),
+    ).not.toThrow();
+    expect(() =>
+      admitExternalAssistant(
+        signed({ ...descriptor, supportedDocaSdkRange: "^0.2.0" }),
+        { ...trust, docaSdkVersion: "0.3.0" },
+      ),
+    ).toThrowError("sdk_range_not_supported");
+    expect(() =>
+      admitExternalAssistant(signed(descriptor), {
+        ...trust,
+        trustedDescriptors: [],
+      }),
+    ).toThrowError("untrusted_descriptor");
+  });
+
+  it("rejects duplicate and unknown descriptor fields", () => {
+    const raw = JSON.stringify(descriptor).replace(
+      /\}$/,
+      ',"assistantId":"duplicate"}',
+    );
+    const payloadSha256 = createHash("sha256")
+      .update(Buffer.from(raw, "utf8"))
+      .digest("hex");
+    const envelope = {
+      descriptorVersion: 1 as const,
+      signerId: "publisher.test",
+      payload: raw,
+      signature: sign(null, Buffer.from(raw, "utf8"), keys.privateKey).toString(
+        "base64url",
+      ),
+      payloadSha256,
+    } satisfies SignedExternalAssistantDescriptor;
+    expect(() =>
+      admitExternalAssistant(
+        {
+          ...envelope,
+          payload: raw,
+          payloadSha256,
+        },
+        trust,
+      ),
+    ).toThrowError("duplicate_descriptor_key");
+    expect(() =>
+      admitExternalAssistant(
+        signed({ ...descriptor, privateKey: "secret" }),
+        trust,
+      ),
+    ).toThrowError("unknown_descriptor_field");
+    expect(() =>
+      admitExternalAssistant(
+        signed({ ...descriptor, dataDestination: "remote" }),
+        trust,
+      ),
+    ).toThrowError("invalid_descriptor");
   });
 });
