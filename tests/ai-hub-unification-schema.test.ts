@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { currentSchemaTables } from "@db/introspection.js";
 import { createSchema, validateSchema } from "@db/create-schema.js";
 import { openTestDatabase, testTableColumns } from "./database.js";
 
@@ -9,6 +10,45 @@ const tables = [
   "ai_hub_policies",
   "ai_hub_imports",
 ] as const;
+const connection = {
+  id: "connection-1",
+  name: "Local gateway",
+  source: "gateway",
+  provider_family: "compatible",
+  gateway_kind: "litellm",
+  protocol: "openai_compatible",
+  protocol_revision: 1,
+  origin: "http://127.0.0.1:4000",
+  base_path: "/v1",
+  credential_ref: null,
+  enabled: 1,
+  revision: 1,
+  archived_at: null,
+  payload_hash: "a".repeat(64),
+  created_at: "2026-12-30T00:00:00Z",
+  updated_at: "2026-12-30T00:00:00Z",
+} as const;
+const model = {
+  id: "model-1",
+  connection_id: "connection-1",
+  upstream_model: "embedding-small",
+  alias: "Embedding Small",
+  capabilities_json: JSON.stringify(["embedding"]),
+  dimensions: 512,
+  context_limit: 8192,
+  max_output: null,
+  input_rate: 0,
+  output_rate: 0,
+  image_rate: null,
+  pdf_enabled: 0,
+  member_selectable: 0,
+  enabled: 1,
+  revision: 1,
+  archived_at: null,
+  created_at: "2026-12-30T00:00:00Z",
+  updated_at: "2026-12-30T00:00:00Z",
+};
+
 it("installs the writable AI Hub model boundary without touching legacy settings", async () => {
   const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
   try {
@@ -36,73 +76,12 @@ it("installs the writable AI Hub model boundary without touching legacy settings
         .executeTakeFirst(),
     ).toEqual(legacy);
 
-    await db
-      .insertInto("ai_hub_connections")
-      .values({
-        id: "connection-1",
-        name: "Local gateway",
-        source: "gateway",
-        provider_family: "compatible",
-        gateway_kind: "litellm",
-        protocol: "openai_compatible",
-        protocol_revision: 1,
-        origin: "http://127.0.0.1:4000",
-        base_path: "/v1",
-        credential_ref: null,
-        enabled: 1,
-        revision: 1,
-        archived_at: null,
-        payload_hash: "a".repeat(64),
-        created_at: "2026-12-30T00:00:00Z",
-        updated_at: "2026-12-30T00:00:00Z",
-      })
-      .execute();
-    await db
-      .insertInto("ai_hub_models")
-      .values({
-        id: "model-1",
-        connection_id: "connection-1",
-        upstream_model: "embedding-small",
-        alias: "Embedding Small",
-        capabilities_json: JSON.stringify(["embedding"]),
-        dimensions: 512,
-        context_limit: 8192,
-        max_output: null,
-        input_rate: 0,
-        output_rate: 0,
-        image_rate: null,
-        pdf_enabled: 0,
-        member_selectable: 0,
-        enabled: 1,
-        revision: 1,
-        archived_at: null,
-        created_at: "2026-12-30T00:00:00Z",
-        updated_at: "2026-12-30T00:00:00Z",
-      })
-      .execute();
+    await db.insertInto("ai_hub_connections").values(connection).execute();
+    await db.insertInto("ai_hub_models").values(model).execute();
     await expect(
       db
         .insertInto("ai_hub_models")
-        .values({
-          id: "model-2",
-          connection_id: "connection-1",
-          upstream_model: "embedding-small",
-          alias: "Duplicate",
-          capabilities_json: "[]",
-          dimensions: null,
-          context_limit: null,
-          max_output: null,
-          input_rate: null,
-          output_rate: null,
-          image_rate: null,
-          pdf_enabled: 0,
-          member_selectable: 0,
-          enabled: 1,
-          revision: 1,
-          archived_at: null,
-          created_at: "2026-12-30T00:00:00Z",
-          updated_at: "2026-12-30T00:00:00Z",
-        })
+        .values({ ...model, id: "model-2", alias: "Duplicate" })
         .execute(),
     ).rejects.toThrow(/unique/i);
 
@@ -135,4 +114,117 @@ it("installs the writable AI Hub model boundary without touching legacy settings
   } finally {
     await db.destroy();
   }
+});
+
+it("adds nullable capability verification once, preserving pre-verification AI Hub rows and bindings", async ({
+  onTestFinished,
+}) => {
+  const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
+  onTestFinished(() => db.destroy());
+  const column = "verified_capabilities_json";
+  const field = async () =>
+    (await currentSchemaTables(db))
+      .find((t) => t.name === "ai_hub_models")!
+      .columns.find((c) => c.name === column);
+  const footprint = () =>
+    db.selectFrom("schema_baseline").selectAll().executeTakeFirstOrThrow();
+  const expected = await footprint();
+  const metadata = {
+    dataType: expect.stringMatching(/^text$/i),
+    isNullable: true,
+    hasDefaultValue: false,
+  };
+  expect(await field()).toMatchObject(metadata);
+
+  // Model the installed b8e405ec footprint with no verification column.
+  const old = JSON.parse(expected.structure_json!);
+  expect(old.ai_hub_models).toContain(column);
+  old.ai_hub_models = old.ai_hub_models.filter((c: string) => c !== column);
+  await db.schema.alterTable("ai_hub_models").dropColumn(column).execute();
+  const prior = JSON.stringify(old);
+  await db
+    .updateTable("schema_baseline")
+    .set({ structure_json: prior })
+    .execute();
+  const previousModels = [
+    model,
+    {
+      ...model,
+      id: "model-2",
+      upstream_model: "chat",
+      capabilities_json: '["chat","vision"]',
+      dimensions: null,
+      enabled: 0,
+      revision: 4,
+    },
+    {
+      ...model,
+      id: "model-3",
+      upstream_model: "old",
+      archived_at: model.updated_at,
+      enabled: 0,
+      revision: 5,
+    },
+  ];
+  const binding = {
+    slot: "embedding",
+    model_id: null,
+    hub_model_id: model.id,
+    revision: 6,
+    updated_at: model.updated_at,
+  };
+  await db.insertInto("ai_hub_connections").values(connection).execute();
+  await db.insertInto("ai_hub_models").values(previousModels).execute();
+  await db.insertInto("ai_hub_slots").values(binding).execute();
+  const storedModels = () =>
+    db.selectFrom("ai_hub_models").selectAll().orderBy("id").execute();
+
+  // A review blocker must leave both the prior footprint and data intact.
+  await db.schema.createTable("unreviewed").addColumn("id", "text").execute();
+  await expect(createSchema(db)).rejects.toThrow(/unknown table/);
+  expect(await field()).toBeUndefined();
+  expect((await footprint()).structure_json).toBe(prior);
+  expect(await storedModels()).toEqual(previousModels);
+  await db.schema.dropTable("unreviewed").execute();
+
+  await Promise.all([createSchema(db), createSchema(db)]);
+  await validateSchema(db);
+  expect(await field()).toMatchObject(metadata);
+  expect(await footprint()).toEqual(expected);
+  const upgraded = previousModels.map((row) => ({
+    ...row,
+    verified_capabilities_json: null,
+  }));
+  expect(await storedModels()).toEqual(upgraded);
+  expect(await db.selectFrom("ai_hub_slots").selectAll().execute()).toEqual([
+    binding,
+  ]);
+  expect(
+    await db.selectFrom("ai_hub_connections").selectAll().execute(),
+  ).toEqual([connection]);
+  await expect(
+    db
+      .insertInto("ai_hub_models")
+      .values({ ...previousModels[2]!, id: "duplicate" })
+      .execute(),
+  ).rejects.toThrow(/unique/i);
+
+  await db
+    .updateTable("ai_hub_models")
+    .set({ verified_capabilities_json: "[]" })
+    .where("id", "=", model.id)
+    .execute();
+  await createSchema(db);
+  expect(await storedModels()).toEqual([
+    { ...upgraded[0], verified_capabilities_json: "[]" },
+    ...upgraded.slice(1),
+  ]);
+  // An installed verification column cannot silently become legacy NULL.
+  await db.schema.alterTable("ai_hub_models").dropColumn(column).execute();
+  await expect(createSchema(db)).rejects.toThrow(
+    /previously installed structure is missing/,
+  );
+  expect(await field()).toBeUndefined();
+  expect(await footprint()).toEqual(expected);
+  expect(await storedModels()).toEqual(previousModels);
 });

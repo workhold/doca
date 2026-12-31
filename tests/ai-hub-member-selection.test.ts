@@ -98,7 +98,10 @@ async function add(
   if (verified)
     await db
       .updateTable("ai_hub_models")
-      .set({ enabled: 1 })
+      .set((eb) => ({
+        enabled: 1,
+        verified_capabilities_json: eb.ref("capabilities_json"),
+      }))
       .where("id", "=", id)
       .execute();
   return id as string;
@@ -160,6 +163,12 @@ it("offers active chat grants once and resolves a selected member model through 
   await add("hidden", false);
   await add("image", true, ["image_generation"]);
   await add("unverified", true, ["chat"], false);
+  const partial = await add("vision only", true, ["chat", "vision"]);
+  await db
+    .updateTable("ai_hub_models")
+    .set({ verified_capabilities_json: '["vision"]' })
+    .where("id", "=", partial)
+    .execute();
   await add("reranker", true, ["rerank"]);
   const archived = await add("archived");
   await db

@@ -1,0 +1,79 @@
+.ai-hub-model-dialog
+  :is(
+    form,
+    .modal-body,
+    .ai-hub-form-grid,
+    label,
+    fieldset,
+    .ant-select,
+    .ant-input-number,
+    .ant-input-affix-wrapper
+  ) {
+  min-width: 0;
+}
+.ai-hub-model-dialog :is(form, .modal-body) {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.ai-hub-model-dialog .ant-input-number {
+  width: 100%;
+}
+.ai-hub-model-dialog .subtle {
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+}
+.ai-hub-model-dialog fieldset .subtle {
+  margin-top: 9px;
+}
+.hub-model-options {
+  border-block: 1px solid var(--border);
+  padding-block: 10px;
+}
+.hub-model-options summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.hub-model-options .ai-hub-form-grid {
+  margin-top: 12px;
+}
+.hub-discovery-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  overflow: auto;
+  max-height: min(24vh, 180px);
+}
+.ai-hub-model-dialog .hub-discovery-options label {
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.hub-discovery-options label:hover,
+.hub-discovery-options label:has(input:checked) {
+  background: light-dark(#f5f2fe, #2f2744);
+}
+.hub-discovery-options span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hub-import-progress {
+  width: 100%;
+  accent-color: light-dark(#7051be, #8b6ce0);
+}
+.ai-hub-model-dialog .hub-import-errors {
+  display: grid;
+  gap: 6px;
+  padding-inline-start: 28px;
+  max-height: 28vh;
+  overflow: auto;
+}
+@media (max-width: 600px) {
+  .hub-discovery-options,
+  .ai-hub-model-dialog .ai-hub-capability-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ai-hub-model-dialog footer {
+    flex-wrap: wrap;
+  }
+}

@@ -43,6 +43,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Type check
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm typecheck
       - name: Check mobile sign-in and document links
         run: |

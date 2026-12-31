@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import type { Selectable } from "kysely";
 import type { DB, Schema } from "../../../../db/src/schema.js";
 import { createCredentialCipher } from "../../shared/credential-cipher.js";
 import { AppError, fail } from "../../shared/errors.js";
-import { activeRebuild } from "./embedding-rebuild.js";
+import { activeRebuild, lockSearchSettings } from "./embedding-rebuild.js";
 import { securityAudit } from "../identity/accounts.js";
 import {
   duplicateLegacyIds,
@@ -11,8 +12,14 @@ import {
   legacyImportReceipt,
 } from "./legacy-import-identity.js";
 import { checkHubAdmin } from "./hub.js";
-import { allowedOrigin, canonicalOrigin, gatewayBase } from "./gateway.js";
-import { gatewayPinnedFetch, resolveGatewayTarget } from "./gateway.js";
+import {
+  allowedOrigin,
+  canonicalOrigin,
+  gatewayBase,
+  isLocalHubOrigin,
+  gatewayPinnedFetch,
+  resolveGatewayTarget,
+} from "./gateway.js";
 import { defaultImageProfile } from "./image-model-catalog.js";
 import { transact } from "../../../../db/src/transactions.js";
 import { type AIModel, aiConfigSchema, vendorSchema } from "./config.js";
@@ -92,6 +99,8 @@ export type ModelInput = z.infer<typeof modelInput>;
 
 export const modelPatch = z
   .object({
+    capabilities: modelInput.shape.capabilities.optional(),
+    dimensions: modelInput.shape.dimensions,
     revision: z.number().int().min(1).max(2147483646),
     alias: z.string().trim().min(1).max(120).optional(),
     contextLimit: z.number().int().min(1000).max(10000000).optional(),
@@ -157,6 +166,43 @@ export const policyInput = z
   })
   .strict();
 
+type ModelRow = Selectable<Schema["ai_hub_models"]>;
+type VerificationState = Pick<
+  ModelRow,
+  "enabled" | "archived_at" | "capabilities_json" | "verified_capabilities_json"
+>;
+
+function capabilitiesFrom(raw: string): UnifiedSlot[] {
+  try {
+    return unifiedSlot.array().safeParse(JSON.parse(raw)).data ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** NULL denotes the historical whole-model probe. An explicit empty set
+ * or a malformed receipt never inherits permissions from the declaration. */
+export function verifiedCapabilities(
+  row: VerificationState,
+  declared = capabilitiesFrom(row.capabilities_json),
+) {
+  if (row.enabled !== 1 || row.archived_at) return [];
+  if (row.verified_capabilities_json === null) return declared;
+  const verified = new Set(capabilitiesFrom(row.verified_capabilities_json));
+  return declared.filter((capability) => verified.has(capability));
+}
+
+export function requireVerifiedCapability(
+  row: VerificationState,
+  slot: UnifiedSlot,
+) {
+  const declared = capabilitiesFrom(row.capabilities_json);
+  if (!declared.includes(slot)) fail(400, "ai_hub_capability_not_allowed");
+  const verified = verifiedCapabilities(row, declared);
+  if (!verified.includes(slot)) fail(409, "ai_hub_model_unavailable");
+  return verified;
+}
+
 /** Only read routing metadata. Policy validation must never decrypt or probe a key. */
 export async function activeImageOverrideIds(
   db: DB,
@@ -168,7 +214,13 @@ export async function activeImageOverrideIds(
   const rows = await db
     .selectFrom("ai_hub_models as m")
     .innerJoin("ai_hub_connections as c", "c.id", "m.connection_id")
-    .select(["m.id", "m.capabilities_json"])
+    .select([
+      "m.id",
+      "m.capabilities_json",
+      "m.verified_capabilities_json",
+      "m.enabled",
+      "m.archived_at",
+    ])
     .where("m.id", "in", targets)
     .where("m.archived_at", "is", null)
     .where("m.enabled", "=", 1)
@@ -176,16 +228,7 @@ export async function activeImageOverrideIds(
     .where("c.enabled", "=", 1)
     .execute();
   for (const row of rows) {
-    let capabilities: unknown;
-    try {
-      capabilities = JSON.parse(row.capabilities_json);
-    } catch {
-      continue;
-    }
-    if (
-      Array.isArray(capabilities) &&
-      capabilities.includes("image_generation")
-    )
+    if (verifiedCapabilities(row).includes("image_generation"))
       active.add(row.id);
   }
   return active;
@@ -285,19 +328,15 @@ function redactConnection(row: any) {
     updatedAt: row.updated_at,
   };
 }
-function redactModel(row: any) {
-  let capabilities: unknown = [];
-  try {
-    capabilities = JSON.parse(row.capabilities_json);
-  } catch {
-    capabilities = [];
-  }
+function redactModel(row: ModelRow) {
+  const capabilities = capabilitiesFrom(row.capabilities_json);
   return {
     id: row.id,
     connectionId: row.connection_id,
     upstreamModel: row.upstream_model,
     alias: row.alias,
     capabilities,
+    verifiedCapabilities: verifiedCapabilities(row, capabilities),
     dimensions: row.dimensions,
     contextLimit: row.context_limit,
     maxOutput: row.max_output,
@@ -368,26 +407,13 @@ export async function selectableChatModels(
     // UUID plus two decimal int32 revisions fits the 64-character preference.
     const id = `hub:${row.id}:m:${row.revision}:${row.policy_revision}`;
     if (onlyId && onlyId !== id) continue;
-    let capabilities: unknown;
-    try {
-      capabilities = JSON.parse(row.capabilities_json);
-    } catch {
-      continue;
-    }
-    if (
-      !Array.isArray(capabilities) ||
-      !capabilities.includes("chat") ||
-      capabilities.includes("embedding") ||
-      capabilities.includes("rerank")
-    )
-      continue;
-    // A multi-purpose model may also generate images. This member grant is
-    // for conversation only, never an independent image-operation override.
+    const verified = verifiedCapabilities(row);
+    if (!verified.includes("chat")) continue;
     const model = await projectRuntimeModel(
       db,
       row,
       row,
-      capabilities.filter((c) => c !== "image_generation"),
+      chatGrants(verified),
       !onlyId,
     );
     models.push({ ...model, id, vendorId: id });
@@ -395,34 +421,61 @@ export async function selectableChatModels(
   return models;
 }
 
+function chatGrants(verified: readonly UnifiedSlot[]): UnifiedSlot[] {
+  return verified.includes("vision") ? ["chat", "vision"] : ["chat"];
+}
+
 export async function unifiedRuntimeModel(
   db: DB,
   id: string,
-  allowUnverified = false,
+  slot: UnifiedSlot,
 ): Promise<AIModel> {
-  const row: any = await readModel(db as any, id);
-  const connection: any = await readConnection(db as any, row.connection_id);
-  if (
-    !connection.enabled ||
-    connection.archived_at ||
-    (!allowUnverified && !row.enabled) ||
-    row.archived_at
-  )
+  const row = await readModel(db, id);
+  const connection = await readConnection(db, row.connection_id);
+  if (!connection.enabled || connection.archived_at)
+    fail(409, "ai_hub_connection_unavailable");
+  const verified = requireVerifiedCapability(row, slot);
+  return projectRuntimeModel(
+    db,
+    row,
+    connection,
+    slot === "chat" ? chatGrants(verified) : [slot],
+    false,
+  );
+}
+
+/** Only this administrator probe may project a pending capability. Capture
+ * both revisions before I/O so a stale result cannot endorse a new key. */
+export async function prepareUnifiedProbe(
+  db: DB,
+  id: string,
+  request: { slot?: UnifiedSlot; revision?: number },
+) {
+  const row = await readModel(db, id);
+  const connection = await readConnection(db, row.connection_id);
+  if (row.archived_at || connection.archived_at || !connection.enabled)
     fail(409, "ai_hub_model_unavailable");
-  let capabilities: string[];
-  try {
-    capabilities = JSON.parse(row.capabilities_json);
-  } catch {
-    fail(503, "ai_hub_model_invalid");
-  }
-  return projectRuntimeModel(db, row, connection, capabilities, false);
+  if (request.revision !== undefined && request.revision !== row.revision)
+    fail(409, "ai_hub_revision_conflict");
+  const declared = capabilitiesFrom(row.capabilities_json);
+  const slot =
+    request.slot ?? (declared.length === 1 ? declared[0] : undefined);
+  if (!slot || !declared.includes(slot))
+    fail(400, "ai_hub_capability_not_allowed");
+  validateCapabilities(connection.protocol, [slot]);
+  return {
+    model: await projectRuntimeModel(db, row, connection, [slot], false),
+    slot,
+    revision: row.revision as number,
+    connectionRevision: connection.revision as number,
+  };
 }
 
 // Member discovery projects only model metadata. Only an exact, current grant
 // may resolve its connection credential for an inference request.
 async function projectRuntimeModel(
   db: DB,
-  row: Schema["ai_hub_models"],
+  row: ModelRow,
   connection: Pick<
     Schema["ai_hub_connections"],
     | "source"
@@ -443,6 +496,8 @@ async function projectRuntimeModel(
           .where("id", "=", connection.credential_ref)
           .executeTakeFirst()
       : null;
+  if (!metadataOnly && connection.credential_ref && !credential)
+    fail(503, "ai_hub_credential_unavailable");
   let apiKey: string | null = null;
   if (credential) {
     const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
@@ -471,6 +526,11 @@ async function projectRuntimeModel(
         : connection.source === "gateway"
           ? "compatible"
           : connection.provider_family;
+  const localKeyless =
+    !connection.credential_ref &&
+    (connection.source === "gateway" ||
+      ["ollama", "compatible"].includes(connection.provider_family)) &&
+    isLocalHubOrigin(connection.origin);
   const imageProfile = capabilities.includes("image_generation")
     ? defaultImageProfile(provider as string, row.upstream_model)
     : undefined;
@@ -484,6 +544,7 @@ async function projectRuntimeModel(
     alias: row.alias,
     apiMode: connection.protocol === "openai_responses" ? "responses" : "chat",
     gateway: connection.source === "gateway",
+    localKeyless,
     embeddingApi: connection.source === "gateway" ? "openai" : undefined,
     enabled: true,
     tools: capabilities.includes("chat"),
@@ -493,13 +554,17 @@ async function projectRuntimeModel(
     imageGeneration: capabilities.includes("image_generation"),
     imageProfile: imageProfile?.id,
     imageSize: imageProfile?.defaultSize,
-    embeddingDimensions: row.dimensions ?? undefined,
+    embeddingDimensions: capabilities.includes("embedding")
+      ? (row.dimensions ?? undefined)
+      : undefined,
     maxInput: row.context_limit ?? 8192,
     maxOutput: row.max_output ?? 1024,
     inputRate: row.input_rate ?? 1,
     outputRate: row.output_rate ?? 1,
     imageRate: row.image_rate ?? 1,
-    pdf: !!row.pdf_enabled,
+    pdf:
+      !!row.pdf_enabled &&
+      (capabilities.includes("chat") || capabilities.includes("vision")),
   } as AIModel;
 }
 
@@ -508,6 +573,8 @@ export async function markUnifiedModelVerified(
   actor: string,
   id: string,
   expectedRevision: number,
+  slot: UnifiedSlot,
+  connectionRevision: number,
 ) {
   return transact(db, async (tx: any) => {
     await checkHubAdmin(tx, actor);
@@ -515,21 +582,41 @@ export async function markUnifiedModelVerified(
     const parent = await readConnection(tx, row.connection_id);
     if (row.archived_at || !parent.enabled || parent.archived_at)
       fail(409, "ai_hub_model_unavailable");
-    if (row.revision !== expectedRevision)
+    if (
+      row.revision !== expectedRevision ||
+      parent.revision !== connectionRevision
+    )
       fail(409, "ai_hub_revision_conflict");
+    const declared = capabilitiesFrom(row.capabilities_json);
+    if (!declared.includes(slot)) fail(400, "ai_hub_capability_not_allowed");
+    const previous = verifiedCapabilities(row, declared);
+    const verified = declared.filter(
+      (cap) => cap === slot || previous.includes(cap),
+    );
     const next = row.revision + 1;
     const result = await tx
       .updateTable("ai_hub_models")
-      .set({ enabled: 1, revision: next, updated_at: new Date().toISOString() })
+      .set({
+        enabled: 1,
+        verified_capabilities_json: JSON.stringify(verified),
+        revision: next,
+        updated_at: new Date().toISOString(),
+      })
       .where("id", "=", id)
       .where("revision", "=", row.revision)
       .executeTakeFirst();
     if (!result.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
     await securityAudit(tx, actor, null, "ai.hub_model_verified", {
       id,
+      slot,
       revision: next,
     });
-    return { id, enabled: true, revision: next };
+    return {
+      id,
+      enabled: true,
+      revision: next,
+      verifiedCapabilities: verified,
+    };
   });
 }
 
@@ -690,7 +777,10 @@ export async function listUnifiedSlots(db: DB) {
       ),
   );
   const chat = rows.find((row) => row.slot === "chat");
-  const imageOverrides = await activeImageOverrideIds(db, Object.values(policy ?? {}));
+  const imageOverrides = await activeImageOverrideIds(
+    db,
+    Object.values(policy ?? {}),
+  );
   const fallbacks: Record<UnifiedSlot, boolean> = {
     chat: legacy.some((model) => model.tools),
     search_summary:
@@ -776,6 +866,13 @@ export async function createUnifiedConnection(
   input: ConnectionInput,
 ) {
   const address = normalizeAddress(input.origin, input.basePath);
+  if (
+    !input.credential &&
+    (!isLocalHubOrigin(address.origin) ||
+      (input.source !== "gateway" &&
+        !["ollama", "compatible"].includes(input.providerFamily)))
+  )
+    fail(400, "ai_hub_credential_required");
   await resolveGatewayTarget(address.origin);
   if (input.source === "gateway" && !input.gatewayKind)
     fail(400, "ai_hub_gateway_kind_required");
@@ -851,26 +948,30 @@ export async function addUnifiedModel(
   actor: string,
   input: ModelInput,
 ) {
-  validateCapabilities(
-    (await readConnection(db as any, input.connectionId)).protocol,
-    input.capabilities,
-  );
   if (input.capabilities.includes("embedding") !== !!input.dimensions)
     fail(400, "ai_hub_dimensions_required");
-  const now = new Date().toISOString(),
-    id = randomUUID();
+  const now = new Date().toISOString();
   return transact(db, async (tx: any) => {
     await checkHubAdmin(tx, actor);
     const connection = await readConnection(tx, input.connectionId);
     if (!connection.enabled || connection.archived_at)
       fail(409, "ai_hub_connection_unavailable");
     validateCapabilities(connection.protocol, input.capabilities);
+    const existing = await tx
+      .selectFrom("ai_hub_models")
+      .selectAll()
+      .where("connection_id", "=", input.connectionId)
+      .where("upstream_model", "=", input.upstreamModel)
+      .executeTakeFirst();
+    if (existing && !existing.archived_at) fail(409, "ai_hub_model_exists");
+    const id = existing?.id ?? randomUUID();
     const row = {
       id,
       connection_id: input.connectionId,
       upstream_model: input.upstreamModel,
       alias: input.alias,
       capabilities_json: JSON.stringify(input.capabilities),
+      verified_capabilities_json: "[]",
       dimensions: input.dimensions ?? null,
       context_limit: input.contextLimit,
       max_output: input.maxOutput,
@@ -879,23 +980,128 @@ export async function addUnifiedModel(
       image_rate: input.imageRate,
       pdf_enabled: input.pdfEnabled ? 1 : 0,
       member_selectable: input.memberSelectable ? 1 : 0,
-      // Candidate model metadata is never active before its capability probe.
-      // The probe route uses allowUnverified and markUnifiedModelVerified is
-      // the only transition that makes a model eligible for a slot.
       enabled: 0,
       archived_at: null,
-      revision: 1,
-      created_at: now,
+      revision: (existing?.revision ?? 0) + 1,
+      created_at: existing?.created_at ?? now,
       updated_at: now,
     };
-    await tx.insertInto("ai_hub_models").values(row).execute();
-    await securityAudit(tx, actor, null, "ai.hub_model_created", {
-      id,
-      connectionId: input.connectionId,
-      capabilities: input.capabilities,
-    });
+    if (existing) {
+      const restored = await tx
+        .updateTable("ai_hub_models")
+        .set(row)
+        .where("id", "=", id)
+        .where("revision", "=", existing.revision)
+        .where("archived_at", "is not", null)
+        .executeTakeFirst();
+      if (!restored.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
+    } else {
+      const inserted = await tx
+        .insertInto("ai_hub_models")
+        .values(row)
+        .onConflict((c: any) =>
+          c.columns(["connection_id", "upstream_model"]).doNothing(),
+        )
+        .executeTakeFirst();
+      if (!inserted.numInsertedOrUpdatedRows) fail(409, "ai_hub_model_exists");
+    }
+    await securityAudit(
+      tx,
+      actor,
+      null,
+      existing ? "ai.hub_model_restored" : "ai.hub_model_created",
+      {
+        id,
+        connectionId: input.connectionId,
+        capabilities: input.capabilities,
+      },
+    );
     return redactModel(row);
   });
+}
+
+async function protectCapabilityReferences(
+  tx: DB,
+  id: string,
+  removed: UnifiedSlot[],
+) {
+  if (!removed.length) return;
+  if (removed.includes("embedding") || removed.includes("rerank")) {
+    const search = await lockSearchSettings(tx);
+    if (
+      (removed.includes("embedding") && search.embedding_model_id === id) ||
+      (removed.includes("rerank") && search.rerank_model_id === id)
+    )
+      fail(409, "ai_hub_reference_exists");
+    if (removed.includes("embedding")) {
+      const operation = await activeRebuild(tx);
+      if (
+        operation &&
+        [operation.old_model_id, operation.target_model_id].includes(id)
+      )
+        fail(409, "ai_hub_reference_exists");
+    }
+  }
+  const slot = await tx
+    .selectFrom("ai_hub_slots")
+    .select("slot")
+    .where("hub_model_id", "=", id)
+    .where("slot", "in", removed)
+    .executeTakeFirst();
+  if (slot) fail(409, "ai_hub_reference_exists");
+  if (removed.includes("image_generation")) {
+    const policy = await tx
+      .selectFrom("ai_hub_policies")
+      .select([
+        "image_generate_model_id",
+        "image_reference_model_id",
+        "image_edit_model_id",
+      ])
+      .where("id", "=", "system")
+      .executeTakeFirst();
+    if (policy && Object.values(policy).includes(id))
+      fail(409, "ai_hub_reference_exists");
+  }
+}
+
+async function capabilityChanges(
+  tx: DB,
+  row: ModelRow,
+  input: z.infer<typeof modelPatch>,
+) {
+  if (input.capabilities === undefined && input.dimensions === undefined)
+    return {};
+  const previous = capabilitiesFrom(row.capabilities_json);
+  const next = input.capabilities ?? previous;
+  const parent = await readConnection(tx, row.connection_id);
+  if (!parent.enabled || parent.archived_at)
+    fail(409, "ai_hub_connection_unavailable");
+  validateCapabilities(parent.protocol, next);
+  const embedding = next.includes("embedding");
+  const dimensions =
+    input.dimensions === undefined
+      ? embedding
+        ? row.dimensions
+        : null
+      : input.dimensions;
+  if (embedding !== !!dimensions) fail(400, "ai_hub_dimensions_required");
+  const revoked = previous.filter(
+    (slot) =>
+      !next.includes(slot) ||
+      (slot === "embedding" && dimensions !== row.dimensions),
+  );
+  await protectCapabilityReferences(tx, row.id, revoked);
+  // Freeze inherited NULL grants before adding labels. A changed vector
+  // dimension is a new capability and cannot keep an old verification.
+  const verified = verifiedCapabilities(row, previous).filter(
+    (slot) => !revoked.includes(slot),
+  );
+  return {
+    capabilities_json: JSON.stringify(next),
+    verified_capabilities_json: JSON.stringify(verified),
+    enabled: verified.length ? 1 : 0,
+    dimensions,
+  };
 }
 
 export async function updateUnifiedModel(
@@ -909,11 +1115,13 @@ export async function updateUnifiedModel(
     const row = await readModel(tx, id);
     if (row.revision !== input.revision) fail(409, "ai_hub_revision_conflict");
     if (row.archived_at) fail(409, "ai_hub_model_unavailable");
+    const grants = await capabilityChanges(tx, row, input);
     const nextRevision = row.revision + 1;
     const now = new Date().toISOString();
     const changed = await tx
       .updateTable("ai_hub_models")
       .set({
+        ...grants,
         ...(input.alias === undefined ? {} : { alias: input.alias }),
         ...(input.contextLimit === undefined
           ? {}
@@ -963,44 +1171,35 @@ export async function rotateUnifiedConnectionKey(
   const now = new Date().toISOString();
   const current = await readConnection(db as any, id);
   if (current.revision !== revision) fail(409, "ai_hub_revision_conflict");
-  const models = await (db as any)
-    .selectFrom("ai_hub_models")
-    .selectAll()
-    .where("connection_id", "=", id)
-    .where("archived_at", "is", null)
-    .where("enabled", "=", 1)
-    .orderBy("created_at")
-    .execute();
+  if (!current.enabled || current.archived_at)
+    fail(409, "ai_hub_connection_unavailable");
+  const active = (store: DB) =>
+    store
+      .selectFrom("ai_hub_models")
+      .selectAll()
+      .where("connection_id", "=", id)
+      .where("archived_at", "is", null)
+      .where("enabled", "=", 1)
+      .orderBy("id")
+      .execute();
+  const models = await active(db);
   if (models.length) {
     // A connection with models is validated through the same capability probes
     // used by the admin diagnostics. This avoids requiring /models, which is
     // absent on several Anthropic and Gemini-compatible services.
     if (!probe) fail(502, "ai_hub_credential_probe_failed");
     for (const row of models) {
-      let capabilities: unknown;
-      try {
-        capabilities = JSON.parse(row.capabilities_json);
-      } catch {
-        fail(502, "ai_hub_credential_probe_failed");
-      }
-      if (!Array.isArray(capabilities))
-        fail(502, "ai_hub_credential_probe_failed");
-      const slots = (capabilities as UnifiedSlot[]).filter(
-        (slot) => slot !== "image_generation",
-      );
-      // Image generation has a separate provider contract and is not covered
-      // by the capability probe yet. Never rotate a credential for a model
-      // that has no probeable capability.
+      // Never send pending capabilities to a provider during rotation.
+      const slots = verifiedCapabilities(row);
       if (!slots.length) fail(502, "ai_hub_credential_probe_failed");
-      let model: AIModel;
-      try {
-        model = await unifiedRuntimeModel(db, row.id);
-      } catch {
-        fail(502, "ai_hub_credential_probe_failed");
-      }
-      model = { ...model!, apiKey: credential, enabled: true };
       for (const slot of slots) {
-        if (!(await probe(model, slot)))
+        const model = await projectRuntimeModel(db, row, current, [slot], true);
+        if (
+          !(await probe(
+            { ...model, apiKey: credential, localKeyless: false },
+            slot,
+          ))
+        )
           fail(502, "ai_hub_credential_probe_failed");
       }
     }
@@ -1027,6 +1226,14 @@ export async function rotateUnifiedConnectionKey(
     await checkHubAdmin(tx, actor);
     const row = await readConnection(tx, id);
     if (row.revision !== revision) fail(409, "ai_hub_revision_conflict");
+    const latest = await active(tx);
+    if (
+      latest.length !== models.length ||
+      latest.some(
+        (m, i) => m.id !== models[i]?.id || m.revision !== models[i]?.revision,
+      )
+    )
+      fail(409, "ai_hub_revision_conflict");
     const credentialRef = randomUUID();
     const cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
     try {
@@ -1452,6 +1659,7 @@ export async function previewLegacyHubImport(db: DB, actor: string) {
   const source = await legacyImportSource(db);
   if (!source || source.invalid)
     return {
+      hasLegacy: !!source,
       available: false,
       activeImportId: null,
       digest: null,
@@ -1491,6 +1699,23 @@ export async function previewLegacyHubImport(db: DB, actor: string) {
       ? receipt
       : null;
   return {
+    // Saving only site skills also creates the settings row. Empty model
+    // lists and the built-in fetch default do not require migration.
+    hasLegacy: !!(
+      receipt ||
+      source.skipped ||
+      vendors.length ||
+      models.length ||
+      value.defaultModel ||
+      value.imageModel ||
+      value.mediaModel ||
+      value.webSearch ||
+      (value.webFetch &&
+        (value.webFetch.provider !== "builtin" ||
+          value.webFetch.apiKey ||
+          value.webFetch.baseUrl)) ||
+      Object.values(value.imageToolModels ?? {}).some(Boolean)
+    ),
     available: !ambiguous && (!!active || vendors.length > 0),
     activeImportId: active?.id ?? null,
     digest: sourceDigest,
@@ -1731,6 +1956,7 @@ export async function importLegacyHub(
           .set({
             archived_at: null,
             enabled: 0,
+            verified_capabilities_json: "[]",
             revision: model.revision + 1,
             updated_at: now,
           })
@@ -1836,6 +2062,7 @@ export async function importLegacyHub(
         upstream_model: model.model,
         alias: model.alias ?? model.model,
         capabilities_json: JSON.stringify(model.capabilities),
+        verified_capabilities_json: "[]",
         dimensions: model.embeddingDimensions ?? null,
         context_limit: model.maxInput ?? 8192,
         max_output: model.maxOutput ?? 1024,

@@ -19,7 +19,7 @@ export function embeddingModelIssue(config: AIConfig, model: AIModel) {
     !model.enabled ||
     !embeddingSource(model.provider) ||
     !config.vendors.some((v) => v.id === model.vendorId && v.enabled) ||
-    (!model.apiKey && model.provider !== "ollama")
+    (!model.apiKey && model.provider !== "ollama" && !model.localKeyless)
   )
     return "unavailable";
   return embeddingDimensions(model) ? "" : "dimensions";

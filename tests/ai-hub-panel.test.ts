@@ -20,6 +20,8 @@ const slots = [
 ];
 const prefix = "/admin/ai/hub/unified";
 let root: Root;
+let login = "one";
+let previewFails = false;
 let activeImportId: string | null;
 let legacyAvailable: boolean;
 let skippedItems: boolean;
@@ -30,6 +32,13 @@ const button = (label: string, container: ParentNode = document) =>
 async function click(element?: HTMLElement | null) {
   expect(element).toBeTruthy();
   await act(async () => element!.click());
+}
+async function details() {
+  await click(
+    document.querySelector<HTMLButtonElement>(
+      ".ai-hub-migration-notice div button",
+    ),
+  );
 }
 async function render() {
   await act(async () =>
@@ -53,6 +62,9 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", jsdom.window.localStorage);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   root = createRoot(document.body.appendChild(document.createElement("div")));
+  login = "one";
+  previewFails = false;
+  localStorage.clear();
   activeImportId = null;
   legacyAvailable = true;
   skippedItems = false;
@@ -72,8 +84,12 @@ beforeEach(() => {
     if (path.endsWith("/embedding-rebuilds")) return { items: [] };
     if (path === prefix + "/official-skills")
       return { revision: 1, skills: [] };
+    if (path === prefix + "/legacy/preview" && previewFails)
+      throw Error("internal-only");
     if (path === prefix + "/legacy/preview")
       return {
+        hasLegacy: true,
+        noticeScope: login,
         available: legacyAvailable,
         activeImportId,
         digest: "source",
@@ -155,13 +171,20 @@ it("recovers an existing rollback action after a remount and clears it after rol
   await render();
   await click(button(messages["aiHub.skillsTab"]));
   await click(button(messages["aiHub.title"]));
+  await details();
+  expect(button(messages["aiHub.rollbackImport"])?.disabled).toBe(true);
+  await click(
+    document.querySelector<HTMLInputElement>(
+      "[role=dialog] input[type=checkbox]",
+    ),
+  );
   await click(button(messages["aiHub.rollbackImport"]));
   expect(api).toHaveBeenCalledWith(prefix + "/legacy/rollback", "POST", {
     importId: "receipt",
     confirm: true,
   });
   expect(button(messages["aiHub.rollbackImport"])).toBeUndefined();
-  await click(button(messages["aiHub.previewImport"]));
+  await details();
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
   for (const key of [
     "aiHub.legacyEncryptedHint",
@@ -181,11 +204,12 @@ it("recovers an existing rollback action after a remount and clears it after rol
     sourceRevision: 3,
     confirm: true,
   });
+  await details();
   expect(button(messages["aiHub.rollbackImport"])).toBeDefined();
 });
 
 async function checkManualSetup() {
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await details();
   expect(document.body.textContent).toContain(
     messages["aiHub.legacyManualOnly"],
   );
@@ -210,7 +234,7 @@ it("directs administrators to Connections when no legacy item can be imported", 
 
 it("offers manual setup after all candidates fail live import checks", async () => {
   await render();
-  await click(button(messages["aiHub.previewImport"]));
+  await details();
   api.mockRejectedValueOnce({
     status: 422,
     payload: {
@@ -225,23 +249,24 @@ it("offers manual setup after all candidates fail live import checks", async () 
 it("keeps partial import warnings and rollback available after reloading", async () => {
   skippedItems = true;
   await render();
-  await click(button(messages["aiHub.previewImport"]));
+  await details();
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
   expect(dialog.textContent).toContain(messages["aiHub.legacySkippedHint"]);
   expect(dialog.textContent).not.toContain("legacy_items_skipped");
   await click(button(messages["aiHub.legacyImport"], dialog));
   expect(document.body.textContent).toContain(messages["aiHub.legacyPartial"]);
   await click(button(messages["aiHub.refresh"]));
+  await details();
   expect(button(messages["aiHub.rollbackImport"])).toBeDefined();
   expect(button(messages["aiHub.connectionsTitle"])).toBeDefined();
-  expect(document.querySelector(".ai-hub-migration")?.textContent).toContain(
-    messages["aiHub.legacySkippedHint"],
-  );
+  expect(
+    document.querySelector(".ai-hub-legacy-preview-dialog")?.textContent,
+  ).toContain(messages["aiHub.legacySkippedHint"]);
 });
 
 it("keeps a revision conflict distinct from unavailable legacy candidates", async () => {
   await render();
-  await click(button(messages["aiHub.previewImport"]));
+  await details();
   api.mockRejectedValueOnce({
     status: 409,
     payload: { message: "ai_hub_legacy_revision_conflict" },
@@ -252,4 +277,180 @@ it("keeps a revision conflict distinct from unavailable legacy candidates", asyn
   expect(document.body.textContent).not.toContain(
     "ai_hub_legacy_revision_conflict",
   );
+});
+
+it("keeps dismissed legacy notices scoped to the login and refreshes only the selected skill tab", async () => {
+  await render();
+  expect(document.querySelector("h2")?.textContent).toBe("AI 能力");
+  const notice = () => document.querySelector(".ai-hub-migration-notice");
+  expect(notice()?.textContent).toContain("下一版本旧配置将全面下线");
+  await click(notice()?.querySelector<HTMLButtonElement>(".icon"));
+  expect(notice()).toBeNull();
+  await click(button(messages["aiHub.refresh"]));
+  expect(notice()).toBeNull();
+  await click(button("Doca Skill"));
+  api.mockClear();
+  await click(button(messages["aiHub.refresh"]));
+  expect(api.mock.calls.map(([path]) => path)).toEqual([
+    prefix + "/official-skills",
+  ]);
+  await click(button("Doca AI Hub"));
+  expect(notice()).toBeNull();
+  login = "other-session";
+  await click(button(messages["aiHub.refresh"]));
+  expect(notice()).toBeTruthy();
+});
+it("keeps operational cards available when the legacy preview fails", async () => {
+  previewFails = true;
+  await render();
+  expect(document.querySelectorAll("[data-slot]")).toHaveLength(6);
+  expect(button(messages["aiHub.addConnection"])).toBeTruthy();
+  expect(document.body.textContent).not.toContain("internal-only");
+});
+
+it("moves a single summary capability through declaration and probe, then supports explicit inheritance", async () => {
+  const conn = {
+    id: "gw",
+    enabled: true,
+    name: "Demo",
+    protocol: "openai_compatible",
+  };
+  const model = {
+    id: "one",
+    connectionId: "gw",
+    enabled: true,
+    alias: "One",
+    upstreamModel: "one",
+    capabilities: ["chat"],
+    verifiedCapabilities: ["chat"],
+    revision: 6,
+  };
+  let binding = {
+    slot: "search_summary",
+    modelId: null as string | null,
+    revision: 2,
+  };
+  api.mockImplementation(async (url, method, body) => {
+    if (url === prefix + "/connections")
+      return {
+        connections: [conn],
+        models: [{ ...model }],
+        services: [],
+        policy: null,
+      };
+    if (url === prefix + "/slots") return { slots: [binding] };
+    if (url === prefix + "/legacy/preview") return { hasLegacy: false };
+    if (url.endsWith("/embedding-rebuilds")) return { items: [] };
+    if (url === prefix + "/models/one" && method === "PATCH") {
+      model.capabilities = body.capabilities;
+      model.revision++;
+      return {};
+    }
+    if (url === prefix + "/models/one/probe" && method === "POST") {
+      model.verifiedCapabilities = [...model.verifiedCapabilities, body.slot];
+      model.revision++;
+      return { ok: true, slot: body.slot, elapsedMs: 38 };
+    }
+    if (url === prefix + "/slots/search_summary" && method === "PUT") {
+      binding = {
+        ...binding,
+        revision: binding.revision + 1,
+        modelId: body.modelId,
+      };
+      return binding;
+    }
+    throw Error("unexpected");
+  });
+  const open = () =>
+    click(
+      document.querySelector<HTMLButtonElement>(
+        "[data-slot=search_summary] button",
+      ),
+    );
+  const radio = (index: number) =>
+    click(
+      document.querySelectorAll<HTMLInputElement>(
+        ".hub-slot-dialog .ant-radio-input, .hub-slot-dialog .ant-radio-wrapper input",
+      )[index],
+    );
+  await render();
+  await open();
+  await radio(1);
+  await click(button(messages["aiHub.addCapability"]));
+  expect(api).toHaveBeenCalledWith(prefix + "/models/one", "PATCH", {
+    revision: 6,
+    capabilities: ["chat", "search_summary"],
+  });
+  expect(document.querySelector("[data-group=readyGroup]")).toBeNull();
+  await click(
+    document.querySelector<HTMLButtonElement>(
+      "[data-group=pendingGroup] button",
+    ),
+  );
+  expect(api).toHaveBeenCalledWith(prefix + "/models/one/probe", "POST", {
+    revision: 7,
+    slot: "search_summary",
+  });
+  expect(
+    document.querySelector("[data-group=readyGroup]")?.textContent,
+  ).toContain("One");
+  expect(
+    document.querySelector("[role=dialog] [role=status]")?.textContent,
+  ).toContain("38");
+  const confirm = () =>
+    document.querySelector<HTMLButtonElement>(
+      ".hub-slot-dialog footer .primary",
+    );
+  expect(confirm()?.disabled).toBe(true);
+  await click(
+    document.querySelector<HTMLInputElement>(
+      ".hub-slot-dialog input[type=checkbox]",
+    ),
+  );
+  await click(confirm());
+  expect(api).toHaveBeenCalledWith(prefix + "/slots/search_summary", "PUT", {
+    revision: 2,
+    modelId: "one",
+    confirmExternal: true,
+  });
+  await open();
+  await radio(0);
+  await click(confirm());
+  expect(api).toHaveBeenCalledWith(prefix + "/slots/search_summary", "PUT", {
+    revision: 3,
+    modelId: null,
+    confirmExternal: true,
+  });
+});
+
+it("shows a sanitized reference error inside the archive dialog", async () => {
+  const original = api.getMockImplementation()!;
+  api.mockImplementation(async (url, method, body) => {
+    if (url === prefix + "/connections")
+      return {
+        connections: [{ id: "ref", enabled: true, name: "ref" }],
+        models: [],
+        policy: null,
+        services: [],
+      };
+    if (method === "DELETE")
+      throw {
+        payload: {
+          message: "ai_hub_reference_exists",
+          detail: "secret-upstream-body",
+        },
+      };
+    return original(url, method, body);
+  });
+  await render();
+  await click(button(messages["aiHub.archive"]));
+  await click(
+    document.querySelector<HTMLButtonElement>(
+      ".ai-hub-confirm footer .primary",
+    ),
+  );
+  expect(
+    document.querySelector(".ai-hub-confirm [role=alert]")?.textContent,
+  ).toBe(messages["aiHub.referenceExists"]);
+  expect(document.body.textContent).not.toContain("secret-upstream-body");
 });

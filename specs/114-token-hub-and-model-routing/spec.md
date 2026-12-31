@@ -138,3 +138,12 @@ See [plan.md](plan.md), [tasks.md](tasks.md) and [validation.md](validation.md).
 ## References
 
 [Doca SDD workflow](../../docs/sdd.md) · [AI runtime contract](../../docs/ai-runtime-contract.md) · [Plugin SDK contract](../../docs/plugin-sdk-contract.md) · [Deployment](../../docs/deployment.md) · [File/RAG design](../../docs/file-rag-wiki-design.md)
+
+## Second guard batch at b8e405ec
+
+Doca owns the AI administration shell, model verification, skill settings, credentials, routing, authorization and schema. The editor packages supply no behavior in these flows. The V2 prototype is a local interaction reference only.
+
+- **AC-023**. Verify one declared model capability per probe. Only current verified capabilities authorize slots, overrides, member choices and runtime calls. Reject referenced removals. Preserve prior grants on upgrade and reset grants when re-adding an archived upstream model.
+- **AC-024**. Route each slot through verified, pending and other candidates. Support summary inheritance, advanced image overrides, timed probes, protocol candidates, local keyless inference, selective discovery imports, failed-item retries and image key rotation.
+- **AC-025**. Keep four Hub sections visible and manage active web services separately from five conversation defaults. Scope dismissible migration guidance to the login and isolate preview errors. Explain rollback and require confirmation.
+- **AC-026**. Show AI capabilities with peer Hub and Skill tabs. Refresh skills independently, distinguish built-in manuals from team skills, preserve stored choices and validate descriptions and formats. List the four editor manuals before the other two built-ins. Only fields marked in `overrideFields` override shipped instructions, and reset preserves the enabled state. Check eight locales, keyboard interaction, light and dark layouts and a 390 px viewport.

@@ -17,6 +17,17 @@ export function canonicalOrigin(raw: string) {
   }
 }
 
+/** Keyless eligibility only. Requests still require the normal allowlist, DNS and pin checks. */
+export function isLocalHubOrigin(rawOrigin: string) {
+  const origin = canonicalOrigin(rawOrigin);
+  if (!origin) return false;
+  const host = new URL(origin).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (["localhost", "127.0.0.1", "::1"].includes(host)) return true;
+  return (
+    ipaddr.IPv4.isValid(host) && ipaddr.IPv4.parse(host).range() === "private"
+  );
+}
+
 export function allowedOrigin(origin: string) {
   const configured = (process.env.DOCA_AI_HUB_ALLOWED_ORIGINS ?? "")
     .split(",")
@@ -242,12 +253,26 @@ export async function gatewayPinnedFetch(
   return pinnedFetch(input, { ...init, redirect: "error" }, addresses);
 }
 
+// Probe wrappers impose a timeout, a response size cap and a single request.
+// Keep production requests pinned when those wrappers are passed to an SDK.
+const pinnedWrappers = new WeakSet<typeof fetch>();
+
+export function wrapGatewayProbe(
+  transport: typeof fetch,
+  wrap: (send: typeof fetch) => typeof fetch,
+) {
+  if (transport !== globalThis.fetch) return wrap(transport);
+  const wrapped = wrap(gatewayPinnedFetch);
+  pinnedWrappers.add(wrapped);
+  return wrapped;
+}
+
 /** Keep SDK-generated URLs and methods inside the resolved inference operation. */
 export function gatewayTransport(
   model: AIModel,
   transport: typeof fetch,
 ): typeof fetch {
-  if (!model.gateway) return transport;
+  if (!model.gateway && !model.localKeyless) return transport;
   const suffix = model.embedding
     ? "/embeddings"
     : model.rerank
@@ -262,13 +287,43 @@ export function gatewayTransport(
       model.baseUrl.slice(origin.length),
     );
     const url = input instanceof Request ? input.url : String(input);
-    if (init?.method !== "POST" || url !== origin + basePath + suffix)
+    // Gemini is the sole protocol whose operation path embeds the model ID.
+    // Keep it a single literal segment even when the upstream name is untrusted.
+    if (
+      model.provider === "google" &&
+      !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(model.model)
+    )
+      fail(400, "ai_hub_invalid_operation");
+    const paths = model.imageGeneration
+      ? ["/images/generations", "/images/edits"]
+      : model.provider === "anthropic"
+        ? ["/messages"]
+        : model.provider === "google"
+          ? [
+              "/models/" + model.model + ":generateContent",
+              "/models/" + model.model + ":streamGenerateContent?alt=sse",
+            ]
+          : [suffix];
+    if (
+      init?.method !== "POST" ||
+      !paths.some((path) => url === origin + basePath + path)
+    )
       fail(400, "ai_hub_invalid_operation");
     const options = { ...init, redirect: "error" as const };
+    if (model.localKeyless) {
+      if (!isLocalHubOrigin(origin)) fail(400, "ai_hub_invalid_model");
+      const headers = new Headers(options.headers);
+      for (const name of ["authorization", "x-api-key", "x-goog-api-key"])
+        headers.delete(name);
+      options.headers = headers;
+    }
     // Unit transports are intentionally not resolved. Production fetches use
     // a pinned DNS answer and preserve the original TLS hostname.
     if (transport !== globalThis.fetch) {
-      if (!(process.env.DOCA_AI_HUB_ALLOWED_ORIGINS ?? "").trim())
+      if (
+        !pinnedWrappers.has(transport) &&
+        !(process.env.DOCA_AI_HUB_ALLOWED_ORIGINS ?? "").trim()
+      )
         fail(400, "ai_hub_invalid_model");
       return transport(input, options);
     }

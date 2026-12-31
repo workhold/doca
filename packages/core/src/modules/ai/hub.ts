@@ -298,17 +298,7 @@ export async function hubModel(
     .executeTakeFirst();
   if (writable) {
     const { unifiedRuntimeModel } = await import("./hub-unification.js");
-    const model = await unifiedRuntimeModel(db, id);
-    if (!model.embedding && slot === "embedding") invalid();
-    if (!model.rerank && slot === "rerank") invalid();
-    if (slot === "vision" && !model.vision) invalid();
-    if (slot === "image_generation" && !model.imageGeneration) invalid();
-    if (slot === "chat" && !model.tools) invalid();
-    // Only the image grant participates in image billing. A multi-purpose
-    // model bound to chat must remain eligible for text inference.
-    if (slot !== "image_generation" && model.imageGeneration)
-      return { ...model, imageGeneration: false, imageProfile: undefined, imageSize: undefined };
-    return model;
+    return unifiedRuntimeModel(db, id, slot);
   }
   const row = await loadEntry(db, id);
   const d = metadataOnly

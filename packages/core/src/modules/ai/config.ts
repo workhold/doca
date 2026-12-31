@@ -109,6 +109,7 @@ const linkedModelSchema = modelSchema
     imageRate: z.number().int().min(0).max(1000000000).default(1),
   });
 export const officialSkillSchema = z.object({
+  overrideFields: z.array(z.enum(["name", "description", "content", "formats"])).max(4).optional(),
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().min(1).max(500),
@@ -150,7 +151,7 @@ export type AIConfig = Omit<
   "models" | "vendors"
 > & { models: AIModel[]; vendors: AIVendor[]; chatMemberSwitchEnabled?: boolean };
 // Transport marker for resolved catalog entries only. Never accepted in vendor JSON.
-export type AIModel = z.infer<typeof modelSchema> & { gateway?: boolean };
+export type AIModel = z.infer<typeof modelSchema> & { gateway?: boolean; localKeyless?: boolean };
 
 function validRanker(model: AIModel) {
   return (
@@ -169,7 +170,7 @@ export function rerankModel(config: AIConfig, id: string | null): AIModel | null
   if (
     !model?.enabled || !validRanker(model) ||
     !config.vendors.some((v) => v.id === model.vendorId && v.enabled) ||
-    (!model.apiKey?.trim() && model.provider !== "ollama")
+    (!model.apiKey?.trim() && model.provider !== "ollama" && !model.localKeyless)
   ) return null;
   return model;
 }
@@ -353,14 +354,15 @@ export async function saveOfficialSkills(db: DB, input: unknown, revision: numbe
     if (currentRevision !== revision) fail(409, "ai_hub_revision_conflict");
     const config = row ? skillSettings(row.config) : storedAIConfig(aiDefaults);
     if (row) await alignSkillImportReceipt(tx, config);
-    config.officialSkills = parsed.data.skills;
+    const skills = parsed.data.skills.map(refreshOfficialSkill);
+    config.officialSkills = skills;
     const nextRevision = currentRevision + 1;
     if (!row) await tx.insertInto("account_settings").values({ id: "ai", config: JSON.stringify(config), revision: nextRevision }).execute();
     else {
       const changed = await tx.updateTable("account_settings").set({ config: JSON.stringify(config), revision: nextRevision }).where("id", "=", "ai").where("revision", "=", revision).executeTakeFirst();
       if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
     }
-    return { revision: nextRevision, skills: parsed.data.skills };
+    return { revision: nextRevision, skills };
   });
 }
 // Old image settings receive one explicit profile/default size. No legacy
@@ -401,15 +403,20 @@ function resolveConfig(input: z.infer<typeof aiConfigSchema>): AIConfig {
     officialSkills: refreshOfficialSkills(input.officialSkills),
   };
 }
+function refreshOfficialSkill(skill: z.infer<typeof officialSkillSchema>) {
+  const builtin = defaultOfficialSkills.find((entry) => entry.id === skill.id);
+  const { overrideFields, ...value } = skill;
+  if (!builtin) return value;
+  const fields = [...new Set(overrideFields)];
+  return {
+    ...builtin,
+    enabled: skill.enabled,
+    ...(fields.length ? { overrideFields: fields } : {}),
+    ...Object.fromEntries(fields.map((field) => [field, skill[field]])),
+  };
+}
 function refreshOfficialSkills(stored: AIConfig["officialSkills"] | undefined) {
-  if (!stored?.length) return defaultOfficialSkills;
-  const defaults = new Map(
-    defaultOfficialSkills.map((skill) => [skill.id, skill]),
-  );
-  return stored.map((skill) => {
-    const next = defaults.get(skill.id);
-    return next ? { ...next, enabled: skill.enabled } : skill;
-  });
+  return stored?.length ? stored.map(refreshOfficialSkill) : defaultOfficialSkills;
 }
 export function storedAIConfig(config: AIConfig) {
   return {

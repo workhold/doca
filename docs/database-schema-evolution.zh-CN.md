@@ -8,6 +8,8 @@
 
 `ai_hub_embedding_rebuilds` 记录租约、模型指纹、物理索引名、交换任务 ID 和校验结果。同时只有一项未决操作可占用 `active_key` 的唯一值 `system`，操作结束后将该列置为 NULL。结构升级不会触发重建或转换 v2 向量。交换结果不确定时保留两份索引，确认归属前用数据库关键词检索兜底，禁止盲目重复交换。结构更新失败时在同一事务中回滚。
 
+当前兼容代际的目标 DDL 与 `schemaEvolution.newColumns` 为 `ai_hub_models` 增加可空文本列 `verified_capabilities_json`，无默认值。启动时保留全部旧行和 `capabilities_json` 数组。仅当验证列为 `NULL` 且 `enabled = 1` 时，沿用该模型已声明的全部能力。新增能力需逐项测试。新建和重新导入的模型初始禁用，验证列表为 `[]`。在同一连接下重新添加已归档的同一上游模型时，复用原记录，更新元数据并递增版本号，重置为 `enabled = 0` 和 `[]`。`(connection_id, upstream_model)` 唯一索引保持不变。已安装的列丢失时停止启动，等待核查。Web 和所有宿主须同步更新，旧宿主无法执行按能力验证。
+
 ## 0.3.39 之后的检索问答
 
 经单独确认，SQLite 与 PostgreSQL 在当前 DDL 和 `schemaEvolution` 增加非空整数列 `search_settings.rag_query_enabled`，默认 0。新旧站点均默认关闭问答，已启用片段检索的站点也需单独开启。重排复用 `rerank_model_id`，AI 模型新增可选标记 `rerank`，管理员须明确选用。旧配置、凭据和授权保持原值，不回填，兼容代际不变。已安装列丢失时停止启动。升级前备份数据库、文件和凭据主密钥，同步升级宿主与 Web。结构协调失败会事务回滚。降级前先保全新增写入，再恢复配套备份。

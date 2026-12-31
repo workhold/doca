@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { modelUsageRates, type AIModel } from "@core/modules/ai/config.js";
+import { wrapGatewayProbe } from "@core/modules/ai/gateway.js";
 import { embeddingDimensions } from "@core/modules/ai/embeddings.js";
 import type { HubSlot as Slot } from "@core/modules/ai/hub.js";
 import { aiPeriods } from "@core/modules/ai/usage.js";
@@ -26,7 +27,10 @@ const red =
 const tool = "doca_health";
 
 function supports(model: AIModel, slot: Slot) {
-  if (!model.enabled || (!model.apiKey && model.provider !== "ollama"))
+  if (
+    !model.enabled ||
+    (!model.apiKey && model.provider !== "ollama" && !model.localKeyless)
+  )
     return false;
   if (model.embedding)
     return slot === "embedding" && !!embeddingDimensions(model);
@@ -167,7 +171,7 @@ export async function probeHubModel(
   const result = (code: Code) => ({
     ok: code === "ok",
     code,
-    elapsedMs: Math.round(performance.now() - started),
+    elapsedMs: Math.max(1, Math.ceil(performance.now() - started)),
     ...(code === "ok" && slot === "embedding"
       ? { dimensions: embeddingDimensions(model) }
       : {}),
@@ -179,32 +183,47 @@ export async function probeHubModel(
   const bounded = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let attempted = false,
     received = false;
-  const once: typeof fetch = async (input, init) => {
-    bounded.throwIfAborted();
-    if (attempted) throw new Error("Single attempt only");
-    attempted = true;
-    const response = await fetcher(input, {
-      ...init,
-      redirect: "error",
-      signal: bounded,
-    });
-    received = response.ok;
-    // Search adapters already enforce byte limits before parsing. Bound SDK
-    // responses too, including error bodies and chunked transfers.
-    if (model.embedding || model.rerank || !response.body) return response;
-    let bytes = 0;
-    const limit = new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        bytes += chunk.byteLength;
-        if (bytes > 256 * 1024) throw new Error("Oversized probe response");
-        controller.enqueue(chunk);
-      },
-    });
-    return new Response(response.body.pipeThrough(limit, { signal: bounded }), {
-      status: response.status,
-      headers: response.headers,
-    });
-  };
+  const limitProbe =
+    (send: typeof fetch): typeof fetch =>
+    async (input, init) => {
+      bounded.throwIfAborted();
+      if (attempted) throw new Error("Single attempt only");
+      attempted = true;
+      const response = await send(input, {
+        ...init,
+        redirect: "error",
+        signal: bounded,
+      });
+      received = response.ok;
+      // Search and image adapters enforce byte limits before parsing. Bound SDK
+      // responses too, including error bodies and chunked transfers.
+      if (
+        model.embedding ||
+        model.rerank ||
+        model.imageGeneration ||
+        !response.body
+      )
+        return response;
+      let bytes = 0;
+      const limit = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          bytes += chunk.byteLength;
+          if (bytes > 256 * 1024) throw new Error("Oversized probe response");
+          controller.enqueue(chunk);
+        },
+      });
+      return new Response(
+        response.body.pipeThrough(limit, { signal: bounded }),
+        {
+          status: response.status,
+          headers: response.headers,
+        },
+      );
+    };
+  const once =
+    model.gateway || model.localKeyless
+      ? wrapGatewayProbe(fetcher, limitProbe)
+      : limitProbe(fetcher);
   let metrics: Counts | undefined;
   let code: Code;
   const cleanup = new AbortController();

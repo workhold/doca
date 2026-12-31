@@ -1,5 +1,6 @@
 import { rerankPassages } from "@server/services/ai/rerank.js";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createApp } from "@server/app/create-app.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
@@ -74,7 +75,9 @@ const provider: typeof fetch = async (url, init) => {
 function call(
   path: string,
   payload?: object,
-  method: "PUT" | "GET" | "POST" = payload ? "POST" : "GET",
+  method: "PUT" | "GET" | "POST" | "PATCH" | "DELETE" = payload
+    ? "POST"
+    : "GET",
   token = cookie,
 ) {
   return app.inject({
@@ -87,7 +90,9 @@ function call(
 function unified(
   path: string,
   payload?: object,
-  method: "PUT" | "GET" | "POST" = payload ? "POST" : "GET",
+  method: "PUT" | "GET" | "POST" | "PATCH" | "DELETE" = payload
+    ? "POST"
+    : "GET",
   token = cookie,
 ) {
   return app.inject({
@@ -144,7 +149,10 @@ async function add(overrides: object = {}) {
   // already verified candidate without making an upstream request here.
   await db
     .updateTable("ai_hub_models")
-    .set({ enabled: 1 })
+    .set((eb) => ({
+      enabled: 1,
+      verified_capabilities_json: eb.ref("capabilities_json"),
+    }))
     .where("id", "=", modelId)
     .execute();
   return modelId;
@@ -236,7 +244,11 @@ it("keeps credentials sealed, avoids legacy writes and applies probe + CAS on ea
   const id = await add();
   expect(calls).toHaveLength(0);
   expect((await availableModels(db, actor.id)).config.defaultModel).toBe("old");
-  const test = await unified(`/models/${id}/probe`, undefined, "POST");
+  const test = await unified(
+    `/models/${id}/probe`,
+    { slot: "chat", revision: 1 },
+    "POST",
+  );
   expect(test.json()).toMatchObject({ ok: true });
   expect(calls).toEqual([upstream + "/api/v1/chat/completions"]);
   expect((await bind("chat", id)).statusCode).toBe(200);
@@ -253,7 +265,7 @@ it("keeps credentials sealed, avoids legacy writes and applies probe + CAS on ea
   const failedModel = await add({ model: "replacement" });
   const failed = await unified(
     `/models/${failedModel}/probe`,
-    undefined,
+    { slot: "chat", revision: 1 },
     "POST",
   );
   expect(failed.statusCode).toBe(502);
@@ -333,7 +345,11 @@ it("rejects invalid origin and traversal before any probe, uses canonical gatewa
     gateway: "litellm",
     origin: "http://LOCALHOST:39147",
   });
-  const reprobe = await unified(`/models/${id}/probe`, undefined, "POST");
+  const reprobe = await unified(
+    `/models/${id}/probe`,
+    { slot: "chat", revision: 1 },
+    "POST",
+  );
   expect(reprobe.statusCode).toBe(200);
   expect((await bind("chat", id)).statusCode).toBe(200);
   expect(calls).toEqual([upstream + "/api/v1/chat/completions"]);
@@ -632,3 +648,455 @@ it.each(["direct", "gateway"])(
     });
   },
 );
+
+async function mixedCandidate(keyless = false) {
+  const connection = await unified("/connections", {
+    name: "Multi",
+    source: "gateway",
+    gatewayKind: "openai-compatible",
+    providerFamily: "compatible",
+    protocol: "openai_compatible",
+    origin: upstream,
+    basePath: "/v1",
+    ...(keyless ? {} : { credential: secret }),
+  });
+  expect(connection.statusCode).toBe(200);
+  const connectionId = connection.json().id;
+  const path = "/connections/" + connectionId + "/models";
+  const model = {
+    upstreamModel: "mixed",
+    alias: "Mixed",
+    pdfEnabled: true,
+    capabilities: ["chat", "vision", "image_generation", "search_summary"],
+    memberSelectable: true,
+  };
+  const created = await unified(path, model);
+  expect(created.statusCode).toBe(200);
+  const id = created.json().id;
+  const resource = "/models/" + id;
+  const probe = (slot: string, revision: number) =>
+    unified(resource + "/probe", { slot, revision });
+  const patch = (
+    revision: number,
+    capabilities: string[],
+    dimensions?: number,
+  ) => unified(resource, { revision, capabilities, dimensions }, "PATCH");
+  return { created, connectionId, id, path, model, resource, probe, patch };
+}
+
+it("scopes multi-role probes, changes and runtime grants to a single verified capability", async () => {
+  const { created, id, resource, probe, patch } = await mixedCandidate();
+  expect(created.json()).toMatchObject({
+    enabled: false,
+    verifiedCapabilities: [],
+  });
+  expect((await unified(resource + "/probe", {})).statusCode).toBe(400);
+  expect((await probe("rerank", 1)).statusCode).toBe(400);
+  expect(calls).toHaveLength(0);
+  const chat = await probe("chat", 1);
+  expect(chat.statusCode, chat.body).toBe(200);
+  expect(chat.json()).toMatchObject({
+    revision: 2,
+    verifiedCapabilities: ["chat"],
+  });
+  expect(chat.json().elapsedMs).toBeGreaterThan(0);
+  expect((await probe("vision", 1)).statusCode).toBe(409);
+  expect(calls).toHaveLength(1);
+  expect((await bind("chat", id)).statusCode).toBe(200);
+  for (const cap of ["vision", "search_summary", "image_generation"])
+    expect((await bind(cap, id)).statusCode).toBe(409);
+  const { hubModel } = await import("@core/modules/ai/hub.js");
+  await expect(hubModel(db, id, "search_summary")).rejects.toMatchObject({
+    status: 409,
+  });
+  expect(await hubModel(db, id, "chat")).toMatchObject({
+    tools: true,
+    vision: false,
+    imageGeneration: false,
+  });
+  expect((await patch(2, ["vision"])).statusCode).toBe(409);
+  expect((await patch(2, ["chat", "vision", "rerank"])).json()).toMatchObject({
+    verifiedCapabilities: ["chat"],
+    revision: 3,
+  });
+  expect((await probe("vision", 3)).json()).toMatchObject({
+    revision: 4,
+    verifiedCapabilities: ["chat", "vision"],
+  });
+  expect((await bind("vision", id)).statusCode).toBe(200);
+  expect((await probe("rerank", 4)).json()).toMatchObject({
+    revision: 5,
+    verifiedCapabilities: ["chat", "vision", "rerank"],
+  });
+  expect((await bind("rerank", id)).statusCode).toBe(200);
+  expect(await hubModel(db, id, "rerank")).toMatchObject({
+    rerank: true,
+    tools: false,
+    vision: false,
+  });
+  expect(await hubModel(db, id, "chat")).toMatchObject({
+    tools: true,
+    vision: true,
+    rerank: false,
+  });
+  expect((await patch(5, ["chat", "vision"])).statusCode).toBe(409);
+  expect((await bind("rerank", null, 1)).statusCode).toBe(200);
+  expect(
+    (await patch(5, ["chat", "vision"])).json().verifiedCapabilities,
+  ).toEqual(["chat", "vision"]);
+  expect(
+    (await patch(6, ["chat", "vision", "rerank"])).json().verifiedCapabilities,
+  ).toEqual(["chat", "vision"]);
+  expect((await bind("rerank", id, 2)).statusCode).toBe(409);
+});
+
+it("retains only verifiable grandfathered grants and fails closed for empty and malformed sets", async () => {
+  const { id, patch } = await mixedCandidate();
+  const change = (value: string | null, enabled = 1) =>
+    db
+      .updateTable("ai_hub_models")
+      .set({ verified_capabilities_json: value, enabled })
+      .where("id", "=", id)
+      .execute();
+  const read = async () => (await unified("/connections")).json().models[0];
+  for (const value of ["[]", "invalid", "{}", '["rerank"]']) {
+    await change(value);
+    expect((await read()).verifiedCapabilities).toEqual([]);
+    expect((await bind("chat", id)).statusCode).toBe(409);
+  }
+  await change(null, 0);
+  expect((await read()).verifiedCapabilities).toEqual([]);
+  await change(null);
+  expect((await read()).verifiedCapabilities).toEqual([
+    "chat",
+    "vision",
+    "image_generation",
+    "search_summary",
+  ]);
+  expect((await patch(1, ["chat", "embedding"])).statusCode).toBe(400);
+  const edited = await patch(1, ["chat", "embedding"], 3);
+  expect(edited.json()).toMatchObject({
+    enabled: true,
+    verifiedCapabilities: ["chat"],
+    dimensions: 3,
+  });
+  expect((await bind("embedding", id)).statusCode).toBe(409);
+  expect((await patch(2, ["embedding"], 3)).json()).toMatchObject({
+    enabled: false,
+    verifiedCapabilities: [],
+  });
+});
+
+it("restores archived upstream identity with fresh metadata and no inherited grants", async () => {
+  const { id, path, model, resource, probe } = await mixedCandidate();
+  // A prior verified row without any historical call references can be archived.
+  await db
+    .updateTable("ai_hub_models")
+    .set({ enabled: 1, revision: 2, verified_capabilities_json: '["vision"]' })
+    .where("id", "=", id)
+    .execute();
+  expect((await unified(path, model)).statusCode).toBe(409);
+  expect(
+    (await unified(resource, { revision: 2, confirm: true }, "DELETE"))
+      .statusCode,
+  ).toBe(200);
+  const again = await unified(path, {
+    ...model,
+    alias: "Re-added",
+    capabilities: ["vision"],
+  });
+  expect(again.statusCode, again.body).toBe(200);
+  expect(again.json()).toMatchObject({
+    id,
+    revision: 4,
+    enabled: false,
+    verifiedCapabilities: [],
+    alias: "Re-added",
+    capabilities: ["vision"],
+    archivedAt: null,
+  });
+  expect((await bind("vision", id)).statusCode).toBe(404);
+  expect((await probe("vision", 2)).statusCode).toBe(409);
+  expect((await probe("vision", 4)).statusCode).toBe(200);
+  expect(await db.selectFrom("ai_hub_models").select("id").execute()).toEqual([
+    { id },
+  ]);
+});
+
+it("permits keyless local gateway inference only at validated local destinations", async () => {
+  const { id, patch, probe } = await mixedCandidate(true);
+  const changed = await patch(1, ["chat", "embedding", "rerank"], 3);
+  expect(changed.statusCode).toBe(200);
+  for (const [i, slot] of ["chat", "embedding", "rerank"].entries()) {
+    const response = await probe(slot, 2 + i);
+    expect(response.statusCode, response.body).toBe(200);
+    expect((await bind(slot, id)).statusCode).toBe(200);
+  }
+  const { routeModels } = await import("@core/modules/ai/hub.js");
+  const { aiConfig, rerankModel } = await import("@core/modules/ai/config.js");
+  const { embeddingModelIssue } =
+    await import("@core/modules/ai/embeddings.js");
+  const config = await routeModels(db, await aiConfig(db), ["embedding"]);
+  expect(
+    embeddingModelIssue(
+      config,
+      config.models.find((model) => model.id === id)!,
+    ),
+  ).toBe("");
+  expect(
+    rerankModel(await routeModels(db, await aiConfig(db), ["rerank"]), id)?.id,
+  ).toBe(id);
+  expect(calls).toEqual(
+    ["/chat/completions", "/embeddings", "/rerank"].map(
+      (suffix) => upstream + "/v1" + suffix,
+    ),
+  );
+  const { isLocalHubOrigin } = await import("@core/modules/ai/gateway.js");
+  for (const host of [
+    "localhost",
+    "127.0.0.1",
+    "[::1]",
+    "10.0.0.1",
+    "172.16.0.1",
+    "192.168.0.2",
+  ])
+    expect(isLocalHubOrigin("http://" + host)).toBe(true);
+  for (const host of [
+    "169.254.169.254",
+    "example.org",
+    "localhost.example",
+    "[::ffff:127.0.0.1]",
+    "100.100.100.200",
+    "172.40.0.1",
+  ])
+    expect(isLocalHubOrigin("http://" + host)).toBe(false);
+});
+
+it("requires fresh verification after a dimension change and rejects removal from a bound vector slot", async () => {
+  const { id, probe, patch } = await mixedCandidate();
+  expect((await patch(1, ["embedding"], 3)).statusCode).toBe(200);
+  expect((await probe("embedding", 2)).statusCode).toBe(200);
+  expect((await patch(3, ["embedding"], 4)).json()).toMatchObject({
+    enabled: false,
+    verifiedCapabilities: [],
+  });
+  expect((await probe("embedding", 4)).statusCode).toBe(502);
+  expect((await patch(4, ["embedding"], 3)).statusCode).toBe(200);
+  expect((await probe("embedding", 5)).statusCode).toBe(200);
+  expect((await bind("embedding", id)).statusCode).toBe(200);
+  expect((await patch(6, ["embedding"], 4)).statusCode).toBe(409);
+  expect((await patch(6, ["chat"])).statusCode).toBe(409);
+});
+
+it("rejects edits adding unsupported protocol capabilities before mutating the model", async () => {
+  for (const protocol of ["anthropic", "gemini"]) {
+    const connection = await unified("/connections", {
+      source: "gateway",
+      providerFamily: "compatible",
+      gatewayKind: "openai-compatible",
+      protocol,
+      name: "Protocol",
+      credential: secret,
+      origin: upstream,
+    });
+    const model = await unified(
+      "/connections/" + connection.json().id + "/models",
+      {
+        upstreamModel: "chat",
+        alias: "chat",
+        capabilities: ["chat"],
+      },
+    );
+    expect(model.statusCode).toBe(200);
+    for (const slot of ["embedding", "rerank"]) {
+      const response = await unified(
+        "/models/" + model.json().id,
+        {
+          revision: 1,
+          capabilities: ["chat", slot],
+          ...(slot === "embedding" ? { dimensions: 3 } : {}),
+        },
+        "PATCH",
+      );
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toBe("ai_hub_capability_not_allowed");
+    }
+  }
+  expect(calls).toHaveLength(0);
+});
+
+it("does not grant probes completed against a previous key, or rotate while verification changes", async () => {
+  const { id, connectionId, probe } = await mixedCandidate();
+  const {
+    prepareUnifiedProbe,
+    markUnifiedModelVerified,
+    rotateUnifiedConnectionKey,
+  } = await import("@core/modules/ai/hub-unification.js");
+  expect((await probe("chat", 1)).statusCode).toBe(200);
+  const pending = await prepareUnifiedProbe(db, id, {
+    slot: "vision",
+    revision: 2,
+  });
+  const seen: string[] = [];
+  await rotateUnifiedConnectionKey(
+    db,
+    actor.id,
+    connectionId,
+    randomUUID(),
+    1,
+    async (_model, slot) => {
+      seen.push(slot);
+      return true;
+    },
+  );
+  expect(seen).toEqual(["chat"]);
+  await expect(
+    markUnifiedModelVerified(
+      db,
+      actor.id,
+      id,
+      pending.revision,
+      pending.slot,
+      pending.connectionRevision,
+    ),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    rotateUnifiedConnectionKey(
+      db,
+      actor.id,
+      connectionId,
+      randomUUID(),
+      2,
+      async () => {
+        expect((await probe("vision", 2)).statusCode).toBe(200);
+        return true;
+      },
+    ),
+  ).rejects.toMatchObject({ status: 409 });
+  expect((await unified("/connections")).json()).toMatchObject({
+    connections: [{ id: connectionId, revision: 2 }],
+    models: [{ verifiedCapabilities: ["chat", "vision"] }],
+  });
+});
+
+it("runs the production probe through pinned loopback transport without an allowlist or credential", async () => {
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
+  const requests: { path?: string; hasSecret: boolean }[] = [];
+  const server = createServer((req, res) => {
+    req.resume();
+    requests.push({
+      path: req.url,
+      hasSecret: ["authorization", "x-api-key", "x-goog-api-key"].some(
+        (name) => !!req.headers[name],
+      ),
+    });
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/v1/images/generations") {
+      res.end(
+        JSON.stringify({
+          data: [{ b64_json: Buffer.alloc(300 * 1024, 1).toString("base64") }],
+        }),
+      );
+      return;
+    }
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            index: 0,
+            finish_reason: "tool_calls",
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: "call",
+                  type: "function",
+                  function: { name: "doca_health", arguments: "{}" },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { probeHubModel } = await import("@server/services/ai/hub-probe.js");
+    const { prepareUnifiedProbe } =
+      await import("@core/modules/ai/hub-unification.js");
+    const { port } = server.address() as { port: number };
+    for (const source of ["direct", "gateway"]) {
+      const connection = await unified("/connections", {
+        source,
+        origin: "http://127.0.0.1:" + port,
+        name: "Local " + source,
+        providerFamily: source === "direct" ? "ollama" : "compatible",
+        protocol: "openai_compatible",
+        ...(source === "gateway" ? { gatewayKind: "openai-compatible" } : {}),
+      });
+      expect(connection.statusCode, connection.body).toBe(200);
+      const model = await unified(
+        "/connections/" + connection.json().id + "/models",
+        { upstreamModel: "local", alias: "local", capabilities: ["chat"] },
+      );
+      const pending = await prepareUnifiedProbe(db, model.json().id, {
+        slot: "chat",
+        revision: 1,
+      });
+      const probe = await probeHubModel(
+        db,
+        actor.id,
+        pending.model,
+        pending.slot,
+      );
+      expect(probe).toMatchObject({ ok: true });
+      if (source === "gateway") {
+        const image = await unified(
+          "/connections/" + connection.json().id + "/models",
+          {
+            upstreamModel: "dall-e-3",
+            alias: "Local image",
+            capabilities: ["image_generation"],
+          },
+        );
+        const candidate = await prepareUnifiedProbe(db, image.json().id, {
+          slot: "image_generation",
+          revision: 1,
+        });
+        const tested = await probeHubModel(
+          db,
+          actor.id,
+          candidate.model,
+          candidate.slot,
+        );
+        expect
+          .soft(requests.at(-1))
+          .toEqual({ path: "/v1/images/generations", hasSecret: false });
+        expect(tested).toMatchObject({ ok: true });
+      }
+    }
+    expect(requests).toEqual([
+      ...Array(2).fill({ path: "/v1/chat/completions", hasSecret: false }),
+      { path: "/v1/images/generations", hasSecret: false },
+    ]);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
+
+it("keeps new keyless connections local even with a public origin allowlist", async () => {
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "https://1.1.1.1");
+  const result = await unified("/connections", {
+    name: "Ollama",
+    source: "direct",
+    providerFamily: "ollama",
+    protocol: "openai_compatible",
+    origin: "https://1.1.1.1",
+  });
+  expect(result.statusCode).toBe(400);
+  expect(result.json().message).toBe("ai_hub_credential_required");
+});

@@ -70,7 +70,7 @@ The inventory below reflects the current Schema interface. Field names are liste
 | `ai_hub_credentials` | `id`, `sealed`, `revision`, `created_at` |
 | `ai_hub_catalog` | `id`, `schema_version`, `catalog_version`, `source`, `fetched_at`, `expires_at`, `status`, `payload_hash`, `payload`, `revision`, `updated_at`, `credential_ref` |
 | `ai_hub_connections` | `id`, `name`, `source`, `provider_family`, `gateway_kind`, `protocol`, `protocol_revision`, `origin`, `base_path`, `credential_ref`, `enabled`, `revision`, `archived_at`, `payload_hash`, `created_at`, `updated_at` |
-| `ai_hub_models` | `id`, `connection_id`, `upstream_model`, `alias`, `capabilities_json`, `dimensions`, `context_limit`, `max_output`, `input_rate`, `output_rate`, `image_rate`, `pdf_enabled`, `member_selectable`, `enabled`, `revision`, `archived_at`, `created_at`, `updated_at` |
+| `ai_hub_models` | `id`, `connection_id`, `upstream_model`, `alias`, `capabilities_json`, `verified_capabilities_json`, `dimensions`, `context_limit`, `max_output`, `input_rate`, `output_rate`, `image_rate`, `pdf_enabled`, `member_selectable`, `enabled`, `revision`, `archived_at`, `created_at`, `updated_at` |
 | `ai_hub_services` | `id`, `service_kind`, `provider`, `base_url`, `credential_ref`, `enabled`, `revision`, `archived_at`, `payload_hash`, `created_at`, `updated_at` |
 | `ai_hub_policies` | `id`, `chat_member_switch_enabled`, `display_mode`, `history_rounds`, `max_steps`, `memory_enabled`, `image_generate_model_id`, `image_reference_model_id`, `image_edit_model_id`, `web_search_service_id`, `web_fetch_service_id`, `revision`, `updated_at` |
 | `ai_hub_imports` | `id`, `source_revision`, `source_digest`, `status`, `mapping_json`, `warnings_json`, `actor_id`, `created_at`, `completed_at` |

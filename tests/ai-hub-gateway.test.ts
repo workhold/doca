@@ -170,3 +170,36 @@ it("uses a pinned loopback address for a real standard HTTP request", async () =
     );
   }
 });
+
+it("pins the exact Anthropic or Gemini operation and rejects nonliteral model path segments", async () => {
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", host);
+  const transport = vi.fn(async () => Response.json({}));
+  const baseUrl = host + "/v1beta";
+  const send = (provider: string, model: string, path: string) =>
+    gatewayTransport(
+      { gateway: true, provider, model, baseUrl } as AIModel,
+      transport as typeof fetch,
+    )(baseUrl + path, { method: "POST" });
+  await send("anthropic", "claude", "/messages");
+  await send("google", "gemini-2.0", "/models/gemini-2.0:generateContent");
+  await send(
+    "google",
+    "gemini-2.0",
+    "/models/gemini-2.0:streamGenerateContent?alt=sse",
+  );
+  await expect(send("anthropic", "claude", "/admin")).rejects.toThrow();
+  await expect(
+    send("google", "gemini", "/models/other:generateContent"),
+  ).rejects.toThrow();
+  for (const model of [
+    "../admin",
+    "%2e%2e%2fkey",
+    "secret?key",
+    "models/test",
+  ]) {
+    await expect(
+      send("google", model, "/models/" + model + ":generateContent"),
+    ).rejects.toThrow();
+  }
+  expect(transport).toHaveBeenCalledTimes(3);
+});
