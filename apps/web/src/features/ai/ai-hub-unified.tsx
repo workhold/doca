@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Archive,
@@ -102,6 +102,7 @@ type SlotBinding = {
   slot: Slot;
   modelId: string | null;
   legacyModelId: string | null;
+  fallbackConfigured: boolean;
   revision: number;
 };
 type HubData = {
@@ -122,6 +123,7 @@ type RebuildOperation = {
   updatedAt: string;
 };
 type LegacyPreview = {
+  activeImportId: string | null;
   available: boolean;
   digest: string | null;
   revision: number;
@@ -737,16 +739,31 @@ function ModelDialog({
   );
 }
 
+function slotStatus(
+  binding: SlotBinding,
+  hasChatBinding: boolean,
+  t: ReturnType<typeof useI18n>["t"],
+) {
+  if (binding.modelId) return t("aiHub.unavailable");
+  if (binding.legacyModelId) return t("aiHub.legacyFallback");
+  if (!binding.fallbackConfigured) return t("aiHub.notConfigured");
+  if (binding.slot === "search_summary")
+    return t(hasChatBinding ? "aiHub.usesChat" : "aiHub.legacyFallback");
+  return text(t, `aiHub.fallback.${binding.slot}`);
+}
+
 function SlotDialog({
   slot,
   binding,
   models,
+  addConnection,
   close,
   saved,
 }: {
   slot: Slot;
   binding: SlotBinding;
   models: Model[];
+  addConnection?: () => void;
   close: () => void;
   saved: (queued?: boolean) => Promise<void>;
 }) {
@@ -792,7 +809,7 @@ function SlotDialog({
     <Dialog
       title={text(t, `aiHub.slot.${slot}`)}
       close={() => !busy && close()}
-      className="ai-hub-dialog"
+      className="ai-hub-dialog modal-compact"
     >
       <div className="ai-hub-slot-dialog-icon">
         <Icon size={22} />
@@ -815,7 +832,12 @@ function SlotDialog({
           />
         </label>
       ) : (
-        <p className="subtle">{t("aiHub.noEligibleModel")}</p>
+        <div className="ai-hub-setup">
+          <strong>{t("aiHub.noEligibleModel")}</strong>
+          <p className="subtle">
+            {t(addConnection ? "aiHub.setupModelHint" : "aiHub.testModelHint")}
+          </p>
+        </div>
       )}
       {selected && (
         <p className="ai-hub-notice">{text(t, `aiHub.slotNotice.${slot}`)}</p>
@@ -857,17 +879,26 @@ function SlotDialog({
         <button disabled={busy} onClick={close}>
           {t("common.cancel")}
         </button>
-        <button
-          className="primary"
-          disabled={busy || (!rebuild && !consent)}
-          onClick={() => void submit()}
-        >
-          {busy
-            ? t("common.loading")
-            : rebuild
-              ? t("aiHub.rebuildNow")
-              : t("common.confirm")}
-        </button>
+        {!choices.length && !binding.modelId ? (
+          addConnection && (
+            <button type="button" className="primary" onClick={addConnection}>
+              <Plus size={16} />
+              {t("aiHub.addConnection")}
+            </button>
+          )
+        ) : (
+          <button
+            className="primary"
+            disabled={busy || (!rebuild && !consent)}
+            onClick={() => void submit()}
+          >
+            {busy
+              ? t("common.loading")
+              : rebuild
+                ? t("aiHub.rebuildNow")
+                : t("common.confirm")}
+          </button>
+        )}
       </footer>
     </Dialog>
   );
@@ -999,34 +1030,45 @@ function ServiceDialog({
   );
 }
 
+function legacyWarningKey(code: string): MessageKey {
+  switch (code) {
+    case "legacy_credentials_are_imported_only_as_encrypted_records":
+      return "aiHub.legacyEncryptedHint";
+    case "protocol_and_capabilities_require_probe":
+      return "aiHub.legacyProbeHint";
+    default:
+      return "aiHub.legacyUnknownHint";
+  }
+}
+
 function LegacyBanner({
   preview,
+  onReceipt,
   refresh,
   notify,
 }: {
-  preview: LegacyPreview | null;
+  preview: LegacyPreview;
+  onReceipt: (id: string | null) => void;
   refresh: () => Promise<void>;
   notify: (message: string) => void;
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false),
-    [importId, setImportId] = useState<string | null>(null),
     [error, setError] = useState(""),
     [legacyPreviewOpen, setLegacyPreviewOpen] = useState(false);
-  const currentPreview = preview;
-  if (!currentPreview || !currentPreview.available) return null;
-  const importedPreview: LegacyPreview = currentPreview;
+  const importId = preview.activeImportId;
+  const warnings = [...new Set(preview.warnings.map(legacyWarningKey))];
   async function runImport() {
-    if (!importedPreview.digest) return;
+    if (!preview.digest || importId) return;
     setBusy(true);
     setError("");
     try {
       const result = await api<{ id: string }>(path("/legacy/import"), "POST", {
-        sourceDigest: importedPreview.digest,
-        sourceRevision: importedPreview.revision,
+        sourceDigest: preview.digest,
+        sourceRevision: preview.revision,
         confirm: true,
       });
-      setImportId(result.id);
+      onReceipt(result.id);
       setLegacyPreviewOpen(false);
       notify(t("aiHub.imported"));
       await refresh();
@@ -1042,6 +1084,7 @@ function LegacyBanner({
     setError("");
     try {
       await api(path("/legacy/rollback"), "POST", { importId, confirm: true });
+      onReceipt(null);
       notify(t("aiHub.rolledBack"));
       await refresh();
     } catch (e) {
@@ -1058,26 +1101,35 @@ function LegacyBanner({
           <div>
             <strong>{t("aiHub.legacyTitle")}</strong>
             <p>
-              {t("aiHub.legacyHelp", { count: importedPreview.models.length })}
+              {importId
+                ? t("aiHub.legacyActiveHint")
+                : t("aiHub.legacyHelp", { count: preview.models.length })}
             </p>
             <small>{t("aiHub.legacyNoSecrets")}</small>
           </div>
         </div>
         <div className="ai-hub-inline-actions">
           <button
-            className="primary"
-            disabled={busy || !currentPreview.digest}
-            onClick={() => setLegacyPreviewOpen(true)}
+            className={importId ? undefined : "primary"}
+            disabled={busy || !preview.digest}
+            onClick={() => {
+              setError("");
+              setLegacyPreviewOpen(true);
+            }}
           >
-            {t("aiHub.previewImport")}
+            {t(importId ? "aiHub.legacyPreview" : "aiHub.previewImport")}
           </button>
           {importId && (
-            <button disabled={busy} onClick={() => void rollback()}>
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={() => void rollback()}
+            >
               {t("aiHub.rollbackImport")}
             </button>
           )}
         </div>
-        {error && (
+        {error && !legacyPreviewOpen && (
           <div role="alert" className="ai-hub-alert">
             {error}
           </div>
@@ -1087,14 +1139,14 @@ function LegacyBanner({
         <Dialog
           title={t("aiHub.legacyTitle")}
           close={() => !busy && setLegacyPreviewOpen(false)}
-          className="ai-hub-dialog ai-hub-legacy-preview-dialog"
+          className="ai-hub-dialog ai-hub-legacy-preview-dialog modal-compact"
         >
           <p className="ai-hub-notice">{t("aiHub.legacyNoSecrets")}</p>
           <div className="ai-hub-legacy-preview">
             <div>
               <strong>{t("aiHub.provider")}</strong>
               <ul>
-                {importedPreview.vendors.map((vendor) => (
+                {preview.vendors.map((vendor) => (
                   <li key={vendor.id}>
                     {vendor.provider}
                     {vendor.baseUrl ? ` · ${vendor.baseUrl}` : ""}
@@ -1106,7 +1158,7 @@ function LegacyBanner({
             <div>
               <strong>{t("aiHub.modelId")}</strong>
               <ul>
-                {importedPreview.models.map((model) => (
+                {preview.models.map((model) => (
                   <li key={model.id}>
                     {model.alias || model.model} · {model.model}
                   </li>
@@ -1114,31 +1166,41 @@ function LegacyBanner({
               </ul>
             </div>
           </div>
-          {!!importedPreview.warnings.length && (
+          {!!warnings.length && (
             <div className="ai-hub-alert">
               <strong>{t("aiHub.legacyWarnings")}</strong>
               <ul>
-                {importedPreview.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
+                {warnings.map((key) => (
+                  <li key={key}>{t(key)}</li>
                 ))}
               </ul>
+            </div>
+          )}
+          {error && (
+            <div role="alert" className="ai-hub-alert">
+              {error}
             </div>
           )}
           <footer>
             <button
               type="button"
               disabled={busy}
-              onClick={() => setLegacyPreviewOpen(false)}
+              onClick={() => {
+                setError("");
+                setLegacyPreviewOpen(false);
+              }}
             >
-              {t("common.cancel")}
+              {t(importId ? "dialog.close" : "common.cancel")}
             </button>
-            <button
-              className="primary"
-              disabled={busy || !importedPreview.digest}
-              onClick={() => void runImport()}
-            >
-              {busy ? t("common.loading") : t("aiHub.legacyImport")}
-            </button>
+            {!importId && (
+              <button
+                className="primary"
+                disabled={busy || !preview.digest}
+                onClick={() => void runImport()}
+              >
+                {busy ? t("common.loading") : t("aiHub.legacyImport")}
+              </button>
+            )}
           </footer>
         </Dialog>
       )}
@@ -1549,7 +1611,9 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
       run: () => Promise<void>;
     } | null>(null),
     [confirmBusy, setConfirmBusy] = useState(false);
+  const loadSequence = useRef(0);
   async function load() {
+    const sequence = ++loadSequence.current;
     setBusy(true);
     setError("");
     try {
@@ -1559,14 +1623,15 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
         api<LegacyPreview>(path("/legacy/preview")),
         api<{ items: RebuildOperation[] }>(rebuildPath()),
       ]);
+      if (sequence !== loadSequence.current) return;
       setData(hub);
       setBindings(slotResult.slots);
       setLegacy(preview);
       setOperations(rebuilds.items);
     } catch (e) {
-      setError(safeError(t, e));
+      if (sequence === loadSequence.current) setError(safeError(t, e));
     } finally {
-      setBusy(false);
+      if (sequence === loadSequence.current) setBusy(false);
     }
   }
   useEffect(() => {
@@ -1645,6 +1710,16 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
       </section>
     );
   const hasConnections = data.connections.length > 0;
+  const hasChatBinding = bindings.some(
+    (item) => item.slot === "chat" && (item.modelId || item.legacyModelId),
+  );
+  const openConnection = () => setDialog({ kind: "connection" });
+  const addConnectionButton = (
+    <button className="primary" onClick={openConnection}>
+      <Plus size={16} />
+      {t("aiHub.addConnection")}
+    </button>
+  );
   return (
     <>
       <section className="ai-hub-unified ai-management">
@@ -1671,7 +1746,21 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
             ["skills", t("aiHub.skillsTab")],
           ]}
         />
-        <LegacyBanner preview={legacy} refresh={load} notify={setNotice} />
+        {legacy?.available && (
+          <LegacyBanner
+            key={`${legacy.digest}-${legacy.revision}`}
+            preview={legacy}
+            onReceipt={(activeImportId) =>
+              setLegacy((current) =>
+                current?.digest === legacy.digest
+                  ? { ...current, activeImportId }
+                  : current,
+              )
+            }
+            refresh={load}
+            notify={setNotice}
+          />
+        )}
         {error && <Feedback message={error} tone="error" />}
         {notice && (
           <div className="ai-hub-success" role="status">
@@ -1679,302 +1768,126 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
             {notice}
           </div>
         )}
-        {!hasConnections ? (
-          <div className="ai-hub-empty">
-            <Server size={36} />
-            <h3>{t("aiHub.emptyTitle")}</h3>
-            <p>{t("aiHub.emptyHelp")}</p>
-            <button
-              className="primary"
-              onClick={() => setDialog({ kind: "connection" })}
-            >
-              <Plus size={16} />
-              {t("aiHub.addConnection")}
-            </button>
-          </div>
-        ) : (
-          <>
-            <section className="ai-hub-card">
-              <SectionHeading
-                icon={Activity}
-                title={t("aiHub.slotsTitle")}
-                help={t("aiHub.slotsHelp")}
-              />
-              <div className="ai-hub-slot-grid">
-                {slots.map((slot) => {
-                  const binding = bindings.find(
-                    (item) => item.slot === slot,
-                  ) ?? {
-                    slot,
-                    modelId: null,
-                    legacyModelId: null,
-                    revision: 0,
-                  };
-                  const model = binding.modelId
-                    ? modelById.get(binding.modelId)
-                    : undefined;
-                  const Icon = slotIcons[slot];
-                  return (
-                    <article
-                      className="ai-hub-slot-card"
-                      data-slot={slot}
-                      key={slot}
-                    >
-                      <div className="ai-hub-slot-icon">
-                        <Icon size={18} />
-                      </div>
-                      <div className="ai-hub-slot-copy">
-                        <strong>{text(t, `aiHub.slot.${slot}`)}</strong>
-                        <span>
-                          {model?.alias ?? text(t, `aiHub.fallback.${slot}`)}
-                        </span>
-                        {model && <small>{model.upstreamModel}</small>}
-                      </div>
-                      <button
-                        className="icon"
-                        aria-label={t("aiHub.editSlot")}
-                        onClick={() =>
-                          setDialog({ kind: "slot", value: { slot, binding } })
-                        }
-                      >
-                        <Pencil size={15} />
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-            <section className="ai-hub-card">
-              <SectionHeading
-                icon={Server}
-                title={t("aiHub.connectionsTitle")}
-                help={t("aiHub.connectionsHelp")}
-                action={
-                  <button
-                    className="primary"
-                    onClick={() => setDialog({ kind: "connection" })}
-                  >
-                    <Plus size={16} />
-                    {t("aiHub.addConnection")}
-                  </button>
-                }
-              />
-              <div className="ai-hub-connection-list">
-                {data.connections.map((connection) => (
-                  <article className="ai-hub-connection" key={connection.id}>
-                    <div className="ai-hub-connection-icon">
-                      <Server size={19} />
-                    </div>
-                    <div className="ai-hub-connection-main">
-                      <div className="ai-hub-row-title">
-                        <h4>{connection.name}</h4>
-                        <span
-                          className={`ai-hub-status ${connection.enabled ? "on" : ""}`}
-                        >
-                          {connection.enabled
-                            ? t("aiHub.enabled")
-                            : t("aiHub.disabled")}
-                        </span>
-                      </div>
-                      <p>
-                        {connection.source === "gateway"
-                          ? connection.gatewayKind
-                          : connection.providerFamily}{" "}
-                        · {connection.protocol}
-                      </p>
-                      <small>
-                        {connection.origin}
-                        {connection.basePath} ·{" "}
-                        {connection.hasCredential
-                          ? t("aiHub.keyConfigured")
-                          : t("aiHub.keyMissing")}
-                      </small>
-                    </div>
-                    <div className="ai-hub-inline-actions">
-                      <button
-                        onClick={() =>
-                          setDialog({ kind: "rotate", value: connection })
-                        }
-                      >
-                        <RotateCcw size={14} />
-                        {t("aiHub.rotate")}
-                      </button>
-                      <button
-                        className="danger"
-                        onClick={() =>
-                          setPendingConfirm({
-                            title: t("aiHub.archiveConnection"),
-                            message: t("aiHub.archiveConnectionHelp"),
-                            run: async () => {
-                              await api(
-                                `/admin/ai/hub/unified/connections/${connection.id}`,
-                                "DELETE",
-                                {
-                                  revision: connection.revision,
-                                  confirm: true,
-                                },
-                              );
-                              await load();
-                            },
-                          })
-                        }
-                      >
-                        <Archive size={14} />
-                        {t("aiHub.archive")}
-                      </button>
-                    </div>
-                    <div className="ai-hub-model-list">
-                      {data.models
-                        .filter((model) => model.connectionId === connection.id)
-                        .map((model) => (
-                          <div className="ai-hub-model-row" key={model.id}>
-                            <Bot size={15} />
-                            <span>
-                              <strong>{model.alias}</strong>
-                              <small>
-                                {model.upstreamModel} ·{" "}
-                                {model.capabilities
-                                  .map((cap) => text(t, `aiHub.slot.${cap}`))
-                                  .join(" · ")}
-                              </small>
-                            </span>
-                            {!model.enabled && <em>{t("aiHub.unverified")}</em>}
-                            {model.enabled ? (
-                              <button
-                                className="icon"
-                                aria-label={t("aiHub.probe")}
-                                title={t("aiHub.probe")}
-                                disabled={probeBusy === model.id}
-                                onClick={() => void probeModel(model.id)}
-                              >
-                                <RefreshCw
-                                  size={14}
-                                  className={
-                                    probeBusy === model.id ? "spinning" : ""
-                                  }
-                                />
-                              </button>
-                            ) : (
-                              <button
-                                className="ai-hub-probe-button"
-                                disabled={probeBusy === model.id}
-                                onClick={() => void probeModel(model.id)}
-                              >
-                                <ShieldCheck size={14} />
-                                {probeBusy === model.id
-                                  ? t("common.loading")
-                                  : t("aiHub.probe")}
-                              </button>
-                            )}
-                            <button
-                              className="icon"
-                              aria-label={t("aiHub.editModel")}
-                              onClick={() =>
-                                setDialog({
-                                  kind: "model",
-                                  value: { connection, model },
-                                })
-                              }
-                            >
-                              <Pencil size={14} />
-                            </button>
-                            <button
-                              className="icon danger"
-                              aria-label={t("aiHub.archiveModel")}
-                              onClick={() =>
-                                setPendingConfirm({
-                                  title: t("aiHub.archiveModel"),
-                                  message: t("aiHub.archiveModelHelp"),
-                                  run: async () => {
-                                    await api(
-                                      `/admin/ai/hub/unified/models/${model.id}`,
-                                      "DELETE",
-                                      {
-                                        revision: model.revision,
-                                        confirm: true,
-                                      },
-                                    );
-                                    await load();
-                                  },
-                                })
-                              }
-                            >
-                              <Archive size={14} />
-                            </button>
-                          </div>
-                        ))}
-                      <button
-                        className="ai-hub-add-model"
-                        onClick={() =>
-                          setDialog({ kind: "model", value: { connection } })
-                        }
-                      >
-                        <Plus size={14} />
-                        {t("aiHub.addModel")}
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-            <section className="ai-hub-card">
-              <SectionHeading
-                icon={Globe}
-                title={t("aiHub.servicesTitle")}
-                help={t("aiHub.servicesHelp")}
-                action={
-                  <button
-                    className="primary"
-                    onClick={() => setDialog({ kind: "service" })}
-                  >
-                    <Plus size={16} />
-                    {t("aiHub.addService")}
-                  </button>
-                }
-              />
-              <div className="ai-hub-service-list">
-                {data.services.map((service) => (
-                  <article className="ai-hub-service-row" key={service.id}>
-                    <Globe size={17} />
-                    <div>
-                      <strong>
-                        {service.kind === "web_search"
-                          ? t("aiHub.webSearch")
-                          : t("aiHub.webFetch")}
-                      </strong>
-                      <small>
-                        {service.provider}
-                        {service.baseUrl ? ` · ${service.baseUrl}` : ""}
-                      </small>
-                    </div>
-                    <span
-                      className={`ai-hub-status ${service.enabled ? "on" : ""}`}
-                    >
-                      {service.enabled
-                        ? t("aiHub.enabled")
-                        : t("aiHub.disabled")}
+        <section className="ai-hub-card">
+          <SectionHeading
+            icon={Activity}
+            title={t("aiHub.slotsTitle")}
+            help={t("aiHub.slotsHelp")}
+          />
+          <div className="ai-hub-slot-grid">
+            {slots.map((slot) => {
+              const binding = bindings.find((item) => item.slot === slot) ?? {
+                slot,
+                modelId: null,
+                legacyModelId: null,
+                fallbackConfigured: false,
+                revision: 0,
+              };
+              const model = binding.modelId
+                ? modelById.get(binding.modelId)
+                : undefined;
+              const Icon = slotIcons[slot];
+              return (
+                <article
+                  className="ai-hub-slot-card"
+                  data-slot={slot}
+                  key={slot}
+                >
+                  <div className="ai-hub-slot-icon">
+                    <Icon size={18} />
+                  </div>
+                  <div className="ai-hub-slot-copy" id={`hub-slot-${slot}`}>
+                    <strong>{text(t, `aiHub.slot.${slot}`)}</strong>
+                    <span>
+                      {model?.alias ?? slotStatus(binding, hasChatBinding, t)}
                     </span>
+                    {model && <small>{model.upstreamModel}</small>}
+                  </div>
+                  <button
+                    className="icon"
+                    aria-label={t("aiHub.editSlot")}
+                    aria-describedby={`hub-slot-${slot}`}
+                    onClick={() =>
+                      setDialog({ kind: "slot", value: { slot, binding } })
+                    }
+                  >
+                    <Pencil size={15} />
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+        <section className="ai-hub-card">
+          <SectionHeading
+            icon={Server}
+            title={t("aiHub.connectionsTitle")}
+            help={hasConnections ? t("aiHub.connectionsHelp") : undefined}
+            action={hasConnections && addConnectionButton}
+          />
+          {!hasConnections ? (
+            <div className="ai-hub-empty">
+              <div>
+                <strong>{t("aiHub.emptyTitle")}</strong>
+                <p className="subtle">{t("aiHub.emptyHelp")}</p>
+              </div>
+              {addConnectionButton}
+            </div>
+          ) : (
+            <div className="ai-hub-connection-list">
+              {data.connections.map((connection) => (
+                <article className="ai-hub-connection" key={connection.id}>
+                  <div className="ai-hub-connection-icon">
+                    <Server size={19} />
+                  </div>
+                  <div className="ai-hub-connection-main">
+                    <div className="ai-hub-row-title">
+                      <h4>{connection.name}</h4>
+                      <span
+                        className={`ai-hub-status ${connection.enabled ? "on" : ""}`}
+                      >
+                        {connection.enabled
+                          ? t("aiHub.enabled")
+                          : t("aiHub.disabled")}
+                      </span>
+                    </div>
+                    <p>
+                      {connection.source === "gateway"
+                        ? connection.gatewayKind
+                        : connection.providerFamily}{" "}
+                      · {connection.protocol}
+                    </p>
+                    <small>
+                      {connection.origin}
+                      {connection.basePath} ·{" "}
+                      {connection.hasCredential
+                        ? t("aiHub.keyConfigured")
+                        : t("aiHub.keyMissing")}
+                    </small>
+                  </div>
+                  <div className="ai-hub-inline-actions">
                     <button
-                      className="icon"
-                      aria-label={t("aiHub.editService")}
                       onClick={() =>
-                        setDialog({ kind: "service", value: service })
+                        setDialog({ kind: "rotate", value: connection })
                       }
                     >
-                      <Pencil size={14} />
+                      <RotateCcw size={14} />
+                      {t("aiHub.rotate")}
                     </button>
                     <button
-                      className="icon danger"
-                      aria-label={t("aiHub.archiveService")}
+                      className="danger"
                       onClick={() =>
                         setPendingConfirm({
-                          title: t("aiHub.archiveService"),
-                          message: t("aiHub.archiveServiceHelp"),
+                          title: t("aiHub.archiveConnection"),
+                          message: t("aiHub.archiveConnectionHelp"),
                           run: async () => {
                             await api(
-                              `/admin/ai/hub/unified/services/${service.id}`,
+                              `/admin/ai/hub/unified/connections/${connection.id}`,
                               "DELETE",
-                              { revision: service.revision, confirm: true },
+                              {
+                                revision: connection.revision,
+                                confirm: true,
+                              },
                             );
                             await load();
                           },
@@ -1982,21 +1895,178 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
                       }
                     >
                       <Archive size={14} />
+                      {t("aiHub.archive")}
                     </button>
-                  </article>
-                ))}
-              </div>
-            </section>
-            <RebuildOperations items={operations} refresh={load} />
-            <PolicyCard
-              key={data.policy?.revision ?? 0}
-              policy={data.policy}
-              models={data.models}
-              services={data.services}
-              save={savePolicy}
-            />
-          </>
-        )}
+                  </div>
+                  <div className="ai-hub-model-list">
+                    {data.models
+                      .filter((model) => model.connectionId === connection.id)
+                      .map((model) => (
+                        <div className="ai-hub-model-row" key={model.id}>
+                          <Bot size={15} />
+                          <span>
+                            <strong>{model.alias}</strong>
+                            <small>
+                              {model.upstreamModel} ·{" "}
+                              {model.capabilities
+                                .map((cap) => text(t, `aiHub.slot.${cap}`))
+                                .join(" · ")}
+                            </small>
+                          </span>
+                          {!model.enabled && <em>{t("aiHub.unverified")}</em>}
+                          {model.enabled ? (
+                            <button
+                              className="icon"
+                              aria-label={t("aiHub.probe")}
+                              title={t("aiHub.probe")}
+                              disabled={probeBusy === model.id}
+                              onClick={() => void probeModel(model.id)}
+                            >
+                              <RefreshCw
+                                size={14}
+                                className={
+                                  probeBusy === model.id ? "spinning" : ""
+                                }
+                              />
+                            </button>
+                          ) : (
+                            <button
+                              className="ai-hub-probe-button"
+                              disabled={probeBusy === model.id}
+                              onClick={() => void probeModel(model.id)}
+                            >
+                              <ShieldCheck size={14} />
+                              {probeBusy === model.id
+                                ? t("common.loading")
+                                : t("aiHub.probe")}
+                            </button>
+                          )}
+                          <button
+                            className="icon"
+                            aria-label={t("aiHub.editModel")}
+                            onClick={() =>
+                              setDialog({
+                                kind: "model",
+                                value: { connection, model },
+                              })
+                            }
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            className="icon danger"
+                            aria-label={t("aiHub.archiveModel")}
+                            onClick={() =>
+                              setPendingConfirm({
+                                title: t("aiHub.archiveModel"),
+                                message: t("aiHub.archiveModelHelp"),
+                                run: async () => {
+                                  await api(
+                                    `/admin/ai/hub/unified/models/${model.id}`,
+                                    "DELETE",
+                                    {
+                                      revision: model.revision,
+                                      confirm: true,
+                                    },
+                                  );
+                                  await load();
+                                },
+                              })
+                            }
+                          >
+                            <Archive size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    <button
+                      className="ai-hub-add-model"
+                      onClick={() =>
+                        setDialog({ kind: "model", value: { connection } })
+                      }
+                    >
+                      <Plus size={14} />
+                      {t("aiHub.addModel")}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="ai-hub-card">
+          <SectionHeading
+            icon={Globe}
+            title={t("aiHub.servicesTitle")}
+            help={t("aiHub.servicesHelp")}
+            action={
+              <button
+                className="primary"
+                onClick={() => setDialog({ kind: "service" })}
+              >
+                <Plus size={16} />
+                {t("aiHub.addService")}
+              </button>
+            }
+          />
+          <div className="ai-hub-service-list">
+            {data.services.map((service) => (
+              <article className="ai-hub-service-row" key={service.id}>
+                <Globe size={17} />
+                <div>
+                  <strong>
+                    {service.kind === "web_search"
+                      ? t("aiHub.webSearch")
+                      : t("aiHub.webFetch")}
+                  </strong>
+                  <small>
+                    {service.provider}
+                    {service.baseUrl ? ` · ${service.baseUrl}` : ""}
+                  </small>
+                </div>
+                <span
+                  className={`ai-hub-status ${service.enabled ? "on" : ""}`}
+                >
+                  {service.enabled ? t("aiHub.enabled") : t("aiHub.disabled")}
+                </span>
+                <button
+                  className="icon"
+                  aria-label={t("aiHub.editService")}
+                  onClick={() => setDialog({ kind: "service", value: service })}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  className="icon danger"
+                  aria-label={t("aiHub.archiveService")}
+                  onClick={() =>
+                    setPendingConfirm({
+                      title: t("aiHub.archiveService"),
+                      message: t("aiHub.archiveServiceHelp"),
+                      run: async () => {
+                        await api(
+                          `/admin/ai/hub/unified/services/${service.id}`,
+                          "DELETE",
+                          { revision: service.revision, confirm: true },
+                        );
+                        await load();
+                      },
+                    })
+                  }
+                >
+                  <Archive size={14} />
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+        <RebuildOperations items={operations} refresh={load} />
+        <PolicyCard
+          key={data.policy?.revision ?? 0}
+          policy={data.policy}
+          models={data.models}
+          services={data.services}
+          save={savePolicy}
+        />
       </section>
       {dialog?.kind === "connection" && (
         <ConnectionDialog
@@ -2024,6 +2094,7 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
         <SlotDialog
           slot={dialog.value.slot}
           binding={dialog.value.binding}
+          addConnection={hasConnections ? undefined : openConnection}
           models={data.models}
           close={() => setDialog(null)}
           saved={async (queued) => {

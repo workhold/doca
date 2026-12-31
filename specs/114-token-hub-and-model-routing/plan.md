@@ -97,3 +97,7 @@ Before implementation, preserve existing credentials, settings, vectors and inde
 ## References
 
 [Doca SDD workflow](../../docs/sdd.md) · [AI runtime contract](../../docs/ai-runtime-contract.md) · [Database evolution](../../docs/database-schema-evolution.md) · [Deployment](../../docs/deployment.md)
+
+## Unified administrator follow-up (AC-016, AC-017)
+
+Read the active batch ID from the existing digest-bound receipt and project configuration status without exposing saved secrets. The host owns this administrative read contract, product routing state and layout. There are no editor, schema, credential, import write, rollback or runtime policy changes. Scope the empty state to the connections card and reuse the connection dialog. Exercise localized warnings, reload and rollback in isolation before preview verification.

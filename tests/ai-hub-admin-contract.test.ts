@@ -32,6 +32,14 @@ const requiredKeys = [
   "aiHub.imageOverride.reference",
   "aiHub.imageOverride.edit",
   "aiHub.legacyRollback",
+  "aiHub.legacyActiveHint",
+  "aiHub.legacyEncryptedHint",
+  "aiHub.legacyProbeHint",
+  "aiHub.legacyUnknownHint",
+  "aiHub.notConfigured",
+  "aiHub.usesChat",
+  "aiHub.setupModelHint",
+  "aiHub.testModelHint",
 ];
 
 it("keeps the administrator IA at two tabs with all six Hub slots", () => {

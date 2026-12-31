@@ -382,3 +382,13 @@ The generated standalone deployment YAML contains only the Doca service and data
 ### PR 3 limitations
 
 The local matrix does not claim a live vendor, Meilisearch or PostgreSQL 17/18 run for this batch. Gateway image generation remains limited to image profiles already supported for the `compatible` provider. Unsupported upstream image IDs fail capability probing rather than silently selecting an adapter. No deployment or release artifact was published.
+
+## Hub administrator follow-up (AC-016, AC-017)
+
+The local follow-up uses Node 24.22.3 and Chrome 159.0.8154.113. The initial panel tests reproduced the missing sections and lost rollback action. The final `pnpm exec vitest run tests/ai-hub*.test.ts tests/i18n.test.ts --maxWorkers=1` passed 126 tests across 17 files, including the administrator contract and rendered panel. `pnpm typecheck` and `pnpm build` passed with the existing Vite chunk-size warning.
+
+- AC-016. `tests/ai-hub-unified.test.ts` passed 12/12 on each of SQLite 3.53.4, PostgreSQL 17.12 and 18.7. The preview excludes mismatched and rolled-back receipts. Isolated Chrome verified redacted warnings, cancellation, explicit import, tab change, reload, rollback, reload and reimport with identical IDs. All eight catalogs include the guidance and warning keys.
+- AC-017. The same Chrome run exercised the real local HTTP server and isolated SQLite with a synthetic vendor. All six cards opened setup guidance and the first connection dialog was reachable. The four sections stayed visible after rollback. With no connections, a web fetch service and a policy change persisted across reloads. Light and dark desktop and dark 390 px layouts had no horizontal overflow. No model probes or external inference traffic were sent.
+- A deliberately incomplete model fixture without context limits originally broke the new slots reader. Limiting that read to display fields restored the slots response. The separate Official Skills runtime still rejects this malformed fixture. Its normal full-configuration case passed. No change to historical data validation, storage or model routing.
+
+Local logs, synthetic screenshots and results are under `artifacts/verification/ai-hub-ui-polish/` and its `followup/` directory. These checks do not certify real inference or a public release.

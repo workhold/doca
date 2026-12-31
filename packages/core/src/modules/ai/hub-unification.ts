@@ -5,12 +5,11 @@ import { createCredentialCipher } from "../../shared/credential-cipher.js";
 import { fail } from "../../shared/errors.js";
 import { securityAudit } from "../identity/accounts.js";
 import { checkHubAdmin } from "./hub.js";
-import { aiConfig } from "./config.js";
 import { allowedOrigin, canonicalOrigin, gatewayBase } from "./gateway.js";
 import { gatewayPinnedFetch, resolveGatewayTarget } from "./gateway.js";
 import { defaultImageProfile } from "./image-model-catalog.js";
 import { transact } from "../../../../db/src/transactions.js";
-import type { AIModel } from "./config.js";
+import type { AIModel, aiConfigSchema } from "./config.js";
 
 export const unifiedProtocols = [
   "openai_compatible",
@@ -356,6 +355,99 @@ export async function markUnifiedModelVerified(
       revision: next,
     });
     return { id, enabled: true, revision: next };
+  });
+}
+
+// Read only the legacy preview source. Do not hydrate runtime defaults or
+// decrypt service credentials just to display administrative configuration.
+async function legacyDisplaySource(db: DB) {
+  const row = await db
+    .selectFrom("account_settings")
+    .select(["config", "revision"])
+    .where("id", "=", "ai")
+    .executeTakeFirst();
+  if (!row) return null;
+  let value: Partial<z.infer<typeof aiConfigSchema>>;
+  try {
+    value = JSON.parse(row.config);
+  } catch {
+    fail(503, "ai_hub_legacy_config_invalid");
+  }
+  return {
+    revision: row.revision,
+    value,
+    vendors: Array.isArray(value.vendors) ? value.vendors : [],
+    models: Array.isArray(value.models) ? value.models : [],
+  };
+}
+
+// Configuration hints only. Never probe an upstream or resolve a member's
+// personal preferences when rendering the administrator's slot cards.
+export async function listUnifiedSlots(db: DB) {
+  const rows = await db.selectFrom("ai_hub_slots").selectAll().execute();
+  const search = await db
+    .selectFrom("search_settings")
+    .select(["embedding_model_id", "rerank_model_id"])
+    .where("id", "=", "system")
+    .executeTakeFirst();
+  const policy = await db
+    .selectFrom("ai_hub_policies")
+    .select([
+      "image_generate_model_id",
+      "image_reference_model_id",
+      "image_edit_model_id",
+    ])
+    .where("id", "=", "system")
+    .executeTakeFirst();
+  const source = await legacyDisplaySource(db);
+  const config = source?.value;
+  const legacy =
+    source?.models.filter(
+      (model) =>
+        model.enabled &&
+        !model.embedding &&
+        !model.rerank &&
+        source.vendors.some(
+          (v) =>
+            v.id === model.vendorId &&
+            v.enabled &&
+            (v.apiKey || v.provider === "ollama"),
+        ),
+    ) ?? [];
+  const chat = rows.find((row) => row.slot === "chat");
+  const fallbacks: Record<UnifiedSlot, boolean> = {
+    chat: legacy.some((model) => model.tools),
+    search_summary:
+      !!(chat?.hub_model_id ?? chat?.model_id) ||
+      legacy.some((model) => !model.imageGeneration),
+    vision: legacy.some(
+      (model) => model.id === config?.mediaModel && model.vision,
+    ),
+    image_generation:
+      !!(
+        policy?.image_generate_model_id ||
+        policy?.image_reference_model_id ||
+        policy?.image_edit_model_id
+      ) ||
+      legacy.some(
+        (model) =>
+          model.imageGeneration &&
+          (model.id === config?.imageModel ||
+            Object.values(config?.imageToolModels ?? {}).includes(model.id)),
+      ),
+    embedding: !!search?.embedding_model_id,
+    rerank: !!search?.rerank_model_id,
+  };
+  return unifiedSlots.map((slot) => {
+    const row = rows.find((item) => item.slot === slot);
+    return {
+      slot,
+      modelId: row?.hub_model_id ?? null,
+      legacyModelId: row?.model_id ?? null,
+      fallbackConfigured:
+        !row?.hub_model_id && (!!row?.model_id || fallbacks[slot]),
+      revision: row?.revision ?? 0,
+    };
   });
 }
 
@@ -1056,53 +1148,49 @@ export async function archiveUnifiedService(
 
 export async function previewLegacyHubImport(db: DB, actor: string) {
   await checkHubAdmin(db, actor);
-  const row = await (db as any)
-    .selectFrom("account_settings")
-    .selectAll()
-    .where("id", "=", "ai")
-    .executeTakeFirst();
-  if (!row)
+  const source = await legacyDisplaySource(db);
+  if (!source)
     return {
       available: false,
+      activeImportId: null,
       digest: null,
       revision: 0,
       vendors: [],
       models: [],
       warnings: ["legacy_ai_config_missing"],
     };
-  let value: any;
-  try {
-    value = JSON.parse(row.config);
-  } catch {
-    fail(503, "ai_hub_legacy_config_invalid");
-  }
-  const vendors = Array.isArray(value.vendors)
-    ? value.vendors.map((v: any) => ({
-        id: v.id,
-        provider: v.provider,
-        baseUrl: v.baseUrl,
-        hasKey: !!v.apiKey,
-      }))
-    : [];
-  const models = Array.isArray(value.models)
-    ? value.models.map((m: any) => ({
-        id: m.id,
-        vendorId: m.vendorId,
-        model: m.model,
-        alias: m.alias,
-        capabilities: {
-          chat: !!m.tools,
-          vision: !!m.vision,
-          embedding: !!m.embedding,
-          rerank: !!m.rerank,
-          imageGeneration: !!m.imageGeneration,
-        },
-      }))
-    : [];
+  const { value, revision } = source;
+  const vendors = source.vendors.map((v) => ({
+    id: v.id,
+    provider: v.provider,
+    baseUrl: v.baseUrl,
+    hasKey: !!v.apiKey,
+  }));
+  const models = source.models.map((m) => ({
+    id: m.id,
+    vendorId: m.vendorId,
+    model: m.model,
+    alias: m.alias,
+    capabilities: {
+      chat: !!m.tools,
+      vision: !!m.vision,
+      embedding: !!m.embedding,
+      rerank: !!m.rerank,
+      imageGeneration: !!m.imageGeneration,
+    },
+  }));
+  const sourceDigest = digest(value);
+  const active = await db
+    .selectFrom("ai_hub_imports")
+    .select("id")
+    .where("source_digest", "=", sourceDigest)
+    .where("status", "in", ["completed", "completed_with_warnings"])
+    .executeTakeFirst();
   return {
     available: true,
-    digest: digest(value),
-    revision: row.revision,
+    activeImportId: active?.id ?? null,
+    digest: sourceDigest,
+    revision,
     vendors,
     models,
     policy: {

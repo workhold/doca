@@ -114,6 +114,9 @@ The owner approved a new empty `ai_hub_embedding_rebuilds` journal in the existi
 - **AC-014**: Keep the prior model available during staging. Catch up content and ACL changes, fence writers, validate actual physical contents and sample retrieval, then publish the new slot and vector receipts only after the atomic swap is verified.
 - **AC-015**: Coordinate across hosts, recover interrupted operations without repeating a possibly applied swap, and permit explicit cleanup only of an identified retained non-active index. Keep keyword fallback when identity cannot be confirmed.
 
+- **AC-016**: The administrator preview identifies only the completed receipt for the current legacy digest. Reloading or switching tabs preserves rollback availability. Successful rollback removes it immediately. A new explicit import restores the same batch. Warnings render as localized guidance.
+- **AC-017**: The Doca host always shows all six capability slots, connections and models, web services and conversation policy. Only the connections card has an empty state. Empty slot dialogs guide setup without binding an untested model.
+
 ## Design summary
 
 1. Catalog and presets are host-owned and versioned.
