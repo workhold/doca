@@ -14,6 +14,7 @@ import {
   aiEventDetail,
   aiEventLabel,
   aiPhaseLabel,
+  aiApprovalActionDisabled,
 } from "@web/features/ai/ai-progress-label.js";
 import { AIGeneratedImage } from "@web/features/ai/ai-generated-image.js";
 import { FolderDeliveryCard } from "@web/features/ai/ai-folder-card.js";
@@ -948,7 +949,9 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     [selected, setSelected] = useState<string[]>([]),
     [skillIds, setSkillIds] = useState<string[]>([]),
     [personalSkills, setPersonalSkills] = useState<any[]>([]),
+    [approvalAction, setApprovalAction] = useState<string | null>(null),
     [optimistic, setOptimistic] = useState<ClientMessage[]>([]);
+  const approvalActionRef = useRef<string | null>(null);
   const outgoing = useRef(new Map<string, OutgoingMessage>());
   const newSessionRequests = useRef(new Map<string, Promise<Session>>());
   const requestId = useRef<string | null>(null);
@@ -1632,6 +1635,28 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       await refresh();
     } catch (e) {
       ai.setError((e as Error).message);
+    }
+  };
+  const submitApproval = async (
+    jobId: string,
+    approvalId: string,
+    approved: boolean,
+  ) => {
+    const key = `${jobId}:${approvalId}`;
+    if (approvalActionRef.current) return;
+    approvalActionRef.current = key;
+    setApprovalAction(key);
+    try {
+      await api(`/ai/jobs/${jobId}/approval`, "POST", {
+        approvalId,
+        approved,
+      });
+      await refresh();
+    } catch (e) {
+      ai.setError((e as Error).message);
+    } finally {
+      if (approvalActionRef.current === key) approvalActionRef.current = null;
+      setApprovalAction((current) => (current === key ? null : current));
     }
   };
   const toggleSelected = (id: string) =>
@@ -3593,30 +3618,24 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                         <Button
                           size="small"
                           type="primary"
-                          disabled={busy}
+                          disabled={aiApprovalActionDisabled(
+                            j.status,
+                            approvalAction === `${j.id}:${approval.id}`,
+                          )}
                           onClick={() =>
-                            void action(async () => {
-                              await api(`/ai/jobs/${j.id}/approval`, "POST", {
-                                approvalId: approval.id,
-                                approved: true,
-                              });
-                              await refresh();
-                            })
+                            void submitApproval(j.id, approval.id, true)
                           }
                         >
                           {t("chat.approveContinue")}
                         </Button>
                         <Button
                           size="small"
-                          disabled={busy}
+                          disabled={aiApprovalActionDisabled(
+                            j.status,
+                            approvalAction === `${j.id}:${approval.id}`,
+                          )}
                           onClick={() =>
-                            void action(async () => {
-                              await api(`/ai/jobs/${j.id}/approval`, "POST", {
-                                approvalId: approval.id,
-                                approved: false,
-                              });
-                              await refresh();
-                            })
+                            void submitApproval(j.id, approval.id, false)
                           }
                         >
                           {t("ticket.reject")}
