@@ -18,3 +18,12 @@
 - [x] Compatibility approval remains separate and no implementation or deployment is claimed.
 
 This checklist records the documentation baseline. It grants no implementation or compatibility approval.
+
+## PR B design review · 2026-12-31
+
+- [x] [Source review](../research.md) distinguishes the current private runtime, SDK, dispatcher, tool handlers and ledger from the proposed adapter.
+- [x] [B1–B5](../data-model.md#pr-b-review) identify affected formats and versions, denial behavior, preservation and recovery. Each awaits the owner's decision.
+- [x] [Validation](../validation.md) separates PR A baseline runs, protocol simulations and required independent reference acceptance.
+- [x] [Tasks](../tasks.md) end the current work at T017 and return priority to Mastra. T018 and team switching remain deferred.
+
+These checks cover design completeness only. They do not close any implementation task.

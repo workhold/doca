@@ -12,6 +12,7 @@ import type {
   AssistantTurnResult,
   AssistantWait,
 } from "@doca/ai-runtime";
+import type { AssistantAttributionBase } from "@core/modules/ai/usage.js";
 import type { AIInput } from "../runner.js";
 import type { AICheckpoint } from "../checkpoint.js";
 import type { AIMemory } from "../memory.js";
@@ -130,6 +131,7 @@ export function createChatHost(
   signal: AbortSignal,
   fetcher?: typeof fetch,
   allowedJobIds?: readonly string[],
+  assistantAttribution?: AssistantAttributionBase,
 ) {
   const { sessionId, actorId, modelId, runId } = request;
   async function check() {
@@ -186,6 +188,8 @@ export function createChatHost(
         scopePrompt,
         scopeTools,
         prepared,
+        undefined,
+        assistantAttribution,
       );
     },
     // Wrap the same handles passed to the agent, including contributed tools.

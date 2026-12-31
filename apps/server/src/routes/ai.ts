@@ -47,7 +47,13 @@ import {
   requireModel,
   saveAIConfig,
 } from "@core/modules/ai/config.js";
-import { aiPeriods, usageSummary, settleCall } from "@core/modules/ai/usage.js";
+import {
+  aiPeriods,
+  parseModelSnapshot,
+  publicModelSnapshot,
+  usageSummary,
+  settleCall,
+} from "@core/modules/ai/usage.js";
 import {
   digest,
   readAIDocument,
@@ -552,8 +558,17 @@ export async function registerAI(
             usage: storedUsage,
             ...call
           } = c;
-          const snapshot = JSON.parse(c.model_snapshot);
-          const detail = storedUsage ? JSON.parse(storedUsage) : {};
+          const snapshot = parseModelSnapshot(c.model_snapshot);
+          let detail: Record<string, any> = {};
+          if (storedUsage) {
+            try {
+              const parsed = JSON.parse(storedUsage);
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+                detail = parsed;
+            } catch {
+              detail = {};
+            }
+          }
           const known = detail.known === true;
           const providerMetrics = detail.providerMetrics ?? {
             input: providerInput,
@@ -590,7 +605,7 @@ export async function registerAI(
                   };
           return {
             ...call,
-            model_snapshot: snapshot,
+            model_snapshot: publicModelSnapshot(snapshot),
             callKind: snapshot.callKind ?? "chat",
             input_tokens: metrics?.input ?? null,
             output_tokens: metrics?.output ?? null,
@@ -633,7 +648,8 @@ export async function registerAI(
           .where("id", "=", c.id)
           .executeTakeFirstOrThrow();
         if (current.state !== "pending") fail(409, "仅待对账用量可以结算");
-        const isImage = JSON.parse(c.model_snapshot).callKind === "image";
+        const isImage =
+          parseModelSnapshot(c.model_snapshot).callKind === "image";
         if (isImage !== (usage.images !== undefined))
           fail(
             400,

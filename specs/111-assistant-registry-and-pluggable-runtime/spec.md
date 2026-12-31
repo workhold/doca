@@ -3,17 +3,19 @@
 **Level**: full
 **Status**: accepted
 **Created**: 2026-12-27
-**Decision**: PR A established the Doca-owned Mastra runtime lifecycle and private registry contract. The former PR B/C plan for a hosted local Codex process is retired. Future assistant replacement uses an administrator-controlled application-store plugin and `ExternalAssistantRuntime`. Installation, trust, persisted routing and external processing remain proposed and require their own implementation and compatibility approvals.
+**Decision**: PR A established the Mastra lifecycle and private registry. PR B implements an isolated `ExternalAssistantRuntime` reference integration. B1–B5 were explicitly approved for this isolated implementation. PR C is deferred. The hosted local Codex proposal stays retired.
 
 ## Scope
 
-Doca keeps Mastra as the official default assistant. A site administrator may later install, enable, disable and select a third-party team assistant from an application store. The selected assistant handles new ordinary team conversations after readiness checks. Existing conversations and jobs retain their recorded assistant binding. An administrator can switch back to Mastra or disable the external assistant without silently rerouting a running turn.
+Mastra keeps serving all ordinary conversations. PR B covers T012–T017 on the [reviewed main baseline](research.md). Only an isolated host harness may invoke the external adapter. No client request, store entry, production queue or configuration switch can select it. The reference assistant runs separately and receives one sanitized turn at a time.
 
 A third-party assistant is an application-store plugin that declares an immutable manifest, supported runtime contract, capabilities, tool namespaces, model requirements, external endpoint and readiness checks. The host communicates through a standard external streaming single-turn protocol. The host owns actor identity, resource authorization, tool gateway, cancellation, revocation fencing, citation verification, audit and usage facts.
 
-The allowed assistant tools are `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read`, each with explicit host-side authorization. The external assistant cannot import Doca source, access the database, receive a bearer token, or choose a broader scope from model output. When a site model is reused, the runtime obtains a short-lived restricted credential through the future AI Hub contract in [SDD 114](../114-token-hub-and-model-routing/spec.md).
+The maximum tool set is `knowledge_search`, `file_search`, `rag_retrieve`, `document_outline` and `document_read`. Every call needs live host authorization. For PR B, Doca proposes to use [AI Hub](../114-token-hub-and-model-routing/spec.md) inside the host. A model request consumes a short-lived, turn-scoped permission held by the host. The remote process receives no site key, bearer token, SDK handle, lease or database access.
 
-Personal application-store entries do not include assistant replacement. Members and external agents use the standard [MCP service](../../docs/mcp.md) and its explicit grants. The existing PR A Mastra lifecycle, registry, memory, delivery and MCP separation remain in scope and remain the current implementation baseline.
+Personal agents continue to use the standard [MCP service](../../docs/mcp.md) and explicit grants. Doca Skill continues to configure skills. Neither surface selects the team assistant.
+
+**Stopping point** — After PR B acceptance, return to the Mastra assistant. Prioritize [#345](https://github.com/workhold/doca/issues/345) and [#284](https://github.com/workhold/doca/issues/284) in separate work. PR C needs an explicit restart and a separate compatibility review.
 
 ### Exclusions
 
@@ -29,17 +31,21 @@ Personal application-store entries do not include assistant replacement. Members
 
 The default assistant continues to handle ordinary chat through the existing host lifecycle. A cancellation, revocation or shutdown prevents late tools, writes, delivery and usage settlement from an invalid attempt. MCP remains independent.
 
-### US2 · Install a team assistant safely
+### US2 · Install a team assistant safely (deferred to PR C)
 
 An administrator reviews a manifest, endpoint, capabilities, model destination and readiness result, then installs or enables an assistant. A member sees the active assistant and externalization notice before sending. A denied tool, changed permission or revoked resource fails closed.
 
-### US3 · Switch and recover
+### US3 · Switch and recover (deferred to PR C)
 
 An administrator changes the team default on two instances. New conversations use the committed selection, while existing sessions, empty sessions and queued jobs retain their original binding. A stale save conflicts. Disabling an assistant stops new calls and late delivery without transferring the conversation to another runtime.
 
 ### US4 · Keep personal agents on MCP
 
 A member's external agent uses a manually granted MCP service. The application store does not expose a personal assistant replacement control, and an assistant plugin cannot inherit MCP grants.
+
+### US5 · Verify a reference assistant in isolation (PR B)
+
+An operator approves an isolated destination, sanitized corpus and bounded model budget. A test member asks for a cited answer through the external process. Only permitted tools, passages and model output cross that boundary. Revoking access after retrieval prevents the next disclosure and final delivery. A repeated event cannot cause another charge. The same site still sends ordinary member chat to Mastra.
 
 ## Acceptance
 
@@ -55,6 +61,8 @@ A member's external agent uses a manually granted MCP service. The application s
 - **AC-010**: Two instances sharing the supported configuration observe one administrator decision, with revision conflict handling and no stale-worker execution after disable.
 - **AC-011**: A successful switch, rollback to Mastra and emergency disable are audited without secrets. Members see the assistant identity, capability limits, destination and data-externalization notice before sending.
 - **AC-012**: Personal assistant replacement is absent from member-facing store and settings surfaces. Independent MCP grants and audit remain unchanged.
+- **AC-013**: The external path is reachable only from the isolated harness. Existing clients, queued work, Mastra checkpoints, public plugin exports, browser and MCP jobs retain their original behavior. Interruption cannot enqueue an external turn or replay it on another runtime.
+- **AC-014**: An independently running, approved reference assistant completes a real host-metered model turn with a verified citation. The operator records a denied read, cancellation and the absence of late delivery or duplicate calls. A simulated endpoint alone cannot satisfy T017.
 
 ## Architecture and contracts
 
@@ -66,7 +74,9 @@ No editor package is involved. No new public SDK export is claimed in this revis
 
 ## Compatibility decision
 
-**Proposed, awaiting separate agreement.** The affected formats include assistant manifests, administrator selection, session and job runtime bindings, stream checkpoints, package archives and any AI Hub credential reference. Before implementation changes persisted settings or resumes an old job under a new runtime, the owner must approve affected versions, reject/retain/convert behavior, preservation, validation, mixed-worker handling, backup and recovery. This document does not grant that approval.
+**PR B implemented locally** — B1–B5 are approved and implemented without DDL, production registration, a new token service or historical conversion. `assistantAttribution` is optional and appears only in newly admitted external provider-attempt snapshots. Public responses and integration events continue to omit it. T017 real-environment acceptance remains pending.
+
+**PR C deferred** — T018 retains a separate decision for package archives, administrator selection, session and job bindings, checkpoint recovery, credential references and mixed workers. Neither PR A nor SDD 114 grants that approval.
 
 ## Review guide
 

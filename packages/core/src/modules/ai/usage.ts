@@ -32,6 +32,79 @@ type ProviderUsage = {
   images?: number;
   raw?: unknown;
 };
+export type AssistantAttributionSlot =
+  "chat" | "embedding" | "rerank" | "vision" | "search_summary";
+export type AssistantAttributionBase = {
+  version: 1;
+  assistantId: string;
+  assistantVersion: string;
+  slot: AssistantAttributionSlot;
+  turnAttemptId: string;
+};
+type AssistantAttribution = AssistantAttributionBase & {
+  providerAttemptId: string;
+};
+const attributionSlots = new Set<AssistantAttributionSlot>([
+  "chat",
+  "embedding",
+  "rerank",
+  "vision",
+  "search_summary",
+]);
+function validAttribution(value: AssistantAttributionBase) {
+  return (
+    !!value &&
+    value.version === 1 &&
+    typeof value.assistantId === "string" &&
+    value.assistantId.length > 0 &&
+    value.assistantId.length <= 128 &&
+    typeof value.assistantVersion === "string" &&
+    value.assistantVersion.length > 0 &&
+    value.assistantVersion.length <= 64 &&
+    attributionSlots.has(value.slot) &&
+    typeof value.turnAttemptId === "string" &&
+    value.turnAttemptId.length > 0 &&
+    value.turnAttemptId.length <= 128
+  );
+}
+export function providerAttemptAttribution(
+  base: AssistantAttributionBase,
+): AssistantAttribution {
+  if (!validAttribution(base)) throw new Error("invalid assistant attribution");
+  return { ...base, providerAttemptId: randomUUID() };
+}
+function recordValue(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+export function parseModelSnapshot(value: unknown): Record<string, any> {
+  if (typeof value !== "string") return {};
+  try {
+    return recordValue(JSON.parse(value));
+  } catch {
+    return {};
+  }
+}
+export function publicModelSnapshot(snapshot: unknown) {
+  const safe = recordValue(snapshot);
+  const allowed = [
+    "id",
+    "model",
+    "provider",
+    "displayName",
+    "callKind",
+    "usageRates",
+    "inputRate",
+    "outputRate",
+    "imageRate",
+  ] as const;
+  return Object.fromEntries(
+    allowed
+      .filter((key) => Object.prototype.hasOwnProperty.call(safe, key))
+      .map((key) => [key, safe[key]]),
+  );
+}
 type UsageRates = ReturnType<typeof modelUsageRates>;
 const precise = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
 function ratedUsage(
@@ -79,6 +152,7 @@ export async function beginCall(
   outputUpper: number,
   imageCount?: number,
   imageSize?: string,
+  attribution?: AssistantAttributionBase,
 ) {
   return reserveCall(
     db,
@@ -89,6 +163,8 @@ export async function beginCall(
     outputUpper,
     imageCount,
     imageSize,
+    undefined,
+    attribution,
   );
 }
 
@@ -108,6 +184,7 @@ export function beginEmbeddingCall(
   modelId: string,
   active: ActiveEmbedding,
   inputUpper: number,
+  attribution?: AssistantAttributionBase,
 ) {
   return reserveCall(
     db,
@@ -119,6 +196,7 @@ export function beginEmbeddingCall(
     undefined,
     undefined,
     { kind: "embedding", active },
+    attribution,
   );
 }
 
@@ -176,6 +254,7 @@ export function beginCandidateEmbeddingCall(
   lease: CandidateLease,
   modelId: string,
   inputUpper: number,
+  attribution?: AssistantAttributionBase,
 ) {
   return reserveCall(
     db,
@@ -187,6 +266,7 @@ export function beginCandidateEmbeddingCall(
     undefined,
     undefined,
     { kind: "embedding", lease },
+    attribution,
   );
 }
 
@@ -198,6 +278,7 @@ export function beginRerankCall(
   purpose: RerankPurpose,
   inputUpper: number,
   jobId?: string,
+  attribution?: AssistantAttributionBase,
 ) {
   return reserveCall(
     db,
@@ -212,6 +293,7 @@ export function beginRerankCall(
       kind: "rerank",
       purpose,
     },
+    attribution,
   );
 }
 
@@ -299,6 +381,7 @@ async function reserveCall(
   imageCount?: number,
   imageSize?: string,
   search?: EmbeddingAttempt | { kind: "rerank"; purpose: RerankPurpose },
+  attribution?: AssistantAttributionBase,
 ) {
   const id = randomUUID();
   return transact(db, async (tx) => {
@@ -355,6 +438,9 @@ async function reserveCall(
           displayName: displayModel(config, model),
           callKind,
           usageRates: rates,
+          ...(attribution
+            ? { assistantAttribution: providerAttemptAttribution(attribution) }
+            : {}),
         }),
         periods: JSON.stringify(aiPeriods("UTC")),
         state: "reserved",
@@ -434,7 +520,7 @@ export async function settleCall(
       inputAudio: count(raw?.input_tokens_details?.audio_tokens),
       outputAudio: count(raw?.output_tokens_details?.audio_tokens),
     };
-    const snapshot = JSON.parse(call.model_snapshot);
+    const snapshot = parseModelSnapshot(call.model_snapshot);
     const rates: UsageRates = snapshot.usageRates ?? {
       input: snapshot.inputRate ?? 1,
       output: snapshot.outputRate ?? 1,
@@ -506,7 +592,7 @@ export async function usageSummary(db: DB, userId: string) {
           .reduce(
             (total, c) => {
               const detail = JSON.parse(c.usage);
-              const snapshot = JSON.parse(c.model_snapshot);
+              const snapshot = parseModelSnapshot(c.model_snapshot);
               const rates: UsageRates = detail.rates ??
                 snapshot.usageRates ?? {
                   input: snapshot.inputRate ?? 1,
@@ -543,7 +629,7 @@ export async function usageSummary(db: DB, userId: string) {
     ),
     calls: calls.slice(0, 100).map((c) => {
       const detail = JSON.parse(c.usage);
-      const snapshot = JSON.parse(c.model_snapshot);
+      const snapshot = parseModelSnapshot(c.model_snapshot);
       const rates: UsageRates = detail.rates ??
         snapshot.usageRates ?? {
           input: snapshot.inputRate ?? 1,
@@ -573,7 +659,10 @@ export async function usageSummary(db: DB, userId: string) {
         id: c.id,
         jobId: c.job_id,
         modelId: c.model_id,
-        model: snapshot.displayName ?? displayModel(config, snapshot),
+        model:
+          snapshot.displayName ??
+          (config.display === "alias" ? snapshot.alias : snapshot.model) ??
+          "unknown",
         input: metrics?.input ?? null,
         output: metrics?.output ?? null,
         cached: metrics?.cached ?? null,

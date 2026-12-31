@@ -8,6 +8,7 @@ import { aiUser, availableInferenceModels } from "@core/modules/ai/config.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { fail } from "@core/shared/errors.js";
 import type { DB } from "@db/index.js";
+import type { AssistantAttributionBase } from "@core/modules/ai/usage.js";
 import { meteredModel } from "../ai/model.js";
 import { requireQueryAccess } from "./access.js";
 import {
@@ -26,6 +27,7 @@ export async function* answerQuestion(
   signal: AbortSignal,
   rag: RagService,
   fetcher?: typeof fetch,
+  attribution?: AssistantAttributionBase,
 ): AsyncGenerator<AnswerEvent> {
   await requireQueryAccess(db, actor);
   signal.throwIfAborted();
@@ -41,10 +43,15 @@ export async function* answerQuestion(
   yield { type: "progress", stage: "retrieving" };
   const { documentIds, fileIds, query, mode } = question;
   const scope = documentIds ? { documentIds, fileIds } : undefined;
+  const beforeSharing = async () => {
+    signal.throwIfAborted();
+    await requireQueryAccess(db, actor);
+  };
   const { items } = await rag.retrieve(
     actor,
     ragInput.parse({ query, mode }),
     scope,
+    { beforeSharing, attribution },
   );
   signal.throwIfAborted();
   if (!items.length) {
@@ -62,10 +69,23 @@ export async function* answerQuestion(
     }
     signal.throwIfAborted();
   };
-  const model = await meteredModel(db, actor.id, modelId, null, fetcher, {
-    check: recheck,
-    countsOnly: true,
-  });
+  const model = await meteredModel(
+    db,
+    actor.id,
+    modelId,
+    null,
+    fetcher,
+    {
+      check: recheck,
+      countsOnly: true,
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    attribution,
+  );
   yield { type: "progress", stage: "generating" };
   const result = await model.doStream({
     prompt: answerPrompt(query, items),

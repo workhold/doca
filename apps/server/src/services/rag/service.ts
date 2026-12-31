@@ -192,6 +192,7 @@ export function createRagService(
         input,
         scope,
         signal,
+        execution,
       );
       signal?.throwIfAborted();
       const verify = () =>
@@ -203,7 +204,8 @@ export function createRagService(
         .select("rerank_model_id")
         .where("id", "=", "system")
         .executeTakeFirstOrThrow();
-      const modelId = (await hubBindings(db, ["rerank"])).rerank?.modelId ?? rerank_model_id;
+      const modelId =
+        (await hubBindings(db, ["rerank"])).rerank?.modelId ?? rerank_model_id;
       if (modelId && hits.length > 1) {
         // Exclude neighbors from ranking. Enforce the same host evidence budget
         // and file-copy policy before sharing anything with the selected model.
@@ -225,6 +227,9 @@ export function createRagService(
               purpose,
               documents: candidates.map((item) => item.text),
               signal,
+              attribution: execution?.attribution
+                ? { ...execution.attribution, slot: "rerank" }
+                : undefined,
             },
             fetcher,
           );
@@ -249,7 +254,7 @@ export function createRagService(
     };
   const service: QueryableRagService = {
     retrieve: retrieve("retrieve"),
-    query(actor, question, signal) {
+    query(actor, question, signal, attribution) {
       return answerQuestion(
         db,
         actor,
@@ -257,6 +262,7 @@ export function createRagService(
         signal,
         { retrieve: retrieve("query", signal), resolve: service.resolve },
         fetcher,
+        attribution,
       );
     },
     async resolve(actor, { sourceKind, sourceId, anchor }, scope) {
