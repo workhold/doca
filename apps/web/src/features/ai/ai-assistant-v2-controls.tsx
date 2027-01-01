@@ -7,7 +7,15 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { Search, Trash2, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Pin,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 
 export type AssistantHistoryItem = {
   id: string;
@@ -24,12 +32,28 @@ export type AssistantHistoryPopoverProps = {
   onQueryChange: (query: string) => void;
   onSelect: (sessionId: string) => void;
   onClose?: () => void;
+  onNewSession?: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  onSearch?: () => void;
+  pinnedSessionIds?: readonly string[] | ReadonlySet<string>;
+  onTogglePin?: (sessionId: string) => void;
+  onDeleteSession?: (sessionId: string) => void;
+  showSearch?: boolean;
   emptyLabel?: string;
   title?: string;
   labels?: {
     close?: string;
     search?: string;
     awaitingApproval?: string;
+    previous?: string;
+    next?: string;
+    newSession?: string;
+    pinned?: string;
+    recent?: string;
+    pin?: string;
+    unpin?: string;
+    delete?: string;
   };
   children?: ReactNode;
 };
@@ -46,12 +70,25 @@ export function AssistantHistoryPopover({
   onQueryChange,
   onSelect,
   onClose,
+  onNewSession,
+  onPrevious,
+  onNext,
+  onSearch,
+  pinnedSessionIds = [],
+  onTogglePin,
+  onDeleteSession,
+  showSearch = false,
   emptyLabel = "没有匹配的对话",
   title = "最近对话",
   labels,
   children,
 }: AssistantHistoryPopoverProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [searchOpen, setSearchOpen] = useState(showSearch);
+  const pinned = useMemo(
+    () => new Set(pinnedSessionIds ?? []),
+    [pinnedSessionIds],
+  );
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return needle
@@ -60,59 +97,116 @@ export function AssistantHistoryPopover({
         )
       : [...sessions];
   }, [query, sessions]);
+  const pinnedSessions = filtered.filter((item) => pinned.has(item.id));
+  const recentSessions = filtered.filter((item) => !pinned.has(item.id));
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
+    if (open && searchOpen) inputRef.current?.focus();
+  }, [open, searchOpen]);
 
   if (!open) return null;
   return (
-    <div className="ai-v2-history-popover" role="dialog" aria-label={title}>
-      <div className="ai-v2-popover-head">
+    <div className="ai-v2-history-popover ai-v2-nav-card" role="dialog" aria-label={title}>
+      <div className="ai-v2-popover-head ai-v2-nav-card-head">
         <strong>{title}</strong>
-        {onClose && (
+        <div className="ai-v2-nav-card-actions">
           <button
             type="button"
             className="ai-v2-icon-button"
-            onClick={onClose}
-            aria-label={labels?.close ?? "关闭"}
+            onClick={onPrevious}
+            disabled={!onPrevious}
+            aria-label={labels?.previous ?? "上一个会话"}
+            title={labels?.previous ?? "上一个会话"}
           >
-            <X size={15} aria-hidden="true" />
+            <ChevronLeft size={15} aria-hidden="true" />
           </button>
-        )}
+          <button
+            type="button"
+            className="ai-v2-icon-button"
+            onClick={onNext}
+            disabled={!onNext}
+            aria-label={labels?.next ?? "下一个会话"}
+            title={labels?.next ?? "下一个会话"}
+          >
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="ai-v2-icon-button"
+            onClick={() => {
+              if (onSearch) onSearch();
+              else setSearchOpen((current) => !current);
+            }}
+            aria-label={labels?.search ?? "搜索历史对话"}
+            title={labels?.search ?? "搜索历史对话"}
+            aria-pressed={searchOpen}
+          >
+            <Search size={15} aria-hidden="true" />
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              className="ai-v2-icon-button"
+              onClick={onClose}
+              aria-label={labels?.close ?? "关闭"}
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
-      <label className="ai-v2-history-search">
-        <Search size={15} aria-hidden="true" />
-        <input
-          ref={inputRef}
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          placeholder={labels?.search ?? "搜索历史对话"}
-          aria-label={labels?.search ?? "搜索历史对话"}
-        />
-      </label>
+      {onNewSession && (
+        <button type="button" className="ai-v2-nav-card-new" onClick={onNewSession}>
+          <Plus size={15} aria-hidden="true" />
+          <span>{labels?.newSession ?? "新对话"}</span>
+        </button>
+      )}
+      {searchOpen && !onSearch && (
+        <label className="ai-v2-history-search ai-v2-history-search-compact">
+          <Search size={14} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            placeholder={labels?.search ?? "搜索历史对话"}
+            aria-label={labels?.search ?? "搜索历史对话"}
+          />
+        </label>
+      )}
       <div className="ai-v2-history-list" role="list">
         {filtered.length ? (
-          filtered.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="listitem"
-              className={`ai-v2-history-item${item.id === activeSessionId ? " is-active" : ""}`}
-              aria-current={item.id === activeSessionId ? "true" : undefined}
-              onClick={() => onSelect(item.id)}
-            >
-              <span className="ai-v2-history-item-title">{item.title}</span>
-              {item.status === "awaiting_approval" && (
-                <span
-                  className="ai-v2-history-item-badge"
-                  aria-label={labels?.awaitingApproval ?? "等待审批"}
-                >
-                  •
-                </span>
-              )}
-            </button>
-          ))
+          <>
+            {pinnedSessions.length > 0 && (
+              <div className="ai-v2-history-group" data-group="pinned">
+                <span className="ai-v2-history-group-label">{labels?.pinned ?? "置顶"}</span>
+                {pinnedSessions.map((item) => (
+                  <HistoryRow
+                    key={item.id}
+                    item={item}
+                    active={item.id === activeSessionId}
+                    labels={labels}
+                    onSelect={onSelect}
+                    onTogglePin={onTogglePin}
+                    onDeleteSession={onDeleteSession}
+                  />
+                ))}
+              </div>
+            )}
+            <div className="ai-v2-history-group" data-group="recent">
+              <span className="ai-v2-history-group-label">{labels?.recent ?? "最近"}</span>
+              {recentSessions.map((item) => (
+                <HistoryRow
+                  key={item.id}
+                  item={item}
+                  active={item.id === activeSessionId}
+                  labels={labels}
+                  onSelect={onSelect}
+                  onTogglePin={onTogglePin}
+                  onDeleteSession={onDeleteSession}
+                />
+              ))}
+            </div>
+          </>
         ) : (
           <span className="ai-v2-empty" role="status">
             {emptyLabel}
@@ -120,6 +214,75 @@ export function AssistantHistoryPopover({
         )}
       </div>
       {children}
+    </div>
+  );
+}
+
+function HistoryRow({
+  item,
+  active,
+  labels,
+  onSelect,
+  onTogglePin,
+  onDeleteSession,
+}: {
+  item: AssistantHistoryItem;
+  active: boolean;
+  labels?: AssistantHistoryPopoverProps["labels"];
+  onSelect: (sessionId: string) => void;
+  onTogglePin?: (sessionId: string) => void;
+  onDeleteSession?: (sessionId: string) => void;
+}) {
+  return (
+    <div className={`ai-v2-history-item${active ? " is-active" : ""}`} role="listitem">
+      <button
+        type="button"
+        className="ai-v2-history-item-main"
+        aria-current={active ? "true" : undefined}
+        onClick={() => onSelect(item.id)}
+      >
+        <span className="ai-v2-history-item-title">{item.title}</span>
+        {item.status === "awaiting_approval" && (
+          <span
+            className="ai-v2-history-item-badge"
+            aria-label={labels?.awaitingApproval ?? "等待审批"}
+          >
+            •
+          </span>
+        )}
+      </button>
+      {(onTogglePin || onDeleteSession) && (
+        <span className="ai-v2-history-item-actions">
+          {onTogglePin && (
+            <button
+              type="button"
+              className="ai-v2-icon-button"
+              aria-label={labels?.pin ?? "置顶"}
+              title={labels?.pin ?? "置顶"}
+              onClick={(event) => {
+                event.stopPropagation();
+                onTogglePin(item.id);
+              }}
+            >
+              <Pin size={13} aria-hidden="true" />
+            </button>
+          )}
+          {onDeleteSession && (
+            <button
+              type="button"
+              className="ai-v2-icon-button"
+              aria-label={labels?.delete ?? "删除"}
+              title={labels?.delete ?? "删除"}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDeleteSession(item.id);
+              }}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 }

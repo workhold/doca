@@ -12,12 +12,10 @@
 - `pnpm docs:check` — passed with 1,421 documents and 8,767 repository links.
 - `git diff --check` — passed.
 
-- Playwright browser regression used the isolated SQLite fixture and `page.screenshot()` on the browser viewport. The six required screenshots were regenerated after the final build and manually checked against `artifacts/verification/ai-assistant-v2/prototype-v2.html`.
-  - `01-full-empty-dark.png` and `02-full-empty-light.png` — centered welcome, composer and four skill pills.
-  - `03-history-and-drawer.png` — separated history popover and session drawer with visible shadow and border.
-  - `04-reasoning-slider.png` — protocol label, canvas energy strip and continuous slider.
-  - `05-doc-side-approval.png` — document side panel with inline approval card and single `+` composer menu entry.
-  - `06-narrow-viewport.png` — navigation collapsed and the side composer remains within the narrow viewport.
+- Playwright browser regression used an isolated SQLite fixture and `page.screenshot()` on the browser viewport. The current side-panel and empty-state screenshots were manually checked against `artifacts/verification/ai-assistant-v2/prototype-v2.html`.
+  - `artifacts/verification/ai-assistant-v2/side-history/01-full-empty-1280x800.png` — the full-page header uses the compact history icon and overflow menu, with no direct new-session or settings buttons. The title and composer centers differ by `0.008px`, four skill pills remain, and the legacy 2x2 prompt cards are absent.
+  - `artifacts/verification/ai-assistant-v2/side-history/02-document-side-empty-360x800.png` — the 44px side header has four fixed icon buttons, the empty-state title is one line and centered, and no side prompt cards or skill pills appear.
+  - `artifacts/verification/ai-assistant-v2/side-history/03-document-side-history-360x800.png` — the floating navigation card is left-aligned, shows `新建会话`, `置顶` and `最近` groups, and has no inline search field by default. A pin action was exercised in the same run.
 - Browser interaction checks also covered skill-tag mounting and removal, the compact `+` tools menu, a local mock response, and the `引用追问` / `复制回答` message-selection toolbar.
 
 ## Coverage notes
@@ -31,6 +29,7 @@
 
 - No real vendor request or model spend was performed. Provider option translation is tested with deterministic local unit tests.
 - Isolated Chrome browser regression was run against a freshly seeded SQLite service with a deterministic mock model. Screenshots are stored under [`artifacts/verification/ai-assistant-v2/screenshots/`](../../artifacts/verification/ai-assistant-v2/screenshots/) and were not submitted.
+- This side-panel pass used the same isolated service and stored screenshots under [`artifacts/verification/ai-assistant-v2/side-history/`](../../artifacts/verification/ai-assistant-v2/side-history/). The temporary server and Playwright scripts are not part of the change.
 - The prototype under `artifacts/verification/ai-assistant-v2/prototype-v2.html` remains untracked and was not submitted. No real vendor request or model spend was performed. 引用角标到文档的跳转未在本轮执行，因为隔离模拟响应不会生成文档结果卡片。文档侧栏审批和消息划选流程已用模拟模型验证。
 - No PostgreSQL or deployment change is relevant because this batch adds no schema or deployment behavior.
 - Cursor insertion remains unavailable because the installed editor bridges expose selection/reveal but no public cursor insertion API.

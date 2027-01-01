@@ -111,6 +111,8 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  ArrowLeft,
+  ArrowRight,
   SquareCheck,
   ChevronDown,
   MoreHorizontal,
@@ -292,7 +294,12 @@ function AIChatHeader({
       {children}
     </header>
   );
-  if (full) return globalTarget ? createPortal(header, globalTarget) : browser ? header : null;
+  if (full)
+    return globalTarget
+      ? createPortal(header, globalTarget)
+      : browser
+        ? header
+        : null;
   return header;
 }
 type Session = {
@@ -1021,6 +1028,9 @@ export function AIChat({
     [settings, setSettings] = useState(false),
     [historySearch, setHistorySearch] = useState(""),
     [historyOpen, setHistoryOpen] = useState(false),
+    [pinnedSessions, setPinnedSessions] = useState<Set<string>>(
+      () => new Set(),
+    ),
     [detailsOpen, setDetailsOpen] = useState(false),
     [drawerTab, setDrawerTab] = useState<AssistantDrawerTab>("files"),
     [messageQuote, setMessageQuote] = useState<string | null>(null),
@@ -1495,7 +1505,10 @@ export function AIChat({
   }, [ai.userId, ai.sessionId, ai.resource?.id, ai.fileContext?.id]);
   useEffect(() => {
     setApprovalActions((current) => {
-      const next = reconcileApprovalActionLocks(current, conversation?.jobs ?? []);
+      const next = reconcileApprovalActionLocks(
+        current,
+        conversation?.jobs ?? [],
+      );
       if (
         next.size === current.size &&
         [...next].every((key) => current.has(key))
@@ -3553,7 +3566,10 @@ export function AIChat({
                                   type="link"
                                   size="small"
                                   onClick={() =>
-                                    openDocument(event.resourceId!, event.data?.anchor)
+                                    openDocument(
+                                      event.resourceId!,
+                                      event.data?.anchor,
+                                    )
                                   }
                                 >
                                   {t("chat.viewSaved")}
@@ -3704,7 +3720,10 @@ export function AIChat({
                         title: o.result.title,
                       })}
                       onClick={() =>
-                        openDocument(o.result.id ?? o.result.resourceId, o.result.anchor)
+                        openDocument(
+                          o.result.id ?? o.result.resourceId,
+                          o.result.anchor,
+                        )
                       }
                     >
                       <span className="ai-document-card-icon">
@@ -4010,7 +4029,7 @@ export function AIChat({
             items={full ? welcomeItems.slice(0, 4) : welcomeItems}
             vertical={!full}
             large={full}
-            showPrompts={!full}
+            showPrompts={surface === "browser"}
             onSelect={(item) => {
               const selectedSkill = availableSkills.find(
                 (skill) => item.key === `skill:${skill.id}`,
@@ -4066,12 +4085,89 @@ export function AIChat({
   const sessionDrawerQuestions: AssistantDrawerItem[] = userQuestions(
     conversation?.messages ?? [],
   ).map((question) => ({ id: question.id, label: question.text }));
+  const selectHistorySession = (id: string) => {
+    ai.setSessionId(id);
+    setMessageQuote(null);
+    setSkillIds([]);
+    setSkipApprovals({ ...emptySkipApprovals });
+    setList(false);
+    setHistoryOpen(false);
+  };
+  const togglePinnedSession = (id: string) => {
+    setPinnedSessions((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const deleteHistorySession = (id: string) => {
+    const session = sessions.find((item) => item.id === id);
+    setDeleteTarget({
+      id,
+      active: !!(session?.running || session?.awaitingApproval),
+    });
+  };
+  const moveHistorySession = (direction: -1 | 1) => {
+    if (!sessions.length) return;
+    const index = sessions.findIndex((item) => item.id === ai.sessionId);
+    const nextIndex =
+      index < 0
+        ? direction > 0
+          ? 0
+          : sessions.length - 1
+        : (index + direction + sessions.length) % sessions.length;
+    const next = sessions[nextIndex];
+    if (next) selectHistorySession(next.id);
+  };
+  const historyContent = (
+    <AssistantHistoryPopover
+      open
+      sessions={sessions.map((item) => ({
+        id: item.id,
+        title: item.title,
+        updatedAt: item.updated_at,
+        status: item.awaitingApproval
+          ? "awaiting_approval"
+          : item.running
+            ? "running"
+            : item.executionFailed
+              ? "failed"
+              : "idle",
+      }))}
+      activeSessionId={ai.sessionId}
+      query={historySearch}
+      onQueryChange={setHistorySearch}
+      onSelect={selectHistorySession}
+      onNewSession={newSession}
+      onPrevious={() => moveHistorySession(-1)}
+      onNext={() => moveHistorySession(1)}
+      pinnedSessionIds={pinnedSessions}
+      onTogglePin={togglePinnedSession}
+      onDeleteSession={deleteHistorySession}
+      title={t("chat.recentChats")}
+      emptyLabel={t("chat.historyEmpty")}
+      labels={{
+        close: t("common.cancel"),
+        search: t("common.search"),
+        awaitingApproval: t("chat.waitApproval"),
+        newSession: t("chat.newSession"),
+        pinned: t("nav.pinned"),
+        recent: t("search.recent"),
+      }}
+    />
+  );
   const showEmptyStage = shouldShowAssistantEmptyStage({
     full,
     messages: visibleMessages.length,
     jobs: visibleJobs.length,
     pending: pending.length,
   });
+  const showSideEmptyStage =
+    assistantSurface === "document-side" &&
+    visibleMessages.length === 0 &&
+    visibleJobs.length === 0 &&
+    pending.length === 0;
   return (
     <ConfigProvider
       locale={antdLocale(locale)}
@@ -4101,7 +4197,7 @@ export function AIChat({
         />
       )}
       <section
-        className={`ai-chat ${assistantProfileClass("personal")} ${full ? "ai-chat-full" : ""} ${assistantV2SurfaceClass(assistantSurface)} ${showEmptyStage ? "ai-empty-state" : ""} ${list ? "ai-history-open" : ""} ${composerDrop ? "is-file-drop" : ""}`}
+        className={`ai-chat ${assistantProfileClass("personal")} ${full ? "ai-chat-full" : ""} ${assistantV2SurfaceClass(assistantSurface)} ${showEmptyStage ? "ai-empty-state" : showSideEmptyStage ? "ai-side-empty-state" : ""} ${list ? "ai-history-open" : ""} ${composerDrop ? "is-file-drop" : ""}`}
         data-ai-surface={assistantSurface}
         aria-label={t("nav.assistant")}
         // Embedded editors listen on window. Let Sender handle input first,
@@ -4116,195 +4212,277 @@ export function AIChat({
         onDropCapture={onExplorerDrop}
       >
         <AssistantV2Shell surface={assistantSurface}>
-          <AIChatHeader full={full} browser={browser}>
-            {!full && (
-              <AssistantIdentity
-                profile="personal"
-                title={t("nav.assistant")}
-                compact
-              />
-            )}
-            {conversation?.session.id === ai.sessionId && (
-              <SessionSourceBadge session={conversation.session} />
-            )}
-            {!full && <span className="ai-flex" />}
-            {runtime.workspaceActions && !full && (
-              <button
-                type="button"
-                title={t("chat.sessionFiles")}
-                aria-label={t("chat.sessionFiles")}
-                disabled={
-                  !ai.sessionId || conversation?.session.id !== ai.sessionId
-                }
-                onClick={() => {
-                  if (conversation?.session.id !== ai.sessionId) return;
-                  openFolderDelivery(
-                    aiSessionFolderHref(
-                      conversation.session,
-                      t("nav.assistant"),
-                    ),
-                  );
-                }}
-              >
-                <FolderOpen size={17} />
-              </button>
-            )}
-            {!!conversation?.resources?.length && !full && (
+          {assistantSurface === "document-side" ? (
+            <header className="ai-chat-header ai-side-header">
               <Popover
                 trigger="click"
                 placement="bottomLeft"
-                content={
-                  <div className="ai-resource-history">
-                    {conversation.resources.map((r) => (
-                      <Button
-                        key={`${r.kind}:${r.id}`}
-                        type="text"
-                        {...(r.kind === "webpage"
-                          ? {
-                              href: r.href,
-                              target: "_blank",
-                              rel: "noopener noreferrer",
-                            }
-                          : {})}
-                        onClick={
-                          r.kind === "webpage"
-                            ? undefined
-                            : () =>
-                                r.href
-                                  ? openResourceHref(r.href)
-                                  : openDocument(r.id)
-                        }
-                      >
-                        {r.kind === "webpage" ? (
-                          <Globe size={15} />
-                        ) : (
-                          <FileText size={15} />
-                        )}
-                        <span>{r.title}</span>
-                      </Button>
-                    ))}
-                  </div>
-                }
+                open={historyOpen}
+                onOpenChange={setHistoryOpen}
+                content={historyContent}
               >
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label={t("chat.operatedResources")}
-                  title={t("chat.operatedResources")}
-                >
-                  <Link2 size={17} />
-                </Button>
-              </Popover>
-            )}
-            <Popover
-              trigger="click"
-              placement="bottomLeft"
-              open={historyOpen}
-              onOpenChange={setHistoryOpen}
-              content={
-                <AssistantHistoryPopover
-                  open
-                  sessions={sessions.map((item) => ({
-                    id: item.id,
-                    title: item.title,
-                    updatedAt: item.updated_at,
-                    status: item.awaitingApproval
-                      ? "awaiting_approval"
-                      : item.running
-                        ? "running"
-                        : item.executionFailed
-                          ? "failed"
-                          : "idle",
-                  }))}
-                  activeSessionId={ai.sessionId}
-                  query={historySearch}
-                  onQueryChange={setHistorySearch}
-                  onClose={() => setHistoryOpen(false)}
-                  onSelect={(id) => {
-                    ai.setSessionId(id);
-                    setMessageQuote(null);
-                    setSkillIds([]);
-                    setSkipApprovals({ ...emptySkipApprovals });
-                    setList(false);
-                    setHistoryOpen(false);
-                  }}
-                  title={t("chat.recentChats")}
-                  emptyLabel={t("chat.historyEmpty")}
-                  labels={{
-                    close: t("common.cancel"),
-                    search: t("common.search"),
-                    awaitingApproval: t("chat.waitApproval"),
-                  }}
-                />
-              }
-            >
-              <button
-                title={t("chat.recentChats")}
-                aria-label={t("chat.recentChats")}
-                aria-expanded={historyOpen}
-                className={
-                  historyOpen
-                    ? "active ai-v2-current-session"
-                    : "ai-v2-current-session"
-                }
-              >
-                <MessageSquare size={16} />
-                <span>
-                  {conversation?.session.title ?? t("chat.recentChats")}
-                </span>
-                <ChevronDown size={13} />
-              </button>
-            </Popover>
-            <button
-              title={t("chat.operatedResources")}
-              aria-label={t("chat.operatedResources")}
-              onClick={() => setDetailsOpen(true)}
-            >
-              <MoreHorizontal size={17} />
-            </button>
-            <button
-              className="ai-v2-new-session"
-              title={t("chat.newSession")}
-              onClick={newSession}
-            >
-              <Plus size={18} />
-              {full && <span>{t("chat.newSession")}</span>}
-            </button>
-            {!full && (
-              <AIQuestionNav
-                variant="popover"
-                questions={questions}
-                activeId={activeQuestionId ?? questions.at(-1)?.id}
-                onJump={jumpToQuestion}
-              />
-            )}
-            {runtime.workspaceActions && (
-              <button
-                title={t("chat.preferences")}
-                onClick={() => setSettings(true)}
-              >
-                <Settings size={17} />
-              </button>
-            )}
-            {!full && (
-              <>
                 <button
+                  type="button"
+                  className="ai-v2-icon-button ai-side-nav-button"
+                  title={t("chat.recentChats")}
+                  aria-label={t("chat.recentChats")}
+                  aria-expanded={historyOpen}
+                >
+                  <PanelsTopLeft size={17} aria-hidden="true" />
+                </button>
+              </Popover>
+              <span className="ai-flex" />
+              <div className="ai-side-header-actions">
+                <button
+                  type="button"
+                  className="ai-v2-icon-button"
+                  title={t("chat.operatedResources")}
+                  aria-label={t("chat.operatedResources")}
+                  onClick={() => setDetailsOpen(true)}
+                >
+                  <MoreHorizontal size={17} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="ai-v2-icon-button"
                   title={t("chat.openFull")}
+                  aria-label={t("chat.openFull")}
                   onClick={() => {
                     location.hash = `/ai${ai.sessionId ? `?session=${ai.sessionId}` : ""}`;
                   }}
                 >
-                  <Maximize2 size={17} />
+                  <Maximize2 size={16} aria-hidden="true" />
                 </button>
                 <button
+                  type="button"
+                  className="ai-v2-icon-button"
                   title={t("chat.collapse")}
+                  aria-label={t("chat.collapse")}
                   onClick={() => ai.setOpen(false)}
                 >
-                  <PanelRightClose size={17} />
+                  <PanelRightClose size={17} aria-hidden="true" />
                 </button>
-              </>
-            )}
-          </AIChatHeader>
+              </div>
+            </header>
+          ) : (
+            <AIChatHeader full={full} browser={browser}>
+              {full && (
+                <>
+                  <Popover
+                    trigger="click"
+                    placement="bottomLeft"
+                    open={historyOpen}
+                    onOpenChange={setHistoryOpen}
+                    content={historyContent}
+                  >
+                    <button
+                      type="button"
+                      className="ai-v2-icon-button ai-side-nav-button"
+                      title={t("chat.recentChats")}
+                      aria-label={t("chat.recentChats")}
+                      aria-expanded={historyOpen}
+                    >
+                      <PanelsTopLeft size={17} aria-hidden="true" />
+                    </button>
+                  </Popover>
+                  <span className="ai-flex" />
+                  <Popover
+                    trigger="click"
+                    placement="bottomRight"
+                    content={
+                      <div className="ai-v2-tool-menu" role="menu">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ai-v2-tool-menu-item"
+                          onClick={() => setSettings(true)}
+                        >
+                          <Settings size={16} />
+                          {t("chat.preferences")}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ai-v2-tool-menu-item"
+                          onClick={() => setDetailsOpen(true)}
+                        >
+                          <MoreHorizontal size={16} />
+                          {t("chat.operatedResources")}
+                        </button>
+                      </div>
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="ai-v2-icon-button"
+                      title={t("chat.operatedResources")}
+                      aria-label={t("chat.operatedResources")}
+                    >
+                      <MoreHorizontal size={17} aria-hidden="true" />
+                    </button>
+                  </Popover>
+                </>
+              )}
+              {!full && (
+                <AssistantIdentity
+                  profile="personal"
+                  title={t("nav.assistant")}
+                  compact
+                />
+              )}
+              {!full && conversation?.session.id === ai.sessionId && (
+                <SessionSourceBadge session={conversation.session} />
+              )}
+              {!full && <span className="ai-flex" />}
+              {runtime.workspaceActions && !full && (
+                <button
+                  type="button"
+                  title={t("chat.sessionFiles")}
+                  aria-label={t("chat.sessionFiles")}
+                  disabled={
+                    !ai.sessionId || conversation?.session.id !== ai.sessionId
+                  }
+                  onClick={() => {
+                    if (conversation?.session.id !== ai.sessionId) return;
+                    openFolderDelivery(
+                      aiSessionFolderHref(
+                        conversation.session,
+                        t("nav.assistant"),
+                      ),
+                    );
+                  }}
+                >
+                  <FolderOpen size={17} />
+                </button>
+              )}
+              {!!conversation?.resources?.length && !full && (
+                <Popover
+                  trigger="click"
+                  placement="bottomLeft"
+                  content={
+                    <div className="ai-resource-history">
+                      {conversation.resources.map((r) => (
+                        <Button
+                          key={`${r.kind}:${r.id}`}
+                          type="text"
+                          {...(r.kind === "webpage"
+                            ? {
+                                href: r.href,
+                                target: "_blank",
+                                rel: "noopener noreferrer",
+                              }
+                            : {})}
+                          onClick={
+                            r.kind === "webpage"
+                              ? undefined
+                              : () =>
+                                  r.href
+                                    ? openResourceHref(r.href)
+                                    : openDocument(r.id)
+                          }
+                        >
+                          {r.kind === "webpage" ? (
+                            <Globe size={15} />
+                          ) : (
+                            <FileText size={15} />
+                          )}
+                          <span>{r.title}</span>
+                        </Button>
+                      ))}
+                    </div>
+                  }
+                >
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={t("chat.operatedResources")}
+                    title={t("chat.operatedResources")}
+                  >
+                    <Link2 size={17} />
+                  </Button>
+                </Popover>
+              )}
+              {!full && (
+                <Popover
+                  trigger="click"
+                  placement="bottomLeft"
+                  open={historyOpen}
+                  onOpenChange={setHistoryOpen}
+                  content={historyContent}
+                >
+                  <button
+                    title={t("chat.recentChats")}
+                    aria-label={t("chat.recentChats")}
+                    aria-expanded={historyOpen}
+                    className={
+                      historyOpen
+                        ? "active ai-v2-current-session"
+                        : "ai-v2-current-session"
+                    }
+                  >
+                    <MessageSquare size={16} />
+                    <span>
+                      {conversation?.session.title ?? t("chat.recentChats")}
+                    </span>
+                    <ChevronDown size={13} />
+                  </button>
+                </Popover>
+              )}
+              {!full && (
+                <button
+                  title={t("chat.operatedResources")}
+                  aria-label={t("chat.operatedResources")}
+                  onClick={() => setDetailsOpen(true)}
+                >
+                  <MoreHorizontal size={17} />
+                </button>
+              )}
+              {!full && (
+                <button
+                  className="ai-v2-new-session"
+                  title={t("chat.newSession")}
+                  onClick={newSession}
+                >
+                  <Plus size={18} />
+                  {full && <span>{t("chat.newSession")}</span>}
+                </button>
+              )}
+              {!full && (
+                <AIQuestionNav
+                  variant="popover"
+                  questions={questions}
+                  activeId={activeQuestionId ?? questions.at(-1)?.id}
+                  onJump={jumpToQuestion}
+                />
+              )}
+              {runtime.workspaceActions && !full && (
+                <button
+                  title={t("chat.preferences")}
+                  onClick={() => setSettings(true)}
+                >
+                  <Settings size={17} />
+                </button>
+              )}
+              {!full && (
+                <>
+                  <button
+                    title={t("chat.openFull")}
+                    onClick={() => {
+                      location.hash = `/ai${ai.sessionId ? `?session=${ai.sessionId}` : ""}`;
+                    }}
+                  >
+                    <Maximize2 size={17} />
+                  </button>
+                  <button
+                    title={t("chat.collapse")}
+                    onClick={() => ai.setOpen(false)}
+                  >
+                    <PanelRightClose size={17} />
+                  </button>
+                </>
+              )}
+            </AIChatHeader>
+          )}
           <div className="ai-chat-body">
             {list && !full && (
               <nav
@@ -5261,7 +5439,9 @@ export function AIChat({
             labels={{
               files: t("chat.sessionFiles"),
               resources: t("chat.operatedResources"),
-              questions: t("chat.history"),
+              questions: locale.startsWith("zh")
+                ? "提问目录"
+                : t("mcp.rag.document_outline"),
               close: t("common.cancel"),
               delete: t("chat.delete"),
               empty: t("chat.historyEmpty"),
