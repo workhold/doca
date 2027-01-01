@@ -177,6 +177,12 @@ import {
 } from "@web/features/ai/ai-assistant-v2-controls.js";
 import { AIMessageSelection } from "@web/features/ai/ai-message-selection.js";
 import {
+  composerFallbackText,
+  emptySkipApprovals,
+  sessionScopeKey,
+} from "@web/features/ai/ai-session-scope.js";
+import { reconcileApprovalActionLocks } from "@web/features/ai/ai-progress-label.js";
+import {
   AssistantV2Shell,
   assistantV2SurfaceClass,
   shouldShowAssistantEmptyStage,
@@ -1013,20 +1019,28 @@ export function AIChat({
     [picking, setPicking] = useState(false),
     [composerMenuOpen, setComposerMenuOpen] = useState(false),
     [webSearch, setWebSearch] = useState(true),
-    [skipApprovals, setSkipApprovals] = useState({
-      create: false,
-      delete: false,
-      modify: false,
-    }),
+    [skipApprovals, setSkipApprovals] = useState({ ...emptySkipApprovals }),
     [list, setList] = useState(false),
     [batch, setBatch] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [skillIds, setSkillIds] = useState<string[]>([]),
     [personalSkills, setPersonalSkills] = useState<any[]>([]),
     [availableSkills, setAvailableSkills] = useState<any[]>([]),
-    [approvalAction, setApprovalAction] = useState<string | null>(null),
+    [approvalActions, setApprovalActions] = useState<Set<string>>(
+      () => new Set(),
+    ),
     [optimistic, setOptimistic] = useState<ClientMessage[]>([]);
-  const approvalActionRef = useRef<string | null>(null);
+  const approvalActionRef = useRef<Set<string>>(new Set());
+  const sessionScopeRef = useRef(
+    sessionScopeKey(
+      ai.userId,
+      ai.sessionId,
+      ai.resource?.id ?? ai.fileContext?.id,
+    ),
+  );
+  const resourceScopeRef = useRef(
+    `${ai.userId ?? "anonymous"}:${ai.resource?.id ?? ai.fileContext?.id ?? "global"}`,
+  );
   const reasoningModelRef = useRef("");
   const outgoing = useRef(new Map<string, OutgoingMessage>());
   const newSessionRequests = useRef(new Map<string, Promise<Session>>());
@@ -1452,6 +1466,37 @@ export function AIChat({
     return () => window.removeEventListener("keydown", closeOverlays);
   }, [detailsOpen, historyOpen, reasoningOpen, settings]);
   useEffect(() => {
+    const nextScope = sessionScopeKey(
+      ai.userId,
+      ai.sessionId,
+      ai.resource?.id ?? ai.fileContext?.id,
+    );
+    if (sessionScopeRef.current === nextScope) return;
+    sessionScopeRef.current = nextScope;
+    setSkipApprovals({ ...emptySkipApprovals });
+    approvalActionRef.current.clear();
+    setApprovalActions(new Set());
+    const nextResourceScope = `${ai.userId ?? "anonymous"}:${ai.resource?.id ?? ai.fileContext?.id ?? "global"}`;
+    const resourceChanged = resourceScopeRef.current !== nextResourceScope;
+    resourceScopeRef.current = nextResourceScope;
+    if (resourceChanged) {
+      setSkillIds([]);
+      setMessageQuote(null);
+    }
+  }, [ai.userId, ai.sessionId, ai.resource?.id, ai.fileContext?.id]);
+  useEffect(() => {
+    setApprovalActions((current) => {
+      const next = reconcileApprovalActionLocks(current, conversation?.jobs ?? []);
+      if (
+        next.size === current.size &&
+        [...next].every((key) => current.has(key))
+      )
+        return current;
+      approvalActionRef.current = next;
+      return next;
+    });
+  }, [conversation?.jobs]);
+  useEffect(() => {
     const reload = () => {
       if (document.visibilityState === "visible" && (full || ai.open))
         void refresh().catch((e) => ai.setError(e.message));
@@ -1796,11 +1841,23 @@ export function AIChat({
       );
     });
   };
-  const openDocument = useCallback((id: string) => {
+  const openDocument = useCallback((id: string, anchor?: unknown) => {
     const current = currentAI.current;
-    runtime.navigate(
-      `/r/${id}${current.sessionId ? `?session=${current.sessionId}` : ""}`,
-    );
+    if (anchor) {
+      current.reveal({
+        resourceId: id,
+        anchor,
+        label: "",
+        format: "rich_text",
+      });
+    } else {
+      runtime.navigate(withSessionHash(`/r/${id}`, current.sessionId));
+    }
+    current.setOpen(true);
+  }, []);
+  const openResourceHref = useCallback((href: string) => {
+    const current = currentAI.current;
+    runtime.navigate(withSessionHash(href, current.sessionId));
     current.setOpen(true);
   }, []);
   const seenJumps = useRef(new Set<string>());
@@ -1827,6 +1884,8 @@ export function AIChat({
     if (!full) setList(false);
     ai.setReferences([]);
     setMessageQuote(null);
+    setSkillIds([]);
+    setSkipApprovals({ ...emptySkipApprovals });
     ai.setError("");
   };
   const action = async (fn: () => Promise<unknown>) => {
@@ -1843,20 +1902,73 @@ export function AIChat({
     approved: boolean,
   ) => {
     const key = `${jobId}:${approvalId}`;
-    if (approvalActionRef.current) return;
-    approvalActionRef.current = key;
-    setApprovalAction(key);
+    if (approvalActionRef.current.has(key)) return;
+    approvalActionRef.current.add(key);
+    setApprovalActions(new Set(approvalActionRef.current));
+    let accepted = false;
     try {
       await api(`/ai/jobs/${jobId}/approval`, "POST", {
         approvalId,
         approved,
       });
+      accepted = true;
+      setConversation((current) =>
+        current
+          ? {
+              ...current,
+              jobs: current.jobs.map((job) =>
+                job.id !== jobId
+                  ? job
+                  : {
+                      ...job,
+                      progress: job.progress
+                        ? {
+                            ...job.progress,
+                            approvals: (job.progress.approvals ?? []).map(
+                              (item) =>
+                                item.id === approvalId
+                                  ? {
+                                      ...item,
+                                      state: approved ? "approved" : "rejected",
+                                    }
+                                  : item,
+                            ),
+                          }
+                        : job.progress,
+                    },
+              ),
+            }
+          : current,
+      );
       await refresh();
+      // Keep the decision locked until a durable session snapshot confirms the
+      // transition. This closes the gap between the POST response and SSE.
+      if (ai.sessionId) {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          if (attempt)
+            await new Promise((resolve) =>
+              window.setTimeout(resolve, 200 * attempt),
+            );
+          const snapshot = await api<Conversation>(
+            `/ai/sessions/${ai.sessionId}`,
+          );
+          setConversation(snapshot);
+          const job = snapshot.jobs.find((item) => item.id === jobId);
+          const pending = job?.progress?.approvals?.some(
+            (item) => item.id === approvalId && item.state === "pending",
+          );
+          if (!pending) break;
+        }
+      }
     } catch (e) {
       ai.setError((e as Error).message);
     } finally {
-      if (approvalActionRef.current === key) approvalActionRef.current = null;
-      setApprovalAction((current) => (current === key ? null : current));
+      // A successful request remains locked until the authoritative snapshot or
+      // live stream removes the pending approval. Failed requests can retry.
+      if (!accepted) {
+        approvalActionRef.current.delete(key);
+        setApprovalActions(new Set(approvalActionRef.current));
+      }
     }
   };
   const toggleSelected = (id: string) =>
@@ -1892,13 +2004,17 @@ export function AIChat({
       return null;
     return {
       id: crypto.randomUUID(),
-      text:
-        text ||
-        (filesRef.current.length
-          ? t("chat.analyzeAttachments")
-          : folderTargets.length
-            ? t("chat.processFolders")
-            : t("chat.personalSkills")),
+      text: composerFallbackText({
+        typed: text,
+        hasAttachments: filesRef.current.length > 0,
+        hasFolders: folderTargets.length > 0,
+        hasSkills: skillIds.length > 0,
+        labels: {
+          attachments: t("chat.analyzeAttachments"),
+          folders: t("chat.processFolders"),
+          skills: t("chat.skillOnlyPrompt"),
+        },
+      }),
       attachments,
       files: targets,
       references: ai.references,
@@ -2310,6 +2426,10 @@ export function AIChat({
         if (!needed) releaseLocalFile(file.uid);
       }
       if (requestId.current === id) requestId.current = null;
+      if (isOutgoingScope(snapshot)) {
+        setSkillIds([]);
+        setMessageQuote(null);
+      }
       void refresh();
     } catch (e) {
       const message = controller.signal.aborted
@@ -2690,6 +2810,19 @@ export function AIChat({
           .map((approval) => ({ job: j, approval }))
       : [],
   );
+  useEffect(() => {
+    const pendingKeys = new Set(
+      pendingApprovals.map(({ job, approval }) => `${job.id}:${approval.id}`),
+    );
+    let changed = false;
+    for (const key of approvalActionRef.current) {
+      if (!pendingKeys.has(key)) {
+        approvalActionRef.current.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) setApprovalActions(new Set(approvalActionRef.current));
+  }, [pendingApprovals]);
   const pendingQuestions = visibleJobs.flatMap((j) =>
     visibleMessages.some(
       (m) =>
@@ -3192,7 +3325,10 @@ export function AIChat({
                 <Button
                   type="link"
                   onClick={() =>
-                    openDocument(o.result.resourceId ?? o.result.id)
+                    openDocument(
+                      o.result.resourceId ?? o.result.id,
+                      o.result.anchor,
+                    )
                   }
                 >
                   {t("record.view")}
@@ -3408,7 +3544,7 @@ export function AIChat({
                                   type="link"
                                   size="small"
                                   onClick={() =>
-                                    openDocument(event.resourceId!)
+                                    openDocument(event.resourceId!, event.data?.anchor)
                                   }
                                 >
                                   {t("chat.viewSaved")}
@@ -3559,7 +3695,7 @@ export function AIChat({
                         title: o.result.title,
                       })}
                       onClick={() =>
-                        openDocument(o.result.id ?? o.result.resourceId)
+                        openDocument(o.result.id ?? o.result.resourceId, o.result.anchor)
                       }
                     >
                       <span className="ai-document-card-icon">
@@ -4026,7 +4162,7 @@ export function AIChat({
                             ? undefined
                             : () =>
                                 r.href
-                                  ? runtime.navigate(r.href)
+                                  ? openResourceHref(r.href)
                                   : openDocument(r.id)
                         }
                       >
@@ -4078,6 +4214,8 @@ export function AIChat({
                   onSelect={(id) => {
                     ai.setSessionId(id);
                     setMessageQuote(null);
+                    setSkillIds([]);
+                    setSkipApprovals({ ...emptySkipApprovals });
                     setList(false);
                     setHistoryOpen(false);
                   }}
@@ -4270,6 +4408,8 @@ export function AIChat({
                       return;
                     }
                     ai.setSessionId(id);
+                    setSkillIds([]);
+                    setSkipApprovals({ ...emptySkipApprovals });
                     bubbleRef.current?.scrollTo({
                       top: "bottom",
                       behavior: "instant",
@@ -4483,7 +4623,7 @@ export function AIChat({
                             type="primary"
                             disabled={aiApprovalActionDisabled(
                               j.status,
-                              approvalAction === `${j.id}:${approval.id}`,
+                              approvalActions.has(`${j.id}:${approval.id}`),
                             )}
                             onClick={() =>
                               void submitApproval(j.id, approval.id, true)
@@ -4495,7 +4635,7 @@ export function AIChat({
                             size="small"
                             disabled={aiApprovalActionDisabled(
                               j.status,
-                              approvalAction === `${j.id}:${approval.id}`,
+                              approvalActions.has(`${j.id}:${approval.id}`),
                             )}
                             onClick={() =>
                               void submitApproval(j.id, approval.id, false)
@@ -5089,7 +5229,7 @@ export function AIChat({
                 const resource = conversation?.resources?.find(
                   (item) => item.id === id,
                 );
-                if (resource?.href) runtime.navigate(resource.href);
+                if (resource?.href) openResourceHref(resource.href);
                 else if (resource) openDocument(resource.id);
               } else if (tab === "questions") {
                 jumpToQuestion(id);
@@ -5124,6 +5264,8 @@ export function AIChat({
               openSession={async (id) => {
                 setSettings(false);
                 ai.setSessionId(id);
+                setSkillIds([]);
+                setSkipApprovals({ ...emptySkipApprovals });
                 setList(false);
                 await refresh();
               }}

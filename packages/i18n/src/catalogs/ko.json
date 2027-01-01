@@ -2227,6 +2227,7 @@
   "chat.documentPlaceholder": "당신의 아이디어를 설명해 주거나 파일을 여기에 올려주세요…",
   "chat.managePersonalSkills": "개인 스킬",
   "chat.personalSkills": "이 턴에 사용된 개인 기술",
+  "chat.skillOnlyPrompt": "선택한 스킬에 따라 이 요청을 처리합니다.",
   "chat.noModelHelp": "모델이 사용 가능하지 않습니다. 관리자는 모델을 설정하고, 사용자 레벨에 AI를 활성화하며, 크레딧을 설정해야 합니다.",
   "chat.addFiles": "파일이나 폴더를 추가하세요.",
   "authAdmin.customOidc": "사용자 정의 SSO · OpenID Connect",

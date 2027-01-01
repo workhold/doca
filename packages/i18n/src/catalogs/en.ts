@@ -2424,6 +2424,7 @@ export const en = {
   "chat.documentPlaceholder": "Describe your idea, or drop files here…",
   "chat.managePersonalSkills": "Personal skills",
   "chat.personalSkills": "Personal skills used for this turn",
+  "chat.skillOnlyPrompt": "Start with the selected skill.",
   "chat.noModelHelp":
     "No models available. An administrator needs to configure models, enable AI for your level, and set up credits.",
   "chat.addFiles": "Add files or folders",

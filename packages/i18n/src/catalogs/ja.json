@@ -2227,6 +2227,7 @@
   "chat.documentPlaceholder": "自分のアイデアを説明するか、ファイルをここに送信してください…",
   "chat.managePersonalSkills": "個人スキル",
   "chat.personalSkills": "このターンで使用される個人スキル",
+  "chat.skillOnlyPrompt": "選択したスキルに沿ってこのリクエストを処理します。",
   "chat.noModelHelp": "モデルは利用できません。管理者がモデルを設定し、自分のレベル用のAIを有効にし、クレジットを設定する必要があります。",
   "chat.addFiles": "ファイルやフォルダを追加する",
   "authAdmin.customOidc": "カスタムSSO・OpenID Connect",

@@ -2238,6 +2238,7 @@ export const zh = {
   "chat.documentPlaceholder": "描述想法，或把文件拖到这里…",
   "chat.managePersonalSkills": "个人 Skill",
   "chat.personalSkills": "本次使用的个人 Skill",
+  "chat.skillOnlyPrompt": "请按已选技能处理当前请求。",
   "chat.noModelHelp":
     "暂无可用模型。管理员需配置模型、开启对应等级的 AI 能力并设置积分。",
   "chat.addFiles": "添加文件或文件夹",

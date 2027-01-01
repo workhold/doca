@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { aiApprovalActionDisabled } from "@web/features/ai/ai-progress-label.js";
+import {
+  aiApprovalActionDisabled,
+  reconcileApprovalActionLocks,
+} from "@web/features/ai/ai-progress-label.js";
 import { discoverAIModels } from "../apps/server/src/services/ai/providers.js";
 import { reasoningOptionsForRequest } from "../apps/server/src/services/ai/runner.js";
 
@@ -7,6 +10,31 @@ it("keeps approval actions enabled while an approval job is waiting", () => {
   expect(aiApprovalActionDisabled("awaiting_approval", false)).toBe(false);
   expect(aiApprovalActionDisabled("awaiting_approval", true)).toBe(true);
   expect(aiApprovalActionDisabled("running", false)).toBe(true);
+  expect(aiApprovalActionDisabled("awaiting_approval", false, true)).toBe(true);
+  expect(aiApprovalActionDisabled("awaiting_approval", true, true)).toBe(true);
+});
+
+it("keeps each approval lock until its own authoritative state is terminal", () => {
+  const locks = new Set(["job-a:approval-a", "job-b:approval-b"]);
+  const stillPending = reconcileApprovalActionLocks(locks, [
+    {
+      id: "job-a",
+      progress: { approvals: [{ id: "approval-a", state: "pending" }] },
+    },
+    {
+      id: "job-b",
+      progress: { approvals: [{ id: "approval-b", state: "approved" }] },
+    },
+  ]);
+  expect([...stillPending]).toEqual(["job-a:approval-a"]);
+  expect(
+    reconcileApprovalActionLocks(stillPending, [
+      {
+        id: "job-a",
+        progress: { approvals: [{ id: "approval-a", state: "rejected" }] },
+      },
+    ]),
+  ).toEqual(new Set());
 });
 
 it("reads DeepSeek context_window and max_output_tokens from /models", async () => {

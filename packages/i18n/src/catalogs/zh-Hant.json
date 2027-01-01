@@ -2227,6 +2227,7 @@
   "chat.documentPlaceholder": "描述想法，或把檔案拖到這裡…",
   "chat.managePersonalSkills": "個人 Skill",
   "chat.personalSkills": "本次使用的個人 Skill",
+  "chat.skillOnlyPrompt": "請依照已選技能處理目前請求。",
   "chat.noModelHelp": "暫無可用模型。管理員需配置模型、開啟對應等級的 AI 能力並設定積分。",
   "chat.addFiles": "新增檔案或資料夾",
   "authAdmin.customOidc": "自定義 SSO · OpenID Connect",
