@@ -2915,6 +2915,7 @@ body.ai-panel-resizing {
 }
 .ai-v2-composer-right { flex: none; gap: 2px; }
 .ai-v2-tools-inline .ai-v2-inline-tool { width: auto; min-width: 0; gap: 5px; }
+.ai-v2-model-pill > svg,
 .ai-v2-tools-inline .ai-v2-inline-tool > svg { flex: none; }
 .ai-v2-tools-inline .ai-v2-inline-tool > span {
   overflow: hidden;
@@ -3012,11 +3013,14 @@ body.ai-panel-resizing {
 .ai-preference-row strong { font-size: 13px; }
 .ai-preference-row small { color: light-dark(#898290, var(--doca-dark-muted, #a3aab7)); font-size: 11px; line-height: 1.4; }
 .ai-preference-row .ant-switch { flex: none; }
-@container ai-chat (width < 640px) {
+@container ai-chat (width < 680px) {
   .ai-v2-composer-left .ai-v2-tool-menu-trigger,
   .ai-v2-composer-left .ai-v2-inline-tool { padding-inline: 4px; }
   .ai-v2-shield-button span { display: none; }
   .ai-v2-model-pill { max-width: 116px; }
+}
+@container ai-chat (455px <= width < 480px) {
+  .ai-v2-model-pill { max-width: 92px; }
 }
 @container ai-chat (width < 455px) {
   .ai-v2-tools-inline { display: none; }

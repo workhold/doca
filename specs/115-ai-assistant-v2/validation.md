@@ -11,7 +11,8 @@
 - AC-010 verified HTTP 200 on initial Automatic, explicit Medium and return to Automatic for OpenAI, Google and Anthropic. Both Automatic requests omitted `reasoning`. Anthropic retained enabled thinking with the existing 1,024-token budget. Medium used 4,096 tokens.
 - An injected HTTP 400 left exactly one POST through polling, opening a second tab and reloading the first. The restored queue indicated failure. Manual resend made one more POST with the original ID and text and received HTTP 200. The independent pause flag requires writable browser storage to survive a reload.
 - AC-011 verified a single Escape from inside the history popover, focus restored to its trigger and no reopening. At 320, 375, 420 and 454 CSS pixels the overflow menu exposed all three tools. At 455, 480, 540, 640 and 1,280 pixels the inline tools were visible without a second trigger, clipped labels or overlapping click targets.
-- Local evidence is under `artifacts/verification/ai-assistant-v2/retest-automatic/final-browser/`. The screenshots, request summaries and execution logs are excluded from Git.
+- The full Vitest run at `4b8701ad` passed 4,470 tests and skipped 20. A subsequent preview check exposed clipping at 455 pixels with a longer model label. The extended fixture reproduced clipping at 455 and 720 pixels, then exercised both sides of the inline-tool breakpoint with a long model name. The model name can truncate while the tool labels and picker chevron stay legible.
+- The final Playwright run passed all 22 scenarios including 11 viewport widths (adding 720 and 768 pixels) and a 14-pixel minimum for the picker arrow. Local evidence is under `artifacts/verification/ai-assistant-v2/retest-automatic/` in `final-browser/` and `long-final/`. The screenshots, request summaries and execution logs are excluded from Git.
 
 ## Passed
 

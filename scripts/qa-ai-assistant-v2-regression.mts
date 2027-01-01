@@ -199,7 +199,8 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
           {
             id: protocol,
             vendorId: protocol,
-            alias: protocol,
+            // Exercise the full model-label width in the subsequent breakpoint checks.
+            alias: protocol === "anthropic" ? "Claude Sonnet 4.5 (preview)" : protocol,
             enabled: true,
             tools: true,
             model: { openai: "gpt-5", google: "gemini-3-pro", anthropic: "claude-sonnet-4-5" }[protocol],
@@ -353,7 +354,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     assert(await trigger.evaluate((el) => el === document.activeElement));
   });
 
-  for (const width of [1280, 640, 540, 480, 455, 454, 420, 375, 320]) {
+  for (const width of [1280, 768, 720, 640, 540, 480, 455, 454, 420, 375, 320]) {
     await run(
       "tools-width-" + width,
       async (page) => {
@@ -370,6 +371,8 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         for (const control of inline) assert.equal(await control.isVisible(), !narrow);
         const more = button(page, "更多工具");
         assert.equal(await more.isVisible(), narrow);
+        const chevron = button(page, "选择 AI 模型").locator("svg");
+        assert((await chevron.evaluate((node) => node.getBoundingClientRect().width)) >= 14);
         // isVisible() alone accepts clipped buttons and overlapping hit targets.
         await composer(page).fill("布局检查");
         const controls = [
