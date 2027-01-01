@@ -19,6 +19,8 @@
   - `artifacts/verification/ai-assistant-v2/screenshots/09-approval-popover-fixed.png` — approval policy choices remain separate from the model picker.
   - `artifacts/verification/ai-assistant-v2/screenshots/10-session-drawer-final.png` — three session tabs with no stale top-menu overlay after opening the drawer.
   - `artifacts/verification/ai-assistant-v2/screenshots/11-preferences-final2.png` — three functional conversation preference switches.
+  - `artifacts/verification/ai-assistant-v2/screenshots/12-preferences-antd.png` — Ant Design switches render at their natural size and the dialog now hugs its content.
+  - `artifacts/verification/ai-assistant-v2/screenshots/13-approval-policy.png` — approval policy popover remains readable and unobstructed after the composer polish.
 
 - Playwright browser regression used an isolated SQLite fixture and `page.screenshot()` on the browser viewport. The current side-panel and empty-state screenshots were manually checked against `artifacts/verification/ai-assistant-v2/prototype-v2.html`.
   - `artifacts/verification/ai-assistant-v2/side-history/01-full-empty-1280x800.png` — the full-page header uses the compact history icon and overflow menu, with no direct new-session or settings buttons. The title and composer centers differ by `0.008px`, four skill pills remain, and the legacy 2x2 prompt cards are absent.

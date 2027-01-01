@@ -13,3 +13,5 @@
 - [x] T009 [AC-005, AC-009] Replace the legacy reasoning control with the compact model and effort picker, including protocol-aware automatic/low/medium/high options, and remove the Canvas energy-bar implementation.
 - [x] T010 [AC-003, AC-009] Align the composer footer, three-tab session drawer and three-toggle preference dialog with the V2 interaction baseline. Preferences are intentionally stored in browser local storage until a server preference contract is approved.
 - [x] T011 [AC-009] Verify the model picker, reasoning flyout, approval policy menu, session drawer and preference dialog in isolated Chrome screenshots.
+- [x] T012 [AC-009] Replace the preference checkboxes with Ant Design switches and make the preference dialog content-height, without changing its local-storage contract.
+- [x] T013 [AC-009] Add the model popover card border/shadow and keep the overflow tools trigger visible only in the narrow container layout.
