@@ -5,18 +5,18 @@ import {
   reasoningSliderIndexFromClientX,
   reasoningSliderPercent,
   type AssistantReasoningModelOption,
-} from "../apps/web/src/features/ai/ai-assistant-v2-controls.js";
+} from "../apps/web/src/features/ai/ai-model-picker.js";
 
 it("exposes only the reasoning levels supported by each protocol", () => {
   expect(
     reasoningOptionsForProtocol("openai").map((item) => item.value),
-  ).toEqual(["low", "medium", "high", "xhigh"]);
+  ).toEqual(["off", "low", "medium", "high"]);
   expect(
     reasoningOptionsForProtocol("anthropic").map((item) => item.value),
   ).toEqual(["off", "low", "medium", "high"]);
   expect(
     reasoningOptionsForProtocol("google").map((item) => item.value),
-  ).toEqual(["low", "medium", "high"]);
+  ).toEqual(["off", "low", "medium", "high"]);
   expect(reasoningOptionsForProtocol("other")).toEqual([]);
 });
 

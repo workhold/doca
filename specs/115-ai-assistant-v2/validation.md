@@ -12,6 +12,14 @@
 - `pnpm docs:check` — passed with 1,421 documents and 8,767 repository links.
 - `git diff --check` — passed.
 
+- The current composer and preference pass also passed `pnpm exec vitest run tests/ai-assistant-v2-controls.test.ts tests/ai-conversation-preferences.test.ts --maxWorkers=1` — 2 files, 7 tests passed.
+- The isolated Chrome pass used `page.screenshot()` at 1280×800 and manually checked the following states against the V2 prototype.
+  - `artifacts/verification/ai-assistant-v2/screenshots/07-model-picker.png` — compact 248px model list with selected state and supported-model tags.
+  - `artifacts/verification/ai-assistant-v2/screenshots/08-reasoning-flyout-final.png` — left-opening 124px effort menu with automatic, low, medium and high options.
+  - `artifacts/verification/ai-assistant-v2/screenshots/09-approval-popover-fixed.png` — approval policy choices remain separate from the model picker.
+  - `artifacts/verification/ai-assistant-v2/screenshots/10-session-drawer-final.png` — three session tabs with no stale top-menu overlay after opening the drawer.
+  - `artifacts/verification/ai-assistant-v2/screenshots/11-preferences-final2.png` — three functional conversation preference switches.
+
 - Playwright browser regression used an isolated SQLite fixture and `page.screenshot()` on the browser viewport. The current side-panel and empty-state screenshots were manually checked against `artifacts/verification/ai-assistant-v2/prototype-v2.html`.
   - `artifacts/verification/ai-assistant-v2/side-history/01-full-empty-1280x800.png` — the full-page header uses the compact history icon and overflow menu, with no direct new-session or settings buttons. The title and composer centers differ by `0.008px`, four skill pills remain, and the legacy 2x2 prompt cards are absent.
   - `artifacts/verification/ai-assistant-v2/side-history/02-document-side-empty-360x800.png` — the 44px side header has four fixed icon buttons, the empty-state title is one line and centered, and no side prompt cards or skill pills appear.
@@ -33,3 +41,4 @@
 - The prototype under `artifacts/verification/ai-assistant-v2/prototype-v2.html` remains untracked and was not submitted. No real vendor request or model spend was performed. 引用角标到文档的跳转未在本轮执行，因为隔离模拟响应不会生成文档结果卡片。文档侧栏审批和消息划选流程已用模拟模型验证。
 - No PostgreSQL or deployment change is relevant because this batch adds no schema or deployment behavior.
 - Cursor insertion remains unavailable because the installed editor bridges expose selection/reveal but no public cursor insertion API.
+- The three conversation preference switches are deliberately browser-local (`localStorage`) in this batch. They are not presented as cross-device or server-persisted settings because the existing preference API has no compatible contract.

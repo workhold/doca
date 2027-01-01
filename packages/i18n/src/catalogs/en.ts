@@ -2034,7 +2034,7 @@ export const en = {
   "chat.openResult": "Open {kind}: {title}",
 
   "chat.operatedResources": "Resources used",
-  "chat.sessionFiles": "Current conversation folder",
+  "chat.sessionFiles": "Session files",
   "chat.relatedCount": "Related documents: {count}",
   "chat.selectedCount": "Selected: {count}",
   "chat.selectSession": "Select conversation {name}",
@@ -4674,6 +4674,36 @@ export const en = {
     "The PDF renderer is unavailable. Install WeasyPrint or configure DOCA_PDF_PYTHON.",
   "pdf.invalidRequest": "Invalid PDF rendering request",
   "pdf.unsupportedFormat": "PDF export is unavailable for this document type",
+  "chat.aiPreferencesTitle": "AI conversation preferences",
+  "chat.aiPreferencesAutoDocument": "Automatically link the open document",
+  "chat.aiPreferencesAutoDocumentHelp":
+    "Include the open document when a document-side conversation starts.",
+  "chat.aiPreferencesShowSteps": "Show search and tool steps",
+  "chat.aiPreferencesShowStepsHelp":
+    "Show the assistant progress and tool execution details in replies.",
+  "chat.aiPreferencesCompletionSound": "Play a sound when long tasks finish",
+  "chat.aiPreferencesCompletionSoundHelp":
+    "Play a short sound when a background task completes.",
+  "chat.knowledge": "Knowledge",
+  "chat.skills": "Skills",
+  "chat.plugins": "Plugins",
+  "chat.noSkills": "No enabled skills",
+  "chat.pluginsHelp":
+    "Plugin and MCP tools are provided by the current workspace.",
+  "chat.toolsMore": "More tools",
+  "chat.approvalPolicy": "Write approval for this conversation",
+  "chat.approvalConfirm": "Ask before writing",
+  "chat.approvalConfirmHelp": "Show an approval card before document changes.",
+  "chat.approvalAuto": "Skip approval this conversation",
+  "chat.approvalAutoHelp": "Only this conversation skips write approvals.",
+  "chat.modelAuto": "Automatic",
+  "chat.reasoningEffort": "Reasoning effort",
+  "chat.reasoningAutomatic": "Automatic",
+  "chat.reasoningLow": "Low",
+  "chat.reasoningMedium": "Medium",
+  "chat.reasoningHigh": "High",
+  "chat.reasoningSupported": "Reasoning",
+  "chat.modelPickerEmpty": "No models available",
 } as const;
 
 export type MessageKey = keyof typeof en;

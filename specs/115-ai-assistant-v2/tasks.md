@@ -10,3 +10,6 @@
 - [x] T006 [AC-006] Add assistant-message quote/copy selection actions without reading editor-private state.
 - [x] T007 [AC-007] Enforce side-panel bounds and container-safe narrow styling.
 - [x] T008 [AC-008] Run focused regression tests, typecheck, build and SDD checks. Record browser and provider limitations.
+- [x] T009 [AC-005, AC-009] Replace the legacy reasoning control with the compact model and effort picker, including protocol-aware automatic/low/medium/high options, and remove the Canvas energy-bar implementation.
+- [x] T010 [AC-003, AC-009] Align the composer footer, three-tab session drawer and three-toggle preference dialog with the V2 interaction baseline. Preferences are intentionally stored in browser local storage until a server preference contract is approved.
+- [x] T011 [AC-009] Verify the model picker, reasoning flyout, approval policy menu, session drawer and preference dialog in isolated Chrome screenshots.

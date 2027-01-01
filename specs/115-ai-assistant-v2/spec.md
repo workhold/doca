@@ -33,6 +33,7 @@ The Doca host improves Mastra chat reliability and provides a compact V2 assista
 - **AC-006**: Message quote and copy actions use a host-owned selection helper. No editor-private state or DOM is read.
 - **AC-007**: The document assistant panel clamps to a 360px minimum and 640px maximum subject to available width, with container-safe narrow styling.
 - **AC-008**: Focused regressions, typecheck, build and SDD checks pass. Browser and real-provider checks are recorded separately when unavailable.
+- **AC-009**: The composer uses the compact model and reasoning picker, the three-tab session drawer and three-toggle preference dialog match the V2 interaction contract, and legacy reasoning controls are removed without changing the server model contract.
 
 ## Architecture and contracts
 

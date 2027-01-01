@@ -116,6 +116,11 @@ import {
   SquareCheck,
   ChevronDown,
   MoreHorizontal,
+  Check,
+  BookOpen,
+  Plug,
+  Sparkles,
+  ChevronRight,
 } from "lucide-react";
 import { assetUrl, type FileItem, type Resource } from "@web/shared/api.js";
 import {
@@ -172,11 +177,14 @@ import {
   AssistantHistoryPopover,
   AssistantSessionDrawer,
   AssistantSkillTags,
-  AssistantReasoningPicker,
-  type AssistantReasoningLevel,
   type AssistantDrawerItem,
   type AssistantDrawerTab,
 } from "@web/features/ai/ai-assistant-v2-controls.js";
+import {
+  AIModelPicker,
+  type AssistantReasoningLevel,
+  type AIModelPickerModel,
+} from "@web/features/ai/ai-model-picker.js";
 import { AIMessageSelection } from "@web/features/ai/ai-message-selection.js";
 import {
   composerFallbackText,
@@ -218,6 +226,10 @@ import {
 } from "@web/features/ai/ai-local-cache.js";
 import "@web/features/ai/ai.css";
 import { pendingQueueScope, useAIChatRuntime } from "./ai-runtime.js";
+import {
+  readAIConversationPreferences,
+  type AIConversationPreferences,
+} from "./ai-user-settings.js";
 const AIAnswer = lazy(() => import("@web/features/ai/ai-markdown.js"));
 
 function jobFolderDeliveries(job: {
@@ -1028,13 +1040,14 @@ export function AIChat({
     [settings, setSettings] = useState(false),
     [historySearch, setHistorySearch] = useState(""),
     [historyOpen, setHistoryOpen] = useState(false),
+    [fullMenuOpen, setFullMenuOpen] = useState(false),
     [pinnedSessions, setPinnedSessions] = useState<Set<string>>(
       () => new Set(),
     ),
     [detailsOpen, setDetailsOpen] = useState(false),
     [drawerTab, setDrawerTab] = useState<AssistantDrawerTab>("files"),
     [messageQuote, setMessageQuote] = useState<string | null>(null),
-    [reasoningOpen, setReasoningOpen] = useState(false),
+    [modelPickerOpen, setModelPickerOpen] = useState(false),
     [picking, setPicking] = useState(false),
     [composerMenuOpen, setComposerMenuOpen] = useState(false),
     [webSearch, setWebSearch] = useState(true),
@@ -1043,6 +1056,10 @@ export function AIChat({
     [batch, setBatch] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [skillIds, setSkillIds] = useState<string[]>([]),
+    [assistantPreferences, setAssistantPreferences] =
+      useState<AIConversationPreferences>(() =>
+        readAIConversationPreferences(),
+      ),
     [personalSkills, setPersonalSkills] = useState<any[]>([]),
     [availableSkills, setAvailableSkills] = useState<any[]>([]),
     [approvalActions, setApprovalActions] = useState<Set<string>>(
@@ -1444,7 +1461,28 @@ export function AIChat({
     );
   };
   const selectedModel = options?.models.find((item) => item.id === model);
-  const reasoningProfile = selectedModel?.reasoning ?? null;
+  const approvalBypassEnabled =
+    skipApprovals.create && skipApprovals.delete && skipApprovals.modify;
+  const pickerModels: AIModelPickerModel[] = (options?.models ?? []).map(
+    (item) => ({
+      id: item.id,
+      name: item.name,
+      provider: item.provider,
+      reasoning: item.reasoning
+        ? {
+            kind: item.reasoning.kind,
+            levels: item.reasoning.levels,
+          }
+        : null,
+    }),
+  );
+  const setApprovalMode = (bypass: boolean) => {
+    setSkipApprovals(
+      bypass
+        ? { create: true, delete: true, modify: true }
+        : { ...emptySkipApprovals },
+    );
+  };
   const chooseModel = (value: string) => {
     setModel(value);
     const profile = options?.models.find(
@@ -1461,6 +1499,49 @@ export function AIChat({
         api(`/ai/sessions/${ai.sessionId}`, "PATCH", { modelId: value }),
       );
   };
+  const referencePicker = (label: string) =>
+    SearchPanel ? (
+      <Popover
+        trigger="click"
+        placement="topLeft"
+        open={picking}
+        onOpenChange={setPicking}
+        destroyOnHidden
+        content={
+          <SearchPanel
+            compact
+            select={(r) => {
+              setPicking(false);
+              setComposerMenuOpen(false);
+              const range = composerSelection.current;
+              senderRef.current?.focus();
+              if (
+                range &&
+                composerRef.current?.contains(range.startContainer)
+              ) {
+                const selection = window.getSelection();
+                selection?.removeAllRanges();
+                selection?.addRange(range);
+              }
+              insertReference({
+                resourceId: r.id,
+                label: r.title,
+                format: r.format,
+              });
+            }}
+          />
+        }
+      >
+        <Button
+          type="text"
+          role="menuitem"
+          className="ai-v2-tool-menu-item ai-v2-inline-tool"
+        >
+          <BookOpen size={16} />
+          {label}
+        </Button>
+      </Popover>
+    ) : null;
   useEffect(() => {
     if (!selectedModel || reasoningModelRef.current === selectedModel.id)
       return;
@@ -1473,17 +1554,17 @@ export function AIChat({
     );
   }, [selectedModel]);
   useEffect(() => {
-    if (!historyOpen && !detailsOpen && !settings && !reasoningOpen) return;
+    if (!historyOpen && !detailsOpen && !settings && !modelPickerOpen) return;
     const closeOverlays = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (detailsOpen) setDetailsOpen(false);
       else if (historyOpen) setHistoryOpen(false);
       else if (settings) setSettings(false);
-      else if (reasoningOpen) setReasoningOpen(false);
+      else if (modelPickerOpen) setModelPickerOpen(false);
     };
     window.addEventListener("keydown", closeOverlays);
     return () => window.removeEventListener("keydown", closeOverlays);
-  }, [detailsOpen, historyOpen, reasoningOpen, settings]);
+  }, [detailsOpen, historyOpen, modelPickerOpen, settings]);
   useEffect(() => {
     const nextScope = sessionScopeKey(
       ai.userId,
@@ -2049,10 +2130,13 @@ export function AIChat({
           }
         : undefined,
       scope: "all",
-      currentResourceId: ai.resource?.id,
-      currentFolder: ai.fileContext
-        ? { type: ai.fileContext.type, id: ai.fileContext.id }
+      currentResourceId: assistantPreferences.autoDocument
+        ? ai.resource?.id
         : undefined,
+      currentFolder:
+        assistantPreferences.autoDocument && ai.fileContext
+          ? { type: ai.fileContext.type, id: ai.fileContext.id }
+          : undefined,
       skillIds,
       webSearch,
       skipApprovals,
@@ -2817,6 +2901,46 @@ export function AIChat({
       [...olderJobs, ...(conversation?.jobs ?? [])].map((job) => [job.id, job]),
     ).values(),
   ];
+  const lastJobStatuses = useRef(new Map<string, string>());
+  useEffect(() => {
+    const current = new Map(visibleJobs.map((job) => [job.id, job.status]));
+    if (assistantPreferences.completionSound) {
+      const completed = visibleJobs.some(
+        (job) =>
+          job.status === "completed" &&
+          lastJobStatuses.current.get(job.id) !== "completed",
+      );
+      if (completed && typeof window !== "undefined") {
+        try {
+          const AudioContextCtor =
+            window.AudioContext ??
+            (
+              window as typeof window & {
+                webkitAudioContext?: typeof AudioContext;
+              }
+            ).webkitAudioContext;
+          if (AudioContextCtor) {
+            const context = new AudioContextCtor();
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            oscillator.frequency.value = 660;
+            gain.gain.setValueAtTime(0.04, context.currentTime);
+            gain.gain.exponentialRampToValueAtTime(
+              0.001,
+              context.currentTime + 0.18,
+            );
+            oscillator.connect(gain).connect(context.destination);
+            oscillator.start();
+            oscillator.stop(context.currentTime + 0.18);
+            oscillator.addEventListener("ended", () => void context.close());
+          }
+        } catch {
+          // Audio is best effort and must never affect the conversation.
+        }
+      }
+    }
+    lastJobStatuses.current = current;
+  }, [assistantPreferences.completionSound, visibleJobs]);
   const visibleOperations = [
     ...new Map(
       [...olderOperations, ...(conversation?.operations ?? [])].map((op) => [
@@ -3467,6 +3591,7 @@ export function AIChat({
               visibleJobs.some(
                 (j) =>
                   `${j.id}-answer` === item.message.id &&
+                  assistantPreferences.showSteps &&
                   (j.progress?.events?.length || j.progress?.questions?.length),
               )
             )
@@ -3485,7 +3610,9 @@ export function AIChat({
           }
           const j = item.job;
           const active = ["running", "queued"].includes(j.status);
-          const eventItems = (j.progress?.events ?? [])
+          const eventItems = (
+            assistantPreferences.showSteps ? (j.progress?.events ?? []) : []
+          )
             .filter(
               (event) =>
                 (event.kind === "text" || event.kind === "reasoning"
@@ -4289,13 +4416,18 @@ export function AIChat({
                   <Popover
                     trigger="click"
                     placement="bottomRight"
+                    open={fullMenuOpen}
+                    onOpenChange={setFullMenuOpen}
                     content={
                       <div className="ai-v2-tool-menu" role="menu">
                         <button
                           type="button"
                           role="menuitem"
                           className="ai-v2-tool-menu-item"
-                          onClick={() => setSettings(true)}
+                          onClick={() => {
+                            setFullMenuOpen(false);
+                            setSettings(true);
+                          }}
                         >
                           <Settings size={16} />
                           {t("chat.preferences")}
@@ -4304,7 +4436,10 @@ export function AIChat({
                           type="button"
                           role="menuitem"
                           className="ai-v2-tool-menu-item"
-                          onClick={() => setDetailsOpen(true)}
+                          onClick={() => {
+                            setFullMenuOpen(false);
+                            setDetailsOpen(true);
+                          }}
                         >
                           <MoreHorizontal size={16} />
                           {t("chat.operatedResources")}
@@ -5083,118 +5218,185 @@ export function AIChat({
                     </>
                   }
                   footer={(_, { components: { SendButton } }) => (
-                    <div className="ai-composer-tools">
-                      {runtime.workspaceActions && (
+                    <div className="ai-composer-tools ai-v2-composer-footer">
+                      <div className="ai-v2-composer-left">
+                        {runtime.workspaceActions && (
+                          <Popover
+                            trigger="click"
+                            placement="topLeft"
+                            open={composerMenuOpen}
+                            onOpenChange={setComposerMenuOpen}
+                            content={
+                              <div className="ai-v2-tool-menu" role="menu">
+                                <Button
+                                  type="text"
+                                  role="menuitem"
+                                  className="ai-v2-tool-menu-item"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setComposerMenuOpen(false);
+                                    setFileSourceOpen(true);
+                                  }}
+                                >
+                                  <Plus size={16} />
+                                  {t("chat.upload")}
+                                </Button>
+                                {referencePicker(t("chat.reference"))}
+                              </div>
+                            }
+                          >
+                            <Button
+                              type="text"
+                              className="ai-v2-tool-menu-trigger"
+                              title={t("chat.upload")}
+                              aria-label={t("chat.upload")}
+                            >
+                              <Plus size={20} />
+                            </Button>
+                          </Popover>
+                        )}
+                        <span className="tool-sep" />
+                        <div className="ai-v2-tools-inline">
+                          {referencePicker(t("chat.knowledge"))}
+                          <Popover
+                            trigger="click"
+                            placement="topLeft"
+                            content={
+                              <div className="ai-v2-tool-menu" role="menu">
+                                <div className="ai-v2-tool-menu-heading">
+                                  <Sparkles size={15} />
+                                  {t("chat.skills")}
+                                </div>
+                                {!availableSkills.length && (
+                                  <span className="ai-v2-tool-menu-empty">
+                                    {t("chat.noSkills")}
+                                  </span>
+                                )}
+                                {availableSkills.map((skill) => (
+                                  <label
+                                    className="ai-v2-tool-check"
+                                    key={skill.id}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={skillIds.includes(skill.id)}
+                                      onChange={(event) => {
+                                        const enabled = event.target.checked;
+                                        setSkillIds((current) =>
+                                          enabled
+                                            ? current.includes(skill.id)
+                                              ? current
+                                              : [...current, skill.id]
+                                            : current.filter(
+                                                (id) => id !== skill.id,
+                                              ),
+                                        );
+                                        setHasDraft(
+                                          enabled || !!composerValue().trim(),
+                                        );
+                                      }}
+                                    />
+                                    <span>{skill.name}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            }
+                          >
+                            <Button
+                              type="text"
+                              className="ai-v2-inline-tool"
+                              aria-label={t("chat.skills")}
+                            >
+                              <Sparkles size={15} />
+                              {t("chat.skills")}
+                            </Button>
+                          </Popover>
+                          <Popover
+                            trigger="click"
+                            placement="topLeft"
+                            content={
+                              <div className="ai-v2-tool-menu" role="menu">
+                                <div className="ai-v2-tool-menu-heading">
+                                  <Plug size={15} />
+                                  {t("chat.plugins")}
+                                </div>
+                                <Button
+                                  type={webSearch ? "primary" : "text"}
+                                  role="menuitem"
+                                  className="ai-v2-tool-menu-item"
+                                  disabled={!options?.webSearchAvailable}
+                                  aria-pressed={webSearch}
+                                  onClick={() =>
+                                    setWebSearch((value) => !value)
+                                  }
+                                >
+                                  <Globe size={16} />
+                                  {t("chat.webSearch")}
+                                </Button>
+                                <span className="ai-v2-tool-menu-empty">
+                                  {t("chat.pluginsHelp")}
+                                </span>
+                              </div>
+                            }
+                          >
+                            <Button
+                              type="text"
+                              className="ai-v2-inline-tool"
+                              aria-label={t("chat.plugins")}
+                            >
+                              <Plug size={15} />
+                              {t("chat.plugins")}
+                            </Button>
+                          </Popover>
+                        </div>
                         <Popover
                           trigger="click"
                           placement="topLeft"
-                          open={composerMenuOpen}
-                          onOpenChange={setComposerMenuOpen}
                           content={
                             <div className="ai-v2-tool-menu" role="menu">
-                              <Button
-                                type="text"
-                                role="menuitem"
-                                className="ai-v2-tool-menu-item"
-                                disabled={busy}
-                                onClick={() => {
-                                  setComposerMenuOpen(false);
-                                  setFileSourceOpen(true);
-                                }}
-                              >
-                                <Plus size={16} />
-                                {t("chat.upload")}
-                              </Button>
-                              {SearchPanel && (
-                                <Popover
-                                  trigger="click"
-                                  placement="rightTop"
-                                  open={picking}
-                                  onOpenChange={setPicking}
-                                  destroyOnHidden
-                                  content={
-                                    <SearchPanel
-                                      compact
-                                      select={(r) => {
-                                        setPicking(false);
-                                        setComposerMenuOpen(false);
-                                        // Preserve the insertion point while the search input has focus.
-                                        const range = composerSelection.current;
-                                        senderRef.current?.focus();
-                                        if (
-                                          range &&
-                                          composerRef.current?.contains(
-                                            range.startContainer,
-                                          )
-                                        ) {
-                                          const selection =
-                                            window.getSelection();
-                                          selection?.removeAllRanges();
-                                          selection?.addRange(range);
-                                        }
-                                        insertReference({
-                                          resourceId: r.id,
-                                          label: r.title,
-                                          format: r.format,
-                                        });
-                                      }}
-                                    />
-                                  }
-                                >
-                                  <Button
-                                    type="text"
-                                    role="menuitem"
-                                    className="ai-v2-tool-menu-item"
-                                  >
-                                    <AtSign size={16} />
-                                    {t("chat.reference")}
-                                  </Button>
-                                </Popover>
-                              )}
-                              <Button
-                                type={webSearch ? "primary" : "text"}
-                                role="menuitem"
-                                className="ai-v2-tool-menu-item"
-                                disabled={!options?.webSearchAvailable}
-                                aria-pressed={webSearch}
-                                title={
-                                  options?.webSearchAvailable
-                                    ? t("chat.webHelp")
-                                    : t("chat.webUnavailable")
-                                }
-                                onClick={() => {
-                                  setWebSearch((value) => !value);
-                                  setComposerMenuOpen(false);
-                                }}
-                              >
-                                <Globe size={16} />
-                                {t("chat.webSearch")}
-                              </Button>
+                              {referencePicker(t("chat.knowledge"))}
                               <Popover
                                 trigger="click"
                                 placement="rightTop"
                                 content={
-                                  <div className="ai-skip-approvals">
-                                    <small>{t("chat.approvalHelp")}</small>
-                                    {(
-                                      [
-                                        ["create", t("chat.createActions")],
-                                        ["delete", t("chat.deleteActions")],
-                                        ["modify", t("chat.updateActions")],
-                                      ] as const
-                                    ).map(([key, label]) => (
-                                      <Checkbox
-                                        key={key}
-                                        checked={skipApprovals[key]}
-                                        onChange={(e) =>
-                                          setSkipApprovals((value) => ({
-                                            ...value,
-                                            [key]: e.target.checked,
-                                          }))
-                                        }
+                                  <div className="ai-v2-tool-menu" role="menu">
+                                    <div className="ai-v2-tool-menu-heading">
+                                      <Sparkles size={15} />
+                                      {t("chat.skills")}
+                                    </div>
+                                    {!availableSkills.length && (
+                                      <span className="ai-v2-tool-menu-empty">
+                                        {t("chat.noSkills")}
+                                      </span>
+                                    )}
+                                    {availableSkills.map((skill) => (
+                                      <label
+                                        className="ai-v2-tool-check"
+                                        key={skill.id}
                                       >
-                                        {label}
-                                      </Checkbox>
+                                        <input
+                                          type="checkbox"
+                                          checked={skillIds.includes(skill.id)}
+                                          onChange={(event) => {
+                                            const enabled =
+                                              event.target.checked;
+                                            setSkillIds((current) =>
+                                              enabled
+                                                ? current.includes(skill.id)
+                                                  ? current
+                                                  : [...current, skill.id]
+                                                : current.filter(
+                                                    (id) => id !== skill.id,
+                                                  ),
+                                            );
+                                            setHasDraft(
+                                              enabled ||
+                                                !!composerValue().trim(),
+                                            );
+                                          }}
+                                        />
+                                        <span>{skill.name}</span>
+                                      </label>
                                     ))}
                                   </div>
                                 }
@@ -5203,10 +5405,46 @@ export function AIChat({
                                   type="text"
                                   role="menuitem"
                                   className="ai-v2-tool-menu-item"
-                                  title={t("chat.skipApprovalHelp")}
                                 >
-                                  <ShieldCheck size={16} />
-                                  {t("chat.approvals")}
+                                  <Sparkles size={15} />
+                                  {t("chat.skills")}
+                                </Button>
+                              </Popover>
+                              <Popover
+                                trigger="click"
+                                placement="rightTop"
+                                content={
+                                  <div className="ai-v2-tool-menu" role="menu">
+                                    <div className="ai-v2-tool-menu-heading">
+                                      <Plug size={15} />
+                                      {t("chat.plugins")}
+                                    </div>
+                                    <Button
+                                      type={webSearch ? "primary" : "text"}
+                                      role="menuitem"
+                                      className="ai-v2-tool-menu-item"
+                                      disabled={!options?.webSearchAvailable}
+                                      aria-pressed={webSearch}
+                                      onClick={() =>
+                                        setWebSearch((value) => !value)
+                                      }
+                                    >
+                                      <Globe size={16} />
+                                      {t("chat.webSearch")}
+                                    </Button>
+                                    <span className="ai-v2-tool-menu-empty">
+                                      {t("chat.pluginsHelp")}
+                                    </span>
+                                  </div>
+                                }
+                              >
+                                <Button
+                                  type="text"
+                                  role="menuitem"
+                                  className="ai-v2-tool-menu-item"
+                                >
+                                  <Plug size={15} />
+                                  {t("chat.plugins")}
                                 </Button>
                               </Popover>
                             </div>
@@ -5214,109 +5452,133 @@ export function AIChat({
                         >
                           <Button
                             type="text"
-                            className="ai-v2-tool-menu-trigger"
-                            title={t("chat.upload")}
-                            aria-label={t("chat.upload")}
+                            className="ai-v2-tool-menu-trigger ai-v2-tools-more"
+                            title={t("chat.toolsMore")}
+                            aria-label={t("chat.toolsMore")}
                           >
-                            <Plus size={20} />
+                            <MoreHorizontal size={18} />
                           </Button>
                         </Popover>
-                      )}
-
+                      </div>
                       <span className="ai-flex" />
-                      {reasoningProfile && (
+                      <div className="ai-v2-composer-right">
                         <Popover
                           trigger="click"
                           placement="topRight"
-                          open={reasoningOpen}
-                          onOpenChange={setReasoningOpen}
                           content={
-                            <AssistantReasoningPicker
-                              protocol={reasoningProfile.kind}
-                              modelName={selectedModel?.name ?? model}
-                              value={reasoningLevel}
-                              onChange={setReasoningLevel}
-                              models={(options?.models ?? [])
-                                .filter((item) => !!item.reasoning)
-                                .map((item) => ({
-                                  id: item.id,
-                                  name: item.name,
-                                  protocol: item.reasoning?.kind,
-                                }))}
-                              onModelChange={chooseModel}
-                              active={reasoningOpen}
-                              labels={{ title: t("chat.reasoning") }}
+                            <div className="ai-v2-tool-menu ai-v2-approval-menu">
+                              <div className="ai-v2-tool-menu-heading">
+                                <ShieldCheck size={15} />
+                                {t("chat.approvalPolicy")}
+                              </div>
+                              <button
+                                type="button"
+                                className={`ai-v2-approval-option${!approvalBypassEnabled ? " is-selected" : ""}`}
+                                onClick={() => setApprovalMode(false)}
+                              >
+                                <span>
+                                  <strong>{t("chat.approvalConfirm")}</strong>
+                                  <small>{t("chat.approvalConfirmHelp")}</small>
+                                </span>
+                                {!approvalBypassEnabled && <Check size={14} />}
+                              </button>
+                              <button
+                                type="button"
+                                className={`ai-v2-approval-option${approvalBypassEnabled ? " is-selected" : ""}`}
+                                onClick={() => setApprovalMode(true)}
+                              >
+                                <span>
+                                  <strong>{t("chat.approvalAuto")}</strong>
+                                  <small>{t("chat.approvalAutoHelp")}</small>
+                                </span>
+                                {approvalBypassEnabled && <Check size={14} />}
+                              </button>
+                            </div>
+                          }
+                        >
+                          <Button
+                            type="text"
+                            className={`ai-v2-shield-button${approvalBypassEnabled ? " is-auto" : ""}`}
+                            aria-label={t("chat.approvalPolicy")}
+                            title={t("chat.approvalPolicy")}
+                          >
+                            <ShieldCheck size={15} />
+                            <span>
+                              {approvalBypassEnabled
+                                ? t("chat.approvalAuto")
+                                : t("chat.approvalConfirm")}
+                            </span>
+                          </Button>
+                        </Popover>
+                        <Popover
+                          trigger="click"
+                          placement="topRight"
+                          open={modelPickerOpen}
+                          onOpenChange={setModelPickerOpen}
+                          content={
+                            <AIModelPicker
+                              models={pickerModels}
+                              selectedId={model}
+                              reasoningLevel={reasoningLevel}
+                              onSelectModel={chooseModel}
+                              onChangeReasoning={setReasoningLevel}
+                              labels={{
+                                automatic: t("chat.reasoningAutomatic"),
+                                effort: t("chat.reasoningEffort"),
+                                low: t("chat.reasoningLow"),
+                                medium: t("chat.reasoningMedium"),
+                                high: t("chat.reasoningHigh"),
+                                selected: t("chat.selectModel"),
+                                supported: t("chat.reasoningSupported"),
+                                unsupported: t("chat.noModel"),
+                              }}
                             />
                           }
                         >
                           <Button
                             type="text"
-                            size="small"
-                            className="ai-reasoning-trigger"
-                            title={
-                              reasoningProfile.kind === "openai"
-                                ? "reasoning.effort"
-                                : reasoningProfile.kind === "anthropic"
-                                  ? "thinking.budget_tokens"
-                                  : "thinkingLevel"
-                            }
+                            className="ai-v2-model-pill"
+                            aria-label={t("chat.selectModel")}
+                            title={selectedModel?.name ?? t("chat.modelAuto")}
                           >
-                            {t("chat.reasoning")}: {String(reasoningLevel)}
+                            <span>
+                              {selectedModel?.name ?? t("chat.modelAuto")}
+                            </span>
+                            <ChevronRight size={14} aria-hidden="true" />
                           </Button>
                         </Popover>
-                      )}
-                      <Select
-                        aria-label={t("chat.selectModel")}
-                        className="ai-model-select"
-                        variant="borderless"
-                        popupMatchSelectWidth={false}
-                        value={
-                          options?.models.some((m) => m.id === model)
-                            ? model
-                            : undefined
-                        }
-                        placeholder={t("chat.noModel")}
-                        onChange={chooseModel}
-                        options={options?.models.map((m) => ({
-                          value: m.id,
-                          label: m.name,
-                          title: t("chat.modelRates", {
-                            input: m.inputRate,
-                            output: m.outputRate,
-                          }),
-                        }))}
-                      />
-                      <span className="ai-send-control">
-                        <SendButton
-                          className={replying ? "ai-send-standby" : undefined}
-                          aria-hidden={replying || undefined}
-                          tabIndex={replying ? -1 : undefined}
-                          aria-label={t("common.send")}
-                          title={
-                            replying ? t("chat.queueEnter") : t("common.send")
-                          }
-                          disabled={
-                            !!folderImport ||
-                            !options?.models.some((m) => m.id === model) ||
-                            !options?.enabled
-                          }
-                        />
-                        {replying && (
-                          <Button
-                            type="primary"
-                            shape="circle"
-                            className="ai-stop-button"
-                            aria-label={t("chat.stopAll")}
-                            title={t("chat.stopAll")}
-                            icon={<span className="ai-stop-icon" />}
-                            onClick={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              stopTasks();
-                            }}
+                        <span className="ai-send-control">
+                          <SendButton
+                            className={replying ? "ai-send-standby" : undefined}
+                            aria-hidden={replying || undefined}
+                            tabIndex={replying ? -1 : undefined}
+                            aria-label={t("common.send")}
+                            title={
+                              replying ? t("chat.queueEnter") : t("common.send")
+                            }
+                            disabled={
+                              !!folderImport ||
+                              !options?.models.some((m) => m.id === model) ||
+                              !options?.enabled
+                            }
                           />
-                        )}
-                      </span>
+                          {replying && (
+                            <Button
+                              type="primary"
+                              shape="circle"
+                              className="ai-stop-button"
+                              aria-label={t("chat.stopAll")}
+                              title={t("chat.stopAll")}
+                              icon={<span className="ai-stop-icon" />}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                stopTasks();
+                              }}
+                            />
+                          )}
+                        </span>
+                      </div>
                     </div>
                   )}
                   onPasteFile={(items) => {
@@ -5373,30 +5635,6 @@ export function AIChat({
                     ))}
                   </div>
                 )}
-                {!!personalSkills.length && (
-                  <details>
-                    <summary>{t("chat.personalSkills")}</summary>
-                    {personalSkills.map((s) => (
-                      <label key={s.id}>
-                        <input
-                          type="checkbox"
-                          checked={skillIds.includes(s.id)}
-                          onChange={(e) => {
-                            setSkillIds(
-                              e.target.checked
-                                ? [...skillIds, s.id]
-                                : skillIds.filter((id) => id !== s.id),
-                            );
-                            setHasDraft(
-                              e.target.checked || !!composerValue().trim(),
-                            );
-                          }}
-                        />
-                        {s.name}
-                      </label>
-                    ))}
-                  </details>
-                )}
                 {options && !options.models.length && (
                   <p className="ai-muted">{t("chat.noModelHelp")}</p>
                 )}
@@ -5450,6 +5688,8 @@ export function AIChat({
           {settings && AIUserSettings && (
             <AIUserSettings
               options={options}
+              value={assistantPreferences}
+              onChange={setAssistantPreferences}
               openSession={async (id) => {
                 setSettings(false);
                 ai.setSessionId(id);
