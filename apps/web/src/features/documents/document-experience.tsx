@@ -28,6 +28,7 @@ import {
   Upload,
   FolderOpen,
   ArrowRightLeft,
+  LayoutGrid,
 } from "lucide-react";
 import { documentImportExtensions, documentImportTargets } from "@web/features/documents/document-import-formats.js";
 import type { ImportProgress } from "@web/features/documents/file-transfer.js";
@@ -165,6 +166,7 @@ export function CreatePopover({
   rect,
   close,
   choose,
+  chooseTemplate,
   chooseLocal,
   selectFile,
   selection,
@@ -174,6 +176,7 @@ export function CreatePopover({
   rect: DOMRect;
   close: () => void;
   choose: (format: Resource["format"]) => void;
+  chooseTemplate: () => void;
   chooseLocal: () => void;
   selectFile: (file: File) => void;
   selection?: { file: File; formats: readonly Resource["format"][] };
@@ -302,6 +305,10 @@ export function CreatePopover({
               <FileIcon r={{ kind: "document", format }} /><span>{t(createTypeKey[format])}</span>
             </button>
           ))}
+          <button type="button" disabled={busy} onClick={chooseTemplate}>
+            <LayoutGrid size={19} aria-hidden="true" />
+            <span>{t("templates.library")}</span>
+          </button>
           <div className="create-import-actions">
             <button type="button" disabled={busy} onClick={chooseLocal}>
               <span className="file-glyph" aria-hidden="true"><Upload size={19} /></span>

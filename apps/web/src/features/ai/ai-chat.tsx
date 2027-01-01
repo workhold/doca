@@ -64,7 +64,7 @@ import {
   type ComposerDraft,
 } from "./ai-composer-draft.js";
 import { FileDeliveryCard } from "@web/features/ai/ai-file-card.js";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   applyProgressPatch,
   type AIProgress,
@@ -275,16 +275,25 @@ const AIBubbleList = memo(function AIBubbleList({
 });
 function AIChatHeader({
   full,
+  browser = false,
   children,
 }: {
   full: boolean;
+  browser?: boolean;
   children: ReactNode;
 }) {
-  return (
+  const [globalTarget, setGlobalTarget] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!full) return;
+    setGlobalTarget(document.getElementById("ai-header-slot"));
+  }, [full]);
+  const header = (
     <header className={`ai-chat-header ${full ? "ai-page-header" : ""}`}>
       {children}
     </header>
   );
+  if (full) return globalTarget ? createPortal(header, globalTarget) : browser ? header : null;
+  return header;
 }
 type Session = {
   id: string;
@@ -4107,7 +4116,7 @@ export function AIChat({
         onDropCapture={onExplorerDrop}
       >
         <AssistantV2Shell surface={assistantSurface}>
-          <AIChatHeader full={full}>
+          <AIChatHeader full={full} browser={browser}>
             {!full && (
               <AssistantIdentity
                 profile="personal"

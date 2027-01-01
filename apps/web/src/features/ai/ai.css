@@ -1131,12 +1131,21 @@ body.ai-panel-resizing {
   overflow: hidden;
 }
 #ai-header-slot {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
   min-width: 0;
 }
 .ai-page-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 48px;
   border: 0;
   padding: 0;
   min-width: 0;
+  background: transparent;
 }
 .ai-page-header > button {
   display: inline-flex;
@@ -1146,6 +1155,46 @@ body.ai-panel-resizing {
 }
 .topbar .ai-page-header {
   padding: 0;
+}
+#ai-header-slot .ai-page-header .ai-v2-current-session {
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(420px, 45vw);
+  margin-right: auto;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: light-dark(#2b2730, #f0edf5);
+  background: transparent;
+  font-weight: 600;
+}
+#ai-header-slot .ai-page-header .ai-v2-current-session span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ai-header-slot .ai-page-header .ai-v2-current-session:hover,
+#ai-header-slot .ai-page-header .ai-v2-current-session.active {
+  background: light-dark(#f4f0fa, var(--doca-dark-raised, #25282e));
+}
+#ai-header-slot .ai-page-header > button:not(.ai-v2-current-session) {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+#ai-header-slot .ai-page-header > button.ai-v2-new-session {
+  width: auto;
+  min-width: 92px;
+  padding-inline: 12px;
+  gap: 6px;
+  border: 1px solid light-dark(#e1d8ef, var(--doca-dark-subtle, #3b3f47));
+  background: light-dark(#faf8fd, #25212d);
+  color: light-dark(#5f477f, #c7b5ee);
+  font-weight: 600;
+}
+#ai-header-slot .ai-page-header > button.ai-v2-new-session:hover {
+  border-color: light-dark(#bba3d8, #8b6ce0);
+  background: light-dark(#f2ecfb, #342a42);
 }
 .ai-chat-header {
   padding: 6px 18px;

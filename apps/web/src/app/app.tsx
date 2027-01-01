@@ -9,7 +9,7 @@ import { PluginExtensionHost, PluginSlot } from "@web/plugins/extensions.js";
 import { PluginPageHeader } from "@web/plugins/page-header.js";
 import { extensionViews } from "@web/plugins/extension-ui.js";
 import { MobilePluginPage } from "@web/plugins/mobile-page.js";
-import { NavigationArea, MoreNavigation, LeftNavigation, useNavigationLayout } from "@web/plugins/navigation.js";
+import { NavigationArea, LeftNavigation, useNavigationLayout } from "@web/plugins/navigation.js";
 import { isAdminNavigationPath } from "@smartdoca/web-plugin-registry";
 import { WorkspaceHome } from "@web/features/workspace/home.js";
 import { CommentToggleSlot } from "@web/features/comments/comment-sidebar.js";
@@ -1345,9 +1345,7 @@ function WorkspaceApp() {
           </BackLink>
           <div className="global-header-tools">
           <NavigationArea slot="web.topRight" action="other"/>
-          <MoreNavigation />
           <Notifications />
-          <LocaleSwitch />
           <AccountMenu
             showWorkspaceLink
             refresh={refreshMe}
@@ -1361,7 +1359,9 @@ function WorkspaceApp() {
                 location.hash = "/home";
               })
               .catch((e) => setError(e.message))}
-          />
+          >
+            <LocaleSwitch icon />
+          </AccountMenu>
           </div>
         </header>
         {error && <Feedback message={error} tone="error" />}
@@ -1488,14 +1488,6 @@ function WorkspaceApp() {
   // language choice in the account menu.
   const headerTools = user ? (
     <div className="global-header-tools">
-      {!workspaceOffline && !documentHeader && (["home", "documents", "libraries"].includes(scope) || currentLibraryId) && (
-        <button className="tl-entry" aria-label={t("templates.library")} title={t("templates.library")} onClick={() => {
-          setCreation({ kind: "document", parentId: null, libraryId: currentLibraryId ?? null });
-          setTemplateFormat("library");
-        }}>
-          <LayoutGrid size={16} aria-hidden />{!compactWorkspace && <span>{t("templates.library")}</span>}
-        </button>
-      )}
       {compactWorkspace ? (
         <>
           <details className="menu compact-create-menu" ref={compactCreateMenu}>
@@ -1521,6 +1513,13 @@ function WorkspaceApp() {
                 create("library", undefined, "create", event.currentTarget);
               }}>
                 <BookOpen size={14} aria-hidden="true" />{t("home.createLibrary")}
+              </button>
+              <button onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                setCreation({ kind: "document", parentId: null, libraryId: currentLibraryId ?? null });
+                setTemplateFormat("library");
+              }}>
+                <LayoutGrid size={14} aria-hidden="true" />{t("templates.library")}
               </button>
             </div>
           </details>
@@ -1553,12 +1552,9 @@ function WorkspaceApp() {
       ) : (
         <>
           <NavigationArea slot="web.topRight" action="other" />
-          <MoreNavigation />
           <Notifications />
         </>
       )}
-      {/* A compact header offers the language inside the account menu instead. */}
-      {!compactWorkspace && <LocaleSwitch />}
       <AccountMenu
         refresh={refreshMe}
         user={user}
@@ -1572,7 +1568,7 @@ function WorkspaceApp() {
           })
           .catch((e) => setError(e.message))}
       >
-        {compactWorkspace && <LocaleSwitch icon />}
+        <LocaleSwitch icon />
       </AccountMenu>
     </div>
   ) : (
@@ -2077,6 +2073,11 @@ function WorkspaceApp() {
           progress={importProgress}
           chooseLocal={() => pickLocalImport(openCreateMenu)}
           selectFile={(file) => selectImportFile(openCreateMenu, file)}
+          chooseTemplate={() => {
+            setCreateMenu(null);
+            setCreation(openCreateMenu.destination);
+            setTemplateFormat("library");
+          }}
           choose={(format) => {
             if (openCreateMenu.selection) {
               importSelectedFile(openCreateMenu, format, openCreateMenu.selection.file);
