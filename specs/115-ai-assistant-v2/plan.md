@@ -8,3 +8,5 @@
 4. Reuse `useAIBridge`, `AIReferenceTag`, `AIReferencePreview`, and `doca.ai` selection actions. Do not access editor private DOM or package internals.
 5. Keep cursor position implicit. A visible insertion action will only appear when an existing public bridge exposes a supported insertion operation.
 6. Validate with isolated unit tests, the existing approval and context tests, typecheck, web build and browser screenshots at light, dark and narrow widths.
+7. Keep Automatic local to the picker. Check outgoing Web messages and the serialized SDK options against three simulated providers. Recheck rejected queue entries inside the delivery lock, preserving uncertain network recovery and manual resend.
+8. In Chromium, check Escape with focus inside the history overlay and test the actual horizontal bounds of composer controls at the 455px breakpoint.

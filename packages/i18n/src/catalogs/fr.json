@@ -1892,6 +1892,7 @@
   "chat.folderLabel": "Dossier ·",
   "chat.openResult": "Ouvrir {kind} : {title}",
   "chat.operatedResources": "Ressources utilisées",
+  "chat.questionIndex": "Liste des questions",
   "chat.sessionFiles": "Fichiers de la conversation",
   "chat.relatedCount": "Documents associés : {count}",
   "chat.selectedCount": "Sélectionné : {count}",

@@ -1892,6 +1892,7 @@
   "chat.folderLabel": "폴더 ·",
   "chat.openResult": "열기 {kind}: {title}",
   "chat.operatedResources": "사용된 리소스",
+  "chat.questionIndex": "질문 목록",
   "chat.sessionFiles": "대화 파일",
   "chat.relatedCount": "관련 문서: {count}",
   "chat.selectedCount": "선택된: {count}",

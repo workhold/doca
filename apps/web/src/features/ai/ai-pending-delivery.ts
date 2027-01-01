@@ -11,10 +11,40 @@ export { PendingQueueChangedError, PendingQueueStorageError, pendingScopeKey };
 export type { PendingQueueScope, PendingEntry, LegacyPendingSource };
 
 const holds = new Map<string, number>();
+// The marker mirrors the pending store key and contains no prompt or error.
+// Do not change the original queue entry, including its payload hash.
+const rejectionKey = (scope: PendingQueueScope, itemId: string) =>
+  `doca.ai.pending-rejection.v1:${JSON.stringify([scope.docaOrigin, scope.userId, scope.connectionId, itemId])}`;
+const rejectedInMemory = new Set<string>();
+
+export function pendingDeliveryPaused(scope: PendingQueueScope, itemId: string) {
+  const key = rejectionKey(scope, itemId);
+  if (rejectedInMemory.has(key)) return true;
+  try { return localStorage.getItem(key) === "1"; }
+  catch { return false; }
+}
+
+export function pauseRejectedDelivery(scope: PendingQueueScope, itemId: string) {
+  const key = rejectionKey(scope, itemId);
+  try { localStorage.setItem(key, "1"); }
+  catch { rejectedInMemory.add(key); }
+  changed(scope);
+}
+
+function clearRejection(scope: PendingQueueScope, itemId: string) {
+  const key = rejectionKey(scope, itemId);
+  rejectedInMemory.delete(key);
+  try { localStorage.removeItem(key); }
+  catch { /* A blocked storage area uses the runtime marker only. */ }
+}
+
 const keyFor = (scope: PendingQueueScope, itemId: string) => `${pendingScopeKey(scope)}:${itemId}`;
 export function pendingDeliveryHeld(scope: PendingQueueScope, itemId: string) { return holds.has(keyFor(scope, itemId)); }
 export function holdPendingDelivery(scope: PendingQueueScope, itemId: string) {
   const key = keyFor(scope, itemId);
+  // Only explicit foreground submissions acquire a hold. A manual retry
+  // can return to the queue if another job is running.
+  clearRejection(scope, itemId);
   holds.set(key, (holds.get(key) ?? 0) + 1);
   return () => {
     const count = (holds.get(key) ?? 1) - 1;
@@ -57,6 +87,10 @@ export async function readPendingQueue(scope: PendingQueueScope, sessionKey: str
       return (movedA ? b.updatedAt.localeCompare(a.updatedAt) : a.createdAt.localeCompare(b.createdAt)) || a.messageId.localeCompare(b.messageId);
     }).map(entry => entry.item);
 }
+/** Keep rejected items visible and recoverable without blocking later sends. */
+export async function nextAutomaticPending(scope: PendingQueueScope, sessionId: string) {
+  return (await readPendingQueue(scope, sessionId)).find(item => !pendingDeliveryPaused(scope, item.id));
+}
 export async function persistOutgoingPending(scope: PendingQueueScope, sessionKey: string, item: PendingSendItem, source?: LegacyPendingSource, initial?: LegacyPendingInitialState) {
   const entry = await persistPendingEntry(scope, sessionKey === DRAFT_QUEUE_KEY ? null : sessionKey, item, source, initial);
   if (initial === undefined && entry.state !== "pending") throw new PendingQueueChangedError();
@@ -72,13 +106,18 @@ export async function completeOutgoingPending(scope: PendingQueueScope, sessionI
   const entry = await getPendingEntry(scope, item.id);
   if (!entry || entry.sessionId !== sessionId) throw new PendingQueueChangedError();
   await markPendingAccepted(scope, item, serverJobId);
+  clearRejection(scope, item.id);
   changed(scope);
 }
 export async function withdrawOutgoingPending(scope: PendingQueueScope, item: PendingSendItem) {
-  await withdrawPendingEntry(scope, item); changed(scope);
+  await withdrawPendingEntry(scope, item);
+  clearRejection(scope, item.id);
+  changed(scope);
 }
 export async function promoteOutgoingPending(scope: PendingQueueScope, item: PendingSendItem) {
-  await promotePendingEntry(scope, item); changed(scope);
+  await promotePendingEntry(scope, item);
+  clearRejection(scope, item.id);
+  changed(scope);
 }
 
 export type LegacyPendingItem = { item: PendingSendItem; source: LegacyPendingSource; conflict: boolean };

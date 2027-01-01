@@ -1,0 +1,415 @@
+// Run after pnpm build: node --import tsx scripts/qa-ai-assistant-v2-regression.mts
+// Set DOCA_QA_BROWSER for a non-default Chrome/Chromium executable.
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { join, resolve, sep } from "node:path";
+import { test } from "node:test";
+import { chromium, type Page } from "playwright-core";
+import { openDatabase } from "../packages/db/src/index.js";
+import { createUser } from "../packages/core/src/modules/identity/passwords.js";
+import { aiDefaults, saveAIConfig } from "../packages/core/src/modules/ai/config.js";
+import { responsesResponse } from "../tests/ai-mock.js";
+
+const output = resolve(
+  process.env.DOCA_QA_OUTPUT ?? "artifacts/verification/ai-assistant-v2/retest-automatic",
+);
+assert(output.startsWith(resolve("artifacts") + sep));
+const protocols = ["openai", "google", "anthropic"] as const;
+const answer = "本地模拟模型已收到消息。";
+const messages = /\/api\/v1\/ai\/sessions\/[^/]+\/messages$/;
+const providerCalls: { protocol: string; effort?: string; thinking?: string; budget?: number }[] = [];
+
+// Stub the provider transport after the real runner and SDK serialize their options.
+const modelFetch: typeof fetch = async (url, init) => {
+  const host = new URL(String(url)).hostname;
+  const protocol = protocols.find((name) => host === name + ".invalid");
+  assert(protocol, "Unexpected provider endpoint");
+  const body = JSON.parse(String(init?.body));
+  providerCalls.push({
+    protocol,
+    effort: body.reasoning?.effort ?? body.generationConfig?.thinkingConfig?.thinkingLevel,
+    thinking: body.thinking?.type,
+    budget: body.thinking?.budget_tokens,
+  });
+  if (protocol === "openai") return responsesResponse({ content: answer }, body.model, body.stream);
+  const events =
+    protocol === "google"
+      ? [
+          {
+            candidates: [
+              { content: { role: "model", parts: [{ text: answer }] }, finishReason: "STOP", index: 0 },
+            ],
+            usageMetadata: { promptTokenCount: 30, candidatesTokenCount: 10, totalTokenCount: 40 },
+          },
+        ]
+      : [
+          {
+            type: "message_start",
+            message: {
+              id: "msg_test",
+              type: "message",
+              role: "assistant",
+              model: body.model,
+              content: [],
+              stop_reason: null,
+              stop_sequence: null,
+              usage: { input_tokens: 30, output_tokens: 0 },
+            },
+          },
+          { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+          { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: answer } },
+          { type: "content_block_stop", index: 0 },
+          {
+            type: "message_delta",
+            delta: { stop_reason: "end_turn", stop_sequence: null },
+            usage: { output_tokens: 10 },
+          },
+          { type: "message_stop" },
+        ];
+  const stream = events
+    .map(
+      (event) =>
+        ("type" in event ? "event: " + event.type + "\n" : "") + "data: " + JSON.stringify(event) + "\n\n",
+    )
+    .join("");
+  return new Response(stream, { headers: { "Content-Type": "text/event-stream" } });
+};
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const composer = (page: Page) => page.locator('[contenteditable="true"]:visible,textarea:visible').first();
+async function send(page: Page, text = "请只回复收到。") {
+  await composer(page).fill(text);
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => messages.test(r.url()) && r.request().method() === "POST"),
+    button(page, "发送").click(),
+  ]);
+  return response;
+}
+
+await test("AI assistant V2 in the built Web shell", async (t) => {
+  const staticDirectory = resolve("apps/web/dist");
+  const entry = join(staticDirectory, "index.html");
+  const bundle = await readFile(entry, "utf8");
+  t.diagnostic("Web entry " + bundle.match(/src="([^"]+\.js)"/)?.[1]);
+  await mkdir(output, { recursive: true });
+  const runtime = await mkdtemp(join(output, "runtime-"));
+  process.env.DOCA_CREDENTIAL_MASTER_KEY = randomBytes(32).toString("hex");
+  process.env.DOCA_FILE_STORE_ID = "local";
+  process.env.DOCA_FILE_STORES_JSON = JSON.stringify({
+    version: 1,
+    stores: { local: { provider: "local", root: join(runtime, "objects") } },
+  });
+  // No template, release, model or web requests may leave the fixture.
+  const offline = async (): Promise<never> => {
+    throw Error("Offline assistant QA");
+  };
+  const { createApp } = await import("../apps/server/src/app/create-app.js");
+  const db = await openDatabase({ driver: "sqlite", path: ":memory:" });
+  const credentials = { login: "assistantqa", password: "Qa1!" + randomBytes(16).toString("hex") };
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const address = probe.address();
+  assert(address && typeof address !== "string");
+  const origin = "http://127.0.0.1:" + address.port;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  const app = await createApp(db, {
+    origin,
+    staticDirectory,
+    pluginDirectory: join(runtime, "plugins"),
+    releaseCheck: { fetch: offline },
+    templateCheck: { fetch: offline },
+    ai: { memory: { driver: "sqlite", url: ":memory:" }, fetch: modelFetch, webFetch: offline },
+  });
+  t.after(async () => {
+    await app.close();
+    await db.destroy();
+    await rm(runtime, { recursive: true, force: true });
+    assert(
+      (await readFile(entry, "utf8")) === bundle,
+      "Web build changed during QA. Rerun on a stable build.",
+    );
+  });
+  await createUser(db, { ...credentials, displayName: "Assistant QA" }, { bootstrap: true });
+  await app.listen({ host: "127.0.0.1", port: address.port });
+  const browser = await chromium.launch({
+    ...(process.env.DOCA_QA_BROWSER
+      ? { executablePath: process.env.DOCA_QA_BROWSER }
+      : { channel: "chrome" }),
+    args: ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+  });
+  t.diagnostic("Browser " + browser.version());
+  t.after(() => browser.close());
+
+  // Reuse only the synthetic login cookies. Each scenario starts with empty browser storage.
+  const session = await browser.newContext();
+  const auth = await session.request.post(origin + "/api/v1/auth/login", {
+    headers: { origin },
+    data: credentials,
+  });
+  assert.equal(auth.status(), 200);
+  const storageState = await session.storageState();
+  await session.close();
+  const run = (name: string, check: (page: Page) => Promise<void>, width = 1280) =>
+    t.test(name, async () => {
+      const context = await browser.newContext({
+        storageState,
+        viewport: { width, height: 800 },
+        locale: "zh-CN",
+        serviceWorkers: "block",
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(8000);
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await context.route("**/*", (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+      );
+      try {
+        await page.goto(origin + "/#/ai", { waitUntil: "domcontentloaded" });
+        await button(page, "选择 AI 模型").waitFor();
+        await check(page);
+        assert.deepEqual(errors, []);
+      } finally {
+        await page.screenshot({ path: join(output, name + ".png") }).catch(() => {});
+        await context.close();
+      }
+    });
+
+  let revision = 0;
+  for (const protocol of protocols) {
+    const config = await saveAIConfig(
+      db,
+      {
+        ...aiDefaults,
+        memoryEnabled: false,
+        defaultModel: protocol,
+        vendors: [
+          {
+            id: protocol,
+            name: protocol,
+            provider: protocol,
+            enabled: true,
+            baseUrl: "https://" + protocol + ".invalid/v1",
+            apiKey: "synthetic",
+          },
+        ],
+        models: [
+          {
+            id: protocol,
+            vendorId: protocol,
+            alias: protocol,
+            enabled: true,
+            tools: true,
+            model: { openai: "gpt-5", google: "gemini-3-pro", anthropic: "claude-sonnet-4-5" }[protocol],
+            ...(protocol === "openai" ? { apiMode: "responses" } : {}),
+            maxInput: 256000,
+            maxOutput: 20000,
+          },
+        ],
+      },
+      revision,
+    );
+    revision = config.revision;
+    for (const mode of ["initial", "medium", "back-to-auto"]) {
+      const name = protocol + "-" + mode;
+      await run(name, async (page) => {
+        await button(page, "选择 AI 模型").click();
+        const effort = page.getByText("推理强度", { exact: true });
+        const checked = page.getByRole("menuitemradio", { checked: true });
+        await effort.click();
+        const initial = await checked.innerText();
+        if (mode !== "initial") {
+          await page.getByRole("menuitemradio", { name: "中", exact: true }).click();
+          await effort.click();
+          assert.equal(await checked.innerText(), "中");
+          if (mode === "back-to-auto") {
+            await page.getByRole("menuitemradio", { name: "自动", exact: true }).click();
+            await effort.click();
+          }
+        }
+        const selected = await checked.innerText();
+        await button(page, "选择 AI 模型").click();
+        const start = providerCalls.length;
+        const response = await send(page);
+        const body = response.request().postDataJSON();
+        if (response.ok()) await page.getByText(answer, { exact: true }).first().waitFor();
+        const calls = providerCalls.slice(start);
+        const evidence = {
+          initial,
+          selected,
+          model: body.modelId,
+          reasoning: body.reasoning,
+          status: response.status(),
+          error: response.ok() ? null : (await response.json()).message,
+          calls,
+        };
+        await writeFile(join(output, name + ".json"), JSON.stringify(evidence, null, 2));
+        assert.equal(body.modelId, protocol);
+        assert.equal(response.status(), 200, JSON.stringify(evidence));
+        assert.equal(calls[0]?.protocol, protocol);
+        if (mode === "medium") {
+          assert.deepEqual(body.reasoning, { kind: protocol, level: "medium" });
+          if (protocol === "anthropic") assert.equal(calls[0].budget, 4096);
+          else assert.equal(calls[0].effort, "medium");
+        } else {
+          assert.equal(selected, "自动", JSON.stringify(evidence));
+          assert(!Object.hasOwn(body, "reasoning"), JSON.stringify(evidence));
+          if (protocol === "anthropic") {
+            assert.equal(calls[0].thinking, "enabled");
+            assert.equal(calls[0].budget, 1024);
+          } else {
+            assert.equal(calls[0].effort, undefined);
+          }
+        }
+      });
+    }
+  }
+
+  await run("single-post-on-invalid-request", async (page) => {
+    const posts: { id: string; text: string }[] = [];
+    let retry = false;
+    const context = page.context();
+    context.setDefaultTimeout(8000);
+    const text = "请保留这条待发送消息。";
+    const message = "本地校验未通过";
+    await context.route(messages, (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const { id, text } = route.request().postDataJSON();
+      posts.push({ id, text });
+      if (retry) return route.fallback();
+      return route.fulfill({ status: 400, json: { message } });
+    });
+    assert.equal((await send(page, text)).status(), 400);
+    await page.getByText("发送失败", { exact: true }).waitFor();
+    await page.getByText(text, { exact: true }).waitFor();
+    await page.getByText(message, { exact: false }).first().waitFor();
+    await page.waitForTimeout(2500); // Include a full background queue polling interval after failure.
+    assert(await button(page, "重新发送").isEnabled());
+    assert.equal(posts.length, 1);
+    // The failed POST never set a server-side title. Reopen the newest unsent session.
+    const reopen = async (tab: Page) => {
+      await button(tab, "最近对话").click();
+      await button(tab, "新对话").first().click();
+      await tab.getByText(text, { exact: true }).waitFor();
+      await tab.waitForTimeout(2500);
+      return posts.length;
+    };
+    const other = await context.newPage();
+    await other.goto(origin + "/#/ai", { waitUntil: "domcontentloaded" });
+    const afterNewTab = await reopen(other);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const afterReload = await reopen(page);
+    await writeFile(
+      join(output, "paused-delivery.json"),
+      JSON.stringify({ afterNewTab, afterReload, posts }, null, 2),
+    );
+    assert.deepEqual({ afterNewTab, afterReload }, { afterNewTab: 1, afterReload: 1 });
+    // Both tabs can observe the queue. Either may deliver after the explicit action.
+    await page.screenshot({ path: join(output, "paused-after-reload.png") });
+    assert(
+      await page.getByText("发送失败", { exact: true }).first().isVisible(),
+      "Restored rejection must show 发送失败",
+    );
+    assert(
+      !(await page.getByText("即将发出").first().isVisible()),
+      "A paused message must not promise automatic delivery",
+    );
+    const resume = button(page, "重新发送");
+    assert(
+      (await resume.isVisible()) && (await resume.isEnabled()),
+      "Restored rejection must allow 重新发送",
+    );
+    retry = true;
+    const [sent] = await Promise.all([
+      context.waitForEvent("response", (r) => messages.test(r.url()) && r.request().method() === "POST"),
+      resume.click(),
+    ]);
+    assert.equal(sent.status(), 200);
+    await page.getByText(answer, { exact: true }).first().waitFor();
+    await page.waitForTimeout(2500);
+    assert.equal(posts.length, 2);
+    assert.deepEqual(posts[1], posts[0]);
+    await writeFile(
+      join(output, "explicit-retry.json"),
+      JSON.stringify({ status: sent.status(), posts }, null, 2),
+    );
+  });
+
+  await run("escape-returns-focus", async (page) => {
+    const trigger = button(page, "最近对话");
+    const dialog = page.getByRole("dialog", { name: "最近对话", exact: true });
+    await trigger.click();
+    await dialog.waitFor();
+    assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+    const inside = dialog.getByRole("button", { name: "新建会话", exact: true });
+    await inside.focus();
+    assert(await inside.evaluate((el) => el === document.activeElement));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(500); // A transient Ant Design exit animation can hide and reopen the dialog.
+    assert.equal(await dialog.isVisible(), false);
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+    assert(await trigger.evaluate((el) => el === document.activeElement));
+  });
+
+  for (const width of [1280, 640, 540, 480, 455, 454, 420, 375, 320]) {
+    await run(
+      "tools-width-" + width,
+      async (page) => {
+        const chat = page.getByRole("region", { name: "AI 助手", exact: true });
+        const size = await chat.boundingBox();
+        assert(size);
+        if (width < 500) assert.equal(size.width, width, "Check the actual chat container breakpoint");
+        const narrow = size.width < 455;
+        const inline = [
+          chat.getByRole("menuitem", { name: "知识库" }),
+          button(page, "技能"),
+          button(page, "插件"),
+        ];
+        for (const control of inline) assert.equal(await control.isVisible(), !narrow);
+        const more = button(page, "更多工具");
+        assert.equal(await more.isVisible(), narrow);
+        // isVisible() alone accepts clipped buttons and overlapping hit targets.
+        await composer(page).fill("布局检查");
+        const controls = [
+          ...(narrow ? [more] : inline),
+          button(page, "当前会话写入审批"),
+          button(page, "选择 AI 模型"),
+          button(page, "发送"),
+        ];
+        const bounds = await Promise.all(
+          controls.map((control) =>
+            control.evaluate((el) => {
+              const { left, right, top, height } = el.getBoundingClientRect();
+              const clickable = [left + 2, (left + right) / 2, right - 2].every((x) =>
+                el.contains(document.elementFromPoint(x, top + height / 2)),
+              );
+              return { name: el.getAttribute("aria-label") || el.textContent, left, right, clickable };
+            }),
+          ),
+        );
+        await writeFile(join(output, "tools-width-" + width + ".json"), JSON.stringify(bounds, null, 2));
+        for (const [index, box] of bounds.entries()) {
+          assert(box.clickable, box.name + " clipped or obscured");
+          if (index) assert(bounds[index - 1]!.right <= box.left, box.name + " overlaps adjacent button");
+        }
+        if (!narrow) {
+          for (const control of inline) {
+            const clipped = await control.evaluate((el) =>
+              Array.from(el.children).some(
+                (child) => child.textContent?.trim() && child.scrollWidth > child.clientWidth + 1,
+              ),
+            );
+            assert(!clipped, (await control.innerText()) + " label is clipped");
+          }
+        } else {
+          await more.click();
+          for (const name of ["知识库", "技能", "插件"])
+            await page.getByRole("menuitem", { name, exact: true }).waitFor();
+        }
+      },
+      width,
+    );
+  }
+});

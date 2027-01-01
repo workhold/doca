@@ -1884,6 +1884,7 @@ export const zh = {
   "chat.openResult": "打开{kind}：{title}",
 
   "chat.operatedResources": "操作过的资源",
+  "chat.questionIndex": "提问目录",
   "chat.sessionFiles": "会话文件",
   "chat.relatedCount": "关联文档 {count}",
   "chat.selectedCount": "已选择 {count} 个",

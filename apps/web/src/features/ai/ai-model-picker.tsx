@@ -2,8 +2,7 @@ import { Check, ChevronRight, BrainCircuit } from "lucide-react";
 import { useState } from "react";
 export type AssistantReasoningProtocol =
   "openai" | "anthropic" | "google" | "other";
-export type AssistantReasoningLevel =
-  "off" | "low" | "medium" | "high" | "xhigh";
+export type AssistantReasoningLevel = "auto" | "low" | "medium" | "high";
 export type AssistantReasoningOption = {
   value: AssistantReasoningLevel;
   label: string;
@@ -17,22 +16,11 @@ export type AssistantReasoningModelOption = {
 export function reasoningOptionsForProtocol(
   protocol: AssistantReasoningProtocol,
 ): readonly AssistantReasoningOption[] {
-  if (protocol === "openai")
-    return (["off", "low", "medium", "high"] as const).map((value) => ({
-      value,
-      label: value,
-    }));
-  if (protocol === "anthropic")
-    return (["off", "low", "medium", "high"] as const).map((value) => ({
-      value,
-      label: value,
-    }));
-  if (protocol === "google")
-    return (["off", "low", "medium", "high"] as const).map((value) => ({
-      value,
-      label: value,
-    }));
-  return [];
+  if (protocol === "other") return [];
+  return (["auto", "low", "medium", "high"] as const).map((value) => ({
+    value,
+    label: value,
+  }));
 }
 
 export function reasoningProtocolField(protocol: AssistantReasoningProtocol) {
@@ -72,10 +60,6 @@ export type AIModelPickerModel = {
   } | null;
 };
 
-export function effortLabel(level: AssistantReasoningLevel, automatic: string) {
-  return level === "off" ? automatic : level;
-}
-
 export function AIModelPicker({
   models,
   selectedId,
@@ -103,16 +87,14 @@ export function AIModelPicker({
 }) {
   const [effortOpen, setEffortOpen] = useState(false);
   const selected = models.find((item) => item.id === selectedId);
-  const protocol = selected?.reasoning?.kind;
-  const efforts = protocol ? reasoningOptionsForProtocol(protocol) : [];
+  const profile = selected?.reasoning;
+  const efforts = profile
+    ? reasoningOptionsForProtocol(profile.kind).filter(
+        ({ value }) => value === "auto" || profile.levels.includes(value),
+      )
+    : [];
   const effortText = (level: AssistantReasoningLevel) =>
-    level === "low"
-      ? labels.low
-      : level === "medium"
-        ? labels.medium
-        : level === "high" || level === "xhigh"
-          ? labels.high
-          : labels.automatic;
+    level === "auto" ? labels.automatic : labels[level];
 
   return (
     <div className="ai-model-pop" role="dialog" aria-label={labels.effort}>
@@ -145,7 +127,7 @@ export function AIModelPicker({
           <p className="ai-model-empty">{labels.unsupported}</p>
         )}
       </div>
-      {selected?.reasoning && efforts.length > 0 && (
+      {efforts.length > 1 && (
         <div className={`ai-effort-wrap${effortOpen ? " is-open" : ""}`}>
           <button
             type="button"

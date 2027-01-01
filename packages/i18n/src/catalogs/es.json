@@ -1892,6 +1892,7 @@
   "chat.folderLabel": "Carpeta ·",
   "chat.openResult": "Abrir {kind}: {title}",
   "chat.operatedResources": "Recursos utilizados",
+  "chat.questionIndex": "Índice de preguntas",
   "chat.sessionFiles": "Archivos de la conversación",
   "chat.relatedCount": "Documentos relacionados: {count}",
   "chat.selectedCount": "Seleccionado: {count}",

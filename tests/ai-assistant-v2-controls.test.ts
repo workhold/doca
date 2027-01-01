@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { sendPendingItem } from "../apps/web/src/features/ai/ai-pending-runner.js";
 import {
   reasoningOptionsForProtocol,
   reasoningProtocolField,
@@ -7,25 +8,43 @@ import {
   type AssistantReasoningModelOption,
 } from "../apps/web/src/features/ai/ai-model-picker.js";
 
-it("exposes only the reasoning levels supported by each protocol", () => {
-  expect(
-    reasoningOptionsForProtocol("openai").map((item) => item.value),
-  ).toEqual(["off", "low", "medium", "high"]);
-  expect(
-    reasoningOptionsForProtocol("anthropic").map((item) => item.value),
-  ).toEqual(["off", "low", "medium", "high"]);
-  expect(
-    reasoningOptionsForProtocol("google").map((item) => item.value),
-  ).toEqual(["off", "low", "medium", "high"]);
-  expect(reasoningOptionsForProtocol("other")).toEqual([]);
-});
+it.each(["openai", "google", "anthropic"] as const)(
+  "%s keeps automatic out of the message body and forwards only explicit effort",
+  async (kind) => {
+    const levels = reasoningOptionsForProtocol(kind).map(({ value }) => value);
+    expect(levels).toEqual(["auto", "low", "medium", "high"]);
+    const requests: Record<string, unknown>[] = [];
+    for (const level of [...levels, "off"]) {
+      await sendPendingItem(
+        "session",
+        {
+          id: crypto.randomUUID(),
+          createdAt: new Date().toISOString(),
+          text: "Check reasoning",
+          references: [],
+          attachments: [],
+          modelId: "local",
+          scope: "all",
+          reasoning: { kind, level },
+        },
+        async <T>(_path: string, _method?: string, body?: unknown) => {
+          requests.push(JSON.parse(JSON.stringify(body)));
+          return {} as T;
+        },
+      );
+    }
+    expect(requests[0]).not.toHaveProperty("reasoning");
+    expect(requests.slice(1, 4).map((body) => body.reasoning)).toEqual([
+      { kind, level: "low" },
+      { kind, level: "medium" },
+      { kind, level: "high" },
+    ]);
+    expect(requests[4]).not.toHaveProperty("reasoning");
+  },
+);
 
-it("does not include an unsupported depth level in a protocol list", () => {
-  expect(
-    reasoningOptionsForProtocol("google").some(
-      (item) => item.value === "xhigh",
-    ),
-  ).toBe(false);
+it("offers no levels for models without a supported reasoning protocol", () => {
+  expect(reasoningOptionsForProtocol("other")).toEqual([]);
 });
 
 it("maps pointer positions to the nearest slider stop and clamps the range", () => {

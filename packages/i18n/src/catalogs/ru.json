@@ -1892,6 +1892,7 @@
   "chat.folderLabel": "Папка ·",
   "chat.openResult": "Открыть {kind}: {title}",
   "chat.operatedResources": "Использованные ресурсы",
+  "chat.questionIndex": "Список вопросов",
   "chat.sessionFiles": "Файлы беседы",
   "chat.relatedCount": "Связанные документы: {count}",
   "chat.selectedCount": "Выбранные: {count}",

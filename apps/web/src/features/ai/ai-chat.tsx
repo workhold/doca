@@ -49,6 +49,7 @@ import {
   readLegacyPendingQueue,
   subscribePendingStore,
   verifyLegacyPendingSource,
+  pendingDeliveryPaused,
   pendingScopeKey,
   type PendingQueueScope,
   type LegacyPendingItem,
@@ -1035,7 +1036,7 @@ export function AIChat({
     [hasDraft, setHasDraft] = useState(false),
     [model, setModel] = useState(""),
     [reasoningLevel, setReasoningLevel] =
-      useState<AssistantReasoningLevel>("medium"),
+      useState<AssistantReasoningLevel>("auto"),
     [busy, setBusy] = useState(false),
     [settings, setSettings] = useState(false),
     [historySearch, setHistorySearch] = useState(""),
@@ -1077,7 +1078,7 @@ export function AIChat({
   const resourceScopeRef = useRef(
     `${ai.userId ?? "anonymous"}:${ai.resource?.id ?? ai.fileContext?.id ?? "global"}`,
   );
-  const reasoningModelRef = useRef("");
+  const historyTrigger = useRef<HTMLButtonElement>(null);
   const outgoing = useRef(new Map<string, OutgoingMessage>());
   const newSessionRequests = useRef(new Map<string, Promise<Session>>());
   const requestId = useRef<string | null>(null);
@@ -1485,14 +1486,6 @@ export function AIChat({
   };
   const chooseModel = (value: string) => {
     setModel(value);
-    const profile = options?.models.find(
-      (item) => item.id === value,
-    )?.reasoning;
-    setReasoningLevel(
-      (profile?.levels[
-        Math.min(1, Math.max(0, (profile?.levels.length ?? 0) - 1))
-      ] as AssistantReasoningLevel) ?? "medium",
-    );
     void runtime.writeModel(value).catch(() => undefined);
     if (ai.sessionId && runtime.workspaceActions)
       void action(() =>
@@ -1542,29 +1535,33 @@ export function AIChat({
         </Button>
       </Popover>
     ) : null;
+  useLayoutEffect(() => {
+    setReasoningLevel("auto");
+  }, [model]);
   useEffect(() => {
-    if (!selectedModel || reasoningModelRef.current === selectedModel.id)
-      return;
-    reasoningModelRef.current = selectedModel.id;
-    const levels = selectedModel.reasoning?.levels ?? [];
-    setReasoningLevel(
-      (levels[
-        Math.min(1, Math.max(0, levels.length - 1))
-      ] as AssistantReasoningLevel) ?? "medium",
-    );
-  }, [selectedModel]);
+    if (!historyOpen) return;
+    // The chat and its portalled header stop keys bubbling to document editors.
+    const closeHistory = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setHistoryOpen(false);
+      historyTrigger.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", closeHistory, true);
+    return () => window.removeEventListener("keydown", closeHistory, true);
+  }, [historyOpen]);
   useEffect(() => {
-    if (!historyOpen && !detailsOpen && !settings && !modelPickerOpen) return;
+    if (!detailsOpen && !settings && !modelPickerOpen) return;
     const closeOverlays = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (detailsOpen) setDetailsOpen(false);
-      else if (historyOpen) setHistoryOpen(false);
       else if (settings) setSettings(false);
       else if (modelPickerOpen) setModelPickerOpen(false);
     };
     window.addEventListener("keydown", closeOverlays);
     return () => window.removeEventListener("keydown", closeOverlays);
-  }, [detailsOpen, historyOpen, modelPickerOpen, settings]);
+  }, [detailsOpen, modelPickerOpen, settings]);
   useEffect(() => {
     const nextScope = sessionScopeKey(
       ai.userId,
@@ -2098,6 +2095,7 @@ export function AIChat({
       .trim();
     const attachments = doneFiles();
     const targets = explorerFiles();
+    const profile = selectedModel?.reasoning;
     if (
       !text &&
       !filesRef.current.length &&
@@ -2123,12 +2121,9 @@ export function AIChat({
       references: ai.references,
       createdAt: new Date().toISOString(),
       modelId: model,
-      reasoning: options?.models.find((m) => m.id === model)?.reasoning
-        ? {
-            kind: options.models.find((m) => m.id === model)!.reasoning!.kind,
-            level: reasoningLevel,
-          }
-        : undefined,
+      ...(reasoningLevel !== "auto" && profile?.levels.includes(reasoningLevel)
+        ? { reasoning: { kind: profile.kind, level: reasoningLevel } }
+        : {}),
       scope: "all",
       currentResourceId: assistantPreferences.autoDocument
         ? ai.resource?.id
@@ -2482,6 +2477,7 @@ export function AIChat({
                 assertSendingScope();
               },
               controller.signal,
+              sendingScope,
             ),
           controller.signal,
         );
@@ -4349,6 +4345,7 @@ export function AIChat({
                 content={historyContent}
               >
                 <button
+                  ref={historyTrigger}
                   type="button"
                   className="ai-v2-icon-button ai-side-nav-button"
                   title={t("chat.recentChats")}
@@ -4403,6 +4400,7 @@ export function AIChat({
                     content={historyContent}
                   >
                     <button
+                      ref={historyTrigger}
                       type="button"
                       className="ai-v2-icon-button ai-side-nav-button"
                       title={t("chat.recentChats")}
@@ -4546,6 +4544,7 @@ export function AIChat({
                   content={historyContent}
                 >
                   <button
+                    ref={historyTrigger}
                     title={t("chat.recentChats")}
                     aria-label={t("chat.recentChats")}
                     aria-expanded={historyOpen}
@@ -5029,6 +5028,11 @@ export function AIChat({
                 )}
                 <AIPendingQueue
                   items={waitingPending}
+                  pausedIds={new Set(
+                    waitingPending
+                      .filter((item) => queueScope && pendingDeliveryPaused(queueScope, item.id))
+                      .map((item) => item.id),
+                  )}
                   waiting={jobs.length > 0 || busy}
                   onEdit={async (item) => {
                     sendControllers.current.get(item.id)?.abort();
@@ -5677,9 +5681,7 @@ export function AIChat({
             labels={{
               files: t("chat.sessionFiles"),
               resources: t("chat.operatedResources"),
-              questions: locale.startsWith("zh")
-                ? "提问目录"
-                : t("mcp.rag.document_outline"),
+              questions: t("chat.questionIndex"),
               close: t("common.cancel"),
               delete: t("chat.delete"),
               empty: t("chat.historyEmpty"),

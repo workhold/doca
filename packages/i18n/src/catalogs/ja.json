@@ -1892,6 +1892,7 @@
   "chat.folderLabel": "フォルダー ·",
   "chat.openResult": "開く {kind}: {title}",
   "chat.operatedResources": "使用されたリソース",
+  "chat.questionIndex": "質問一覧",
   "chat.sessionFiles": "会話ファイル",
   "chat.relatedCount": "関連文書：{count}",
   "chat.selectedCount": "選択済み：{count}",

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { api } from "@web/shared/api.js";
 import { pendingQueueScope, useAIChatRuntime, type AIJobStream } from "./ai-runtime.js";
-import { completeOutgoingPending, pendingDeliveryHeld, pendingScopeKey, PendingQueueChangedError, readPendingEntries, readPendingQueue, subscribePendingStore, verifyLegacyPendingSource, withPendingDeliveryLock } from "./ai-pending-delivery.js";
+import { completeOutgoingPending, nextAutomaticPending, pauseRejectedDelivery, pendingDeliveryHeld, pendingDeliveryPaused, pendingScopeKey, PendingQueueChangedError, readPendingEntries, subscribePendingStore, verifyLegacyPendingSource, withPendingDeliveryLock, type PendingQueueScope } from "./ai-pending-delivery.js";
 import { getPendingEntry, samePendingItem } from "./ai-pending-store.js";
 import {
   PENDING_QUEUE_EVENT,
@@ -53,18 +53,32 @@ export class PendingMessageConflictError extends Error {
   }
 }
 
+function clientRejection(error: unknown) {
+  const status = (error as { status?: number } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500 && !(error instanceof PendingMessageConflictError);
+}
+
 export async function sendOrReconcilePendingItem(
   sessionId: string,
   item: PendingSendItem,
   request: typeof api = api,
   flush?: () => Promise<void>,
   signal?: AbortSignal,
+  scope?: PendingQueueScope,
 ) {
+  // Mark before releasing the sender lock. The foreground and background
+  // runners can both discover the same persisted message on the next tick.
+  const rejected = (error: unknown): never => {
+    if (scope && clientRejection(error)) pauseRejectedDelivery(scope, item.id);
+    throw error;
+  };
   signal?.throwIfAborted();
+  // A different tab may have reached the server before we got the Web Lock.
+  if (scope && pendingDeliveryPaused(scope, item.id)) throw new PendingQueueChangedError();
   const path = `/ai/sessions/${sessionId}?pendingId=${encodeURIComponent(item.id)}`;
-  const snapshot = signal
-    ? await request<PendingSessionSnapshot>(path, "GET", undefined, signal)
-    : await request<PendingSessionSnapshot>(path);
+  const snapshot = await (signal
+    ? request<PendingSessionSnapshot>(path, "GET", undefined, signal)
+    : request<PendingSessionSnapshot>(path)).catch(rejected);
   signal?.throwIfAborted();
   const reconciliation = reconcilePendingItem(item, snapshot);
   if (reconciliation === "accepted") return { state: "accepted" as const, id: item.id };
@@ -75,7 +89,7 @@ export async function sendOrReconcilePendingItem(
   if (sessionHasActiveJob(snapshot.jobs)) return { state: "waiting" as const };
   await flush?.();
   signal?.throwIfAborted();
-  const id = await sendPendingItem(sessionId, item, request, signal);
+  const id = await sendPendingItem(sessionId, item, request, signal).catch(rejected);
   return { state: "sent" as const, id };
 }
 
@@ -100,7 +114,9 @@ export async function sendPendingItem(
     currentFolder: item.currentFolder,
     references: item.references,
     skillIds: item.skillIds ?? [],
-    reasoning: item.reasoning,
+    ...(item.reasoning && ["low", "medium", "high"].includes(String(item.reasoning.level))
+      ? { reasoning: item.reasoning }
+      : {}),
     webSearch: item.webSearch !== false,
     skipApprovals: item.skipApprovals,
   }, signal);
@@ -146,22 +162,22 @@ export function usePendingSendRunner(
       if (stopped || locks.has(sessionId)) return;
       if (!fromComplete && Date.now() < (cooldown.get(sessionId) ?? 0)) return;
       if (Date.now() < (blocked.get(sessionId) ?? 0)) return;
-      const item = (await readPendingQueue(scope, sessionId))[0];
+      const item = await nextAutomaticPending(scope, sessionId);
       assertActive();
-      if (!item) return;
+      if (!item || locks.has(sessionId)) return;
       if (pendingDeliveryHeld(scope, item.id)) return;
       locks.add(sessionId);
       const work = async () => {
-        const current = (await readPendingQueue(scope, sessionId))[0];
+        const current = await nextAutomaticPending(scope, sessionId);
         assertActive();
-        if (!current || current.id !== item.id) return;
+        if (!current || current.id !== item.id || pendingDeliveryHeld(scope, current.id)) return;
         const delivery = await sendOrReconcilePendingItem(sessionId, current, scopedRequest, async () => {
           await flushRef.current?.();
           const latest = await getPendingEntry(scope, current.id);
           if (!latest || latest.state !== "pending" || latest.sessionId !== sessionId || !samePendingItem(latest.item, current)) throw new PendingQueueChangedError();
           await verifyLegacyPendingSource(latest);
           assertActive();
-        }, controller.signal);
+        }, controller.signal, scope);
         controller.signal.throwIfAborted();
         if (delivery.state === "waiting") {
           cooldown.delete(sessionId);
@@ -181,11 +197,7 @@ export function usePendingSendRunner(
         if (error instanceof PendingMessageConflictError) errorRef.current?.(error);
         else if (error instanceof PendingQueueChangedError) errorRef.current?.(new PendingMessageConflictError("conflict"));
         else if (!controller.signal.aborted) errorRef.current?.(error as Error);
-        const status = (error as Error & { status?: number }).status;
-        blocked.set(
-          sessionId,
-          Date.now() + (status === 404 || status === 403 ? 60_000 : 8_000),
-        );
+        if (!clientRejection(error)) blocked.set(sessionId, Date.now() + 8_000);
       } finally {
         locks.delete(sessionId);
       }
@@ -217,6 +229,7 @@ export function usePendingSendRunner(
     const sync = async () => {
       try {
       const ids = new Set((await readPendingEntries(scope)).filter(entry => entry.state === "pending" && entry.sessionId !== null &&
+        !pendingDeliveryPaused(scope, entry.messageId) &&
         (activeSessionId === undefined || entry.sessionId === activeSessionId)).map(entry => entry.sessionId!));
       if (stopped) return;
       for (const [sessionId, source] of sources) {

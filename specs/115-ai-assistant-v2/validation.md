@@ -3,6 +3,16 @@
 **Spec**: [spec.md](spec.md)
 **Result**: passed
 
+## Automatic reasoning and delivery recovery (AC-010, AC-011)
+
+- On `20b8e7e2` the picker sent `off` for Automatic. The queue could submit a rejected message three times. An in-memory guard alone failed when a second tab opened the session or the page reloaded.
+- `pnpm typecheck` and `pnpm build` passed. The focused Vitest run passed 178 tests in 13 files, including the three supported protocols, disabled local storage, explicit retries, server-error recovery and i18n coverage. The first full-suite run caught a hardcoded question-index label. The drawer now uses the same message key across all eight locales.
+- `node --import tsx scripts/qa-ai-assistant-v2-regression.mts` passed 20 scenarios under Chrome 159.0.8154.113 against the production Web build, a loopback Doca server and isolated SQLite. Provider transports were simulated after SDK serialization. No live vendor credentials or paid calls were used.
+- AC-010 verified HTTP 200 on initial Automatic, explicit Medium and return to Automatic for OpenAI, Google and Anthropic. Both Automatic requests omitted `reasoning`. Anthropic retained enabled thinking with the existing 1,024-token budget. Medium used 4,096 tokens.
+- An injected HTTP 400 left exactly one POST through polling, opening a second tab and reloading the first. The restored queue indicated failure. Manual resend made one more POST with the original ID and text and received HTTP 200. The independent pause flag requires writable browser storage to survive a reload.
+- AC-011 verified a single Escape from inside the history popover, focus restored to its trigger and no reopening. At 320, 375, 420 and 454 CSS pixels the overflow menu exposed all three tools. At 455, 480, 540, 640 and 1,280 pixels the inline tools were visible without a second trigger, clipped labels or overlapping click targets.
+- Local evidence is under `artifacts/verification/ai-assistant-v2/retest-automatic/final-browser/`. The screenshots, request summaries and execution logs are excluded from Git.
+
 ## Passed
 
 - `pnpm exec vitest run tests/ai-assistant-v2-controls.test.ts tests/ai-assistant-v2-shell.test.ts tests/i18n.test.ts --maxWorkers=1` — 3 files, 35 tests passed after the final shell and toolbar changes.

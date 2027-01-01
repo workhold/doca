@@ -2034,6 +2034,7 @@ export const en = {
   "chat.openResult": "Open {kind}: {title}",
 
   "chat.operatedResources": "Resources used",
+  "chat.questionIndex": "Question index",
   "chat.sessionFiles": "Session files",
   "chat.relatedCount": "Related documents: {count}",
   "chat.selectedCount": "Selected: {count}",

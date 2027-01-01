@@ -1892,6 +1892,7 @@
   "chat.folderLabel": "資料夾 ·",
   "chat.openResult": "開啟{kind}：{title}",
   "chat.operatedResources": "操作過的資源",
+  "chat.questionIndex": "提問目錄",
   "chat.sessionFiles": "會話檔案",
   "chat.relatedCount": "關聯文件 {count}",
   "chat.selectedCount": "已選擇 {count} 個",

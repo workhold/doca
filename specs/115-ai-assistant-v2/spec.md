@@ -34,6 +34,8 @@ The Doca host improves Mastra chat reliability and provides a compact V2 assista
 - **AC-007**: The document assistant panel clamps to a 360px minimum and 640px maximum subject to available width, with container-safe narrow styling.
 - **AC-008**: Focused regressions, typecheck, build and SDD checks pass. Browser and real-provider checks are recorded separately when unavailable.
 - **AC-009**: The composer uses the compact model and reasoning picker, the three-tab session drawer and three-toggle preference dialog match the V2 interaction contract, and legacy reasoning controls are removed without changing the server model contract.
+- **AC-010**: The Web composer defaults to Automatic and resets to it on model change. Automatic omits `reasoning` from the request. Only explicit low, medium and high selections send a supported level. A client rejection (HTTP 4xx) surfaces immediately and stops automatic delivery of that message. Manual retries remain available.
+- **AC-011**: One Escape closes an open history popover and restores trigger focus, including in the global header portal. The composer shows inline tools from 455 CSS pixels and the overflow trigger below that width, never both.
 
 ## Architecture and contracts
 
@@ -41,7 +43,9 @@ Doca owns session state, authorization, skill IDs, provider metadata, overlay st
 
 ## Compatibility decision
 
-No persisted format or database structure changes. Existing pending-send records accept an optional `reasoning` object and reject malformed values. Existing provider limit aliases are retained. Existing skill and session APIs remain the source of truth. Unsupported reasoning protocol or level values are rejected at the HTTP boundary. No old data is rewritten.
+The existing queue format and database structure do not change. Existing pending-send records accept an optional `reasoning` object and reject malformed values. Existing provider limit aliases are retained. Existing skill and session APIs remain the source of truth. Unsupported reasoning protocol or level values are rejected at the HTTP boundary. No old data is rewritten.
+
+The approved rejection guard uses a separate browser-local pause marker per origin, account, connection and message ID. It records no message content or credentials. A 4xx response suspends automatic delivery across reloads and tabs. Explicit retry, withdrawal and successful delivery clear the marker. The original IndexedDB queue format and existing rows remain unchanged. With local storage unavailable the pause is limited to the current page. Rolling back to an older client leaves the original message intact and can resume its previous automatic retries.
 
 ## Design
 
