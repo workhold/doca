@@ -1,8 +1,8 @@
 // Imported only by the isolated in-memory QA server.
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
-import { generateImageAsset } from "../apps/server/src/ai/images.js";
-import { insertGeneratedImage } from "../apps/server/src/ai/image-insert.js";
+import { generateImageAsset } from "../apps/server/src/services/ai/images.js";
+import { insertGeneratedImage } from "../apps/server/src/services/ai/image-insert.js";
 import {
   readAIDocument,
   editAIDocument,

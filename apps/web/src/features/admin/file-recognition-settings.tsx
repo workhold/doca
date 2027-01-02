@@ -3,7 +3,6 @@ import { Check, ScanText, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@web/shared/api.js";
 import { Feedback } from "@web/shared/components/feedback.js";
-import { Select } from "@web/shared/components/select.js";
 
 type FileGroup = "image" | "pdf" | "office" | "text" | "other";
 type FileSource = "personal" | "ai" | "documents" | "shared";
@@ -86,6 +85,7 @@ export function FileRecognitionSettings() {
     setData((old) =>
       old ? { ...old, config: { ...old.config, ...patch } } : old,
     );
+  const model = data?.models.find((m) => m.id === data.config.modelId);
   const groups = [
     ["image", t("recognition.image")],
     ["pdf", "PDF"],
@@ -131,6 +131,7 @@ export function FileRecognitionSettings() {
           <button
             type="button"
             className={`service-row ${data.config.enabled ? "selected" : ""}`}
+            disabled={!data.config.enabled && !model}
             onClick={() => update({ enabled: !data.config.enabled })}
           >
             <span className="setting-icon">
@@ -144,25 +145,18 @@ export function FileRecognitionSettings() {
               {data.config.enabled && <Check size={13} />}
             </span>
           </button>
-          <label className="file-recognition-field">
-            {t("recognition.model")}
-            <Select
-              value={data.config.modelId ?? ""}
-              onChange={(event) =>
-                update({ modelId: event.target.value || null })
-              }
-              disabled={!data.config.enabled}
-            >
-              <option value="">{t("recognition.noModel")}</option>
-              {data.models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.name}
-                  {model.vision ? t("recognition.supportsImages") : ""}
-                  {model.pdf ? t("recognition.supportsPdf") : ""}
-                </option>
-              ))}
-            </Select>
-          </label>
+          <div className="file-recognition-field">
+            <strong>{t("recognition.model")}</strong>
+            {model ? (
+              <span>
+                {model.name}
+                {model.vision ? t("recognition.supportsImages") : ""}
+                {model.pdf ? t("recognition.supportsPdf") : ""}
+              </span>
+            ) : (
+              <p className="admin-note">{t("recognition.noModels")}</p>
+            )}
+          </div>
           <label className="service-row">
             <span className="setting-icon">
               <ShieldCheck size={20} />
@@ -204,14 +198,11 @@ export function FileRecognitionSettings() {
               onChange={(searchGroups) => update({ searchGroups })}
             />
           </div>
-          {!data.models.length && (
-            <p className="admin-note">{t("recognition.noModels")}</p>
-          )}
           <div className="admin-form-footer">
             <span className="subtle">{t("recognition.noTokens")}</span>
             <button
               className="primary"
-              disabled={busy || (data.config.enabled && !data.config.modelId)}
+              disabled={busy || (data.config.enabled && !model)}
               onClick={() => void save()}
             >
               {busy ? t("services.saving") : t("services.saveSettings")}

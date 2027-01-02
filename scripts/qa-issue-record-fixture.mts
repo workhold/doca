@@ -1,4 +1,5 @@
 // Disposable website for manual/MCP regression verification. Never opens production data.
+import { seedHubRuntime } from "../tests/fixtures/hub-runtime.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
@@ -11,7 +12,6 @@ import { CanvasModel } from "@smartdoca/canvas/model";
 import sharp from "sharp";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "../packages/core/src/modules/ai/config.js";
 import { completionResponse } from "../tests/ai-mock.js";
 import {
@@ -59,7 +59,7 @@ const owner = {
   admin: 1,
 };
 const content = createContent(db);
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,
@@ -165,7 +165,7 @@ const secondComment = await content.comment(
   null,
   JSON.stringify(secondAnchor),
 );
-const documents = [
+const documents: { format: string; id: string; comment: string; comments: string[] }[] = [
   {
     format: "canvas",
     id: canvas.id,
@@ -347,6 +347,7 @@ for (const format of ["rich_text", "markdown"] as const) {
   } else {
     const loaded = await restoreMarkdown(db, resource.id);
     try {
+      if (!loaded.epochId) throw new Error("Missing test document epoch");
       const text = loaded.doc.getText("markdown");
       for (const line of lines) {
         const from = text.toString().indexOf(line);

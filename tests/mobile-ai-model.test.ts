@@ -14,7 +14,7 @@ it("prefers valid selections before the personal and site defaults", () => {
 it("uses only models the server reports as available", () => {
   const disabledPreference = { ...options, preferences: { default_model: "disabled" } };
   expect(availableChatModel(disabledPreference, "disabled")?.id).toBe("site");
-  expect(availableChatModel({ ...disabledPreference, defaultModel: "disabled" })?.id).toBe("first");
+  expect(availableChatModel({ ...disabledPreference, defaultModel: "disabled" })).toBeUndefined();
   expect(availableChatModel({ ...options, models: [] }, "manual")).toBeUndefined();
   expect(availableChatModel(undefined, "manual")).toBeUndefined();
 });

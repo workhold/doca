@@ -67,7 +67,7 @@
 
 ## 検索
 
-仕様 112 の第 2 段階では、サーバーと Web クライアントを同時に更新します。`GET /search/documents` と `GET /files/search` は各結果のアクセス権を再確認します。チャンクに一致した項目には `matchedHeading` と `matchedAnchor` が付くことがあります。ハイブリッド検索では文字列が一致しなくても同義語を検索できます。Meilisearch が利用できないときや再構築中は、データベースの全文検索でキーワードを検索します。ベクトルを利用できない場合、ファイルはキーワード検索に切り替わり、文書検索で `mode=ai` を明示すると HTTP 503 が返ります。
+仕様 112 の第 2 段階では、サーバーと Web クライアントを同時に更新します。`GET /search/documents` と `GET /files/search` は各結果のアクセス権を再確認します。チャンクに一致した項目には `matchedHeading` と `matchedAnchor` が付くことがあります。ハイブリッド検索では文字列が一致しなくても同義語を検索できます。Meilisearch が利用できないときや再構築中は、データベースの全文検索でキーワードを検索します。ベクトルを使えない場合、ファイル検索はキーワード検索に切り替わります。更新後に旧ベクトル索引またはモデル選択が残り、Hub の埋め込みスロットが未設定の場合、索引は保持され、`mode=ai` でも文書はデータベースのキーワード検索で取得します。それ以外で明示的な意味検索が利用できない場合は HTTP 503 を返します。
 
 キーワード検索とセマンティック検索では `profile`、`Word`、`Excel` などを含む検索語をそのまま使います。対象のタブと `format`、`scope` などの条件で絞り込みます。AI 要約は別の操作です。
 
@@ -75,7 +75,7 @@
 
 `GET /admin/search` は `capabilities` 内の `ready` と `version` または `error`、および `indexing`、`lastError`、`embedding.status` を返します。Meilisearch は機能確認に合格する必要があります。`PUT /admin/search` で設定を保存し、`POST /admin/search/reindex` で再構築、`POST /admin/search/reconcile` で照合、`PUT /admin/search/relevance` で関連度のしきい値を設定します。画像認識の設定は OCR を実行しません。
 
-`GET /admin/search/embeddings` は秘密情報を除いたモデルの候補と、選択した `modelId`、`generation`、`aiRevision`、`minScore` を返します。更新後は既存モデルを選択し直してください。`PUT /admin/search/embeddings` が受け付けるのは `{generation, aiRevision, modelId}` のみです。`modelId` を `null` にするとキーワード検索のみに切り替わります。保存後は新しい世代と選択結果を返し、再構築を要求します。設定のリビジョンが古い場合や再構築中は HTTP 409 が返ります。従来のリモート埋め込みテンプレート、削除 API、タスクのポーリングは廃止されました。
+`GET /admin/search/embeddings` は Hub に割り当てたモデルまたは `modelId: null` と、`generation`、`aiRevision`、`minScore` を返します。`PUT /admin/search/embeddings` は `410 ai_hub_required` を返します。検証済みモデルを割り当てるには `PUT /admin/ai/hub/unified/slots/embedding` に `modelId`、スロットの `revision`、`confirmExternal: true` を送信します。`409 ai_hub_rebuild_required` が返った場合は管理者が再構築を確認してから `confirmRebuild: true` を追加します。HTTP 202 は再構築の受付を示し、索引の切り替えを検証した後に新しい割り当てが有効になります。
 
 Doca はチャンクと検索語を選択したモデルに送り、`userProvided` で Meilisearch にベクトルを渡します。呼び出しごとに `ai.call` ポリシーが適用されます。索引作成の利用量は `site:search-index`、検索の利用量は要求者に記録されます。キャッシュにヒットするとモデルを呼び出しません。
 
@@ -85,7 +85,7 @@ Doca はチャンクと検索語を選択したモデルに送り、`userProvide
 
 管理者は `GET /admin/search/rag` と `PUT /admin/search/rag` で `{enabled: boolean}` を取得・設定します。初期値はオフで、変更は監査ログに記録されます。次の 2 つの POST には Doca セッションと `ai.rag`、`rag.retrieve` の権限が必要です。MCP トークンは使えません。入力が不正なら 400、セッションがなければ 401、機能がオフ（`rag_disabled`）または操作が拒否された場合は 403 を返します。
 
-`POST /rag/retrieve` には `query`（前後の空白を除いて 1～500 文字）が必要です。任意の項目は `sourceKind`（`document` または `file`、既定は両方）、`mode`（既定の `auto`、`keyword`、`ai`）、`limit`（1～20、既定は 8）、`maxChunksPerSource`（1～8、既定は 3）、`includeNeighbors`（既定は `false`）です。Meilisearch のチャンク索引が利用できない場合は 503（`rag_unavailable`）を返します。ベクトルが利用できないときは `auto` のみハイブリッド検索からキーワード検索へ切り替えます。
+`POST /rag/retrieve` には `query`（前後の空白を除いて 1～500 文字）が必要です。任意の項目は `sourceKind`（`document` または `file`、既定は両方）、`mode`（既定の `auto`、`keyword`、`ai`）、`limit`（1～20、既定は 8）、`maxChunksPerSource`（1～8、既定は 3）、`includeNeighbors`（既定は `false`）です。Meilisearch のチャンク索引が利用できない場合は 503（`rag_unavailable`）を返します。保持した索引が読み取り可能で Hub の埋め込みスロットが未設定の場合、`ai` と `auto` はどちらもキーワードを使います。それ以外でベクトルを利用できない場合は `auto` のみキーワード検索に切り替わります。
 
 応答 `{items}` の各項目には `sourceKind`、`sourceId`、`title`、`format`、`text`、`score`、`neighbor`、`anchor` が含まれます。Doca は抜粋ごとに権限と内容を再確認します。前後の抜粋（`score: null`）は空きがある場合に追加し、総件数、取得元ごとの件数、本文合計 24,000 UTF-16 コード単位の上限に含めます。
 
@@ -97,7 +97,7 @@ Doca はチャンクと検索語を選択したモデルに送り、`userProvide
 
 `POST /rag/query` の `query` と任意の `mode` は検索と同じです。一覧内の結果だけを要約するには `documentIds` と `fileIds` を両方指定します（各 100 件まで）。空の配列にした種類は対象外です。両方を省略すると閲覧可能な全ソースを検索します。
 
-Doca はユーザーの既定、サイトの既定、その他の推論モデルの順に、最初に利用できるモデルを選びます。質問、タイトル、最大 8 断片（ソースごとに最大 3 件、本文合計 24,000 UTF-16 コード単位まで）の送信前に権限と原文を再確認します。モデルはこれらを信頼できないデータとして扱い、ツールは使えません。断片がなければ生成を省略します。同一サーバーで同じユーザーの 3 件目の同時リクエストは 429 になります。接続を切ると取り消せます。タイムアウトは 60 秒です。
+Doca は Hub の `search_summary` を使用し、未設定なら `chat` を使います。両方とも未設定の場合は要約できません。質問、タイトル、最大 8 断片（ソースごとに最大 3 件、本文合計 24,000 UTF-16 コード単位まで）の送信前に権限と原文を再確認します。モデルはこれらを信頼できないデータとして扱い、ツールは使えません。断片がなければ生成を省略します。同一サーバーで同じユーザーの 3 件目の同時リクエストは 429 になります。接続を切ると取り消せます。タイムアウトは 60 秒です。
 
 `application/x-ndjson` を 1 行ずつ読み、`type` に応じて処理します。
 
@@ -106,7 +106,7 @@ Doca はユーザーの既定、サイトの既定、その他の推論モデル
 - `done` の `citations` の各要素は `{index, sourceKind, sourceId, title, anchor}` です。根拠がなければ空の配列になり、本文はありません。検証時は `POST /rag/query/resolve` に `{sourceKind, sourceId, anchor}` だけを送ります。404 と 409 の意味は検索時と同じです。
 - `code` 付きの `error` を受け取った場合や `done` の前に切断された場合は途中までの本文を破棄します。
 
-`GET /admin/search/rag/rerank` は `{models, modelId, revision}` を返します。`POST /rerank` が使える専用の `rerank` モデル（`compatible`、`siliconflow`、`ollama`）を選びます。`PUT /admin/search/rag/rerank` に `{modelId, revision, confirmExternal}` を送ります。選択時は `confirmExternal=true` で外部送信に同意してください。提供元、アドレス、モデルの変更前に `modelId` を既定の `null` に戻して再順位付けを無効にします。古いリビジョンでは 409 が返ります。
+`GET /admin/search/rag/rerank` は Hub の選択内容を `{models, modelId, revision}` で返します。`PUT /admin/search/rag/rerank` は `410 ai_hub_required` を返します。`PUT /admin/ai/hub/unified/slots/rerank` に `modelId`、スロットの `revision`、`confirmExternal: true` を送信してください。未設定の場合、再ランキングを省略します。
 
 再順位付けを有効にすると、`keyword` モードでも検索や要約でクエリと閲覧可能な最大 20 断片が選択したモデルに送られる場合があります。Doca は再順位付けと回答生成の両方に `ai.call` ポリシーを適用し、使用量を記録します。失敗時や 2 秒のタイムアウト時には元の順序を維持します。
 
@@ -123,6 +123,8 @@ Doca はユーザーの既定、サイトの既定、その他の推論モデル
 <a id="ai-knowledge-and-plugins"></a>
 
 ## AI、知識、そしてプラグイン
+
+Hub への統合に伴い、`GET /admin/ai` と旧設定のプレビュー、インポート、ロールバックの API を廃止しました。接続とスロットは Doca AI Hub で設定します。Doca Skill は引き続き `/admin/ai/hub/unified/official-skills` の `GET` と `PUT` を使用します。
 
 AIセッションや仕事で使用される `/ai`ツールは、セッションの範囲、実際のリソース権限、および承認を考慮します。 `POST /ai/jobs/:id/approval` 取る `{approvalId,approved}` ジョブの所有者からのものです。承認によってリソースのACLは変更されません。
 

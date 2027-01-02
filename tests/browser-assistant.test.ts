@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -7,7 +8,7 @@ import type { DB } from "@db/index.js";
 import { openTestDatabase } from "./database.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { createContent } from "@core/workflows/resources.js";
-import { saveAIConfig, aiDefaults } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import * as aiConfigModule from "@core/modules/ai/config.js";
 import { readAIDocument } from "@core/workflows/ai-documents.js";
 import { createApp } from "@server/app/create-app.js";
@@ -88,7 +89,7 @@ beforeEach(async () => {
     markdown: "# Private unrelated\nUNRELATED_PRIVATE_CONTENT_9327",
   });
   forbiddenId = forbidden.id;
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -234,7 +235,7 @@ async function send(id: string, captureRequestId: string | null = null) {
   const jobId = randomUUID(),
     result = await ai("POST", `/sessions/${id}/messages`, {
       id: jobId,
-      modelId: "test",
+      modelId: grant("test"),
       text: typeof action === "object" ? "请创建浏览器报告。" : "只在对话中总结材料，不创建文件。",
       captureRequestId,
     });
@@ -262,7 +263,7 @@ it("rejects a retained receipt from another revision or snapshot identity before
   profile = changed.json();
   const sid = await session();
   const rejectedId = randomUUID();
-  const rejected = await ai("POST", `/ui/sessions/${sid}/messages`, { id: rejectedId, modelId: "test", text: "Use this page", captureRequestId: previous.requestId });
+  const rejected = await ai("POST", `/ui/sessions/${sid}/messages`, { id: rejectedId, modelId: grant("test"), text: "Use this page", captureRequestId: previous.requestId });
   expect(rejected.statusCode, rejected.body).toBe(409);
   expect(rejected.json().message).toBe("clipper_profile_changed");
   expect(await db.selectFrom("ai_jobs").select("id").where("id", "=", rejectedId).executeTakeFirst()).toBeUndefined();
@@ -272,7 +273,7 @@ it("rejects a retained receipt from another revision or snapshot identity before
   const mismatchedRow = await db.selectFrom("browser_clipper_receipts").select("profile_json").where("request_id", "=", mismatched.requestId).executeTakeFirstOrThrow();
   await db.updateTable("browser_clipper_receipts").set({ profile_json: JSON.stringify({ ...JSON.parse(mismatchedRow.profile_json), id: randomUUID() }) }).where("request_id", "=", mismatched.requestId).execute();
   const mismatchedId = randomUUID();
-  const identityRejected = await ai("POST", `/ui/sessions/${sid}/messages`, { id: mismatchedId, modelId: "test", text: "Use this page", captureRequestId: mismatched.requestId });
+  const identityRejected = await ai("POST", `/ui/sessions/${sid}/messages`, { id: mismatchedId, modelId: grant("test"), text: "Use this page", captureRequestId: mismatched.requestId });
   expect(identityRejected.statusCode, identityRejected.body).toBe(409);
   expect(identityRejected.json().message).toBe("clipper_profile_changed");
   expect(await db.selectFrom("ai_jobs").select("id").where("id", "=", mismatchedId).executeTakeFirst()).toBeUndefined();
@@ -282,7 +283,7 @@ it("rejects a retained receipt from another revision or snapshot identity before
   materialId = current.requestId;
   action = "read";
   const acceptedId = randomUUID();
-  const accepted = await ai("POST", `/ui/sessions/${sid}/messages`, { id: acceptedId, modelId: "test", text: "Read the current page", captureRequestId: current.requestId });
+  const accepted = await ai("POST", `/ui/sessions/${sid}/messages`, { id: acceptedId, modelId: grant("test"), text: "Read the current page", captureRequestId: current.requestId });
   expect(accepted.statusCode, accepted.body).toBe(200);
   expect((await settle(acceptedId)).status).toBe("completed");
   expect(JSON.stringify(requests)).toContain("CURRENT_REVISION_MATERIAL_3196");
@@ -310,7 +311,7 @@ for (const tool of ["read", "capture"] as const)
 it("records attached pages without granting document access, and only titles the first accepted turn", async () => {
   const sid = await session();
   const material = await prepareMaterial("PAGE_TITLE_AND_LINK_9341");
-  const input = { id: randomUUID(), modelId: "test", text: "总结当前网页", captureRequestId: material.requestId };
+  const input = { id: randomUUID(), modelId: grant("test"), text: "总结当前网页", captureRequestId: material.requestId };
   const sent = await ai("POST", `/ui/sessions/${sid}/messages`, input);
   expect(sent.statusCode, sent.body).toBe(200);
   await settle(input.id);
@@ -371,7 +372,11 @@ it("serves the shared chat UI real history through the connection boundary only"
     model_id: null,
     archived: 0,
   });
+  await aiConfigModule.aiUser(db, actor.id);
+  await db.updateTable("ai_users").set({ default_model: "retired-model" }).where("user_id", "=", actor.id).execute();
   const options = await ai("GET", "/ui/options");
+  expect(options.json().preferences.default_model).toBeNull();
+  expect(options.json().defaultModel).toBe(options.json().models[0].id);
   expect(options.json()).toMatchObject({
     enabled: true,
     memoryAvailable: false,
@@ -379,14 +384,14 @@ it("serves the shared chat UI real history through the connection boundary only"
     uploadLimits: expect.any(Object),
     preferences: expect.any(Object),
     models: [
-      expect.objectContaining({ id: "test", vision: false, inputRate: 1 }),
+      expect.objectContaining({ id: grant("test"), vision: false, inputRate: 1 }),
     ],
   });
   expect(options.body).not.toContain("synthetic-model-key");
   const jobId = randomUUID();
   const sent = await ai("POST", `/ui/sessions/${sid}/messages`, {
     id: jobId,
-    modelId: "test",
+    modelId: grant("test"),
     text: "只在对话中总结材料。",
     captureRequestId: null,
   });
@@ -445,7 +450,7 @@ it("serves the shared chat UI real history through the connection boundary only"
     (
       await ai("POST", `/ui/sessions/${sid}/messages`, {
         id: randomUUID(),
-        modelId: "test",
+        modelId: grant("test"),
         text: "Invalid extra scope",
         captureRequestId: null,
         references: [{ id: forbiddenId }],
@@ -503,7 +508,7 @@ it("keeps website continuation messages, plans, operations, calls and events out
   expect((await settle(browserJob)).status).toBe("completed");
   const websiteJob = randomUUID(), secret = "WEBSITE_ONLY_SECRET_7451";
   const website = await request("POST", `/ai/sessions/${sid}/messages`, {
-    id: websiteJob, modelId: "test", text: secret,
+    id: websiteJob, modelId: grant("test"), text: secret,
     scope: "all", references: [{ resourceId: forbiddenId, label: secret }],
   });
   expect(website.statusCode, website.body).toBe(200);
@@ -559,7 +564,7 @@ it.each(["submit", "cancel", "approval"] as const)("revalidates connection, toke
       if (changed === "profile") await tx.updateTable("browser_clipper_profiles").set({ revision: profile.revision + 1 }).where("id", "=", profile.id).execute();
     });
     const result = operation === "submit"
-      ? await ai("POST", `/ui/sessions/${sid}/messages`, { id: pendingId, modelId: "test", text: "Should not submit", captureRequestId: null })
+      ? await ai("POST", `/ui/sessions/${sid}/messages`, { id: pendingId, modelId: grant("test"), text: "Should not submit", captureRequestId: null })
       : await ai("POST", `/ui/jobs/${jobId}/${operation}`, operation === "approval" ? { approvalId, approved: true } : undefined);
     expect(result.statusCode, result.body).toBe(changed === "profile" ? 409 : 401);
     expect(spy).toHaveBeenCalled();
@@ -578,7 +583,7 @@ it("reconciles an older bound pending ID beyond both ordinary history and recent
   for (const [index, id] of ids.entries()) {
     const now = new Date(Date.now() + 1000 + index).toISOString();
     await db.insertInto("ai_jobs").values({ ...first, id, input: JSON.stringify({ ...JSON.parse(first.input), text: inputText }),
-      digest: captureHash({ id, modelId: "test", text: inputText, captureRequestId: null }), created_at: now, updated_at: now }).execute();
+      digest: captureHash({ id, modelId: grant("test"), text: inputText, captureRequestId: null }), created_at: now, updated_at: now }).execute();
   }
   await db.updateTable("browser_clipper_assistant_sessions").set({ job_ids: JSON.stringify({ version: 1, ids: [firstId, ...ids] }) }).where("session_id", "=", sid).execute();
   const memory = await createAIMemory({ driver: "sqlite", url: join(root, "memory.sqlite") });
@@ -711,7 +716,7 @@ it("revokes an in-flight browser task promptly while retaining the same conversa
     continued = await request("POST", `/ai/sessions/${sid}/messages`, {
       id: websiteId,
       text: "继续解释",
-      modelId: "test",
+      modelId: grant("test"),
       scope: "all",
     });
   expect(continued.statusCode, continued.body).toBe(200);

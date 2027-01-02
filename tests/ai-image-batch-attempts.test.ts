@@ -1,3 +1,4 @@
+import { seedHubRuntime, hubFixture, grant } from "./fixtures/hub-runtime.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import { createApp } from "../apps/server/src/app/create-app.js";
 import type { EditRegions } from "../apps/server/src/services/ai/image-edit-regions.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { databaseDriver } from "@db/transactions.js";
-import { aiConfig, aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import * as usageModule from "@core/modules/ai/usage.js";
 import * as sessionResourcesModule from "@core/modules/ai/session-resources.js";
@@ -73,7 +74,7 @@ async function session(actor = owner) {
       id,
       user_id: actor.id,
       title: "Isolated image attempt scope",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -101,7 +102,7 @@ async function job(
       id,
       user_id: actor.id,
       session_id: options.sessionId ?? sessionId,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: JSON.stringify({
         text: "Complete the original book",
@@ -186,7 +187,7 @@ beforeEach(async () => {
     admin: 0,
   };
   root = await mkdtemp(join(tmpdir(), "doca-image-batch-attempts-"));
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -1183,8 +1184,8 @@ async function runFailedBatch(
   } = {},
 ) {
   if (options.maxSteps) {
-    const { revision, ...config } = await aiConfig(db);
-    await saveAIConfig(db, { ...config, maxSteps: options.maxSteps }, revision);
+    const { revision, ...config } = await hubFixture(db);
+    await seedHubRuntime(db, { ...config, maxSteps: options.maxSteps }, revision);
   }
   const origin = "http://localhost:39327";
   let calls = 0,
@@ -1429,7 +1430,7 @@ async function runFailedBatch(
       headers,
       payload: {
         id,
-        modelId: "chat",
+        modelId: grant("chat"),
         scope: "all",
         text: "继续同一批次，诊断并修复最新失败候选",
         ...options.request,

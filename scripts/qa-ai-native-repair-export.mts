@@ -1,7 +1,7 @@
 // One authorized repair of a retained synthetic checkpoint, followed by native
 // PNG delivery. Never retries the earlier model job or any image generation.
 import assert from 'node:assert/strict';
-import {readFile,writeFile,mkdir,cp,stat,chmod} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,cp,stat} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {fileURLToPath as fromFileURL} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
@@ -10,9 +10,13 @@ import Database from 'better-sqlite3';
 import {chromium} from 'playwright-core';
 import {openDatabase} from '../packages/db/src/index.js';
 import {aiConfig} from '../packages/core/src/modules/ai/config.js';
+import {routeModels} from '../packages/core/src/modules/ai/hub.js';
 import {readAIDocument} from '../packages/core/src/workflows/ai-documents.js';
 
 assert.equal(process.env.DOCA_QA_ISOLATED,'1');
+const qaMaster = process.env.DOCA_QA_CREDENTIAL_MASTER_KEY;
+assert(qaMaster, 'Supply the retained synthetic QA Hub master key out of band');
+process.env.DOCA_CREDENTIAL_MASTER_KEY = qaMaster;
 const input=resolve('.local/issue-tracker-ai-native-retry-diagnostic-active-2026-10-23');
 const output=resolve(process.env.DOCA_QA_OUTPUT??'artifacts/verification/issue-tracker-ai-native-metadata-repair-export-2026-10-23');
 const inputResult=JSON.parse(await readFile(join(input,'results.json'),'utf8'));
@@ -28,15 +32,23 @@ for(const file of ['qa.db','memory.db']){
 }
 await cp(join(input,'storage'),join(output,'storage'),{recursive:true});
 await cp(join(input,'web'),join(output,'web'),{recursive:true});
-await cp(join(input,'.credential-master-key'),join(output,'.credential-master-key'));await chmod(join(output,'.credential-master-key'),0o600);
-process.env.DOCA_CREDENTIAL_MASTER_KEY=(await readFile(join(input,'.credential-master-key'),'utf8')).trim();
 process.env.DOCA_FILE_STORE_ID='local';
 process.env.DOCA_FILE_STORES_JSON=JSON.stringify({version:1,stores:{local:{provider:'local',root:join(output,'storage')}}});
 const db=await openDatabase({driver:'sqlite',path:join(output,'qa.db')});
-const config=await aiConfig(db);assert(!config.imageModel);assert(!config.models.some(m=>m.imageGeneration));
-const secrets=[...config.vendors.map(v=>v.apiKey),process.env.DOCA_CREDENTIAL_MASTER_KEY].filter((s):s is string=>!!s);
+const policy = await aiConfig(db);
+const config = await routeModels(db, policy, ['chat','vision','image_generation']);
+assert(!config.imageModel && !config.models.some(m => m.imageGeneration));
+assert(config.defaultModel && config.mediaModel, 'A Hub-only synthetic checkpoint with chat and vision grants is required');
+const secrets = [qaMaster];
+for (const id of [config.defaultModel, config.mediaModel]) {
+  const grant = await routeModels(db, policy, ['chat','vision'], id);
+  const model = grant.models.find(m => m.id === id);
+  assert(model, 'The QA grant is no longer active');
+  if (model.apiKey) secrets.push(model.apiKey);
+}
 const clean=(value:string)=>secrets.reduce((text,secret)=>text.replaceAll(secret,'[redacted]'),value).replace(/Bearer\s+\S+/gi,'Bearer [redacted]');
 const sourceJob=await db.selectFrom('ai_jobs').selectAll().where('id','=',inputResult.id).executeTakeFirstOrThrow();
+assert.equal(sourceJob.model_id, config.defaultModel, 'Never substitute a model for the retained job');
 const originalInput=JSON.parse(sourceJob.input),boardId=originalInput.currentResourceId;
 const actor={id:sourceJob.user_id,admin:1}as any;
 const before=await readAIDocument(db,{actor},boardId);
@@ -60,8 +72,8 @@ const app=await createApp(db,{origin,staticDirectory:join(output,'web'),storage:
   const body=JSON.parse(init.body);for(const message of body.messages??[])if(message.role==='assistant')for(const call of message.tool_calls??[])calls.set(call.id,{id:call.id,name:call.function?.name,arguments:call.function?.arguments});
   await writeFile(join(output,'model-tool-calls.json'),clean(JSON.stringify([...calls.values()],null,2)));
  }
- await writeFile(join(output,'provider-requests.json'),JSON.stringify(requests,null,2));
- try{const response=await fetch(url,init);record.status=response.status;record.requestId=response.headers.get('x-request-id')??response.headers.get('request-id');return response}catch(error){record.error=clean(String(error));throw error}finally{await writeFile(join(output,'provider-requests.json'),JSON.stringify(requests,null,2))}
+ await writeFile(join(output,'provider-requests.json'),clean(JSON.stringify(requests,null,2)));
+ try{const response=await fetch(url,init);record.status=response.status;record.requestId=response.headers.get('x-request-id')??response.headers.get('request-id');return response}catch(error){record.error=clean(String(error));throw error}finally{await writeFile(join(output,'provider-requests.json'),clean(JSON.stringify(requests,null,2)))}
 },imageFetch:async()=>{imageAttempts++;throw Error('Native repair/export prohibits image provider calls')}}});
 const modelEntry=fromFileURL(import.meta.resolve('@smartdoca/canvas/model'));
 const result:any={syntheticOnly:true,source:input,scope:'One new request only for missing native phone metadata restoration and previously unexecuted PNG delivery; no repeated negative/generation/continue',retained,boardId,sessionId:sourceJob.session_id,allExistingIds:beforeIds.length,expectedMetadata,web:{mode:'immutable production-build copy',indexSha256:await sha(join(output,'web/index.html')),buildCanvasVersion:'0.5.12'},hostCanvas:{installedVersion:JSON.parse(await readFile('node_modules/@smartdoca/canvas/package.json','utf8')).version,modelEntrySha256:await sha(modelEntry)},renderer:{sha256:await sha('apps/server/dist/canvas-render/sdk.js'),buildCanvasVersion:'0.5.12'},productSources:await Promise.all(['packages/core/src/modules/ai/capabilities.ts','apps/server/src/services/ai/runner.ts'].map(async file=>({file,sha256:await sha(file)}))),plannedRequests:1,automaticNewJobRetries:0};

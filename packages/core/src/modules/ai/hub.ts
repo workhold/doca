@@ -137,6 +137,19 @@ function validate(data: Entry, hasKey: boolean) {
 function hash(payload: string) {
   return createHash("sha256").update(payload).digest("hex");
 }
+
+// Keep the authenticated binding identical for connection and service reads and writes.
+export function hubCredentialBinding(
+  id: string,
+  origin: string,
+  path: string,
+  protocol: string,
+  credentialId: string,
+) {
+  const pluginId = `connection:${id}:${hash(JSON.stringify({ origin, path, protocol })).slice(0, 48)}`;
+  return { pluginId, credentialId, revision: 1 };
+}
+
 type Row = Schema["ai_hub_catalog"];
 function decoded(row: Row) {
   if (
@@ -353,8 +366,16 @@ export async function hubBindings(db: DB, slots: readonly HubSlot[]) {
   return bindings;
 }
 
-// A runtime-only overlay. aiConfig(), its save path and the admin vendor form
-// must never see decrypted Hub keys or serialize a Hub model into old settings.
+// Session IDs and background work must identify the exact grant. Search uses
+// a durable vector identity with its own independent admission checks.
+export function slotModelId(slot: HubSlot, binding?: HubBinding) {
+  if (!binding?.modelId) return null;
+  return slot === "embedding" || slot === "rerank"
+    ? binding.modelId
+    : "hub:" + binding.modelId + ":" + slot[0] + ":" + binding.revision;
+}
+
+// Resolve only active Hub grants. Never source a grant from application settings.
 export async function routeModels<T extends AIConfig>(
   db: DB,
   config: T,
@@ -362,8 +383,7 @@ export async function routeModels<T extends AIConfig>(
   onlyId?: string,
 ) {
   const bindings = await hubBindings(db, slots);
-  const models = [...config.models],
-    vendors = [...config.vendors];
+  const models: AIModel[] = [], vendors: AIConfig["vendors"] = [];
   const primaryChatId = bindings.chat?.modelId;
   function attach(model: AIModel, id: string) {
     models.push({ ...model, id, vendorId: id });
@@ -376,18 +396,13 @@ export async function routeModels<T extends AIConfig>(
       enabled: true,
     });
   }
-  const imageToolModels = { ...(config.imageToolModels ?? {}) };
+  const imageToolModels: NonNullable<AIConfig["imageToolModels"]> = {};
   for (const slot of slots) {
     const current = bindings[slot];
-    if (!current?.modelId) continue;
-    // Model IDs travel through sessions and jobs. Scope inference IDs to the
-    // exact grant so a revoke/rebind cannot revive an old request. Search has
-    // separate admission and a durable vector identity that must not rotate.
-    const scoped = slot !== "embedding" && slot !== "rerank";
+    const id = slotModelId(slot, current);
+    if (!current?.modelId || !id) continue;
     const catalogId = current.modelId;
-    const id = scoped
-      ? "hub:" + catalogId + ":" + slot[0] + ":" + current.revision
-      : catalogId;
+    const scoped = id !== catalogId;
     bindings[slot] = { ...current, modelId: id };
     if (onlyId && onlyId !== id) continue;
     const model = await hubModel(db, catalogId, slot, scoped && !onlyId);
@@ -399,8 +414,7 @@ export async function routeModels<T extends AIConfig>(
       attach(candidate, candidate.id);
   }
   // Image operation overrides are policy-owned model IDs rather than slot
-  // rows. Resolve them through the same Hub credential and capability checks,
-  // while retaining the legacy values when no Hub policy is present.
+  // rows. Resolve them through the same Hub credential and capability checks.
   const policy = slots.includes("image_generation")
     ? await (db as any)
         .selectFrom("ai_hub_policies")
@@ -436,9 +450,9 @@ export async function routeModels<T extends AIConfig>(
     models,
     vendors,
     bindings,
-    defaultModel: bindings.chat?.modelId ?? config.defaultModel,
-    mediaModel: bindings.vision?.modelId ?? config.mediaModel,
-    imageModel: bindings.image_generation?.modelId ?? config.imageModel,
+    defaultModel: bindings.chat?.modelId ?? "",
+    mediaModel: bindings.vision?.modelId ?? undefined,
+    imageModel: bindings.image_generation?.modelId ?? undefined,
     imageToolModels,
   };
 }

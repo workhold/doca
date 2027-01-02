@@ -116,7 +116,7 @@ DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
 ```
 
 1. Dans **Administrateur → IA → Doca AI Hub**, ajoutez une connexion, détectez son protocole et récupérez les identifiants de modèles. Testez chaque fonction et vérifiez destination, données et coûts avant l’affectation.
-2. `account_settings(ai)` reste un fallback en lecture seule. Après aperçu expurgé, l’import est explicite et réversible par reçu sans supprimer usage, audit, sessions ou index.
+2. **Rupture de compatibilité.** Sauvegardez vos clés API en lieu sûr avant la mise à niveau. Les affectations existantes dans AI Hub restent actives. Si vous utilisiez les anciens réglages IA, recréez les connexions dans AI Hub, testez les modèles, affectez-les et sélectionnez les services web. Doca n’importe et n’utilise plus les anciens réglages. La recherche se limite aux mots-clés tant qu’aucun modèle d’embedding n’est affecté. Les conversations, compétences, données d’utilisation, crédits, journaux d’audit et index vectoriels sont conservés.
 3. Un changement de fingerprint d’embedding nécessite une reconstruction staged confirmée. En état `ambiguous`, conservez les deux index et utilisez la recherche par mots-clés et l’historique Meilisearch.
 
 ## Vérification de la version du serveur

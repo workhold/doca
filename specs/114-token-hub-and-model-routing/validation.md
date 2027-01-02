@@ -499,3 +499,88 @@ grant assertions. See `check-first.log` and `ui-final.log`.
 These suites overlap. No real provider, physical phone, shared test site,
 deployment or release was exercised in this batch. The optional T004C
 Profile B comparison remains outside this run.
+
+## Hub-only release (AC-031–034)
+
+**Passed locally. Breaking change on `codex/114-hub-only-runtime`, based on `cb570f4f`.**
+The checks below cover the new Hub-only behavior. Older sections describe
+prior builds, including the retired import flow. This change has no new
+tables, DDL, database migration, settings rewrite or automatic model grant.
+
+### Contract and regression evidence
+
+- **AC-031 / T042.** Red tests first reproduced old providers and service
+  settings leaking into startup defaults. The new tests distinguish stale
+  member preferences from explicit invalid requests, check role and usage
+  enforcement, and cover the main chat, RAG summary, image operation,
+  file recognition, browser assistant, memory and knowledge-book paths.
+  A second reproduction showed that a queued scan could use a different
+  vision binding, even after switching away and back. Automatic processing
+  now skips stale grants and keeps the stored description. A user-requested
+  rescan can use the current grant.
+- **AC-032 / T042–T043.** Configuration reads and probes, preview, import and
+  rollback are gone. Tests check 404, old write tombstones (410), absence of
+  login notices and slot hints independent of old settings. Competing skill
+  saves return one success and one revision conflict. Original sibling data
+  and a prior rolled-back receipt survive both requests. A malformed settings
+  object is rejected by the administrator endpoints. It does not disable chat
+  or authorize invalid skills. The runner uses the dedicated skill catalog.
+- **AC-033 / T043.** A pre-existing vector selection, vector version or
+  persisted chunk fingerprint without a binding freezes vector writes.
+  Database keywords remain available with ACLs enforced. Tests include
+  missing selection and version markers, worker retries, explicit binding
+  confirmation, protected rebuild, cancellation, swap recovery and no
+  reranking via stale settings. The database-only checks use synthetic data.
+- **AC-034 / T044.** The same localized empty state guides administrators on
+  fresh and upgraded sites. The pending English and Chinese release notes
+  call out the breaking change, pre-upgrade key backup, manual connection
+  and slot setup, retention and recovery. API and deployment documentation
+  covers all eight locales. The browser harness provisions isolated Hub
+  connections rather than copying a site's settings or secrets.
+
+### Local matrix
+
+| Scope | SQLite 3.53.4 | PostgreSQL 17.12 | PostgreSQL 18.7 |
+| --- | --- | --- | --- |
+| Hub grants, skills, old HTTP endpoints, services, files and schema checks (12 files) | 122 passed | 121 passed, 1 SQLite-only skip | 121 passed, 1 SQLite-only skip |
+| Search, RAG and vector cutover with local Meilisearch 1.59.0 (13 files) | 94 passed | 94 passed | 94 passed |
+
+The first group uses `ai-hub`, `ai-hub-member-selection`, `ai-hub-policy-guards`,
+`ai-hub-unified`, `ai-hub-unification-schema`, `ai-hub-chat`, `ai-hub-hosts`,
+`schema-reconciliation-ai-hub`, `ai-attachments`, `files`,
+`ai-session-file-folders` and `knowledge-book-web-sources` under `tests/*.test.ts`.
+The SQLite-only installed-footprint case is guarded by `it.skipIf(pg)`.
+See `artifacts/verification/114-hub-only/` for `core-sqlite.log`, `pg-final.log`,
+`check-{17,18}.log` and `vector-proof-{sqlite,17,18}.log`.
+
+`node --import tsx scripts/qa-ai-assistant-v2-regression.mts` passed 49
+scenarios plus the parent test in Chrome 159 on a local Web build with
+isolated SQLite and simulated provider transports. The previous setup
+asserted the old adapter's forced Anthropic budget. The Hub single-attempt
+path leaves Automatic to the provider. The browser checks that neither
+forced enablement nor forced disablement is sent and Medium requests a
+4,096-token budget. It also covers approval retry, references, shortcuts,
+and compatible and DeepSeek selection. See `assistant.log` and `assistant/`.
+The local search browser smoke used the built host, isolated search service
+and synthetic embeddings. See `artifacts/verification/search-relevance-built/`.
+
+Mobile type checking, targeted TypeScript checking of the changed `.mts`
+harnesses and the supported `knowledge-book*.ts` scripts passed. The retired
+`knowledge-network-guide-overviews.ts` now asks for a Hub grant but depends
+on previously removed knowledge-directory modules and tables. It is outside
+those compiler targets and was not executed. No paid model, live site,
+physical mobile device, packaged upgrade, release or deployment was tested.
+The groups overlap. T004C remains a separate conditional comparison.
+
+### Final gates
+
+- `pnpm check` passed with Node 24. The main Vitest run passed 4,537 tests
+  and skipped 20 across 463 files. Type checking, browser extension, canvas
+  renderer and Web builds passed. DSH type checks and builds passed with
+  337 tests passed and 5 skipped. See `final-check.log`. The interim failing
+  runs were superseded by this full run after the skill and vision fixes.
+- `pnpm --filter @doca/mobile typecheck` and the separate QA script
+  compiler run passed. See `mobile-typecheck.log` and `qa-types-final.log`.
+- `pnpm sdd:check`, `pnpm docs:check`, `pnpm test:sdd` (13),
+  `pnpm test:docs` (6), `pnpm docs:build` (874 editions in eight languages)
+  and `git diff --cached --check` passed. See `final-docs.log`.

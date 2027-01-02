@@ -1,29 +1,25 @@
-// Explicit isolated acceptance against already-configured providers. The source
-// configuration database is opened read-only and is never passed to createApp.
+// Explicit isolated acceptance with dedicated QA model loaders only. Never open
+// a site database, copy site credentials or store a master key beside the QA DB.
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cp, mkdir, writeFile, stat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import Database from "better-sqlite3";
-import { Kysely, SqliteDialect } from "kysely";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
-import { openDatabase, type Schema } from "../packages/db/src/index.js";
+import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
-import { aiConfig, saveAIConfig } from "../packages/core/src/modules/ai/config.js";
+import { aiConfig } from "../packages/core/src/modules/ai/config.js";
+import { routeModels } from "../packages/core/src/modules/ai/hub.js";
+import { loadQAModel, qaHubModels } from "../tests/fixtures/qa-hub-models.js";
+import { seedHubRuntime } from "../tests/fixtures/hub-runtime.js";
 import { readAIDocument } from "../packages/core/src/workflows/ai-documents.js";
 import { provisionSurface } from "../packages/core/src/modules/documents/codecs/surfaces.js";
 import { rejectedExistingCanvasContainer } from "./qa-ai-negative-evidence.js";
 
 assert.equal(process.env.DOCA_QA_ISOLATED, "1");
-assert(process.env.DOCA_QA_CONFIG_DB, "Pass an explicit read-only source configuration DB");
-const source = new Kysely<Schema>({ dialect: new SqliteDialect({ database: new Database(resolve(process.env.DOCA_QA_CONFIG_DB), { readonly: true, fileMustExist: true }) }) });
-const configured = await aiConfig(source);
-await source.destroy();
-const sourcePath = resolve(process.env.DOCA_QA_CONFIG_DB);
-const sourceSha256 = createHash("sha256").update(await readFile(sourcePath)).digest("hex");
+assert(!process.env.DOCA_QA_CONFIG_DB, "Use dedicated QA model loaders, not a site configuration DB");
 const nativeOnly = process.env.DOCA_QA_NATIVE_ONLY === "1";
 const builtWeb = process.env.DOCA_QA_BUILT_WEB === "1";
 const nativeLifecycle = process.env.DOCA_QA_NATIVE_LIFECYCLE === "1";
@@ -39,8 +35,12 @@ if (fixture) assert.equal(fixture.version,1,"Use the current native scene format
 const fixtureSha256 = fixtureBytes ? createHash("sha256").update(fixtureBytes).digest("hex") : undefined;
 const imageScenario = process.env.DOCA_QA_IMAGE_SCENARIO ?? "photo";
 assert(["photo", "ui"].includes(imageScenario));
-const executor = configured.models.find(model => model.enabled && model.tools && !model.imageGeneration && !model.embedding && !model.vision);
-assert(executor && configured.mediaModel && (nativeOnly || configured.imageModel));
+const chat = await loadQAModel(process.env.DOCA_QA_MODEL_LOADER, "configuredTestModel");
+const vision = await loadQAModel(process.env.DOCA_QA_VISION_LOADER, "configuredTestVisionModel");
+const image = nativeOnly ? null : await loadQAModel(process.env.DOCA_QA_IMAGE_LOADER, "configuredTestImageModel");
+assert(chat.tools && vision.vision && (!image || image.imageGeneration));
+const models = [chat, vision, ...(image ? [image] : [])];
+if (nativeOnly) assert(models.every(m => !m.imageGeneration));
 const output = resolve(process.env.DOCA_QA_OUTPUT ?? `artifacts/verification/issue-tracker-2026-10-21/ai-real-${Date.now()}`);
 await mkdir(output, { recursive: true });
 const dbPath = join(output, "qa.db");
@@ -53,8 +53,7 @@ if (builtWeb) {
   await cp(resolve("apps/web/dist"), join(output, "web"), { recursive: true });
   assert.equal(createHash("sha256").update(await readFile(join(output,"web/index.html"))).digest("hex"), indexSha256);
 }
-process.env.DOCA_CREDENTIAL_MASTER_KEY = randomBytes(32).toString("hex");
-await writeFile(join(output, ".credential-master-key"), process.env.DOCA_CREDENTIAL_MASTER_KEY, { mode: 0o600 });
+process.env.DOCA_CREDENTIAL_MASTER_KEY = process.env.DOCA_QA_CREDENTIAL_MASTER_KEY || randomBytes(32).toString("hex");
 process.env.DOCA_FILE_STORE_ID = "local";
 process.env.DOCA_FILE_STORES_JSON = JSON.stringify({ version: 1, stores: { local: { provider: "local", root: storageRoot } } });
 process.env.DOCA_AI_IMAGE_MAX_ATTEMPTS_PER_PAGE = "1";
@@ -62,13 +61,21 @@ const { createApp } = await import("../apps/server/src/app/create-app.js");
 const { storageRuntime } = await import("../apps/server/src/adapters/storage.js");
 const db = await openDatabase({ driver: "sqlite", path: dbPath });
 const actor = { ...await createUser(db, { login: "actualissue", displayName: "Actual provider QA", password: "isolated-actual-issue-2026" }, { bootstrap: true }), admin: 1 };
-const { revision: _sourceRevision, ...configuration } = configured;
-const imageProfile = process.env.DOCA_QA_IMAGE_PROFILE;
-const imageModel = process.env.DOCA_QA_IMAGE_MODEL;
-await saveAIConfig(db, { ...configuration, defaultModel: executor.id, maxSteps: 30,
-  ...(nativeOnly ? { imageModel: undefined, models: configuration.models.filter(model => !model.imageGeneration) } : {}),
-  ...(imageProfile ? { models: configuration.models.map(model => model.id === configuration.imageModel ? { ...model, ...(imageModel ? { model: imageModel } : {}), imageProfile, imageSize: process.env.DOCA_QA_IMAGE_SIZE ?? "2048x2048" } : model) } : {}),
-}, 0);
+await seedHubRuntime(db, {
+  defaultModel: chat.id, mediaModel: vision.id, imageModel: image?.id, maxSteps: 30,
+  ...qaHubModels(models),
+});
+const configured = await routeModels(db, await aiConfig(db), ["chat", "vision", "image_generation"]);
+const executor = configured.models.find(m => m.id === configured.defaultModel);
+const routedImage = configured.models.find(m => m.id === configured.imageModel);
+assert(executor?.tools && configured.mediaModel && (nativeOnly ? !routedImage : routedImage?.imageGeneration));
+if (image) {
+  assert(routedImage?.imageProfile, "No supported image profile for this Hub model");
+  // Do not silently override a requested image profile, size or upstream model.
+  if (process.env.DOCA_QA_IMAGE_MODEL) assert.equal(routedImage.model, process.env.DOCA_QA_IMAGE_MODEL);
+  if (process.env.DOCA_QA_IMAGE_PROFILE) assert.equal(routedImage.imageProfile, process.env.DOCA_QA_IMAGE_PROFILE);
+  if (process.env.DOCA_QA_IMAGE_SIZE) assert.equal(routedImage.imageSize, process.env.DOCA_QA_IMAGE_SIZE);
+}
 const board = await createContent(db).create(actor, { kind: "document", format: "canvas", title: nativeOnly ? "真实原生UI与关系图验收（合成测试）" : "真实生图与画布验收（合成测试）" });
 if (fixture) {
   // Isolated fixture setup through the same current native codec initializer as
@@ -77,7 +84,7 @@ if (fixture) {
   await writeFile(join(output,"input-canvas.json"),fixtureBytes!);
 }
 const port = Number(process.env.DOCA_QA_PORT ?? 39488), origin = `http://127.0.0.1:${port}`;
-const secrets = configured.vendors.flatMap(vendor => vendor.apiKey ? [vendor.apiKey] : []);
+const secrets = [process.env.DOCA_CREDENTIAL_MASTER_KEY, ...models.flatMap(m => m.apiKey ? [m.apiKey] : [])];
 const redact = (value: string) => secrets.reduce((result, secret) => result.replaceAll(secret, "[redacted]"), value);
 const requests: any[] = [];
 let paidRequests = 0;
@@ -129,7 +136,7 @@ const tracedFetch = (kind: "chat" | "image"): typeof fetch => async (url, init) 
     record.error = redact(String(error));
     throw error;
   } finally {
-    await writeFile(join(output, "provider-requests.json"), JSON.stringify(requests, null, 2));
+    await writeFile(join(output, "provider-requests.json"), redact(JSON.stringify(requests, null, 2)));
   }
 };
 const app = await createApp(db, { origin, ...(builtWeb ? { staticDirectory: join(output,"web") } : {}), storage: storageRuntime(), ai: { memory: { driver: "sqlite", url: join(output, "memory.db") }, fetch: tracedFetch("chat"), imageFetch: nativeOnly ? async () => { blockedImageRequests++; throw Error("This native UI acceptance prohibits image-generation requests"); } : tracedFetch("image") } });
@@ -139,7 +146,7 @@ assert(address && typeof address !== "string");
 const web = builtWeb ? undefined : await createServer({ configFile: resolve("apps/web/vite.config.ts"), server: { hmr: false, watch: { ignored: ["**/*"] }, host: "127.0.0.1", port, strictPort: true, proxy: { "/api": { target: `http://127.0.0.1:${address.port}`, ws: true } } } });
 await web?.listen();
 const browser = await chromium.launch({ channel: "chrome", headless: true });
-const results: any = { sourceReadOnly: true, sourceSha256, isolated: true, scenario: nativeOnly ? "native" : imageScenario, nativeLifecycle, fixture:fixturePath?{path:fixturePath,sha256:fixtureSha256,sourceSeq:7,initialization:"new resource/new epoch through current provisionSurface and CanvasModel.initialize; original DB untouched"}:undefined, webMode: builtWeb ? "production-build-copy" : "development-server", indexSha256, canvasVersion: JSON.parse(await readFile("node_modules/@smartdoca/canvas/package.json","utf8")).version, explicitImageProfile: imageProfile, executor: executor.model, media: configured.models.find(model => model.id === configured.mediaModel)?.model, image: nativeOnly ? null : imageModel ?? configured.models.find(model => model.id === configured.imageModel)?.model, boardId: board.id, stages: [] };
+const results: any = { dedicatedQaLoaders: true, isolated: true, scenario: nativeOnly ? "native" : imageScenario, nativeLifecycle, fixture:fixturePath?{path:fixturePath,sha256:fixtureSha256,sourceSeq:7,initialization:"new resource/new epoch through current provisionSurface and CanvasModel.initialize; original DB untouched"}:undefined, webMode: builtWeb ? "production-build-copy" : "development-server", indexSha256, canvasVersion: JSON.parse(await readFile("node_modules/@smartdoca/canvas/package.json","utf8")).version, imageProfile: routedImage?.imageProfile, executor: executor.model, media: configured.models.find(model => model.id === configured.mediaModel)?.model, image: routedImage?.model ?? null, boardId: board.id, stages: [] };
 if (nativeLifecycle) assert.equal(results.canvasVersion,process.env.DOCA_QA_CANVAS_VERSION??"0.5.12");
 try {
   const context = await browser.newContext({ viewport: { width: 1500, height: 1000 } });
@@ -303,10 +310,8 @@ try {
   process.exitCode = 1;
   console.log(results.error);
 } finally {
-  results.retainedData = "Synthetic QA database, memory and asset store retained privately for reconciliation; source DB was read-only";
+  results.retainedData = "Synthetic QA database, memory and asset store retained privately for reconciliation; no site DB or master key retained";
   if(fixturePath) { results.fixtureUnchanged=createHash("sha256").update(await readFile(fixturePath)).digest("hex")===fixtureSha256; assert(results.fixtureUnchanged); }
-  results.sourceUnchanged = createHash("sha256").update(await readFile(sourcePath)).digest("hex")===sourceSha256;
-  assert(results.sourceUnchanged,"The read-only source configuration DB must be preserved");
   await writeFile(join(output, "results.json"), redact(JSON.stringify(results, null, 2)));
   await browser.close(); await web?.close(); await app.close(); await db.destroy();
   console.log(`RESULT ${output}`);

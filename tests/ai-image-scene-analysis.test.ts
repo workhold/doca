@@ -1,3 +1,4 @@
+import { seedHubRuntime, hubFixture, fixtureVision, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -6,9 +7,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import {
-  aiConfig,
   aiDefaults,
-  saveAIConfig,
   type AIModel,
 } from "@core/modules/ai/config.js";
 import { digest, type ToolContext } from "@core/workflows/ai-documents.js";
@@ -60,7 +59,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -91,7 +90,7 @@ beforeEach(async () => {
     },
     0,
   );
-  model = (await aiConfig(db)).models[0]!;
+  model = await fixtureVision(db);
   const now = new Date().toISOString(),
     jobId = randomUUID(),
     lease = randomUUID();
@@ -102,7 +101,7 @@ beforeEach(async () => {
       id: sessionId,
       user_id: actor.id,
       title: "Scene",
-      model_id: "vision",
+      model_id: grant("vision", "v"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -116,7 +115,7 @@ beforeEach(async () => {
       id: jobId,
       session_id: sessionId,
       user_id: actor.id,
-      model_id: "vision",
+      model_id: grant("vision", "v"),
       status: "running",
       input: "{}",
       digest: jobId,
@@ -496,21 +495,21 @@ async function replaceFormalOriginal(text: string) {
 }
 
 async function useCurrentArkStrictProfile() {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(db, { ...config,
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(db, { ...config,
     vendors: config.vendors.map(vendor => ({ ...vendor, provider: "doubao",
       baseUrl: "https://ark.cn-beijing.volces.com/api/plan/v3" })),
     models: config.models.map(entry => ({ ...entry, model: "doubao-seed-2.1-pro" })),
   }, revision);
-  model = (await aiConfig(db)).models[0]!;
+  model = await fixtureVision(db);
 }
 
 it("leaves room for compulsory reasoning before the complete scene plan without retrying or losing usage", async () => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(db, { ...config,
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(db, { ...config,
     models: config.models.map(entry => ({ ...entry, maxOutput: 32768 })),
   }, revision);
-  model = (await aiConfig(db)).models[0]!;
+  model = await fixtureVision(db);
   let requests = 0;
   const analysis = await analyze((async (_url, init) => {
     requests++;
@@ -655,7 +654,7 @@ it("uses actual original+same-book direct neighbors, strict facts and exact tran
   expect(result.binding).toMatchObject({
     actorId: actor.id,
     requirementsDigest: digest(batch.requirements),
-    modelId: "vision",
+    modelId: grant("vision", "v"),
     filename: "first.pdf",
     physicalPage: 2,
   });
@@ -1227,10 +1226,10 @@ it.each([
   },
 );
 
-it("rejects a non-vision model before reserving or sending a request", async () => {
-  const config = await aiConfig(db);
+it("rejects a revoked vision grant before reserving or sending a request", async () => {
+  const config = await hubFixture(db);
   const { revision, ...settings } = config;
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...settings,
@@ -1240,15 +1239,15 @@ it("rejects a non-vision model before reserving or sending a request", async () 
   );
   const fetcher = vi.fn();
   await expect(analyze(fetcher as unknown as typeof fetch)).rejects.toThrow(
-    "需要视觉模型",
+    "所选推理模型未启用或尚未配置",
   );
   expect(fetcher).not.toHaveBeenCalled();
   expect(await db.selectFrom("ai_calls").selectAll().execute()).toEqual([]);
 });
 
 it("rejects insufficient context instead of dropping original or adjacent images before reserving usage", async () => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(
     db,
     {
       ...config,

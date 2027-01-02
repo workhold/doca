@@ -1,7 +1,8 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createTableBlock, tableCellAt } from "@smartdoca/slate/headless";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import {
   createDocuments,
   restoreDocument,
@@ -67,7 +68,7 @@ async function selection(...parts: [string, number, number][]) {
   }
 }
 async function configure() {
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -196,7 +197,7 @@ it("meters a tool-free suggestion for the selected cell text without saving a do
   expect(await db.selectFrom("ai_calls").selectAll().execute()).toMatchObject([
     {
       user_id: owner.id,
-      model_id: "suggestion",
+      model_id: grant("suggestion"),
       state: "confirmed",
       job_id: null,
     },

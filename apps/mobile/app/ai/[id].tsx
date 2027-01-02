@@ -1108,7 +1108,7 @@ export function Conversation({ sessionId, heading, resourceId, folderContext, on
               onPress={() => { Keyboard.dismiss(); setPickingModel(true); }}
             >
               <View style={styles.modelPill}>
-                <Text style={styles.modelName} numberOfLines={1}>{currentModel?.name || t("chat.noModel")}</Text>
+                <Text style={styles.modelName} numberOfLines={1}>{currentModel?.name || t(options.data?.models.length ? "chat.selectModel" : "chat.noModel")}</Text>
                 <ChevronDown color={colors.secondary} size={14} />
               </View>
             </Pressable>
@@ -1191,7 +1191,7 @@ export function Conversation({ sessionId, heading, resourceId, folderContext, on
                   {model.id === modelId ? <Check size={18} color={colors.assistantInk} /> : null}
                 </Pressable>
               ))}
-              {!options.data?.models.length ? <Text style={styles.status}>{t("chat.noModel")}</Text> : null}
+              {!options.data?.models.length ? <Text style={styles.status}>{t("chat.noModelHelp")}</Text> : null}
             </ScrollView>
           </Dialog.ScrollArea>
           <Dialog.Actions>

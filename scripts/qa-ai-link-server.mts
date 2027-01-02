@@ -1,15 +1,15 @@
 // Isolated AI link-insertion QA server; never point a production client at it.
 if (process.env.DOCA_QA_ISOLATED !== "1")
   throw Error("Isolated AI QA only: set DOCA_QA_ISOLATED=1");
+import { seedHubRuntime } from "../tests/fixtures/hub-runtime.js";
 import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
 import { readAIDocument } from "../packages/core/src/workflows/ai-documents.js";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "../packages/core/src/modules/ai/config.js";
-import { createApp } from "../apps/server/src/bootstrap/app.js";
+import { createApp } from "../apps/server/src/app/create-app.js";
 import { completionResponse } from "../tests/ai-mock.js";
 import { resolve } from "node:path";
 import { mkdtemp, rm, cp } from "node:fs/promises";
@@ -42,26 +42,23 @@ const markdownDoc = await content.create(owner, {
   markdown: "# 笔记\n\n待补充链接。\n",
 });
 await readAIDocument(db, { actor: owner }, markdownDoc.id);
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,
     enabled: true,
     memoryEnabled: true,
     defaultModel: "mock",
-    limits: { standard: { day: 1000000, week: 5000000, month: 20000000 } },
+    vendors: [{ id: "mock", name: "Synthetic", provider: "compatible", baseUrl: "https://isolated.invalid/v1", apiKey: "not-a-real-key", enabled: true }],
     models: [
       {
         id: "mock",
         model: "isolated-mock",
         alias: "创作助手（模拟）",
-        baseUrl: "https://isolated.invalid/v1",
-        apiKey: "not-a-real-key",
+        vendorId: "mock",
         enabled: true,
-        levels: [],
         inputRate: 1,
         outputRate: 2,
-        cacheRate: 0.5,
         maxInput: 64000,
         maxOutput: 2000,
         tools: true,

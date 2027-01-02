@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "@web/shared/api.js";
 import { useI18n } from "@web/shared/i18n.js";
-import { Select } from "@web/shared/components/select.js";
 import { readErrorMessage } from "@web/shared/workspace-read.js";
 
 const path = "/admin/search/rag/rerank";
 type Settings = {
-  revision: number;
   modelId: string | null;
   models: { id: string; alias: string; vendor: string }[];
 };
@@ -14,44 +12,28 @@ type Settings = {
 export function SearchRerankSettings() {
   const { t } = useI18n();
   const [config, setConfig] = useState<Settings | null>(null);
-  const [modelId, setModelId] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
-  const model = config?.models.find((option) => option.id === modelId);
-  const changed = (config?.modelId ?? "") !== modelId;
-  const canSave = !busy && changed && (!modelId || (model && confirmed));
+  const model = config?.models.find((m) => m.id === config.modelId);
 
-  async function update(save: boolean, signal?: AbortSignal) {
-    if (save && (!config || !canSave)) return;
+  async function refresh(signal?: AbortSignal) {
     setBusy(true);
     setError("");
     try {
-      const value =
-        save && config
-          ? await api<Settings>(path, "PUT", {
-              revision: config.revision,
-              modelId: modelId || null,
-              confirmExternal: confirmed,
-            })
-          : await api<Settings>(path, "GET", undefined, signal);
+      const value = await api<Settings>(path, "GET", undefined, signal);
       if (signal?.aborted) return;
       setConfig(value);
-      setModelId(value.modelId ?? "");
     } catch (reason) {
       if (signal?.aborted) return;
       setConfig(null);
       setError(readErrorMessage(reason, t));
     } finally {
-      if (!signal?.aborted) {
-        setBusy(false);
-        setConfirmed(false);
-      }
+      if (!signal?.aborted) setBusy(false);
     }
   }
   useEffect(() => {
     const controller = new AbortController();
-    void update(false, controller.signal);
+    void refresh(controller.signal);
     return () => controller.abort();
   }, []);
   return (
@@ -73,78 +55,30 @@ export function SearchRerankSettings() {
           </span>
         )}
       </header>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void update(true);
-        }}
-      >
-        {config ? (
-          <>
-            <label>
-              {t("searchAdmin.rerankModel")}
-              <Select
-                aria-label={t("searchAdmin.rerankModel")}
-                disabled={busy}
-                value={modelId}
-                onChange={(event) => {
-                  setModelId(event.target.value);
-                  setConfirmed(false);
-                }}
-              >
-                <option value="">{t("services.disabled")}</option>
-                {config.modelId &&
-                  !config.models.some((m) => m.id === config.modelId) && (
-                    <option value={config.modelId} disabled>
-                      {t("rag.error.rerankInvalid")}
-                    </option>
-                  )}
-                {config.models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.vendor} · {m.alias}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            {!config.models.length && <p>{t("searchAdmin.rerankEmpty")}</p>}
-            {changed && model && (
-              <label className="search-setting-toggle">
-                <span>
-                  {t("searchAdmin.rerankConsent", {
-                    model: `${model.vendor} · ${model.alias}`,
-                  })}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={confirmed}
-                  disabled={busy}
-                  onChange={(event) => setConfirmed(event.target.checked)}
-                />
-              </label>
-            )}
-          </>
-        ) : busy ? (
-          <p role="status">{t("searchAdmin.loading")}</p>
+      {config ? (
+        model ? (
+          <p>
+            {model.vendor} · {model.alias}
+          </p>
         ) : (
-          <div className="search-sync-error" role="alert">
-            {error}
-          </div>
-        )}
-        <footer className="search-card-actions">
-          {config && (
-            <button className="primary" disabled={!canSave}>
-              {t("searchAdmin.rerankSave")}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void update(false)}
-          >
-            {t("searchAdmin.refresh")}
-          </button>
-        </footer>
-      </form>
+          <p>
+            {config.modelId
+              ? t("rag.error.rerankInvalid")
+              : t("searchAdmin.rerankEmpty")}
+          </p>
+        )
+      ) : busy ? (
+        <p role="status">{t("searchAdmin.loading")}</p>
+      ) : (
+        <div className="search-sync-error" role="alert">
+          {error}
+        </div>
+      )}
+      <footer className="search-card-actions">
+        <button type="button" disabled={busy} onClick={() => void refresh()}>
+          {t("searchAdmin.refresh")}
+        </button>
+      </footer>
     </section>
   );
 }

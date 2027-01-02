@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import type { ToolContext } from "@core/workflows/ai-documents.js";
 import { openTestDatabase } from "./database.js";
@@ -53,7 +54,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -108,7 +109,7 @@ beforeEach(async () => {
       id: sessionId,
       user_id: owner.id,
       title: "Candidate",
-      model_id: "chat",
+      model_id: grant("chat"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -177,7 +178,7 @@ async function newJob(session: string) {
       id,
       session_id: session,
       user_id: owner.id,
-      model_id: "chat",
+      model_id: grant("chat"),
       status: "running",
       input: "{}",
       digest: id,
@@ -364,7 +365,7 @@ it.each(["intact", "revoke", "bytes"] as const)("uses the actual SDK four-frame 
   expect(login.statusCode, login.body).toBe(200);
   const headers = { origin, host: "localhost:39321", cookie: String(login.headers["set-cookie"]).split(";")[0]! }, jobId = randomUUID();
   const sent = await app.inject({ method: "POST", url: `/api/v1/ai/sessions/${sessionId}/messages`, headers,
-    payload: { id: jobId, modelId: "chat", scope: "all", text: "仅恢复正式批次并查看候选及原生小框，不生图、不验收或推进。" } });
+    payload: { id: jobId, modelId: grant("chat"), scope: "all", text: "仅恢复正式批次并查看候选及原生小框，不生图、不验收或推进。" } });
   expect(sent.statusCode, sent.body).toBe(200);
   let job: any;
   const deadline = Date.now() + 15000;
@@ -492,7 +493,7 @@ it("reauthorizes candidate media and rejects wrong owners/sessions, revoked sour
       id: otherSession,
       user_id: owner.id,
       title: "Other",
-      model_id: "chat",
+      model_id: grant("chat"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -753,7 +754,7 @@ it.each([false, true])(
       headers,
       payload: {
         id: jobId,
-        modelId: "chat",
+        modelId: grant("chat"),
         scope: "all",
         text: "请诊断候选的完整身体范围，暂时只查看。",
       },

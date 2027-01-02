@@ -117,7 +117,7 @@ DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
 閘道可使用標準 `/v1` 或 `/api/v1`，也可使用明確批准的反向代理前綴。基礎路徑在 Hub 中另外填寫。原生 Linux 將變數寫入 `/etc/doca/doca.env`。Compose 請用覆蓋檔明確傳入，並執行 `docker compose config --quiet` 檢查；模型金鑰只在 Hub 中輸入，不要寫入範例檔。
 
 1. 開啟「管理中心 → AI 能力 → Doca AI Hub」。新增直連供應商或標準閘道，偵測協定、取得模型 ID，必要時批次新增模型，並在指派前逐項測試能力。確認接收方、傳送內容及可能費用。
-2. 舊 `account_settings(ai)` 僅作唯讀回退。Hub 先顯示脫敏預覽，管理員明確選擇後才匯入。匯入具冪等性，按批次復原不會刪除用量、稽核、工作階段或索引。
+2. **重大相容性變更。** 升級前請妥善備份 API 金鑰。已有的 AI Hub 綁定繼續生效。先前使用舊版 AI 設定的網站，升級後請在 AI Hub 重新新增連線、測試模型、綁定槽位並選擇連網服務。系統不再匯入或使用舊設定。向量化槽位未綁定時僅使用關鍵字檢索。歷史對話、技能、用量、點數、稽核記錄與向量索引均會保留。
 3. 更換 embedding fingerprint 需要明確確認分階段重建。若狀態為「切換結果待確認」（`ambiguous`），保留兩個索引並使用關鍵字搜尋，恢復原 Meilisearch 工作記錄，切勿手動重複切換。確認新語意結果和備份後，再確認「清理舊索引」。詳見[復原說明](ai-runtime-contract.md#embedding-replacement-and-recovery)。
 
 ## 伺服器版本檢查

@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import type { ToolContext } from "@core/workflows/ai-documents.js";
 import { openTestDatabase } from "./database.js";
@@ -69,7 +70,7 @@ async function session(actor = owner) {
       id,
       user_id: actor.id,
       title: "Readonly mask view fixture",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -89,7 +90,7 @@ async function job(actor = owner, targetSession = sessionId) {
       id,
       user_id: actor.id,
       session_id: targetSession,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: JSON.stringify({ attachments: sourceId ? [sourceId] : [] }),
       result: "",
@@ -154,7 +155,7 @@ beforeEach(async () => {
     )),
     admin: 0,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,

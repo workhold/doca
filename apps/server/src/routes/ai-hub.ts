@@ -125,7 +125,7 @@ export function registerAIHub(
         HubSlot,
         {
           revision: number;
-          source: "hub" | "chat" | "legacy";
+          source: "hub" | "chat" | "none";
           status: "unbound" | "configured" | "unavailable";
         }
       >
@@ -136,7 +136,7 @@ export function registerAIHub(
         slots[slot] =
           slot === "search_summary" && bindings.chat?.modelId
             ? { revision, source: "chat", status: slots.chat!.status }
-            : { revision, source: "legacy", status: "unbound" };
+            : { revision, source: "none", status: "unbound" };
         continue;
       }
       try {

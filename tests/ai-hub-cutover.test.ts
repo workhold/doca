@@ -335,3 +335,141 @@ it.each(engines)(
   },
   60000,
 );
+
+it.each(engines)(
+  "freezes vectors from retired settings, reads keywords and requires a verified rebuild on first Hub bind (%s)",
+  async (engine) => {
+    const fixture = await createHubCutover({ live: engine === "live" });
+    try {
+      const { db, actor, calls, swaps } = fixture;
+      await db
+        .deleteFrom("ai_hub_slots")
+        .where("slot", "=", "embedding")
+        .execute();
+      await db
+        .updateTable("search_settings")
+        .set({ embedding_model_id: "old-model", rag_enabled: 1 })
+        .execute();
+      const snapshot = () =>
+        db
+          .selectFrom("knowledge_chunks")
+          .select(["id", "vector_synced_at", "vector_fingerprint"])
+          .orderBy("id")
+          .execute();
+      const receipts = await snapshot();
+      const host = await fixture.restart();
+      await host.service.drain();
+      expect(await host.service.semanticStatus()).toEqual({
+        status: "disabled",
+      });
+      for (const mode of ["ai", "auto"] as const) {
+        expect(
+          await host.service.search(actor, { q: "Automobile", mode }),
+        ).toMatchObject({
+          mode: "keyword",
+          engine: "database",
+          items: [{ id: "car" }],
+        });
+      }
+      expect(
+        await host.service.rag.retrieve(actor, {
+          query: "Automobile",
+          mode: "ai",
+          limit: 8,
+          maxChunksPerSource: 3,
+          includeNeighbors: false,
+        }),
+      ).toMatchObject({ items: [{ sourceId: "car" }] });
+      const status = await host.server.inject({ url: "/api/v1/admin/search" });
+      expect(status.json().lastError).toBe("");
+      expect(
+        (
+          await host.server.inject({
+            method: "POST",
+            url: "/api/v1/admin/search/reindex",
+          })
+        ).statusCode,
+      ).toBe(409);
+      expect(await snapshot()).toEqual(receipts);
+      expect(swaps).toEqual([]);
+      expect(calls).toEqual([]);
+      const candidate = await fixture.add("new-model", 4);
+      expect((await host.bind(candidate, 0, false)).statusCode).toBe(409);
+      const result = await host.bind(candidate, 0);
+      expect(result.statusCode, result.body).toBe(202);
+      const row = await published(fixture, result.json().operationId);
+      expect(row.old_fingerprint).toBeNull();
+      expect(row.old_model_id).toBe("old-model");
+      expect(await host.service.semanticStatus()).toEqual({ status: "ready" });
+    } finally {
+      await fixture.close();
+    }
+  },
+  45000,
+);
+
+it.for([{ oldId: "old-model" }, { oldId: null }])(
+  "suspends a retry without a version and fences active writers before cutover (retired ID $oldId)",
+  { timeout: 45000 },
+  async ({ oldId }, { onTestFinished }) => {
+    const fixture = await createHubCutover();
+    onTestFinished(fixture.close);
+    const { db, actor, calls, swaps } = fixture;
+    await fixture.host.stop();
+    await db
+      .deleteFrom("ai_hub_slots")
+      .where("slot", "=", "embedding")
+      .execute();
+    await db
+      .updateTable("search_settings")
+      .set({ embedding_model_id: oldId, chunk_index_version: null })
+      .execute();
+    await enqueueProjection(db, "search-rebuild", "system", {});
+    const receipts = () =>
+      db
+        .selectFrom("knowledge_chunks")
+        .select(["id", "vector_fingerprint", "vector_synced_at"])
+        .orderBy("id")
+        .execute();
+    const before = await receipts();
+    expect(before[0]?.vector_fingerprint).toBeTruthy();
+    const host = await fixture.restart();
+    await host.service.drain();
+    expect(
+      await host.service.search(actor, { q: "Automobile", mode: "ai" }),
+    ).toMatchObject({
+      mode: "keyword",
+      engine: "database",
+      items: [{ id: "car" }],
+    });
+    const status = await host.server.inject({ url: "/api/v1/admin/search" });
+    expect(status.json()).toMatchObject({
+      lastError: "",
+      chunk_index_version: null,
+    });
+    expect(await receipts()).toEqual(before);
+    expect(swaps).toEqual([]);
+    expect(calls).toEqual([]);
+    const candidate = await fixture.add("new-model", 4);
+    const confirm = await host.bind(candidate, 0, false);
+    expect(confirm.statusCode).toBe(409);
+    expect(confirm.body).toContain("ai_hub_rebuild_required");
+    const lease = (until: string | null) =>
+      db
+        .updateTable("projection_jobs")
+        .set({ lease_until: until })
+        .where("id", "=", "search-rebuild:system")
+        .execute();
+    await lease(new Date(Date.now() + 60000).toISOString());
+    const blocked = await host.bind(candidate, 0);
+    expect(blocked.statusCode, blocked.body).toBe(409);
+    expect(blocked.body).toContain("ai_hub_rebuild_unavailable");
+    await lease(null);
+    const result = await host.bind(candidate, 0);
+    expect(result.statusCode, result.body).toBe(202);
+    expect(
+      (await published(fixture, result.json().operationId)).old_model_id,
+    ).toBe(oldId);
+    expect(await host.service.semanticStatus()).toEqual({ status: "ready" });
+  },
+);

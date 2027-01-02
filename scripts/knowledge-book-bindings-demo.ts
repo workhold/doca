@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { openDatabase } from "@db/index.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { localBookChat, seedLocalBookChat } from "./knowledge-book-local-hub.js";
 import { createContent } from "@core/workflows/resources.js";
 import { authorize } from "@core/modules/access/queries.js";
 import { createContentService } from "@core/modules/content/service.js";
@@ -25,8 +25,7 @@ import { createApp } from "../apps/server/src/app/create-app.js";
 const root = resolve(
     process.env.DOCA_BOOK_DEMO_DIR || ".cache/knowledge-book-bindings-demo",
   ),
-  origin = "http://127.0.0.1:39282",
-  modelId = "omlx_qwen36_4bit";
+  origin = "http://127.0.0.1:39282";
 await mkdir(root, { recursive: true, mode: 0o700 });
 process.env.DOCA_FILE_STORE_ID = "local";
 process.env.DOCA_FILE_STORES_JSON = JSON.stringify({
@@ -50,17 +49,7 @@ let reviewer = await db
   .where("login", "=", "network-review")
   .executeTakeFirst();
 if (!admin) {
-  const credential = JSON.parse(
-    await readFile(
-      resolve(
-        process.env.DOCA_BOOK_MODEL_CONFIG ||
-          "/tmp/doca-knowledge-books/omlx-test-private.json",
-      ),
-      "utf8",
-    ),
-  );
-  if (credential.baseUrl !== "http://127.0.0.1:8000/v1")
-    throw new Error("This demo requires the authorized local oMLX endpoint");
+  await seedLocalBookChat(db, "本地 Qwen3.6", 30);
   admin = {
     ...(await createUser(
       db,
@@ -87,51 +76,10 @@ if (!admin) {
     JSON.stringify({ login: "network-review", password }),
     { mode: 0o600 },
   );
-  await saveAIConfig(
-    db,
-    {
-      ...aiDefaults,
-      defaultModel: modelId,
-      memoryEnabled: false,
-      webSearch: {
-        provider: "searxng",
-        baseUrl: "http://127.0.0.1:8080",
-        apiKey: null,
-      },
-      maxSteps: 30,
-      vendors: [
-        {
-          id: "omlx_local",
-          name: "Local oMLX",
-          provider: "compatible",
-          baseUrl: credential.baseUrl,
-          apiKey: credential.apiKey,
-          enabled: true,
-        },
-      ],
-      models: [
-        {
-          id: modelId,
-          vendorId: "omlx_local",
-          model: "Qwen3.6-35B-A3B-4bit",
-          alias: "本地 Qwen3.6",
-          apiMode: "chat",
-          apiKey: null,
-          baseUrl: credential.baseUrl,
-          enabled: true,
-          maxInput: 65000,
-          maxOutput: 16000,
-          tools: true,
-          inputRate: 0,
-          outputRate: 0,
-        },
-      ],
-    },
-    0,
-  );
 }
 if (!reviewer) throw new Error("Missing isolated reviewer account");
 const actor: Actor = reviewer;
+const modelId = await localBookChat(db, actor.id);
 const docs = new Map<string, { id: string; title: string }>();
 const savedState = initialized
   ? (JSON.parse(await readFile(resolve(root, "state.json"), "utf8")) as {

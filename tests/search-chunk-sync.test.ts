@@ -1,7 +1,8 @@
+import { registerUnifiedAIHub } from "@server/routes/ai-hub-unified.js";
 import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
-import { it, expect, vi } from "vitest";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { it, expect, vi, onTestFinished } from "vitest";
+import { searchHubModel } from "./fixtures/search-hub.js";
 import { enqueueProjection } from "@core/modules/automation/jobs.js";
 import { registerSearch } from "@server/routes/search.js";
 import { registerRag } from "@server/routes/rag.js";
@@ -17,18 +18,6 @@ import {
 const live = process.env.TEST_DOCA_CHUNK_MEILI;
 const path = "/api/v1/admin/search";
 const actor = { id: "u", display_name: "U", admin: 1 };
-const settings = {
-  id: "local-model",
-  alias: "Local",
-  vendorId: "local",
-  model: "test-embedding",
-  enabled: true,
-  tools: false,
-  maxInput: 8000,
-  maxOutput: 32,
-  embedding: true,
-  embeddingDimensions: 3,
-};
 const engines = live ? ["fixture", "live"] : ["fixture"];
 
 it.each(engines)(
@@ -49,7 +38,7 @@ it.each(engines)(
     const client: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const body = init?.body ? JSON.parse(String(init.body)) : null;
-      if (url.origin === "http://localhost:11434") {
+      if (url.origin === "http://127.0.0.1:11434") {
         expect(url.pathname).toBe("/v1/embeddings");
         requests.push(body.input);
         return Response.json({
@@ -92,25 +81,18 @@ it.each(engines)(
         .insertInto("resources")
         .values(resource("car", "Automobile"))
         .execute();
-      await saveAIConfig(
+      vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "http://127.0.0.1:11434");
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      const model = await searchHubModel(
         db,
-        {
-          ...aiDefaults,
-          display: "real",
-          vendors: [
-            {
-              id: "local",
-              name: "Local",
-              provider: "ollama",
-              baseUrl: "http://localhost:11434/v1",
-              apiKey: "",
-              enabled: true,
-            },
-          ],
-          models: [settings],
-        },
-        0,
+        actor.id,
+        "embedding",
+        "test-embedding",
+        { bind: false },
       );
+      registerUnifiedAIHub(server, db, () => actor, client);
       await db.schema.dropTable("search_embedding_task").execute();
       await db.schema.dropTable("search_embedding_models").execute();
       const service = await registerSearch(server, db, () => actor, {
@@ -161,14 +143,11 @@ it.each(engines)(
       expect(requests).toHaveLength(0);
       const enabled = await server.inject({
         method: "PUT",
-        url: path + "/embeddings",
-        payload: {
-          modelId: settings.id,
-          generation: before.generation,
-          aiRevision: 1,
-        },
+        url: "/api/v1/admin/ai/hub/unified/slots/embedding",
+        payload: { modelId: model.id, revision: 0, confirmExternal: true },
       });
       expect(enabled.statusCode, enabled.body).toBe(200);
+      await service.drain();
       expect(await wait()).toMatchObject({
         lastError: "",
         chunk_index_version: expect.stringMatching(/^v3-[0-9a-f]{29}$/),

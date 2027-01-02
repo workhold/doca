@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { searchHubModel } from "./fixtures/search-hub.js";
 import {
   beginCall,
   publicModelSnapshot,
@@ -15,6 +15,7 @@ import { rerankPassages } from "@server/services/ai/rerank.js";
 import { createApp } from "@server/app/create-app.js";
 
 let db: DB;
+let chatId: string;
 let owner: Actor;
 const testPassword = "pw-for-testing";
 const attribution: AssistantAttributionBase = {
@@ -35,36 +36,12 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
-    db,
-    {
-      ...aiDefaults,
-      defaultModel: "test",
-      vendors: [
-        {
-          id: "vendor",
-          name: "Vendor",
-          provider: "compatible",
-          baseUrl: "https://model.example.test/v1",
-          apiKey: "should-never-leak",
-          enabled: true,
-        },
-      ],
-      models: [
-        {
-          id: "test",
-          vendorId: "vendor",
-          model: "model",
-          alias: "Test",
-          enabled: true,
-          maxInput: 10000,
-          maxOutput: 1000,
-          tools: true,
-        },
-      ],
-    },
-    0,
-  );
+  chatId = (
+    await searchHubModel(db, owner.id, "chat", "model", {
+      credential: "fake",
+      alias: "Test",
+    })
+  ).runtimeId;
 });
 
 afterEach(async () => {
@@ -75,7 +52,7 @@ it("stores external attribution per provider attempt while preserving old usage 
   const first = await beginCall(
     db,
     owner.id,
-    "test",
+    chatId,
     null,
     10,
     10,
@@ -86,7 +63,7 @@ it("stores external attribution per provider attempt while preserving old usage 
   const second = await beginCall(
     db,
     owner.id,
-    "test",
+    chatId,
     null,
     10,
     10,
@@ -114,7 +91,7 @@ it("keeps attribution out of public usage responses and integration facts", asyn
   const call = await beginCall(
     db,
     owner.id,
-    "test",
+    chatId,
     null,
     10,
     10,
@@ -147,7 +124,7 @@ it("does not add attribution to the ai.call policy facts", async () => {
   const call = await beginCall(
     db,
     owner.id,
-    "test",
+    chatId,
     null,
     10,
     10,
@@ -162,7 +139,7 @@ it("does not add attribution to the ai.call policy facts", async () => {
 
 it("rejects malformed attribution before reserving a call", async () => {
   await expect(
-    beginCall(db, owner.id, "test", null, 10, 10, undefined, undefined, {
+    beginCall(db, owner.id, chatId, null, 10, 10, undefined, undefined, {
       ...attribution,
       slot: "unknown",
     } as never),
@@ -211,35 +188,9 @@ it("passes external attribution to indirect embedding and rerank attempts", asyn
     runtimeAttribution,
   );
 
-  const ranker = {
-    id: "ranker",
-    model: "ranker-model",
-    alias: "Ranker",
-    enabled: true,
-    vendorId: "vendor",
-    tools: false,
-    rerank: true,
-    maxInput: 10000,
-    maxOutput: 1000,
-  };
-  await saveAIConfig(
-    db,
-    {
-      ...aiDefaults,
-      vendors: [
-        {
-          id: "vendor",
-          name: "Vendor",
-          provider: "compatible",
-          baseUrl: "https://model.example.test/v1",
-          apiKey: "test-key",
-          enabled: true,
-        },
-      ],
-      models: [ranker],
-    },
-    1,
-  );
+  const ranker = await searchHubModel(db, owner.id, "rerank", "ranker-model", {
+    credential: "fake",
+  });
   await db
     .updateTable("search_settings")
     .set({ enabled: 1, rag_enabled: 1, rerank_model_id: ranker.id })
@@ -317,7 +268,7 @@ it("keeps assistant attribution out of the public admin usage HTTP response", as
     const call = await beginCall(
       db,
       owner.id,
-      "test",
+      chatId,
       null,
       10,
       10,
@@ -354,7 +305,7 @@ it("keeps malformed historical model snapshots from breaking admin usage", async
       payload: { login: "owner", password: testPassword },
     });
     const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
-    const call = await beginCall(db, owner.id, "test", null, 10, 10);
+    const call = await beginCall(db, owner.id, chatId, null, 10, 10);
     await db
       .updateTable("ai_calls")
       .set({ model_snapshot: "not-json" })

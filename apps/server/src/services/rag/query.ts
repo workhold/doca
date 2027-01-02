@@ -4,7 +4,7 @@ import {
   maxAnswerChars,
   parseAnswerClaims,
 } from "./answer-format.js";
-import { aiUser, availableInferenceModels } from "@core/modules/ai/config.js";
+import { availableInferenceModels } from "@core/modules/ai/config.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { fail } from "@core/shared/errors.js";
 import type { DB } from "@db/index.js";
@@ -17,6 +17,13 @@ import {
   type RagQuestion,
   type RagService,
 } from "./contract.js";
+
+export async function summaryModelId(db: DB, userId: string) {
+  const { config, models } = await availableInferenceModels(db, userId);
+  const target =
+    config.bindings.search_summary?.modelId ?? config.bindings.chat?.modelId;
+  return models.find((model) => model.id === target)?.id;
+}
 
 // Keep untrusted deltas private until the model finishes and every cited
 // passage is checked. Only the host formats labels and supplies navigation.
@@ -31,14 +38,7 @@ export async function* answerQuestion(
 ): AsyncGenerator<AnswerEvent> {
   await requireQueryAccess(db, actor);
   signal.throwIfAborted();
-  const { models, config } = await availableInferenceModels(db, actor.id);
-  const preferred = (await aiUser(db, actor.id)).default_model;
-  const modelId =
-    config.bindings.search_summary?.modelId ??
-    config.bindings.chat?.modelId ??
-    [preferred, config.defaultModel, models[0]?.id].find((id) =>
-      models.some((model) => model.id === id),
-    );
+  const modelId = await summaryModelId(db, actor.id);
   if (!modelId) fail(403, "model_not_enabled", { code: "model_not_enabled" });
   yield { type: "progress", stage: "retrieving" };
   const { documentIds, fileIds, query, mode } = question;

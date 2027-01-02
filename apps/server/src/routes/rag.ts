@@ -1,17 +1,13 @@
-import { routeModels, hubBindings } from "@core/modules/ai/hub.js";
+import { routeModels } from "@core/modules/ai/hub.js";
 import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { transact, type DB } from "@db/index.js";
-import { databaseDriver } from "@db/transactions.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { securityAudit } from "@core/modules/identity/accounts.js";
-import {
-  aiConfig,
-  availableInferenceModels,
-  rerankModel,
-} from "@core/modules/ai/config.js";
+import { aiConfig, rerankModel } from "@core/modules/ai/config.js";
 import { AppError, fail, systemErrorReason } from "@core/shared/errors.js";
+import { summaryModelId } from "../services/rag/query.js";
 import { requireQueryAccess, withRagAccess } from "../services/rag/access.js";
 import {
   ragInput,
@@ -22,24 +18,12 @@ import {
 
 const settings = "/api/v1/admin/search/rag";
 const toggle = z.object({ enabled: z.boolean() }).strict();
-const rerank = z
-  .object({
-    modelId: z.string().min(1).max(160).nullable(),
-    revision: z.number().int().nonnegative(),
-    confirmExternal: z.boolean(),
-  })
-  .strict();
 type Authenticate = (req: FastifyRequest) => Actor;
 
 async function rankSettings(db: DB) {
   const config = await routeModels(db, await aiConfig(db), ["rerank"]);
-  const { rerank_model_id } = await db
-    .selectFrom("search_settings")
-    .select("rerank_model_id")
-    .where("id", "=", "system")
-    .executeTakeFirstOrThrow();
   return {
-    modelId: config.bindings.rerank?.modelId ?? rerank_model_id,
+    modelId: config.bindings.rerank?.modelId ?? null,
     revision: config.revision,
     models: config.models
       .filter((m) => rerankModel(config, m.id))
@@ -94,41 +78,8 @@ export function registerRag(
     return rankSettings(db);
   });
   api.put(settings + "/rerank", async (req) => {
-    const actor = admin(req);
-    const parsed = rerank.safeParse(req.body);
-    if (!parsed.success)
-      fail(400, "重排模型无效", { code: "rag_rerank_invalid" });
-    const { modelId, revision, confirmExternal } = parsed.data;
-    if (modelId !== null && !confirmExternal)
-      fail(400, "请确认重排模型将接收检索片段", {
-        code: "rag_rerank_confirmation",
-      });
-    return transact(db, async (tx) => {
-      const read = tx
-        .selectFrom("search_settings")
-        .select("rerank_model_id")
-        .where("id", "=", "system");
-      const previous = await (
-        databaseDriver(tx) === "postgres" ? read.forUpdate() : read
-      ).executeTakeFirstOrThrow();
-      if ((await hubBindings(tx, ["rerank"])).rerank?.modelId) fail(409, "ai_hub_slot_bound");
-      const config = await aiConfig(tx);
-      if (config.revision !== revision)
-        fail(409, "模型配置已改变", { code: "rag_rerank_stale" });
-      if (modelId !== null && !rerankModel(config, modelId))
-        fail(400, "重排模型不可用", { code: "rag_rerank_invalid" });
-      if (previous.rerank_model_id !== modelId) {
-        await tx
-          .updateTable("search_settings")
-          .set({ rerank_model_id: modelId })
-          .where("id", "=", "system")
-          .execute();
-        await securityAudit(tx, actor.id, null, "search.rerank_updated", {
-          modelId,
-        });
-      }
-      return rankSettings(tx);
-    });
+    admin(req);
+    fail(410, "ai_hub_required");
   });
 
   api.post("/api/v1/rag/retrieve", async (req, reply) => {
@@ -162,8 +113,7 @@ export function registerRag(
     reply.header("Cache-Control", "no-store");
     try {
       await requireQueryAccess(db, actor);
-      const { models } = await availableInferenceModels(db, actor.id);
-      return { enabled: models.length > 0 };
+      return { enabled: !!(await summaryModelId(db, actor.id)) };
     } catch (error) {
       if (error instanceof AppError && error.status === 403)
         return { enabled: false };

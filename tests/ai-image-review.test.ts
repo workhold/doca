@@ -1,3 +1,4 @@
+import { seedHubRuntime, hubFixture, fixtureVision, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -7,9 +8,7 @@ import sharp from "sharp";
 import { openTestDatabase } from "./database.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import {
-  aiConfig,
   aiDefaults,
-  saveAIConfig,
   type AIModel,
 } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
@@ -50,7 +49,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -81,7 +80,7 @@ beforeEach(async () => {
     },
     0,
   );
-  model = (await aiConfig(db)).models[0]!;
+  model = await fixtureVision(db);
   const now = new Date().toISOString(),
     session = randomUUID(),
     job = randomUUID(),
@@ -92,7 +91,7 @@ beforeEach(async () => {
       id: session,
       user_id: owner.id,
       title: "Review",
-      model_id: "review",
+      model_id: grant("review", "v"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -106,7 +105,7 @@ beforeEach(async () => {
       id: job,
       session_id: session,
       user_id: owner.id,
-      model_id: "review",
+      model_id: grant("review", "v"),
       status: "running",
       input: "{}",
       digest: job,
@@ -521,11 +520,11 @@ const userRequests = [
 const criteria = ["背景逐像素保留", "Zeze保持已确认的角色对应"];
 
 it("uses the configured reasoning budget for a complete independent semantic verdict and records its actual usage", async () => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(db, { ...config,
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(db, { ...config,
     models: config.models.map(entry => ({ ...entry, maxOutput: 32768 })),
   }, revision);
-  model = (await aiConfig(db)).models[0]!;
+  model = await fixtureVision(db);
   const candidate = await savedCandidate({ identities: 1 });
   let calls = 0;
   const result = await reviewImageDelivery(db, ctx,

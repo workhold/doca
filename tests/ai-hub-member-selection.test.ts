@@ -10,6 +10,8 @@ import { createUser } from "@core/modules/identity/passwords.js";
 import { fail } from "@core/shared/errors.js";
 import { pluginServices } from "@core/shared/plugin-services.js";
 import { createApp } from "@server/app/create-app.js";
+import * as recognition from "@server/services/ai/file-recognition.js";
+import { pendingRecognitionModelId } from "@server/services/ai/file-recognition-model.js";
 import type { DB } from "@db/index.js";
 import { openTestDatabase } from "./database.js";
 import { mockAI } from "./ai-mock.js";
@@ -470,3 +472,350 @@ it("admits a mixed-capability primary model through the chat grant only", async 
   const call = await beginCall(db, userId, selected, null, 16, 32);
   await settleCall(db, call.id, { input: 4, output: 2 });
 });
+
+it("suggests only the Hub default for a stale preference without silently redirecting explicit requests", async () => {
+  await request(member, "ai/options");
+  await db
+    .updateTable("ai_users")
+    .set({ default_model: "retired-chat" })
+    .where("user_id", "=", userId)
+    .execute();
+  const options = async () => (await request(member, "ai/options")).json();
+  expect((await options()).preferences.default_model).toBeNull();
+  const main = await add("primary");
+  await bind("chat", main);
+  const current = await options();
+  expect(current.preferences.default_model).toBeNull();
+  expect(current.defaultModel).toBe(current.models[0].id);
+  expect(current.models).toHaveLength(1);
+  expect(
+    (await request(member, "ai/sessions", "POST", { modelId: "retired-chat" }))
+      .statusCode,
+  ).toBe(403);
+  expect(
+    (
+      await db
+        .selectFrom("ai_users")
+        .select("default_model")
+        .where("user_id", "=", userId)
+        .executeTakeFirstOrThrow()
+    ).default_model,
+  ).toBe("retired-chat");
+  expect(calls).toHaveLength(0);
+});
+
+it("loads official and custom skills independently of abandoned model and web settings", async () => {
+  const skill = {
+    id: "manual_hub_only",
+    name: "Hub fixture",
+    description: "HUB_ONLY_SKILL",
+    content: "Use clean execution.",
+    formats: ["markdown"],
+    enabled: true,
+  };
+  const saved = JSON.stringify({
+    models: "invalid",
+    defaultModel: "retired-chat",
+    webSearch: { provider: "brave", apiKey: "retired-web-key" },
+    officialSkills: [
+      skill,
+      {
+        ...skill,
+        id: "disabled_skill",
+        description: "DISABLED_HUB_SKILL",
+        enabled: false,
+      },
+    ],
+  });
+  await db
+    .insertInto("account_settings")
+    .values({ id: "ai", revision: 4, config: saved })
+    .execute();
+  const main = await add("primary");
+  await write("models/" + main, { revision: 1, contextLimit: 131072 }, "PATCH");
+  await bind("chat", main);
+  const options = (await request(member, "ai/options")).json();
+  expect(options.webSearchAvailable).toBe(false);
+  const listed = (await request(member, "ai/skills")).json().official;
+  expect(listed).toContainEqual(skill);
+  const modelId = options.defaultModel;
+  const session = (
+    await request(member, "ai/sessions", "POST", { modelId })
+  ).json().id;
+  const jobId = randomUUID();
+  const submit = await request(
+    member,
+    "ai/sessions/" + session + "/messages",
+    "POST",
+    {
+      id: jobId,
+      text: "Hello",
+      scope: "all",
+      modelId,
+      webSearch: true,
+      skillIds: [skill.id],
+    },
+  );
+  expect(submit.statusCode, submit.body).toBe(200);
+  await vi.waitFor(
+    async () => {
+      const job = await db
+        .selectFrom("ai_jobs")
+        .select(["status", "error"])
+        .where("id", "=", jobId)
+        .executeTakeFirstOrThrow();
+      expect(job.status, job.error).toBe("completed");
+    },
+    { timeout: 6000 },
+  );
+  expect(JSON.stringify(calls)).toContain("HUB_ONLY_SKILL");
+  expect(JSON.stringify(calls)).not.toMatch(
+    /DISABLED_HUB_SKILL|retired-web-key|retired-chat/,
+  );
+  for (const call of calls) {
+    expect(call.tools).not.toContainEqual(
+      expect.objectContaining({
+        function: expect.objectContaining({ name: "web_search" }),
+      }),
+    );
+  }
+  expect(
+    await db
+      .selectFrom("account_settings")
+      .selectAll()
+      .where("id", "=", "ai")
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ id: "ai", revision: 4, config: saved });
+});
+
+it.each(["not-json", '{"officialSkills": 7}'])(
+  "isolates malformed official settings from Hub chat without enabling unverified skills (%s)",
+  async (config) => {
+    await db
+      .insertInto("account_settings")
+      .values({ id: "ai", revision: 8, config })
+      .execute();
+    const main = await add("primary");
+    await write(
+      "models/" + main,
+      { revision: 1, contextLimit: 131072 },
+      "PATCH",
+    );
+    await bind("chat", main);
+    const listed = await request(member, "ai/skills");
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().official).toEqual([]);
+    const modelId = (await request(member, "ai/options")).json().defaultModel;
+    const session = (
+      await request(member, "ai/sessions", "POST", { modelId })
+    ).json().id;
+    const id = randomUUID();
+    const submit = await request(
+      member,
+      "ai/sessions/" + session + "/messages",
+      "POST",
+      {
+        id,
+        text: "Hello",
+        modelId,
+        scope: "all",
+      },
+    );
+    expect(submit.statusCode, submit.body).toBe(200);
+    await vi.waitFor(
+      async () => {
+        const job = await db
+          .selectFrom("ai_jobs")
+          .select(["status", "error"])
+          .where("id", "=", id)
+          .executeTakeFirstOrThrow();
+        expect(job.status, job.error).toBe("completed");
+      },
+      { timeout: 6000 },
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    expect(
+      await db
+        .selectFrom("account_settings")
+        .selectAll()
+        .where("id", "=", "ai")
+        .executeTakeFirstOrThrow(),
+    ).toEqual({
+      id: "ai",
+      revision: 8,
+      config,
+    });
+  },
+);
+
+it("mirrors only the Hub vision grant in file recognition without rewriting old settings on read", async () => {
+  const path = "admin/files/recognition";
+  const saved = JSON.stringify({ enabled: true, modelId: "retired-vision" });
+  await db
+    .insertInto("file_recognition_settings")
+    .values({ id: "default", config: saved, revision: 8 })
+    .execute();
+  const before = (await request(admin, path)).json();
+  expect(before.models).toEqual([]);
+  expect(before.config.modelId).toBeNull();
+  expect(await pendingRecognitionModelId(db)).toBeNull();
+  expect(
+    (await request(admin, path, "PUT", { revision: 8, config: before.config }))
+      .statusCode,
+  ).toBe(400);
+  const vision = await add("vision", false, ["vision"]);
+  await bind("vision", vision);
+  const bound = (await request(admin, path)).json();
+  expect(bound.models).toHaveLength(1);
+  expect(await pendingRecognitionModelId(db)).toBe(bound.config.modelId);
+  expect(bound.models[0].id).toMatch(/^hub:/);
+  expect(bound.config.modelId).toBe(bound.models[0].id);
+  expect(
+    (
+      await request(admin, path, "PUT", {
+        revision: 8,
+        config: { ...bound.config, modelId: "retired-vision" },
+      })
+    ).statusCode,
+  ).toBe(400);
+  expect(
+    (
+      await db
+        .selectFrom("file_recognition_settings")
+        .select("config")
+        .where("id", "=", "default")
+        .executeTakeFirstOrThrow()
+    ).config,
+  ).toBe(saved);
+  expect(
+    (await request(admin, path, "PUT", { revision: 8, config: bound.config }))
+      .statusCode,
+  ).toBe(200);
+});
+
+it("skips old and revoked pending recognition grants and rebinds only on explicit rescan", async () => {
+  const first = await add("vision-a", false, ["vision"]);
+  const second = await add("vision-b", false, ["vision"]);
+  await bind("vision", first);
+  const savedGrant = async () =>
+    (await request(admin, "admin/files/recognition")).json().config.modelId;
+  const original = await savedGrant();
+  await write(
+    "slots/vision",
+    { modelId: second, revision: 1, confirmExternal: true },
+    "PUT",
+  );
+  const revoked = await savedGrant();
+  await write(
+    "slots/vision",
+    { modelId: first, revision: 2, confirmExternal: true },
+    "PUT",
+  );
+  const active = await savedGrant();
+  expect(active).not.toBe(original);
+  await db
+    .insertInto("file_recognition_settings")
+    .values({
+      id: "default",
+      revision: 1,
+      config: JSON.stringify({ enabled: true, modelId: active }),
+    })
+    .execute();
+  const profile = await db
+    .selectFrom("storage_profiles")
+    .select("id")
+    .executeTakeFirstOrThrow();
+  const now = new Date().toISOString();
+  const scan = vi.spyOn(recognition, "recognizeStoredFile").mockResolvedValue({
+    status: "ready",
+    text: "Rescanned",
+    warning: "",
+    strategy: "native-text",
+    visualText: "",
+    totalImages: 0,
+    nextImageOffset: null,
+    imageCount: 0,
+  });
+  try {
+    const entries = [original, revoked, "legacy-model", null].map((model) => ({
+      id: randomUUID(),
+      item: randomUUID(),
+      model,
+    }));
+    for (const { id, item, model } of entries) {
+      await db
+        .insertInto("file_storage_objects")
+        .values({
+          id,
+          profile_id: profile.id,
+          object_key: id,
+          sha256: "0".repeat(64),
+          size: 1,
+          mime: "image/png",
+          ai_model: model,
+          ai_status: "pending",
+          ai_description: "Existing description",
+          created_at: now,
+        })
+        .execute();
+      await db
+        .insertInto("file_items")
+        .values({
+          id: item,
+          owner_id: userId,
+          parent_type: "system",
+          parent_id: "root",
+          storage_object_id: id,
+          name: "test.png",
+          mime: "image/png",
+          size: 1,
+          metadata: "{}",
+          ai_description_override: null,
+          locked: 0,
+          version: 1,
+          created_at: now,
+          updated_at: now,
+          deleted_at: null,
+          delete_batch: null,
+        })
+        .execute();
+    }
+    const inspect = (id: string) =>
+      db
+        .selectFrom("file_storage_objects")
+        .select(["ai_status", "ai_model", "ai_description"])
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+    await vi.waitFor(
+      async () => {
+        for (const { id, model } of entries)
+          expect(await inspect(id)).toEqual({
+            ai_status: "skipped",
+            ai_model: model,
+            ai_description: "Existing description",
+          });
+      },
+      { timeout: 8000 },
+    );
+    expect(scan).not.toHaveBeenCalled();
+    const entry = entries[0]!;
+    const retry = await request(member, "files/recognize", "POST", {
+      ids: [entry.item],
+    });
+    expect(retry.statusCode, retry.body).toBe(200);
+    await vi.waitFor(
+      async () => {
+        expect(await inspect(entry.id)).toEqual({
+          ai_status: "ready",
+          ai_model: active,
+          ai_description: "Rescanned",
+        });
+      },
+      { timeout: 5000 },
+    );
+    expect(scan).toHaveBeenCalledTimes(1);
+    expect(scan.mock.calls[0]?.[1].model?.id).toBe(active);
+  } finally {
+    scan.mockRestore();
+  }
+}, 16000);

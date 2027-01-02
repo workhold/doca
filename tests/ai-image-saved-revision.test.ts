@@ -1,3 +1,4 @@
+import { seedHubRuntime, fixtureVision, grant } from "./fixtures/hub-runtime.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,7 +7,7 @@ import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openTestDatabase } from "./database.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, aiConfig, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { digest, type ToolContext } from "@core/workflows/ai-documents.js";
 import {
   imageBatchSchema,
@@ -97,7 +98,7 @@ async function newJob(input: object = {}) {
       id,
       user_id: owner.id,
       session_id: sessionId,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: JSON.stringify({
         text: "Replace target and update the text, preserve other content",
@@ -272,7 +273,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -326,7 +327,7 @@ beforeEach(async () => {
       id: sessionId,
       user_id: owner.id,
       title: "Isolated revision",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -773,7 +774,7 @@ it("independently reviews revision against frozen original pixels and all formal
       notes: "",
     },
     { precision: "native",
-      model: (await aiConfig(db)).models.find((m) => m.id === "review")!,
+      model: await fixtureVision(db),
       storage: runtime(),
       fetch: fetch as any,
     },

@@ -13,5 +13,5 @@ export function availableChatModel<Model extends { id: string }>(
     const model = options.models.find((candidate) => candidate.id === id);
     if (model) return model;
   }
-  return options.models[0];
+  return undefined;
 }

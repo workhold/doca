@@ -21,10 +21,6 @@ let settings: {
   [key: string]: unknown;
 };
 let modelId: string | null;
-const saveButton = () =>
-  document.querySelector<HTMLButtonElement>(
-    ".search-embedding-settings form button.primary",
-  )!;
 const render = () =>
   act(async () =>
     root.render(
@@ -35,16 +31,7 @@ const render = () =>
     ),
   );
 
-const originalScroll = Object.getOwnPropertyDescriptor(
-  HTMLElement.prototype,
-  "scrollIntoView",
-);
 beforeEach(() => {
-  // jsdom has no scrolling implementation for the real Select popover.
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: vi.fn(),
-  });
   vi.stubGlobal("localStorage", jsdom.window.localStorage);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -68,96 +55,57 @@ beforeEach(() => {
     embedding: { status: "disabled" },
   };
   modelId = null;
-  request.mockImplementation(
-    async (
-      path: string,
-      method: string,
-      payload: { modelId: string | null },
-    ) => {
-      if (path === "/admin/search") return { ...settings };
-      if (path === "/admin/search/rag/rerank")
-        return {
-          modelId: method === "PUT" ? payload.modelId : null,
-          models: [
-            { id: "one", alias: "R1", vendor: "Local" },
-            { id: "two", alias: "R2", vendor: "External" },
-          ],
-          revision: 5,
-        };
-      if (path !== "/admin/search/embeddings") throw new Error(path);
-      if (method === "PUT") {
-        settings = {
-          ...settings,
-          generation: settings.generation + 1,
-          indexing: true,
-          embedding: { status: "building", name: "Local" },
-        };
-        modelId = payload.modelId;
-        return { generation: settings.generation, modelId };
-      }
+  request.mockImplementation(async (path: string, method: string) => {
+    if (method === "PUT") throw new Error("unexpected model write");
+    if (path === "/admin/search") return { ...settings };
+    if (path === "/admin/search/rag/rerank")
       return {
-        enabled: true,
-        generation: settings.generation,
-        modelId,
-        minScore: 0.7,
-        aiRevision: 5,
-        models: [
-          {
-            id: "private",
-            name: "Local",
-            model: "text-model",
-            vendor: "Ollama",
-            dimensions: 3,
-            issue: "",
-          },
-        ],
+        modelId: modelId ? "rank" : null,
+        models: modelId
+          ? [{ id: "rank", alias: "Ranker", vendor: "Local" }]
+          : [],
+        revision: 5,
       };
-    },
-  );
+    if (path !== "/admin/search/embeddings") throw new Error(path);
+    return {
+      enabled: true,
+      generation: settings.generation,
+      modelId,
+      minScore: 0.7,
+      aiRevision: 5,
+      models: modelId
+        ? [
+            {
+              id: "private",
+              name: "Local",
+              model: "text-model",
+              vendor: "Ollama",
+              dimensions: 3,
+              issue: "",
+            },
+          ]
+        : [],
+    };
+  });
 });
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
-  if (originalScroll)
-    Object.defineProperty(
-      HTMLElement.prototype,
-      "scrollIntoView",
-      originalScroll,
-    );
-  else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   vi.unstubAllGlobals();
   request.mockReset();
 });
 
-it("explains re-selection, selects an existing model only, and shows the rebuild lock", async () => {
+it("directs administrators to AI Hub when search slots are empty", async () => {
   await render();
-  expect(document.body.textContent).toContain("Select an existing model again");
-  expect(document.body.textContent).toContain(
-    "document chunks and search queries",
-  );
-  expect(
-    document.querySelector(".search-embedding-settings textarea"),
-  ).toBeNull();
-  const trigger = document.querySelector<HTMLButtonElement>(
-    ".search-embedding-settings .select-trigger",
-  )!;
-  await act(async () => trigger.click());
-  const local = Array.from(
-    document.querySelectorAll<HTMLElement>('[role="option"]'),
-  ).find((e) => e.textContent?.includes("Local"))!;
-  await act(async () => local.click());
-  expect(saveButton().disabled).toBe(false);
-  await act(async () => saveButton().click());
-  expect(request).toHaveBeenCalledWith("/admin/search/embeddings", "PUT", {
-    modelId: "private",
-    aiRevision: 5,
-    generation: 1,
-  });
-  expect(saveButton().disabled).toBe(true);
-  expect(document.body.textContent).toContain("Building index");
-  expect(request.mock.calls.some(([path]) => path.endsWith("/status"))).toBe(
-    false,
-  );
+  for (const id of ["search-embedding-heading", "search-rerank-heading"]) {
+    const card = document.querySelector('[aria-labelledby="' + id + '"]')!;
+    expect(card.textContent).toContain("AI Hub");
+    expect(
+      card.querySelector('[role="combobox"],select,.select-trigger'),
+    ).toBeNull();
+  }
+  expect(document.body.textContent).toContain("Keyword search only");
+  expect(request.mock.calls.some(([, method]) => method === "PUT")).toBe(false);
 });
 
 it("shows the capability diagnostic and database fallback when the search engine cannot serve vectors", async () => {
@@ -169,7 +117,9 @@ it("shows the capability diagnostic and database fallback when the search engine
   await render();
   expect(document.body.textContent).toContain("Test capability missing");
   expect(document.body.textContent).toContain("database full-text search");
-  expect(saveButton().disabled).toBe(true);
+  expect(
+    document.querySelector(".search-embedding-settings .select-trigger"),
+  ).toBeNull();
 });
 
 it("shows host chunk counts and the combined probe only when it passed", async () => {
@@ -182,49 +132,21 @@ it("shows host chunk counts and the combined probe only when it passed", async (
     expect(status.textContent).toContain(capability);
 });
 
-it("requires fresh consent for each rerank model and allows disabling without consent", async () => {
+it("shows the Hub bindings read-only and keeps relevance editable", async () => {
+  modelId = "private";
+  settings.embedding = { status: "building" };
   await render();
-  const card = document.querySelector(
+  const embedding = document.querySelector(".search-embedding-settings")!;
+  const rerank = document.querySelector(
     '[aria-labelledby="search-rerank-heading"]',
-  );
-  expect(card).toBeTruthy();
-  const submit = () =>
-    card!.querySelector<HTMLButtonElement>("button.primary")!;
-  const confirm = () =>
-    card!.querySelector<HTMLInputElement>('input[type="checkbox"]');
-  const select = async (index: number) => {
-    await act(async () =>
-      card!.querySelector<HTMLButtonElement>('[role="combobox"]')!.click(),
-    );
-    await act(async () =>
-      document.querySelectorAll<HTMLElement>('[role="option"]')[index]!.click(),
-    );
-  };
-  await select(1);
-  expect(submit().disabled).toBe(true);
-  expect(card!.textContent).toContain("R1");
-  await act(async () => confirm()!.click());
-  expect(submit().disabled).toBe(false);
-  await select(2);
-  expect(confirm()!.checked).toBe(false);
-  expect(confirm()!.closest("label")?.textContent).toContain("External");
-  expect(submit().disabled).toBe(true);
-  await act(async () => confirm()!.click());
-  await act(async () => submit().click());
-  expect(submit().disabled).toBe(true);
-  await select(0);
-  expect(confirm()).toBeNull();
-  await act(async () => submit().click());
-  expect(request.mock.calls.filter(([, method]) => method === "PUT")).toEqual([
-    [
-      "/admin/search/rag/rerank",
-      "PUT",
-      { modelId: "two", revision: 5, confirmExternal: true },
-    ],
-    [
-      "/admin/search/rag/rerank",
-      "PUT",
-      { modelId: null, revision: 5, confirmExternal: false },
-    ],
-  ]);
+  )!;
+  expect(embedding.textContent).toContain("Building index");
+  expect(embedding.textContent).toContain("text-model");
+  expect(embedding.querySelector('input[type="number"]')).toBeTruthy();
+  expect(rerank.textContent).toContain("Ranker");
+  for (const card of [embedding, rerank]) {
+    expect(
+      card.querySelector('[role="combobox"],select,.select-trigger'),
+    ).toBeNull();
+  }
 });

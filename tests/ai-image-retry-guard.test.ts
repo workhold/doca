@@ -1,9 +1,10 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { openTestDatabase } from "./database.js";
 import type { DB, Schema } from "@db/index.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { systemErrorReason } from "@core/shared/errors.js";
 import { decodeSystemError } from "@doca/i18n";
 import { createApp } from "../apps/server/src/app/create-app.js";
@@ -18,7 +19,7 @@ beforeEach(async () => {
   db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
   owner = { ...await createUser(db, { login: "retry-owner", displayName: "Owner", password }, { bootstrap: true }), admin: 1 };
   other = { ...await createUser(db, { login: "retry-other", displayName: "Other", password }, { actor: owner }), admin: 0 };
-  await saveAIConfig(db, {
+  await seedHubRuntime(db, {
     ...aiDefaults, defaultModel: "chat", imageModel: "image",
     vendors: [
       { id: "chat-vendor", name: "Mock chat", provider: "compatible", baseUrl: "https://chat.example.test/v1", apiKey: "synthetic", enabled: true },
@@ -35,14 +36,14 @@ afterEach(async () => { await db.destroy(); });
 
 async function session(actor = owner) {
   const now = new Date().toISOString();
-  const row: Schema["ai_sessions"] = { id: randomUUID(), user_id: actor.id, title: "Synthetic retry guard", model_id: "chat", resource_ids: "[]", mentioned_resource_ids: "[]", approved_resource_ids: "[]", archived: 0, revision: 1, created_at: now, updated_at: now };
+  const row: Schema["ai_sessions"] = { id: randomUUID(), user_id: actor.id, title: "Synthetic retry guard", model_id: grant("chat"), resource_ids: "[]", mentioned_resource_ids: "[]", approved_resource_ids: "[]", archived: 0, revision: 1, created_at: now, updated_at: now };
   await db.insertInto("ai_sessions").values(row).execute();
   return row;
 }
 
 async function job(s: Schema["ai_sessions"], retryOf?: string, running = false) {
   const now = new Date().toISOString();
-  const row: Schema["ai_jobs"] = { id: randomUUID(), session_id: s.id, user_id: s.user_id, model_id: "chat", status: running ? "running" : "failed", input: JSON.stringify({ ...input, ...(retryOf ? { retryOf } : {}) }), digest: randomUUID(), result: "", error: "", lease: running ? randomUUID() : null, lease_until: running ? new Date(Date.now() + 60000).toISOString() : null, attempts: 1, cancelled: 0, created_at: now, updated_at: now };
+  const row: Schema["ai_jobs"] = { id: randomUUID(), session_id: s.id, user_id: s.user_id, model_id: grant("chat"), status: running ? "running" : "failed", input: JSON.stringify({ ...input, ...(retryOf ? { retryOf } : {}) }), digest: randomUUID(), result: "", error: "", lease: running ? randomUUID() : null, lease_until: running ? new Date(Date.now() + 60000).toISOString() : null, attempts: 1, cancelled: 0, created_at: now, updated_at: now };
   await db.insertInto("ai_jobs").values(row).execute();
   return row;
 }
@@ -70,7 +71,7 @@ it.each([
     const headers = { origin, host: "localhost:39497", cookie: "" };
     const login = await app.inject({ method: "POST", url: "/api/v1/auth/login", headers, payload: { login: "retry-owner", password } });
     headers.cookie = String(login.headers["set-cookie"]).split(";")[0]!;
-    const replies = await Promise.all([0, 1].map(() => app.inject({ method: "POST", url: `/api/v1/ai/sessions/${s.id}/messages`, headers, payload: { id: randomUUID(), retryOf: leaf.id, text: "不能更改原要求", scope: "all", modelId: "chat" } })));
+    const replies = await Promise.all([0, 1].map(() => app.inject({ method: "POST", url: `/api/v1/ai/sessions/${s.id}/messages`, headers, payload: { id: randomUUID(), retryOf: leaf.id, text: "不能更改原要求", scope: "all", modelId: grant("chat") } })));
     for (const reply of replies) {
       expect(reply.statusCode, reply.body).toBe(409);
       expect(decodeSystemError(reply.json().message)?.code).toBe(code);
@@ -95,7 +96,7 @@ it.each(["foreign-user", "foreign-session", "cycle"] as const)("rejects a %s ret
     const headers = { origin, host: "localhost:39497", cookie: "" };
     const login = await app.inject({ method: "POST", url: "/api/v1/auth/login", headers, payload: { login: "retry-owner", password } });
     headers.cookie = String(login.headers["set-cookie"]).split(";")[0]!;
-    const reply = await app.inject({ method: "POST", url: `/api/v1/ai/sessions/${s.id}/messages`, headers, payload: { id: randomUUID(), retryOf: leaf.id, modelId: "chat", text: "retry", scope: "all" } });
+    const reply = await app.inject({ method: "POST", url: `/api/v1/ai/sessions/${s.id}/messages`, headers, payload: { id: randomUUID(), retryOf: leaf.id, modelId: grant("chat"), text: "retry", scope: "all" } });
     expect(reply.statusCode, reply.body).toBe(409);
     const active = await job(s, leaf.id, true);
     await expect(generateImageAsset(db, { actor: owner, jobId: active.id, lease: active.lease! }, { prompt: "Different prompt" }, randomUUID(), { fetch: noProvider })).rejects.toThrow(/重试来源|重试任务记录/);

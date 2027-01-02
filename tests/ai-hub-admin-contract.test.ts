@@ -8,7 +8,6 @@ const source = [
   "hub-model-dialogs.tsx",
   "hub-slot.tsx",
   "hub-skills.tsx",
-  "hub-migration.tsx",
   "hub-view.ts",
 ]
   .map((name) =>
@@ -25,10 +24,8 @@ const css = readFileSync(
 
 const requiredKeys = [
   "aiHub.title",
-  "aiHub.migrationNotice",
   "aiHub.pageTitle",
   "aiHub.addCapability",
-  "aiHub.rollbackConsent",
   "aiHub.inheritChat",
   "aiHub.imageOptions",
   "aiHub.memoryHelp",
@@ -39,7 +36,6 @@ const requiredKeys = [
   "aiHub.slot.image_generation",
   "aiHub.slot.embedding",
   "aiHub.slot.rerank",
-  "aiHub.fallback.image_generation",
   "aiHub.slotNotice.chat",
   "aiHub.slotNotice.search_summary",
   "aiHub.slotNotice.vision",
@@ -49,15 +45,10 @@ const requiredKeys = [
   "aiHub.imageOverride.generate",
   "aiHub.imageOverride.reference",
   "aiHub.imageOverride.edit",
-  "aiHub.legacyRollback",
-  "aiHub.legacyActiveHint",
-  "aiHub.legacyEncryptedHint",
-  "aiHub.legacyProbeHint",
-  "aiHub.legacyUnknownHint",
-  "aiHub.legacySkippedHint",
-  "aiHub.legacyManualOnly",
-  "aiHub.legacyPartial",
   "aiHub.notConfigured",
+  "aiHub.bound",
+  "aiHub.imageOverridesActive",
+  "chat.noModelHelp",
   "aiHub.usesChat",
   "aiHub.setupModelHint",
   "aiHub.testModelHint",
@@ -110,10 +101,10 @@ it("keeps revision CAS on mutable Hub resources", () => {
 });
 
 it("keeps the Hub interaction polish contract", () => {
+  expect(source).not.toMatch(/HubMigration|\/legacy\//);
+  expect(css).not.toMatch(/ai-hub-migration|ai-hub-legacy-preview/);
   expect(source).toContain("probeModel");
   expect(source).toContain("path(`/models/${model.id}/probe`)");
-  expect(source).toContain("legacyPreviewOpen");
-  expect(source).toContain('t("aiHub.legacyImport")');
   expect(source).toContain('t("aiHub.saveStrategy")');
   expect(source).not.toContain(
     'setDialog({ kind: "connection", value: connection })',

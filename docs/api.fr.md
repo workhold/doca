@@ -67,7 +67,7 @@ Les notifications sont utilisées `GET /notifications`, `POST /notifications/rea
 
 ## Rechercher
 
-La phase 2 de la spécification 112 impose de mettre à jour ensemble le serveur et le client Web. `GET /search/documents` et `GET /files/search` vérifient de nouveau les droits sur chaque résultat. Les extraits trouvés peuvent ajouter `matchedHeading` et `matchedAnchor` à chaque élément. La recherche hybride accepte les synonymes sans correspondance littérale. Si Meilisearch est indisponible ou en cours de reconstruction, les mots-clés utilisent la recherche en texte intégral de la base. Sans vecteurs, la recherche de fichiers utilise les mots-clés et une recherche de documents avec `mode=ai` explicite renvoie HTTP 503.
+La phase 2 de la spécification 112 impose de mettre à jour ensemble le serveur et le client Web. `GET /search/documents` et `GET /files/search` vérifient de nouveau les droits sur chaque résultat. Les extraits trouvés peuvent ajouter `matchedHeading` et `matchedAnchor` à chaque élément. La recherche hybride accepte les synonymes sans correspondance littérale. Si Meilisearch est indisponible ou en cours de reconstruction, les mots-clés utilisent la recherche en texte intégral de la base. Sans vecteurs, les fichiers sont recherchés par mots-clés. Si un ancien index vectoriel ou un ancien choix de modèle subsiste après la mise à jour sans modèle de vectorisation associé dans Hub, Doca conserve l’index et recherche les documents par mots-clés dans la base de données, même avec `mode=ai`. Dans les autres cas, une demande explicite de recherche sémantique indisponible renvoie HTTP 503.
 
 Les recherches par mot-clé et par sens conservent toute la requête, y compris `profile`, `Word` et `Excel`. Utilisez les onglets et des filtres explicites comme `format` et `scope`. Le résumé IA reste indépendant.
 
@@ -75,7 +75,7 @@ Après connexion, `GET /search/status` indique si la configuration locale et l�
 
 `GET /admin/search` renvoie `ready`, `version` ou `error` dans `capabilities`, ainsi que `indexing`, `lastError` et `embedding.status`. Meilisearch doit réussir le contrôle des fonctionnalités. Utilisez `PUT /admin/search` pour la configuration, `POST /admin/search/reindex` pour reconstruire, `POST /admin/search/reconcile` pour rapprocher les données et `PUT /admin/search/relevance` pour le seuil de pertinence. Le réglage de reconnaissance des images ne lance pas d’OCR.
 
-`GET /admin/search/embeddings` fournit les modèles sans secrets, le `modelId` choisi, `generation`, `aiRevision` et `minScore`. Après la mise à jour, sélectionnez de nouveau un modèle existant. `PUT /admin/search/embeddings` accepte uniquement `{generation, aiRevision, modelId}`. Utilisez `null` pour `modelId` afin de limiter la recherche aux mots-clés. L’enregistrement renvoie la nouvelle génération et le choix, puis demande une reconstruction. Une révision obsolète ou une reconstruction en cours renvoie HTTP 409. Les modèles de requête distants, leur suppression et le suivi des tâches distantes sont retirés.
+`GET /admin/search/embeddings` renvoie le modèle associé dans Hub ou `modelId: null`, ainsi que `generation`, `aiRevision` et `minScore`. `PUT /admin/search/embeddings` renvoie `410 ai_hub_required`. Pour associer un modèle vérifié, envoyez `modelId`, la `revision` de l’emplacement et `confirmExternal: true` à `PUT /admin/ai/hub/unified/slots/embedding`. En cas de `409 ai_hub_rebuild_required`, obtenez la confirmation de l’administrateur avant d’ajouter `confirmRebuild: true`. HTTP 202 indique que la reconstruction est en attente. Le changement prend effet après vérification de la permutation des index.
 
 Doca envoie les extraits et les requêtes au modèle choisi et fournit les vecteurs à Meilisearch via `userProvided`. Chaque appel est soumis à la politique `ai.call`. La consommation d’indexation est attribuée à `site:search-index` et les requêtes à leur auteur. Une réponse en cache ne sollicite pas le modèle.
 
@@ -85,7 +85,7 @@ Doca envoie les extraits et les requêtes au modèle choisi et fournit les vecte
 
 Les administrateurs lisent ou modifient `{enabled: boolean}` avec `GET /admin/search/rag` et `PUT /admin/search/rag`. L’option est désactivée par défaut et chaque changement est audité. Les deux routes POST exigent une session Doca, `ai.rag` et `rag.retrieve`. Elles refusent les jetons MCP. Un champ invalide entraîne une erreur 400, une session absente une erreur 401 et une option désactivée (`rag_disabled`) ou une opération interdite une erreur 403.
 
-`POST /rag/retrieve` exige `query` (1 à 500 caractères après suppression des espaces aux extrémités). Les champs facultatifs sont `sourceKind` (`document` ou `file`, les deux par défaut), `mode` (`auto` par défaut, `keyword` ou `ai`), `limit` (1 à 20, par défaut 8), `maxChunksPerSource` (1 à 8, par défaut 3) et `includeNeighbors` (`false` par défaut). Si l’index de passages Meilisearch est indisponible, la réponse est 503 (`rag_unavailable`). Sans vecteurs, seul `auto` peut passer de la recherche hybride à la recherche par mots-clés.
+`POST /rag/retrieve` exige `query` (1 à 500 caractères après suppression des espaces aux extrémités). Les champs facultatifs sont `sourceKind` (`document` ou `file`, les deux par défaut), `mode` (`auto` par défaut, `keyword` ou `ai`), `limit` (1 à 20, par défaut 8), `maxChunksPerSource` (1 à 8, par défaut 3) et `includeNeighbors` (`false` par défaut). Si l’index de passages Meilisearch est indisponible, la réponse est 503 (`rag_unavailable`). Si l’index conservé reste lisible sans modèle de vectorisation associé dans Hub, `ai` et `auto` utilisent les mots-clés. Sinon, seul `auto` peut revenir aux mots-clés en l’absence de vecteurs.
 
 La réponse `{items}` fournit pour chaque passage `sourceKind`, `sourceId`, `title`, `format`, `text`, `score`, `neighbor` et `anchor`. Doca vérifie les droits et le contenu de chaque passage. Les passages voisins (`score: null`) complètent les résultats dans les limites par source, du nombre total de passages et de 24 000 unités de code UTF-16 pour l’ensemble des textes.
 
@@ -97,7 +97,7 @@ Pour vérifier une citation, envoyez uniquement `{sourceKind, sourceId, anchor}`
 
 `POST /rag/query` reprend `query` et le paramètre facultatif `mode` de la recherche. Pour limiter le résumé aux résultats affichés, envoyez ensemble `documentIds` et `fileIds` (100 identifiants par liste au maximum). Une liste vide exclut ce type de source. Omettre les deux étend la recherche à toutes les sources accessibles.
 
-Doca choisit le premier modèle d’inférence disponible en donnant la priorité au modèle par défaut de l’utilisateur, puis à celui du site. Avant d’envoyer la question, les titres et jusqu’à 8 passages (3 par source, 24 000 unités de code UTF-16 en tout), Doca revérifie les droits et le contenu. Le modèle traite ces données comme non fiables et ne dispose d’aucun outil. Sans passage, Doca ne lance pas la génération. Une troisième requête simultanée du même utilisateur sur un serveur renvoie 429. Fermez la connexion pour annuler. Le délai est de 60 secondes.
+Doca utilise le modèle `search_summary` de Hub ou, à défaut, celui de `chat`. Sans l’un de ces modèles, les résumés sont indisponibles. Avant d’envoyer la question, les titres et jusqu’à 8 passages (3 par source, 24 000 unités de code UTF-16 en tout), Doca revérifie les droits et le contenu. Le modèle traite ces données comme non fiables et ne dispose d’aucun outil. Sans passage, Doca ne lance pas la génération. Une troisième requête simultanée du même utilisateur sur un serveur renvoie 429. Fermez la connexion pour annuler. Le délai est de 60 secondes.
 
 Lisez le flux `application/x-ndjson` ligne par ligne selon le champ `type`.
 
@@ -106,7 +106,7 @@ Lisez le flux `application/x-ndjson` ligne par ligne selon le champ `type`.
 - `done` fournit `citations`, une liste de `{index, sourceKind, sourceId, title, anchor}`. Sans preuve, la liste est vide et aucun texte n’est émis. Envoyez uniquement `{sourceKind, sourceId, anchor}` à `POST /rag/query/resolve`. Les codes 404 et 409 ont le même sens que pour la recherche de passages.
 - En cas de message `error` avec un `code` ou de coupure avant `done`, supprimez le texte incomplet.
 
-`GET /admin/search/rag/rerank` renvoie `{models, modelId, revision}`. Choisissez un modèle `rerank` dédié avec un point d’accès `POST /rerank` fonctionnel (`compatible`, `siliconflow` ou `ollama`). Envoyez `{modelId, revision, confirmExternal}` à `PUT /admin/search/rag/rerank`. La sélection exige `confirmExternal=true`. Avant de changer de fournisseur, d’adresse ou de modèle, désactivez le reclassement en rétablissant `modelId` à `null` (valeur initiale). Une révision périmée donne une erreur 409.
+`GET /admin/search/rag/rerank` renvoie le choix actuel de Hub dans `{models, modelId, revision}`. `PUT /admin/search/rag/rerank` renvoie `410 ai_hub_required`. Envoyez `modelId`, la `revision` de l’emplacement et `confirmExternal: true` à `PUT /admin/ai/hub/unified/slots/rerank`. Sans modèle associé, Doca ignore le reclassement.
 
 Même en mode `keyword`, la recherche de passages et le résumé peuvent transmettre la requête et jusqu’à 20 passages autorisés au modèle de reclassement. Doca applique la politique `ai.call` et comptabilise les appels de reclassement et de génération. En cas d’échec ou après deux secondes sans réponse, l’ordre initial est conservé.
 
@@ -123,6 +123,8 @@ L'upload des actifs est utilisé `POST /assets?purpose=&filename=&resourceId=` a
 <a id="ai-knowledge-and-plugins"></a>
 
 ## IA, connaissances et extensions
+
+Le passage à Hub supprime `GET /admin/ai` et les routes de prévisualisation, d’importation et de restauration des anciens paramètres. Configurez les connexions et les affectations dans Doca AI Hub. Doca Skill continue à utiliser `GET` et `PUT` sur `/admin/ai/hub/unified/official-skills`.
 
 Les sessions et les postes d’IA utilisent `/ai`Les outils respectent le champ d’application de la session, les permissions réelles des ressources et les approbations. `POST /ai/jobs/:id/approval` prend `{approvalId,approved}` De la part du propriétaire du poste ; l’approbation ne modifie pas les ACLs des ressources.
 

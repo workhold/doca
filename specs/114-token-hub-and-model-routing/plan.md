@@ -129,3 +129,26 @@ The owner also approved an optional overrideFields list on built-in officialSkil
 Use an isolated pre-fix browser and disposable database to establish failures. Reuse existing validated configuration resolution, project non-secret policy defaults and service status in the administrator snapshot, and consume it in every policy form. Keep refresh and rebuild status independent. Resolve local image edits through the existing host routing and permission checks. Record test doubles separately from real providers.
 
 The owner approved the first-write and service boundaries for sites with historical AI settings and sites already running the unified Hub. Keep personal preferences separate from explicitly granting additional Hub choices. First activation requires an administrator decision when member rights would change. Unbinding a web service preserves the current NULL inheritance semantics. Keep old JSON, history, encrypted credentials, policy structure and model grants in place. Reject revision conflicts in the existing transaction. Verify retained rows in isolated databases. Revert code and Web together while retaining subsequent writes. No schema migration or legacy retirement in this batch.
+
+## Hub-only release
+
+Remove the account-settings adapter at the source, then verify every consumer including jobs, files, web tools and retrieval. The old settings row also contains official and custom skills. Only the dedicated skill path may read or update this field, preserving all sibling data. Settings formerly inherited by an absent policy now use product defaults. Existing Hub catalog grants are separate from vendor JSON and retain their scoped identities. Old unbound search IDs are not authorization. Keep fingerprint and staging protections on reconfiguration.
+
+Before an upgrade, back up the database, credentials, files and index, secure provider keys separately and drain pending work. Do not auto-import, translate IDs, rewrite existing job inputs or silently reroute a queued call. Restore the matched prior application and backup for rollback after isolating subsequent changes. Old binaries may reactivate their old configured providers.
+
+The previous settings schema also contained display, history rounds, maximum
+steps and memory alongside vendor/model choices, web services and skill data.
+It had no site AI kill switch, quota, credit, ACL or global prompt field.
+Upload controls use a different key. Without a policy the Hub uses alias display,
+six rounds, twelve steps, memory subject to individual controls, no search
+provider and built-in page fetching. Unavailable skill data cannot grant skills
+or prevent an otherwise authorized chat.
+
+Automatic file recognition uses the job's exact Hub vision grant on existing
+file records. Skip a mismatched, absent or unscoped grant and preserve its ID
+and description. Only a new explicit scan can select a new grant. For search,
+a dormant embedding ID, vector version or chunk fingerprint is sufficient
+to freeze the old projection. Use database keywords until authorized cutover.
+No new persistence fields, schema generation, or migration scripts are needed.
+The QA harness uses disposable Hub records and the installed Canvas package's
+public model export to inspect test results. Editor behavior is unchanged.

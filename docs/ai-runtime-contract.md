@@ -107,18 +107,18 @@ The assistant runtime phase leaves job and memory formats unchanged. The indepen
 | POST `/models` | Legacy catalog descriptor | Returns `410 ai_hub_required`. The catalog is read-only at the HTTP boundary. New models must be created through `POST /unified/connections/{connectionId}/models`. |
 | POST `/discover` | An existing gateway `modelId` alone, or transient `gateway`, `origin`, optional `basePath` and write-only `apiKey` | A list of `models` containing only `id` and a separate boolean `truncated`. The host never saves the transient target, imports capabilities or changes assignments. |
 | POST `/metadata/refresh` | Current metadata `revision` | Verified projection or last verified projection marked stale. Either result advances the revision. Stale writers get 409. |
-| GET `/diagnostics` | None | Per-slot revision, source (hub, chat or legacy), and local status (configured, unbound or unavailable). Checks local policy and credential access only. |
+| GET `/diagnostics` | None | Per-slot revision, source (`hub`, `chat` or `none`), and local status (configured, unbound or unavailable). Checks local policy and credential access only. |
 | POST `/probe` | `modelId` and `slot` | Synthetic upstream attempt. Returns only `ok`, `code`, `elapsedMs` and successful embedding `dimensions`. No binding changes. |
 | PUT `/slots/{slot}` | `modelId` or null, current slot `revision`, boolean `confirmExternal`, optional `confirmRebuild` for a non-null embedding target | Non-null targets require confirmation and a successful fresh slot probe. An immediate change returns the slot, catalog ID and next revision. A staged change returns HTTP 202 with `operationId` and status `queued`. |
 | GET `/embedding-rebuilds` or `/embedding-rebuilds/{id}` | None | Latest 100 operations under `items`, or one operation. Includes status, target model ID, dimensions, timestamps, a bounded error code, `swapConfirmed` and `retained`. |
 | POST `/embedding-rebuilds/{id}/cancel` | None | Requests cancellation before swap intent. Returns 409 once the swap may have begun. |
 | DELETE `/embedding-rebuilds/{id}/retained` | JSON body `{"confirm":true}` | Explicitly remove only this operation's confirmed previous index. The caller cannot provide an index name. |
 
-### Connection → Models and legacy import contract
+### Connections, models and policies
 
 `ai_hub_connections` is the writable connection authority for immutable `source`, `provider_family`, `gateway_kind`, protocol, canonical origin, normalized base path, encrypted `credential_ref`, revision and archive state. `ai_hub_models` is the only writable model authority for the new Connection → Models contract and refers to one connection through `connection_id`. `ai_hub_catalog` is the read-only snapshot and historical-transition authority for new Hub operations. The legacy `/api/v1/admin/ai/hub/models` route rejects writes with `410 ai_hub_required`. No new operation may dual-write catalog and models.
 
-`ai_hub_services` stores independent web-search and web-fetch service references. `ai_hub_policies` stores six-slot policy and conversation defaults while preserving image operation overrides. `ai_hub_imports` stores the source revision, digest, mapping, warnings, actor and completion state for an explicit legacy import. These five tables are additive through the current schema reconciler.
+`ai_hub_services` stores independent web-search and web-fetch service references. `ai_hub_policies` stores six-slot policy and conversation defaults while preserving image operation overrides. `ai_hub_imports` retains historical receipts. The Hub-only cutover makes no schema changes and no longer creates or rolls back imports.
 
 #### Capability verification and model identity
 
@@ -168,7 +168,7 @@ The server rejects an opt-in for any other protocol or capability set.
 The Web form clears the flag explicitly when removing Chat. An omitted
 PATCH field always preserves the stored value, which has no effect without
 verified Chat access. It grants no abilities and never skips a probe.
-The flag is off by default on new, restored and imported rows. Only
+The flag is off by default on new and restored rows. Only
 `reasoning_enabled = 1` enables it. Old catalog entries stay read-only.
 
 For verified, opted-in Chat models, `GET /api/v1/ai/options` advertises
@@ -210,7 +210,9 @@ Administrators read and save skills with `GET` and revision-checked `PUT` at
 skill list and assistant catalog read only the skill field and revision. Missing
 legacy model limits cannot prevent those reads. The member and assistant lists
 still filter disabled skills. A save replaces only the skill field and increments
-the settings revision. An unreadable settings object returns 503 without a write.
+the settings revision. An unreadable settings object returns 503 to the
+administrator without a write. The assistant excludes unreadable site skills
+without disabling chat or personal skills.
 
 The four editor manuals appear before the knowledge and file guides.
 Each built-in entry retains its enabled state. Only fields explicitly named
@@ -218,15 +220,27 @@ in its optional `overrideFields` array (`name`, `description`, `content`,
 `formats`) replace shipped values. Unmarked fields continue to track updates.
 An empty array resets customization. Custom entries require a nonblank name,
 description and body. The Skill tab refreshes its own endpoint independently.
-Skills do not contribute to legacy import identity.
 
-#### Existing settings and runtime routing
+The shared `account_settings` row with ID `ai` is used only for `officialSkills`
+and its revision. Other fields are opaque to skill saves. Neither startup nor
+model selection rewrites the row. Personal skills, resource access, upload
+limits, usage, credit and quota policies have separate owners.
 
-The legacy
-`PUT /api/v1/admin/ai/management` and `PUT /api/v1/admin/ai` write endpoints
-return `410 ai_hub_required`. The read-only `GET /api/v1/admin/ai` endpoint,
-member default-model preferences and the unbound legacy configuration fallback
-remain available.
+#### Breaking change for existing installations
+
+Configure inference in Doca AI Hub. The host no longer reads the settings
+row for connections, credentials, model choices, image overrides, web
+providers or conversation policy. New installations and upgrades without a
+usable Hub chat selection show the same setup guidance. Existing Hub
+bindings, including explicitly bound historical Hub catalog entries, remain
+valid subject to the same authorization and revision checks.
+
+The removed `GET /api/v1/admin/ai` and its old provider configuration tests,
+plus the preview, import and rollback endpoints under
+`/api/v1/admin/ai/hub/unified/legacy`, return 404. Old administrator writes
+to `PUT /api/v1/admin/ai/management`, `PUT /api/v1/admin/ai` and
+`POST /api/v1/admin/ai/hub/models` continue to return `410 ai_hub_required`.
+No UI probes for historical settings, issues a login notice or offers migration.
 
 A connection's origin, base path and protocol cannot be edited in place. Key rotation seals a new credential against the immutable connection identity, probes it, and swaps the reference with CAS. The old credential remains until active requests and rollback retention are clear. Rotation never changes the embedding fingerprint.
 
@@ -245,9 +259,19 @@ chat selection. Additional choices carry both model and policy revisions in
 invalidates the old choice. Inference still checks the actor, current grant
 and usage policy. A chat choice does not grant an image operation.
 
-A Hub binding or policy can run with incomplete legacy settings. The host
-keeps independently validated fields in memory and ignores unusable entries.
-Legacy models require an unambiguous vendor and complete routing data.
+Saved preferences remain in `ai_users.default_model`. A preference outside
+the current grants has no effect on selection. Use the bound Hub chat as
+the site default. Never infer a new default from the first model. Explicit
+requests, queued jobs and retries still require a current grant. An invalid
+grant cannot redirect a request to a different model.
+
+File recognition keeps its own enablement and OCR controls. The only
+model selection is the Hub vision slot. For an automatic scan, the worker
+requires the same revision-scoped vision grant that was recorded on enqueue.
+A missing or stale ID, including a revoke followed by rebinding to the same
+model, skips recognition without replacing the existing description.
+An explicit rescan can use the current binding.
+
 Image overrides for generate, reference and edit require an enabled,
 unarchived model verified for image generation on an active connection.
 The policy endpoint rejects invalid targets with `409 ai_hub_model_unavailable`.
@@ -261,21 +285,16 @@ keeps `policy` null until a policy is saved. Its `policyContext` adds a
 read-only projection from the same database snapshot.
 
 - `defaults` contains `display_mode`, `history_rounds`, `max_steps` and
-  `memory_enabled` resolved for first activation. It accounts for validated
-  legacy fields and host rules, including personal memory availability.
+  `memory_enabled`. The initial values are alias, 6 rounds, 12 steps and
+  memory on, subject to the user's memory controls. Extra member choices
+  require explicit authorization.
 - `webSearch` and `webFetch` each contain `fallback` and `unavailable`.
-  The former describes what clearing the Hub binding will select. It is
-  a provider name, `builtin` for built-in fetch, null for absent search or
-  `unavailable` for an incomplete legacy search provider. The latter flags
-  a broken selected binding or missing required search inputs. These checks
-  make no outbound call. This projection never includes API keys, ciphertext,
-  secret references, URLs or raw settings.
-- A null service ID removes only the Hub selection. The previously configured
-  legacy provider can then be used again. A broken selected search binding
-  does not silently switch to a different search provider. If the fetcher
-  receives no provider it uses built-in page fetching. A missing host master
-  key still prevents credential-dependent execution. The administrator can
-  inspect the unavailable binding without receiving the key error.
+  Clearing search disables it. Clearing fetch selects the built-in reader.
+  A missing or unusable bound service is flagged for the administrator.
+  Diagnostics make no network calls and omit secrets, references and URLs.
+  The built-in reader handles requests without an available fetch provider.
+  No tool, background worker or knowledge workflow can restore a provider
+  from the old JSON.
 
 The Web administrator uses this snapshot for conversation defaults, service
 selection and advanced image overrides. Before the first `PUT /policy` it
@@ -295,52 +314,26 @@ Rebuild history loads separately. An unavailable history leaves the Hub
 and skills accessible and hides cleanup actions. Retry checks current slot
 bindings when a swap could have completed during the interruption.
 
-#### Import and rollback
+#### Upgrade and retention
 
-Import and rollback leave `account_settings(id="ai")` byte-for-byte intact. The administrator's
-`GET /api/v1/admin/ai/hub/unified/legacy/preview` reads a redacted preview and digest.
-Its `activeImportId` is the matching receipt ID only for `completed` or
-`completed_with_warnings`, otherwise null. It exposes neither the mapping nor stored
-credential references. The Hub localizes warning codes and uses this receipt to show
-rollback after refresh or tab changes. Viewing or dismissing a preview never imports.
-The `hasLegacy` flag controls a dismissible notice. Its opaque `noticeScope`
-is specific to the current login. Only the dismissal marker is saved in
-browser storage. A new login can see the notice again. The connections menu
-retains migration details and requires explicit rollback confirmation.
-Preview errors offer a local retry without blocking the other settings.
-
-Under that same `/unified/legacy` path, `POST /import` requires the preview digest,
-source revision and explicit confirmation. A completed digest is idempotent.
-The temporary importer skips unusable vendors, orphaned or unsupported models
-and duplicate upstream model names on the same connection. The preview contains
-only display-safe candidates. Live destination checks run on confirmation.
-A partial import records `completed_with_warnings`. The preview warning
-`legacy_items_skipped` directs administrators to Connections and models. If no
-destination passes, the UI offers manual setup. A rejected POST returns
-`422 ai_hub_legacy_no_importable_items` without an empty success receipt.
-Permission, revision, encryption and storage errors still fail the operation.
-The digest excludes only the top-level `officialSkills` field. Every settings
-edit still requires a fresh preview because confirmation checks the revision.
-The host recognizes an exact historical whole-object digest. A skill save
-aligns a uniquely matched receipt in the same transaction. Ambiguous receipts
-or an unverified overlap in legacy vendor IDs block repeat import and require
-manual setup. A duplicate vendor ID and its dependent models are skipped.
-
-`POST /rollback` targets only the confirmed receipt's models and their bindings.
-An active job, image override or in-progress vector rebuild referencing those
-models blocks rollback. Unarchived children and retained references protect the
-parent connection. Explicit reimport reuses the same records and credentials
-without disturbing manual children or their grants. The restored models stay
-disabled until a fresh probe succeeds. No slots are rebound automatically.
-Failed imports leave legacy routing and JSON unchanged.
+Before upgrading, secure the original provider API keys and back up the
+database, files, configuration, credential master key and search indexes.
+Finish pending work and switch all Web clients and hosts together. For each
+capability previously supplied by settings, add a connection, test the model
+and bind its slot. Reconfigure service selections and policy as needed.
+Historical sessions, skills, member choices, jobs, usage, points, audits,
+credentials, import receipts and vector indexes are preserved. To roll back,
+stop writers, preserve later changes separately and restore the matching
+application and backup. An older host may read old credentials again.
 
 `GET /api/v1/admin/ai/hub/unified/slots` returns six entries. For an unbound slot,
-`fallbackConfigured` indicates a configured fallback, without a provider probe or
-a member-specific availability check. The Hub keeps all slots, web services and
+`fallbackConfigured` reports an existing Hub catalog binding, a chat binding
+for search summary or an active operation-specific image override. It does
+not probe a provider or check a member grant. The Hub keeps all slots, web services and
 conversation defaults visible even before the first model connection. Only the
 connections card displays an empty state.
 
-Ordinary model and connection archive requests are blocked by references from slots, member preferences, sessions, jobs, historical calls, image overrides, embedding rebuilds or search settings. A policy reference also blocks service archive. Historical model IDs are retained as snapshots and are never rewritten by import or archive. Physical credential and index cleanup require an explicit audited action after all active references are gone. The administrator must confirm the specific retained index before the client requests deletion after a confirmed swap.
+Ordinary model and connection archive requests are blocked by references from slots, member preferences, sessions, jobs, historical calls, image overrides, embedding rebuilds or search settings. A policy reference also blocks service archive. Historical model IDs are retained as snapshots and are never rewritten by this cutover or archive. Physical credential and index cleanup require an explicit audited action after all active references are gone. The administrator must confirm the specific retained index before the client requests deletion after a confirmed swap.
 
 ### PR 1 destination security acceptance
 
@@ -378,9 +371,9 @@ Before binding, explain that a chat model receives prompts and authorized tool c
 ### Routing and preservation
 
 - A chat binding supplies the site default. Explicit valid member preferences and authorized per-turn selections remain available. Vision overrides attachment recognition only within existing feature and resource controls. `image_generation` supplies the default image model while existing generate, reference and edit operation overrides remain independent. Inference IDs include slot and revision to invalidate stale selections after reassignment.
-- `/rag/query` picks search_summary, then chat, then the prior member, site and first-available inference sequence. Existing RAG switches, ACLs and citation validation still apply. Local `searchSummaries` uses no LLM. Reranking remains optional and preserves order on failure.
-- Existing search model IDs stay untouched. While a search slot is bound, legacy setters for that slot return 409. First embedding activation invalidates the keyword generation and schedules the existing search worker. Clearing a Hub embedding binding stops new embedding requests and retains the displaced index on keyword rebuild. A dormant legacy embedding selection blocks clearing to prevent unintended reactivation.
-- The host still reserves and settles business calls using current actor authorization, job checks and frozen rates. Site indexing uses `site:search-index`. New credentials use the host master key, a distinct authenticated encryption domain and a reference bound to the entry and payload digest. Rotate by creating and probing a new entry, then switching each desired binding. Old encrypted entries remain available for rollback. No import, dual write or deletion of legacy keys occurs.
+- `/rag/query` uses the search summary binding or, only if unbound, the Hub chat binding. With neither grant there is no model call. Existing RAG switches, ACLs and citation validation still apply. Local `searchSummaries` uses no LLM. An absent rerank binding skips reranking.
+- Configure embedding and reranking in AI Hub. Stored search IDs do not authorize inference. While unbound, evidence of an old embedding selection, vector version or stored chunk fingerprint sends document searches to authorized database keyword results. Background synchronization preserves the index and skips provider calls. A fresh installation without vector history retains the explicit AI-mode readiness check. Binding a model validates dimensions and fingerprint and uses protected rebuild and swap when needed. Unknown vectors are never reused silently.
+- The host still reserves and settles business calls using current actor authorization, job checks and frozen rates. Site indexing uses `site:search-index`. New credentials use the host master key, a distinct authenticated encryption domain and a reference bound to the entry and payload digest. Use the verified connection rotation operation. Old encrypted entries remain available for rollback. The host never copies or deletes old settings keys.
 - The [offline snapshot](../apps/server/src/services/ai/hub-metadata-snapshot.ts) is a pinned subset of [models.dev](https://models.dev/). Refresh contacts only its public catalog, with a 16 MiB limit, a 30-second timeout and at most 2048 projected rows. A failed refresh or age of 30 days marks metadata stale. Metadata never supplies a key, destination, billing policy or active assignment. See the [database upgrade contract](database-schema-evolution.md) for recovery.
 
 ### Embedding replacement and recovery

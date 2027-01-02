@@ -1,4 +1,5 @@
 // Real shared AIChat in Chromium; only synthetic stores and a mocked model.
+import { seedHubRuntime, grant } from "../tests/fixtures/hub-runtime.js";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -9,7 +10,7 @@ import { createServer } from "vite";
 import { chromium, type Page } from "playwright-core";
 import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
-import { saveAIConfig, aiDefaults } from "../packages/core/src/modules/ai/config.js";
+import { aiDefaults } from "../packages/core/src/modules/ai/config.js";
 import { mockAI } from "../tests/ai-mock.js";
 
 const root = await mkdtemp(join(tmpdir(), "doca-pending-refresh-"));
@@ -20,13 +21,13 @@ const { createApp } = await import("../apps/server/src/app/create-app.js");
 const { storageRuntime } = await import("../apps/server/src/adapters/storage.js");
 const db = await openDatabase({ driver: "sqlite", path: ":memory:" });
 const actor = await createUser(db, { login: "pendingrefresh", displayName: "Pending refresh", password: "isolated-pending-refresh" }, { bootstrap: true });
-await saveAIConfig(db, { ...aiDefaults, defaultModel: "test", memoryEnabled: false,
+await seedHubRuntime(db, { ...aiDefaults, defaultModel: "test", memoryEnabled: false,
   vendors: [{ id: "test", name: "Synthetic", provider: "compatible", baseUrl: "https://synthetic.invalid/v1", apiKey: "synthetic-key", enabled: true }],
   models: [{ id: "test", vendorId: "test", model: "test", alias: "Synthetic model", enabled: true, maxInput: 64000, maxOutput: 2000, tools: true }],
 }, 0);
 const port = Number(process.env.DOCA_QA_PORT ?? 39492), origin = `http://127.0.0.1:${port}`;
 const app = await createApp(db, { origin, storage: storageRuntime(), ai: { memory: { driver: "sqlite", url: join(root, "memory.sqlite") }, fetch: mockAI() } });
-const request = async (method: string, path: string, payload?: unknown, headers: Record<string, string> = {}) => {
+const request = async (method: string, path: string, payload?: Record<string, unknown>, headers: Record<string, string> = {}) => {
   const reply = await app.inject({ method: method as any, url: "/api/v1" + path, payload, headers: { host: `127.0.0.1:${port}`, origin, ...headers } });
   const body = reply.json();
   if (reply.statusCode >= 400) throw Object.assign(new Error(body.message), { status: reply.statusCode });
@@ -132,7 +133,7 @@ try {
     const legacyKey = `doca.ai.pending-send.browser:${actor.id}:${connection.connectionId}`;
     const legacyId = randomUUID();
     const legacyRaw = JSON.stringify({ draft: [{ id: legacyId, text: `LEGACY_REQUIRES_EXPLICIT_CONTINUE_${stage}`,
-      references: [], attachments: [], modelId: "test", scope: "all", createdAt: new Date().toISOString() }] }, null, 2);
+      references: [], attachments: [], modelId: grant("test"), scope: "all", createdAt: new Date().toISOString() }] }, null, 2);
     await page.addInitScript(({ legacyKey, legacyRaw }) => {
       if (localStorage.getItem(legacyKey) === null) localStorage.setItem(legacyKey, legacyRaw);
       const timer = window.setTimeout.bind(window), frame = window.requestAnimationFrame.bind(window);
@@ -249,7 +250,7 @@ try {
         } });
       } else if (failure === "transaction-abort") {
         const original = IDBDatabase.prototype.transaction;
-        IDBDatabase.prototype.transaction = function(...args: Parameters<typeof original>) {
+        IDBDatabase.prototype.transaction = function(this: IDBDatabase, ...args: Parameters<typeof original>) {
           const transaction = original.apply(this, args);
           if (args[1] === "readwrite") queueMicrotask(() => { try { transaction.abort(); } catch {} });
           return transaction;
@@ -289,7 +290,7 @@ try {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const original = { id: randomUUID(), text: `LEGACY_${legacyCase}_ORIGINAL`, attachments: [], references: [], createdAt: new Date().toISOString(),
-      ...(legacyCase === "accepted" ? { modelId: "test", scope: "all" } : {}) };
+      ...(legacyCase === "accepted" ? { modelId: grant("test"), scope: "all" } : {}) };
     let sessionId: string | null = null, posts = 0, prepared = 0;
     const requests: { method: string; path: string }[] = [];
     diagnosticState = () => ({ sessionId, posts, prepared, requests, errors });
@@ -299,7 +300,7 @@ try {
       const captureRequestId = randomUUID();
       await request("POST", "/browser-clipper/clips", { version: 1, requestId: captureRequestId, profileId: profile.id, profileRevision: profile.revision,
         mode: "page", title: "Synthetic existing page", url: "https://synthetic.test/existing", capturedAt: new Date().toISOString(), markdown: "Synthetic existing captured material", images: [] }, browserHeaders);
-      await request("POST", `/browser-clipper/assistant/ui/sessions/${sessionId}/messages`, { id: original.id, modelId: "test", text: original.text, captureRequestId }, browserHeaders);
+      await request("POST", `/browser-clipper/assistant/ui/sessions/${sessionId}/messages`, { id: original.id, modelId: grant("test"), text: original.text, captureRequestId }, browserHeaders);
       for (let n = 0; n < 400; n++) {
         const job = await db.selectFrom("ai_jobs").select("status").where("id", "=", original.id).executeTakeFirst();
         if (job?.status === "completed") break;
@@ -382,7 +383,7 @@ try {
     assert.equal(finalEntry.source.storageKey, legacyKey);
     assert.equal(finalEntry.source.sessionKey, originalSessionKey);
     assert.equal(finalEntry.item.id, original.id);
-    assert.equal(finalEntry.item.modelId, "test");
+    assert.equal(finalEntry.item.modelId, grant("test"));
     assert.equal(finalEntry.item.scope, "all");
     assert.equal(await composer.innerText(), localDraft, "Explicit legacy actions must preserve the later composer draft");
     assert.equal(await page.evaluate(key => localStorage.getItem(key), legacyKey), legacyRaw, "Explicit legacy actions must preserve original bytes");

@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { searchIndexNames } from "@smartdoca/search-host";
 import type { DB } from "@db/index.js";
 import { fail } from "@core/shared/errors.js";
-import { aiConfig } from "@core/modules/ai/config.js";
 import { hubModel, type HubBinding } from "@core/modules/ai/hub.js";
 import {
   embeddingDimensions,
@@ -23,6 +22,22 @@ import { chunkSearchSource } from "./chunk-source.js";
 export const chunkIndexes = searchIndexNames(chunkSearchSource);
 export const rebuildKind = "embedding-rebuild";
 
+// An interrupted rebuild can leave both settings markers empty. A chunk
+// receipt still witnesses a vector space and cannot be discarded on startup.
+export async function hasVectorHistory(db: DB, search: SearchConfig) {
+  return !!(
+    search.embedding_model_id ||
+    (search.chunk_index_version &&
+      search.chunk_index_version !== "v2-keyword") ||
+    (await db
+      .selectFrom("knowledge_chunks")
+      .select("id")
+      .where("vector_fingerprint", "is not", null)
+      .limit(1)
+      .executeTakeFirst())
+  );
+}
+
 // Called with the search settings row locked. A queued operation is NOT a
 // binding. The old model, generation and receipts remain live until commit.
 export async function prepareEmbeddingBinding(
@@ -38,33 +53,28 @@ export async function prepareEmbeddingBinding(
   if (input.modelId === previous.modelId && !input.confirmRebuild) return;
   if (!input.modelId && search.embedding_model_id)
     fail(409, "ai_hub_rebuild_required");
-  if (
-    input.modelId &&
-    (search.embedding_model_id ||
-      (version && version !== "v2-keyword") ||
-      (await tx
-        .selectFrom("knowledge_chunks")
-        .select("id")
-        .where("vector_fingerprint", "is not", null)
-        .executeTakeFirst()))
-  ) {
+  if (input.modelId && (await hasVectorHistory(tx, search))) {
     const old = previous.modelId
       ? await hubModel(tx, previous.modelId, "embedding", true)
-      : (await aiConfig(tx)).models.find((m) => m.id === oldId);
+      : undefined;
     const fp = old ? runtimeEmbeddingFingerprint(old, version) : undefined;
     const known = fp && version === embeddingIndexVersion(fp) ? fp : null;
     const candidate = await hubModel(tx, input.modelId, "embedding");
     const target = embeddingFingerprint(candidate);
     if (known === target) return;
     if (!input.confirmRebuild) fail(409, "ai_hub_rebuild_required");
+    // A retired model ID is a CAS witness only. A suspended rebuild may have
+    // no version or an unleased retry. Only a live writer can conflict then.
+    const suspended = !previous.modelId;
+    const pending = await tx
+      .selectFrom("projection_jobs")
+      .select("lease_until")
+      .where("id", "=", "search-rebuild:system")
+      .executeTakeFirst();
     if (
       !search.enabled ||
-      !version ||
-      (await tx
-        .selectFrom("projection_jobs")
-        .select("id")
-        .where("id", "=", "search-rebuild:system")
-        .executeTakeFirst())
+      (!suspended && (!version || pending)) ||
+      (pending?.lease_until && pending.lease_until > new Date().toISOString())
     )
       fail(409, "ai_hub_rebuild_unavailable");
     const dimensions = embeddingDimensions(candidate);

@@ -66,8 +66,6 @@ it("keeps verified rerank models separate from chat and image grants in AI Hub",
         policyContext,
         services: [],
       };
-    if (path === base + "/legacy/preview")
-      return { available: false, warnings: [] };
     if (path === "/admin/ai/hub/embedding-rebuilds") return { items: [] };
     if (path === base + "/slots") return { slots };
     if (path === base + "/slots/rerank" && method === "PUT") {

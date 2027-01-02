@@ -1,5 +1,6 @@
 if (process.env.DOCA_QA_ISOLATED !== "1")
   throw Error("Isolated upload QA only: set DOCA_QA_ISOLATED=1");
+import { seedHubRuntime, grant } from "../tests/fixtures/hub-runtime.js";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,7 +8,6 @@ import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "../packages/core/src/modules/ai/config.js";
 import { saveUploadPolicy } from "../packages/core/src/modules/ai/upload-policy.js";
 import { createApp } from "../apps/server/src/app/create-app.js";
@@ -29,7 +29,7 @@ const owner = await createUser(
   },
   { bootstrap: true },
 );
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,
@@ -133,7 +133,7 @@ await post(
 const sessions = [];
 for (let i = 0; i < 2; i++)
   sessions.push(
-    await post("/ai/sessions", { modelId: "mock", resourceIds: [] }),
+    await post("/ai/sessions", { modelId: grant("mock"), resourceIds: [] }),
   );
 await mkdir(".cache", { recursive: true });
 await writeFile(

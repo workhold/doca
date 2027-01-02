@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { aiDefaults, aiUser, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults, aiUser } from "@core/modules/ai/config.js";
 import { addHubEntry, createHubEntry } from "@core/modules/ai/hub.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import { createUser } from "@core/modules/identity/passwords.js";
@@ -13,7 +13,7 @@ import { completionResponse } from "./ai-mock.js";
 import { openTestDatabase } from "./database.js";
 import { createChunkMeili } from "./fixtures/chunk-meili.js";
 
-it("routes metered /rag/query from summary to chat to member/site defaults without changing local excerpts or permissions", async ({
+it("routes metered /rag/query from summary to Hub chat only without changing local excerpts or permissions", async ({
   onTestFinished,
 }) => {
   const host = "localhost:39135",
@@ -41,34 +41,37 @@ it("routes metered /rag/query from summary to chat to member/site defaults witho
     markdown: "# Garden\n\nOrchid.",
   });
 
-  await saveAIConfig(
-    db,
-    {
-      ...aiDefaults,
-      defaultModel: "site",
-      vendors: [
-        {
-          id: "legacy",
-          name: "Legacy",
-          provider: "compatible",
-          apiKey: randomUUID(),
+  await db
+    .insertInto("account_settings")
+    .values({
+      id: "ai",
+      revision: 1,
+      config: JSON.stringify({
+        ...aiDefaults,
+        defaultModel: "site",
+        vendors: [
+          {
+            id: "legacy",
+            name: "Legacy",
+            provider: "compatible",
+            apiKey: randomUUID(),
+            enabled: true,
+            baseUrl: upstream + "/v1",
+          },
+        ],
+        models: ["site", "member"].map((id) => ({
+          id,
+          alias: id,
+          model: id,
+          vendorId: "legacy",
+          tools: true,
           enabled: true,
-          baseUrl: upstream + "/v1",
-        },
-      ],
-      models: ["site", "member"].map((id) => ({
-        id,
-        alias: id,
-        model: id,
-        vendorId: "legacy",
-        tools: true,
-        enabled: true,
-        maxInput: 32000,
-        maxOutput: 2048,
-      })),
-    },
-    0,
-  );
+          maxInput: 32000,
+          maxOutput: 2048,
+        })),
+      }),
+    })
+    .execute();
   await aiUser(db, actor.id);
   const prefer = (id: string | null) =>
     db
@@ -234,9 +237,15 @@ it("routes metered /rag/query from summary to chat to member/site defaults witho
   await unbind("search_summary");
   await ask("assistant", "hub:" + chatId + ":c:1");
   await unbind("chat");
-  await ask("member", "member");
-  await prefer(null);
-  await ask("site", "site");
-  expect(sent).toEqual(["summarizer", "assistant", "member", "site"]);
-  expect((await usageSummary(db, actor.id)).tokens.day?.total).toBe(72);
+  for (const preference of ["member", null]) {
+    await prefer(preference);
+    const response = await query();
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain("rag_query_failed");
+    expect(
+      await db.selectFrom("ai_calls").select("model_id").execute(),
+    ).toHaveLength(2);
+  }
+  expect(sent).toEqual(["summarizer", "assistant"]);
+  expect((await usageSummary(db, actor.id)).tokens.day?.total).toBe(46);
 }, 30000);

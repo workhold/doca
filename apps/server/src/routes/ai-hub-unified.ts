@@ -1,4 +1,3 @@
-import { noticeScope } from "../app/session-notice.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { DB } from "@db/index.js";
@@ -14,14 +13,11 @@ import {
   createUnifiedService,
   updateUnifiedService,
   archiveUnifiedService,
-  importLegacyHub,
-  rollbackLegacyHubImport,
   listUnifiedHub,
   modelInput,
   modelPatch,
   servicePatch,
   policyInput,
-  previewLegacyHubImport,
   rotateUnifiedConnectionKey,
   serviceInput,
   prepareUnifiedProbe,
@@ -381,56 +377,6 @@ export function registerUnifiedAIHub(
       });
       if ("operationId" in result) reply.code(202);
       return result;
-    },
-  );
-  api.get(path + "/legacy/preview", async (req, reply) => {
-    const actor = admin(req);
-    noStore(reply);
-    const preview = await readSnapshot(db, (tx) =>
-      previewLegacyHubImport(tx, actor.id),
-    );
-    return { ...preview, noticeScope: noticeScope(req) };
-  });
-  api.post(
-    path + "/legacy/import",
-    { bodyLimit: 16 * 1024 },
-    async (req, reply) => {
-      const actor = admin(req);
-      noStore(reply);
-      const input = parse(
-        z
-          .object({
-            sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
-            sourceRevision: revision,
-            confirm: z.literal(true),
-          })
-          .strict(),
-        req.body,
-      );
-      return importLegacyHub(
-        db,
-        actor.id,
-        input.sourceDigest,
-        input.sourceRevision,
-      );
-    },
-  );
-  api.post(
-    path + "/legacy/rollback",
-    { bodyLimit: 16 * 1024 },
-    async (req, reply) => {
-      const actor = admin(req);
-      noStore(reply);
-      const input = parse(
-        z
-          .object({
-            importId: id,
-            confirm: z.literal(true),
-          })
-          .strict(),
-        req.body,
-      );
-      return rollbackLegacyHubImport(db, actor.id, input.importId);
     },
   );
   api.put(path + "/policy", { bodyLimit: 16 * 1024 }, async (req, reply) => {

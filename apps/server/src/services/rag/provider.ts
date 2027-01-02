@@ -28,6 +28,7 @@ type SearchRuntime = {
   host: SearchHost<SearchQueryContext>;
   config(): Promise<SearchConfig>;
   ready(config: SearchConfig): Promise<boolean>;
+  retained?(config: SearchConfig): Promise<boolean>;
   indexRevision(): Promise<string>;
   indexedHashes(ids: string[]): Promise<Map<string, string>>;
   generation: AsyncLocalStorage<number>;
@@ -91,7 +92,8 @@ export class MeilisearchRagProvider implements RagProvider {
               if (input.mode === "ai") throw error;
               return undefined;
             });
-    if (!vector && input.mode === "ai") unavailable();
+    if (!vector && input.mode === "ai" && !(await runtime.retained?.(config)))
+      unavailable();
 
     // Keep several candidates per final slot so repeated chunks from one
     // source do not consume the whole response before source balancing.

@@ -1,3 +1,4 @@
+import { seedHubRuntime, hubFixture, fixtureVision, grant } from "./fixtures/hub-runtime.js";
 import { createHistory } from "@core/modules/history/service.js";
 import { systemErrorReason, systemErrorText } from "@core/shared/errors.js";
 import { createTranslator, systemErrorMessage } from "@doca/i18n";
@@ -12,7 +13,7 @@ import { openTestDatabase } from "./database.js";
 import type { DB } from "@db/index.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { createContent } from "@core/workflows/resources.js";
-import { aiDefaults, aiConfig, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary, beginCall, settleCall } from "@core/modules/ai/usage.js";
 import { createApp } from "../apps/server/src/app/create-app.js";
 import {
@@ -82,7 +83,7 @@ beforeEach(async () => {
       markdown: "# 图片测试",
     })
   ).id;
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -206,8 +207,8 @@ async function referenceImage(
 it.each(["gpt-image-test", "compatible-image-model", "doubao-seedream-5.0-pro"])(
   "sends complete bounded reference previews to the %s edits endpoint without another generation",
   async (model) => {
-    const { revision, ...config } = await aiConfig(db);
-    await saveAIConfig(
+    const { revision, ...config } = await hubFixture(db);
+    await seedHubRuntime(
       db,
       { ...config, models: config.models.map((m) => ({ ...m, model, imageProfile: "gpt-image-2" as const })) },
       revision,
@@ -287,11 +288,11 @@ it("preserves multi-image order and treats different references as different gen
   expect(calls).toBe(2);
 });
 
-it.each(["doubao-seedream-4-5", "doubao-seedream-5-0-lite"])(
+it.each(["doubao-seedream-4-5-251128", "doubao-seedream-5-0-lite-260128"])(
   "passes complete JPEG reference previews to %s generations while preserving original source pixels",
   async (model) => {
-    const { revision, ...config } = await aiConfig(db);
-    await saveAIConfig(
+    const { revision, ...config } = await hubFixture(db);
+    await seedHubRuntime(
       db,
       { ...config, vendors:config.vendors.map(v=>({...v,provider:"doubao" as const})), models: config.models.map((m) => ({ ...m, model, imageProfile: model.includes("4-5") ? "doubao-seedream-4-5-251128" : "doubao-seedream-5-0-lite-260128" })) },
       revision,
@@ -606,8 +607,8 @@ it("keeps PDF page reference IDs usable in later jobs and checks the original so
 });
 
 it("routes an uploaded reference and a later generated-image edit through the chat agent", async () => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(
     db,
     {
       ...config,
@@ -740,7 +741,7 @@ it("routes an uploaded reference and a later generated-image edit through the ch
         method: "POST",
         url: "/api/v1/ai/sessions",
         headers,
-        payload: { modelId: "chat", resourceIds: [] },
+        payload: { modelId: grant("chat"), resourceIds: [] },
       })
     ).json().id;
     const png = await sharp({
@@ -764,7 +765,7 @@ it("routes an uploaded reference and a later generated-image edit through the ch
         headers,
         payload: {
           id,
-          modelId: "chat",
+          modelId: grant("chat"),
           scope: "all",
           text: turn ? "继续修改刚才生成的图片" : "参考附件生成一张图片",
           attachments: turn ? [] : [selectedReference],
@@ -806,8 +807,8 @@ it.each([
 ] as const)(
   "uses a supported Seedream size for aspect ratio %s",
   async (aspectRatio, size) => {
-    const { revision, ...config } = await aiConfig(db);
-    await saveAIConfig(
+    const { revision, ...config } = await hubFixture(db);
+    await seedHubRuntime(
       db,
       {
         ...config,
@@ -840,16 +841,15 @@ it.each([
 );
 
 it("preserves the configured Seedream default and rejects explicit unsupported sizes before billing", async () => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(
     db,
     {
       ...config,
       vendors: config.vendors.map(v => ({ ...v, provider: "doubao" as const })),
       models: config.models.map((model) => ({
         ...model,
-        model: "doubao-seedream-4-5", imageProfile: "doubao-seedream-4-5-251128",
-        imageSize: "4096x4096",
+        model: "doubao-seedream-4-5-251128",
       })),
     },
     revision,
@@ -859,7 +859,7 @@ it("preserves the configured Seedream default and rejects explicit unsupported s
     storage: { ...storageRuntime(), root },
     fetch: (async (_url, init) => {
       calls++;
-      expect(JSON.parse(String(init?.body)).size).toBe("4096x4096");
+      expect(JSON.parse(String(init?.body)).size).toBe("2048x2048");
       return imageResponse();
     }) as typeof fetch,
   };
@@ -892,8 +892,8 @@ it.each([
 ])(
   "chooses native Seedream whole-page dimensions from oriented source $width x $height rather than a square configuration (orientation $orientation)",
   async ({ width, height, orientation }) => {
-    const { revision, ...config } = await aiConfig(db);
-    await saveAIConfig(
+    const { revision, ...config } = await hubFixture(db);
+    await seedHubRuntime(
       db,
       {
         ...config,
@@ -998,8 +998,8 @@ it.each([
 ])(
   "keeps explicit native output size/aspectRatio ahead of source or viewport inference: $expected, regions $regions",
   async ({ size, aspectRatio, expected, regions }) => {
-    const { revision, ...config } = await aiConfig(db);
-    await saveAIConfig(
+    const { revision, ...config } = await hubFixture(db);
+    await seedHubRuntime(
       db,
       {
         ...config,
@@ -1070,8 +1070,8 @@ it.each([
 ])(
   "rejects unsupported native source geometry $width x $height before reserving an operation or paying",
   async ({ width, height }) => {
-    const { revision, ...config } = await aiConfig(db);
-    await saveAIConfig(
+    const { revision, ...config } = await hubFixture(db);
+    await seedHubRuntime(
       db,
       {
         ...config,
@@ -1178,7 +1178,7 @@ async function imageJob(sessionId?: string) {
         id: sessionId,
         user_id: user.id,
         title: "图片请求测试",
-        model_id: "image",
+        model_id: grant("image", "i"),
         resource_ids: "[]",
         archived: 0,
         revision: 1,
@@ -1195,7 +1195,7 @@ async function imageJob(sessionId?: string) {
       id: jobId,
       session_id: sessionId,
       user_id: user.id,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: "{}",
       digest: jobId,
@@ -1307,8 +1307,8 @@ it("blocks changed prompts, sizes and models across uncertain retries while pres
     }).catch(error => error);
     expect(systemErrorReason(error)?.code).toBe("image_result_uncertain");
   }
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(db, {
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(db, {
     ...config, imageModel: "image-two",
     models: [...config.models, { ...config.models[0]!, id: "image-two", alias: "生图二" }],
   }, revision);
@@ -1556,7 +1556,7 @@ it("requires an image count for pending image reconciliation and charges the con
       payload: { login: "image-owner", password: "image-test-2026" },
     });
     const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
-    const call = await beginCall(db, user.id, "image", null, 0, 0, 1);
+    const call = await beginCall(db, user.id, grant("image", "i"), null, 0, 0, 1);
     await settleCall(db, call.id, null);
     const reconcile = (payload: object) =>
       app.inject({
@@ -1688,8 +1688,8 @@ it("stores an owned asset, inserts through native document tools, and bills once
 });
 
 it("independently rejects an actual saved image whose identity or blend fails instead of trusting its save receipt", async () => {
-  const { revision, ...config }=await aiConfig(db);
-  await saveAIConfig(db,{...config,models:[...config.models,{id:"review",vendorId:"image-vendor",model:"mock-vision",alias:"Review",enabled:true,vision:true,tools:false,apiMode:"chat",maxInput:64000,maxOutput:3000}]},revision);
+  const { revision, ...config }=await hubFixture(db);
+  await seedHubRuntime(db,{...config,models:[...config.models,{id:"review",vendorId:"image-vendor",model:"mock-vision",alias:"Review",enabled:true,vision:true,tools:false,apiMode:"chat",maxInput:64000,maxOutput:3000}]},revision);
   const {ctx}=await imageJob();
   const userRequest="仅替换目标人物，原图背景不变";
   await db.updateTable("ai_jobs").set({input:JSON.stringify({text:userRequest})}).where("id","=",ctx.jobId).execute();
@@ -1700,7 +1700,7 @@ it("independently rejects an actual saved image whose identity or blend fails in
   const result=await generateImageAsset(db,ctx,{prompt:"将人物替换为指定真实人物，背景保持不变",referenceImageIds:[reference.id]},randomUUID(),{storage:{...storageRuntime(),root},fetch:imageResponse as typeof fetch});
   const {reviewImageDelivery,imageReviewSchema}=await import("../apps/server/src/services/ai/image-review.js");
   expect(imageReviewSchema.safeParse({verdict:"pass",summary:"可以",checks:[{id:"integration",passed:false,evidence:"头部错位"}]}).success).toBe(false);
-  const review=await reviewImageDelivery(db,ctx,{assetId:result.assetId,referenceImageId:reference.id,taskScope:{kind:"single-image",referenceImageId:reference.id},sceneContext:null,userRequests:[userRequest],userRequestMetadata,criteria:["人物与参考一致、比例自然、没有贴纸边"],notes:""},{ precision: "native",model:(await aiConfig(db)).models.find(m=>m.id==="review")!,storage:{...storageRuntime(),root},fetch:(async(_url,init)=>{
+  const review=await reviewImageDelivery(db,ctx,{assetId:result.assetId,referenceImageId:reference.id,taskScope:{kind:"single-image",referenceImageId:reference.id},sceneContext:null,userRequests:[userRequest],userRequestMetadata,criteria:["人物与参考一致、比例自然、没有贴纸边"],notes:""},{ precision: "native",model:await fixtureVision(db),storage:{...storageRuntime(),root},fetch:(async(_url,init)=>{
     const body=JSON.parse(String(init?.body));
     expect(JSON.stringify(body.messages)).toContain("原图背景不变");
     expect(body.messages.flatMap((m:any)=>Array.isArray(m.content)?m.content:[]).filter((part:any)=>part.type==="image_url")).toHaveLength(2);
@@ -1711,11 +1711,9 @@ it("independently rejects an actual saved image whose identity or blend fails in
   expect(review.evidence).toContain("头部比例过大");
 });
 
-it("requires a supported profile and rejects a native profile on an OpenAI connection", async () => {
-  const { revision, ...config } = await aiConfig(db);
-  await expect(saveAIConfig(db, { ...config, models: config.models.map(m => ({ ...m, imageProfile: undefined })) }, revision)).rejects.toThrow("支持清单");
-  await expect(saveAIConfig(db, { ...config, models: config.models.map(m => ({ ...m, imageProfile: "doubao-seedream-5-0-pro-260628" })) }, revision)).rejects.toThrow("支持清单");
-  await saveAIConfig(db, { ...config, vendors: config.vendors.map(v => ({ ...v, provider: "doubao" as const })), models: config.models.map(m => ({ ...m, model: "ep-deployment-id", imageProfile: "doubao-seedream-5-0-pro-260628", imageSize: "2048x2048" })) }, revision);
+it("routes a Hub Seedream model on a Doubao connection", async () => {
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(db, { ...config, vendors: config.vendors.map(v => ({ ...v, provider: "doubao" as const })), models: config.models.map(m => ({ ...m, model: "ep-deployment-id", imageProfile: "doubao-seedream-5-0-pro-260628", imageSize: "2048x2048" })) }, revision);
   const { ctx } = await imageJob();
   const ref = await referenceImage(ctx);
   let calls = 0;
@@ -1727,27 +1725,6 @@ it("requires a supported profile and rejects a native profile on an OpenAI conne
     return imageResponse();
   }) as typeof fetch });
   expect(calls).toBe(1);
-});
-
-it("saves and reloads an explicit gateway Seedream profile without replacing the actual deployment ID", async () => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(db, {
-    ...config,
-    vendors: config.vendors.map(v => ({ ...v, provider: "compatible" as const })),
-    models: config.models.map(m => ({
-      ...m, model: "gateway-seedream-actual-alias",
-      imageProfile: "doubao-seedream-4-5-251128", imageSize: "2048x2048",
-    })),
-  }, revision);
-  const { revision: nextRevision, ...reloaded } = await aiConfig(db);
-  expect(reloaded.models[0]).toMatchObject({
-    provider: "compatible", model: "gateway-seedream-actual-alias",
-    imageProfile: "doubao-seedream-4-5-251128", imageSize: "2048x2048",
-  });
-  await expect(saveAIConfig(db, {
-    ...reloaded, models: reloaded.models.map(m => ({ ...m, imageProfile: undefined })),
-  }, nextRevision)).rejects.toThrow("支持清单");
-  expect((await aiConfig(db)).models[0]?.model).toBe("gateway-seedream-actual-alias");
 });
 
 it.each([0, 2, undefined, -1, 0.5, "2", Number.MAX_SAFE_INTEGER + 1])(
@@ -1848,8 +1825,8 @@ it("does not count unchanged reference exports as paid page attempts", async () 
 });
 
 it.each(["unavailable", "reference-ignored"])("stops the agent after a %s image request without letting changed tool arguments trigger more requests", async (failure) => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(db, { ...config, models: [...config.models, { id: "chat", vendorId: "image-vendor", model: "mock-chat", apiMode: "chat", alias: "对话", enabled: true, vision: true, tools: true, maxInput: 64000, maxOutput: 2000 }] }, revision);
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(db, { ...config, models: [...config.models, { id: "chat", vendorId: "image-vendor", model: "mock-chat", apiMode: "chat", alias: "对话", enabled: true, vision: true, tools: true, maxInput: 64000, maxOutput: 2000 }] }, revision);
   const origin = "http://localhost:39249";
   let reference = "", imageCalls = 0, agentCalls = 0;
   const app = await createApp(db, { origin, storage: { ...storageRuntime(), root }, ai: {
@@ -1872,11 +1849,11 @@ it.each(["unavailable", "reference-ignored"])("stops the agent after a %s image 
   try {
     const login = await app.inject({ method: "POST", url: "/api/v1/auth/login", headers: { origin, host: "localhost:39249" }, payload: { login: "image-owner", password: "image-test-2026" } });
     const headers = { origin, host: "localhost:39249", cookie: String(login.headers["set-cookie"]).split(";")[0]! };
-    const session = (await app.inject({ method: "POST", url: "/api/v1/ai/sessions", headers, payload: { modelId: "chat", resourceIds: [] } })).json().id;
+    const session = (await app.inject({ method: "POST", url: "/api/v1/ai/sessions", headers, payload: { modelId: grant("chat"), resourceIds: [] } })).json().id;
     const png = await sharp({ create: { width: 32, height: 24, channels: 3, background: "#248a66" } }).png().toBuffer();
     reference = (await app.inject({ method: "POST", url: "/api/v1/assets?purpose=ai_attachment&filename=reference.png", headers: { ...headers, "content-type": "application/octet-stream" }, payload: png })).json().id;
     const id = randomUUID();
-    expect((await app.inject({ method: "POST", url: `/api/v1/ai/sessions/${session}/messages`, headers, payload: { id, modelId: "chat", scope: "all", text: "参考附件生成一张图片", attachments: [reference] } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: `/api/v1/ai/sessions/${session}/messages`, headers, payload: { id, modelId: grant("chat"), scope: "all", text: "参考附件生成一张图片", attachments: [reference] } })).statusCode).toBe(200);
     let job: any;
     for (let n = 0; n < 150; n++) {
       job = (await app.inject({ url: `/api/v1/ai/sessions/${session}`, headers })).json().jobs.find((r: any) => r.id === id);
@@ -2045,26 +2022,9 @@ it("exports an unchanged reference as a lossless named image without a provider 
   expect(await sharp(bytes).ensureAlpha().raw().toBuffer()).toEqual(await sharp(reference.data).ensureAlpha().raw().toBuffer());
 });
 
-it("applies the approved defaults to stored image settings and preserves the deployment ID", async () => {
-  const row = await db.selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirstOrThrow();
-  const stored = JSON.parse(row.config);
-  stored.models[0].model = "opaque-deployment";
-  stored.models[0].imageEditApi = "openai-edits";
-  stored.models[0].imageSize = "80x80";
-  delete stored.models[0].imageProfile;
-  await db.updateTable("account_settings").set({ config: JSON.stringify(stored) }).where("id", "=", "ai").execute();
-  const { revision, ...config } = await aiConfig(db);
-  expect(config.models[0]).toMatchObject({ model: "opaque-deployment", imageProfile: "gpt-image-2", imageSize: "1024x1024" });
-  expect(config.models[0]).not.toHaveProperty("imageEditApi");
-  await saveAIConfig(db, config, revision);
-  const saved = JSON.parse((await db.selectFrom("account_settings").select("config").where("id", "=", "ai").executeTakeFirstOrThrow()).config);
-  expect(saved.models[0].model).toBe("opaque-deployment");
-  expect(saved.models[0]).not.toHaveProperty("imageEditApi");
-});
-
 it.each(["qwen-image-3.0-pro", "qwen-image-edit-max"])("saves %s URL output, native usage and a durable candidate exactly once", async imageProfile => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(db, { ...config,
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(db, { ...config,
     vendors: config.vendors.map(v => ({ ...v, provider: "qwen" as const, baseUrl: "https://workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1" })),
     models: config.models.map(m => ({ ...m, model: imageProfile, imageProfile })),
   }, revision);
@@ -2099,9 +2059,9 @@ it.each(["qwen-image-3.0-pro", "qwen-image-edit-max"])("saves %s URL output, nat
 });
 
 it("uses a per-tool model override and rejects an unsupported operation before charging", async () => {
-  const { revision, ...config } = await aiConfig(db);
+  const { revision, ...config } = await hubFixture(db);
   const model = config.models[0]!;
-  await saveAIConfig(db, { ...config,
+  await seedHubRuntime(db, { ...config,
     vendors: config.vendors.map(v => ({ ...v, provider: "qwen" as const, baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" })),
     models: [ { ...model, imageProfile: "qwen-image-max", model: "qwen-image-max" },
       { ...model, id: "edit-model", alias: "Edit", imageProfile: "qwen-image-edit-max", model: "qwen-image-edit-max" } ],
@@ -2122,8 +2082,8 @@ it("uses a per-tool model override and rejects an unsupported operation before c
 });
 
 it("keeps a completed Qwen call confirmed when the result download fails, and never resubmits it", async () => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(db, { ...config, vendors: config.vendors.map(v => ({ ...v, provider: "qwen" as const, baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" })), models: config.models.map(m => ({ ...m, imageProfile: "qwen-image-3.0-pro", model: "qwen-image-3.0-pro" })) }, revision);
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(db, { ...config, vendors: config.vendors.map(v => ({ ...v, provider: "qwen" as const, baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" })), models: config.models.map(m => ({ ...m, imageProfile: "qwen-image-3.0-pro", model: "qwen-image-3.0-pro" })) }, revision);
   let calls = 0, downloads = 0;
   const options = { storage: { ...storageRuntime(), root }, fetch: (async () => { calls++; return Response.json({ data: [{ url: "https://outputs.example/image.png" }], usage: { output_image_count: 1 } }); }) as typeof fetch,
     downloadImage: async () => { downloads++; throw Error("download interrupted"); },
@@ -2139,8 +2099,8 @@ async function qwenDownloadFixture(
   request: PageTransport,
   signal?: AbortSignal,
 ) {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(
     db,
     {
       ...config,
@@ -2475,8 +2435,8 @@ it.each(["authentication", "abort"] as const)(
   },
 );
 it("saves a real multi-MiB Seedream PNG through usage, raw candidate, final file and an idempotent repeat", async () => {
-  const { revision, ...config } = await aiConfig(db);
-  await saveAIConfig(db, { ...config,
+  const { revision, ...config } = await hubFixture(db);
+  await seedHubRuntime(db, { ...config,
     vendors: config.vendors.map(v => ({ ...v, provider: "doubao" as const, baseUrl: "https://ark.example/api/plan/v3" })),
     models: config.models.map(m => ({ ...m, imageProfile: "doubao-seedream-5-0-pro-260628", model: "ep-fixture-seedream" })),
   }, revision);

@@ -1,3 +1,4 @@
+import { pendingRecognitionModelId } from "../services/ai/file-recognition-model.js";
 import { enqueueProjection } from "@core/modules/automation/jobs.js";
 import {
   objectKey,
@@ -321,17 +322,7 @@ export function registerAssets(
           await checkStorage(tx, row.owner_id, body.length);
           await tx.insertInto("assets").values(row).execute();
           {
-            const recognitionRow = await tx
-              .selectFrom("file_recognition_settings")
-              .selectAll()
-              .where("id", "=", "default")
-              .executeTakeFirst();
-            const recognition = recognitionRow
-              ? (JSON.parse(recognitionRow.config) as {
-                  enabled?: boolean;
-                  modelId?: string | null;
-                })
-              : {};
+            const recognitionId = await pendingRecognitionModelId(tx);
             const fileObject: Schema["file_storage_objects"] = {
               id: row.id,
               profile_id: row.profile_id,
@@ -340,14 +331,8 @@ export function registerAssets(
               size: body.length,
               mime: row.mime,
               ai_description: null,
-              ai_status:
-                recognition.enabled && recognition.modelId
-                  ? "pending"
-                  : "skipped",
-              ai_model:
-                recognition.enabled && recognition.modelId
-                  ? recognition.modelId
-                  : null,
+              ai_status: recognitionId ? "pending" : "skipped",
+              ai_model: recognitionId,
               ai_generated_at: null,
               created_at: row.created_at,
             };

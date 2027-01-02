@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import {
   prepareSavedLocalRevision,
   reviseSavedLocalImageAsset,
@@ -27,7 +28,7 @@ import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openTestDatabase } from "./database.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import type { ToolContext } from "@core/workflows/ai-documents.js";
 import {
   imageBatchSchema,
@@ -108,7 +109,7 @@ async function newJob(input: object = {}) {
       id,
       user_id: owner.id,
       session_id: sessionId,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: JSON.stringify({
         text: "Replace target and update the text, preserve other content",
@@ -288,12 +289,11 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
       imageModel: "image",
-      imageToolModels: { edit: "image" },
       vendors: [
         {
           id: "fixture",
@@ -342,7 +342,7 @@ beforeEach(async () => {
       id: sessionId,
       user_id: owner.id,
       title: "Isolated revision",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -459,8 +459,6 @@ async function actualFor(preview: ImageRevisionLocalPreview) {
 async function hubEditModel(override: boolean) {
   const origin = "http://127.0.0.1:39271";
   vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", origin);
-  vi.stubEnv("DOCA_CREDENTIAL_MASTER_KEY", randomBytes(32).toString("hex"));
-  await saveAIConfig(db, aiDefaults, 1);
   const connection = await createUnifiedConnection(db, owner.id, {
     name: "Isolated image provider",
     source: "direct",
@@ -494,21 +492,20 @@ async function hubEditModel(override: boolean) {
   const updated_at = new Date().toISOString();
   const primary = await verified("doubao-seedream-5-0-pro-260628");
   await db
-    .insertInto("ai_hub_slots")
-    .values({
-      slot: "image_generation",
+    .updateTable("ai_hub_slots")
+    .set({
       model_id: null,
       hub_model_id: primary,
       revision: 3,
       updated_at,
     })
+    .where("slot", "=", "image_generation")
     .execute();
   if (!override) return `hub:${primary}:i:3`;
   const edit = await verified("doubao-seedream-5-0-flash-260915");
   await db
-    .insertInto("ai_hub_policies")
-    .values({
-      id: "system",
+    .updateTable("ai_hub_policies")
+    .set({
       revision: 7,
       updated_at,
       chat_member_switch_enabled: 0,
@@ -522,15 +519,15 @@ async function hubEditModel(override: boolean) {
       web_search_service_id: null,
       web_fetch_service_id: null,
     })
+    .where("id", "=", "system")
     .execute();
   return `hub:${edit}:i:7`;
 }
 
-it.each(["slot", "override", "legacy"])(
+it.each(["slot", "override"])(
   "uses the same %s image model for the original edit, local preview, revalidation and paid revision",
   async (route) => {
-    const expected =
-      route === "legacy" ? "image" : await hubEditModel(route === "override");
+    const expected = await hubEditModel(route === "override");
     const original = await base();
     const usage = () =>
       db.selectFrom("ai_calls").select(["model_id", "state"]).execute();

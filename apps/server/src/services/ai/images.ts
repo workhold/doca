@@ -1,3 +1,4 @@
+import { pendingRecognitionModelId } from "./file-recognition-model.js";
 import { gatewayTransport } from "@core/modules/ai/gateway.js";
 import { executionJobIds } from "@core/modules/ai/execution.js";
 import { objectKey } from "../storage-policy.js";
@@ -299,7 +300,7 @@ export async function generateImageAsset(
   const operation = options.operation ?? "generate";
   const modelId = await routedImageModelId(db, options.exportOnly ? "export" : operation);
   if (!modelId)
-    fail(400, "未配置图片生成模型，请管理员在 AI 模型管理的工具配置中选择", { code: "image_model_missing" });
+    fail(400, "未配置图片生成模型，请联系管理员在 Doca AI Hub 的「图片生成」槽位绑定模型。", { code: "image_model_missing" });
   const { model, profile } = await requireImageModel(
     db,
     ctx.actor.id,
@@ -687,19 +688,7 @@ export async function generateImageAsset(
         deleted_at: null,
       };
       await tx.insertInto("assets").values(asset).execute();
-      const recognitionSetting = await tx
-        .selectFrom("file_recognition_settings")
-        .select("config")
-        .where("id", "=", "default")
-        .executeTakeFirst();
-      const recognitionConfig = recognitionSetting
-        ? (JSON.parse(recognitionSetting.config) as {
-            enabled?: boolean;
-            modelId?: string | null;
-          })
-        : {};
-      const recognitionEnabled =
-        !!recognitionConfig.enabled && !!recognitionConfig.modelId;
+      const recognitionId = await pendingRecognitionModelId(tx);
       const fileObject: Schema["file_storage_objects"] = {
         id: asset.id,
         profile_id: asset.profile_id,
@@ -707,9 +696,9 @@ export async function generateImageAsset(
         sha256: createHash("sha256").update(rendered.data).digest("hex"),
         size: asset.size,
         mime: asset.mime,
-        ai_description: recognitionEnabled ? null : "AI 生成图片",
-        ai_status: recognitionEnabled ? "pending" : "skipped",
-        ai_model: recognitionEnabled ? recognitionConfig.modelId! : null,
+        ai_description: recognitionId ? null : "AI 生成图片",
+        ai_status: recognitionId ? "pending" : "skipped",
+        ai_model: recognitionId,
         ai_generated_at: asset.created_at,
         created_at: asset.created_at,
       };

@@ -1,4 +1,5 @@
 // End-to-end fixture only. Uses an isolated DB, synthetic credentials and a disposable Chromium profile.
+import { seedHubRuntime } from "../tests/fixtures/hub-runtime.js";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
@@ -28,7 +29,6 @@ import {
   restoreDocument,
 } from "../packages/core/src/modules/collaboration/documents.js";
 import {
-  saveAIConfig,
   aiDefaults,
 } from "../packages/core/src/modules/ai/config.js";
 import { completionResponse, mockAI } from "../tests/ai-mock.js";
@@ -139,7 +139,7 @@ const actor = {
   )),
   admin: 1,
 };
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,

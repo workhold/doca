@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import { createTranslator } from "@doca/i18n";
 import { createAISessionEventStore, type DB, type Schema } from "@db/index.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { decodeSystemError } from "@doca/i18n";
 import { openTestDatabase } from "./database.js";
 import { completionResponse } from "./ai-mock.js";
@@ -23,7 +24,7 @@ beforeEach(async () => {
   db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
   root = await mkdtemp(join(tmpdir(), "doca-error-i18n-"));
   actor = { ...await createUser(db, { login: "error-i18n", displayName: "Error test", password }, { bootstrap: true }), admin: 1 };
-  await saveAIConfig(db, {
+  await seedHubRuntime(db, {
     ...aiDefaults,
     imageModel: "image",
     vendors: [{ id: "fixture", name: "Fixture", provider: "compatible", baseUrl: "https://fixture.invalid/v1", apiKey: "fixture-secret", enabled: true }],
@@ -42,12 +43,12 @@ afterEach(async () => {
 it("codes new image failures while preserving saved history, tool feedback and the cached prefix", async () => {
   const now = new Date().toISOString();
   const session: Schema["ai_sessions"] = {
-    id: randomUUID(), user_id: actor.id, title: "History fixture", model_id: "chat",
+    id: randomUUID(), user_id: actor.id, title: "History fixture", model_id: grant("chat"),
     resource_ids: "[]", archived: 0, revision: 1, created_at: now, updated_at: now,
   };
   await db.insertInto("ai_sessions").values(session).execute();
   const jobRow = (id: string): Schema["ai_jobs"] => ({
-    id, session_id: session.id, user_id: actor.id, model_id: "chat", status: "queued",
+    id, session_id: session.id, user_id: actor.id, model_id: grant("chat"), status: "queued",
     input: JSON.stringify({ text: "生成一张简单图片", scope: "all", references: [], attachments: [], files: [], skillIds: [], webSearch: false }),
     digest: id, result: "", error: "", lease: null, lease_until: null,
     attempts: 0, cancelled: 0, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
@@ -129,7 +130,7 @@ it("codes new image failures while preserving saved history, tool feedback and t
   }
 });
 
-it("returns coded image model probe failures over HTTP without leaking provider secrets", async () => {
+it("reports a failed Hub image probe without leaking provider secrets", async () => {
   const origin = "http://localhost:39261";
   const app = await createApp(db, {
     origin,
@@ -139,12 +140,17 @@ it("returns coded image model probe failures over HTTP without leaking provider 
   try {
     const login = await app.inject({ method: "POST", url: "/api/v1/auth/login", headers: { origin, host: "localhost:39261" }, payload: { login: "error-i18n", password } });
     expect(login.statusCode, login.body).toBe(200);
-    const response = await app.inject({ method: "POST", url: "/api/v1/admin/ai/models/image/test",
-      headers: { origin, host: "localhost:39261", cookie: String(login.headers["set-cookie"]).split(";")[0]! } });
+    const model = await db.selectFrom("ai_hub_models").select("id")
+      .where("upstream_model", "=", "fixture-image").executeTakeFirstOrThrow();
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/ai/hub/unified/models/" + model.id + "/probe",
+      payload: { slot: "image_generation" },
+      headers: { origin, host: "localhost:39261", cookie: String(login.headers["set-cookie"]).split(";")[0]! },
+    });
     expect(response.statusCode, response.body).toBe(502);
-    expect(decodeSystemError(response.json().message)).toEqual({ code: "image_auth_failed" });
+    expect(response.json().message).toBe("ai_hub_probe_failed");
     expect(response.body).not.toContain("fixture-secret");
-    expect(systemErrorMessage(response.json().message, createTranslator("en"))).toContain("authentication failed");
   } finally {
     await app.close();
   }

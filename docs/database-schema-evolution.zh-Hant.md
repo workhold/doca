@@ -14,9 +14,9 @@
 
 `ai_hub_embedding_rebuilds` 記錄租約、模型指紋、實體索引名稱、交換任務 ID 與驗證結果。同一時間只有一項未決操作可占用 `active_key` 的唯一值 `system`，操作結束後將該欄設為 NULL。結構升級不會觸發重建或轉換 v2 向量。交換結果不確定時保留兩份索引，確認歸屬前改用資料庫關鍵字搜尋，禁止盲目重複交換。結構更新失敗時在同一交易中回滾。
 
-目前相容世代的目標 DDL 與 `schemaEvolution.newColumns` 為 `ai_hub_models` 新增可為空值的文字欄位 `verified_capabilities_json`，無預設值。啟動時保留全部舊資料列與 `capabilities_json` 陣列。僅當驗證欄位為 `NULL` 且 `enabled = 1` 時，才沿用該模型已宣告的所有能力。新增能力須逐項測試。新建與重新匯入的模型初始停用，驗證清單為 `[]`。在相同連線下重新加入已封存的同一上游模型時，沿用原有記錄，更新中繼資料並遞增版本號，重設為 `enabled = 0` 和 `[]`。`(connection_id, upstream_model)` 唯一索引維持不變。已安裝的欄位遺失時會停止啟動，等待檢查。Web 和所有主機須同步更新，舊版主機無法執行逐項能力驗證。
+目前相容世代的目標 DDL 與 `schemaEvolution.newColumns` 為 `ai_hub_models` 新增可為空值的文字欄位 `verified_capabilities_json`，無預設值。啟動時保留全部舊資料列與 `capabilities_json` 陣列。僅當驗證欄位為 `NULL` 且 `enabled = 1` 時，才沿用該模型已宣告的所有能力。新增能力須逐項測試。新建的模型初始停用，驗證清單為 `[]`。在相同連線下重新加入已封存的同一上游模型時，沿用原有記錄，更新中繼資料並遞增版本號，重設為 `enabled = 0` 和 `[]`。`(connection_id, upstream_model)` 唯一索引維持不變。已安裝的欄位遺失時會停止啟動，等待檢查。Web 和所有主機須同步更新，舊版主機無法執行逐項能力驗證。
 
-**待發佈。** 在目前相容世代內，目標 DDL 與 `schemaEvolution.newColumns` 新增可為空值的整數欄位 `ai_hub_models.reasoning_enabled`，無預設值。既有資料列的 `NULL` 和未提供 `reasoning` 的舊模型設定均視為關閉，啟動時不回填。新建、匯入及重新加入的模型預設關閉。`PATCH` 省略 `reasoning` 時保留目前值。已安裝的欄位遺失時停止啟動，等待查核。
+**待發佈。** 在目前相容世代內，目標 DDL 與 `schemaEvolution.newColumns` 新增可為空值的整數欄位 `ai_hub_models.reasoning_enabled`，無預設值。既有資料列的 `NULL` 和未提供 `reasoning` 的舊模型設定均視為關閉，啟動時不回填。新建及重新加入的模型預設關閉。`PATCH` 省略 `reasoning` 時保留目前值。已安裝的欄位遺失時停止啟動，等待查核。
 
 管理員確認上游支援後，可為使用 `openai_compatible` 協定的對話模型逐一開啟推理強度選項。「自動」不指定強度，「低」「中」「高」分別要求對應等級。未開啟的模型沿用原有供應商規則。此開關獨立於六項能力測試，不變更憑證和授權。
 

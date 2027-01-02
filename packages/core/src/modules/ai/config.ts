@@ -1,43 +1,16 @@
-import { createHash } from "node:crypto";
 import { createCredentialCipher } from "../../shared/credential-cipher.js";
-import { lockSearchSettings, requireNoRebuild } from "./embedding-rebuild.js";
-import { alignSkillImportReceipt, duplicateLegacyIds } from "./legacy-import-identity.js";
-import { routeModels } from "./hub.js";
+import { hubCredentialBinding, routeModels } from "./hub.js";
 import { defaultOfficialSkills } from "./skills.js";
 import { z } from "zod";
 import { sql } from "kysely";
 import type { DB } from "../../../../db/src/index.js";
-import { databaseDriver, transact } from "../../../../db/src/transactions.js";
+import { transact } from "../../../../db/src/transactions.js";
 import { fail } from "../../shared/errors.js";
 import { requireCapability } from "../access/operation-policy.js";
-import { aiProviders, embeddingSource, supportsRerank, webSearchConfigured, webServiceProviders } from "./providers.js";
-import { defaultImageProfile, imageProfileForModel, imageOperations, validImageSize, type ImageOperation } from "./image-model-catalog.js";
+import { aiProviders, supportsRerank, webSearchConfigured, webServiceProviders } from "./providers.js";
+import { imageProfileForModel, type ImageOperation } from "./image-model-catalog.js";
 
-function emptyToUndefined(value: unknown) {
-  return typeof value === "string" && !value.trim() ? undefined : value;
-}
-function isServiceUrl(value: string) {
-  try {
-    return ["http:", "https:"].includes(new URL(value).protocol);
-  } catch {
-    return false;
-  }
-}
-function hubServiceBinding(id: string, baseUrl: string | null, kind: string, credentialId: string) {
-  const origin = baseUrl ?? "builtin://local";
-  const digest = createHash("sha256")
-    .update(JSON.stringify({ origin, path: "", protocol: `service:${kind}` }))
-    .digest("hex");
-  return { pluginId: `connection:${id}:${digest.slice(0, 48)}`, credentialId, revision: 1 };
-}
-const optionalServiceUrl = z.preprocess(
-  emptyToUndefined,
-  z.string().max(2000).refine(isServiceUrl, "服务地址无效").optional(),
-);
-const requiredServiceUrl = z
-  .string()
-  .max(2000)
-  .refine(isServiceUrl, "服务地址无效");
+const requiredServiceUrl = z.string().max(2000).url().refine((url) => /^https?:\/\//i.test(url));
 const usageRate = z
   .number()
   .min(0)
@@ -47,13 +20,6 @@ const usageRate = z
       Math.abs(value * 1_000_000 - Math.round(value * 1_000_000)) < 0.000001,
     "Token 速率最多六位小数",
   );
-const webFetchSchema = z
-  .object({
-    provider: z.enum(["builtin", "firecrawl", "jina", "tavily"]),
-    baseUrl: optionalServiceUrl,
-    apiKey: z.string().max(8000).nullable().optional(),
-  })
-  .strict();
 export const modelSchema = z
   .object({
     id: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
@@ -101,14 +67,6 @@ export const vendorSchema = z
     enabled: z.boolean(),
   })
   .strict();
-const linkedModelSchema = modelSchema
-  .omit({ provider: true, baseUrl: true, apiKey: true, apiVersion: true })
-  .extend({
-    vendorId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
-    inputRate: usageRate.default(1),
-    outputRate: usageRate.default(1),
-    imageRate: z.number().int().min(0).max(1000000000).default(1),
-  });
 export const officialSkillSchema = z.object({
   overrideFields: z.array(z.enum(["name", "description", "content", "formats"])).max(4).optional(),
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
@@ -118,40 +76,28 @@ export const officialSkillSchema = z.object({
   formats: z.array(z.enum(["rich_text", "markdown", "spreadsheet", "canvas", "presentation"])).max(5),
   enabled: z.boolean(),
 }).strict();
-export const aiConfigSchema = z
-  .object({
-    display: z.enum(["real", "alias"]),
-    defaultModel: z.string().max(64),
-    imageModel: z.string().max(64).optional(),
-    imageToolModels: z.object({
-      generate: z.string().max(64).optional(),
-      reference: z.string().max(64).optional(),
-      edit: z.string().max(64).optional(),
-    }).strict().optional(),
-    mediaModel: z.string().max(64).optional(),
-    memoryEnabled: z.boolean(),
-    historyRounds: z.number().int().min(1).max(50),
-    maxSteps: z.number().int().min(1).max(100),
-    webSearch: z
-      .object({
-        provider: z.enum(["tavily", "brave", "searxng"]),
-        apiKey: z.string().max(8000).nullable(),
-        baseUrl: optionalServiceUrl,
-      })
-      .strict()
-      .optional(),
-    webFetch: webFetchSchema.optional(),
-    vendors: z.array(vendorSchema).max(50).optional(),
-    models: z.array(linkedModelSchema).max(50),
-    officialSkills: officialSkillSchema.array().max(30).optional(),
-  })
-  .strict();
 export type AIVendor = z.infer<typeof vendorSchema>;
-export type AIConfig = Omit<
-  z.infer<typeof aiConfigSchema>,
-  "models" | "vendors"
-> & { models: AIModel[]; vendors: AIVendor[]; chatMemberSwitchEnabled?: boolean };
-// Transport marker for resolved catalog entries only. Never accepted in vendor JSON.
+type ServiceConfig<K extends keyof typeof webServiceProviders> = {
+  provider: (typeof webServiceProviders)[K][number];
+  apiKey?: string | null;
+  baseUrl?: string;
+};
+export interface AIConfig {
+  display: "alias" | "real";
+  defaultModel: string;
+  mediaModel?: string;
+  imageModel?: string;
+  imageToolModels?: Partial<Record<ImageOperation, string>>;
+  memoryEnabled: boolean;
+  historyRounds: number;
+  maxSteps: number;
+  chatMemberSwitchEnabled?: boolean;
+  webSearch?: ServiceConfig<"web_search"> & { apiKey: string | null };
+  webFetch?: ServiceConfig<"web_fetch">;
+  models: AIModel[];
+  vendors: AIVendor[];
+}
+// Transport markers are set only by the Hub resolver.
 export type AIModel = z.infer<typeof modelSchema> & { gateway?: boolean; localKeyless?: boolean };
 
 function validRanker(model: AIModel) {
@@ -176,24 +122,6 @@ export function rerankModel(config: AIConfig, id: string | null): AIModel | null
   return model;
 }
 
-async function checkRerankTarget(db: DB, old: AIConfig, next: AIConfig) {
-  if (!old.models.some((m) => m.rerank) && !next.models.some((m) => m.rerank)) return;
-  const query = db.selectFrom("search_settings")
-    .select("rerank_model_id").where("id", "=", "system");
-  const row = await (databaseDriver(db) === "postgres" ? query.forUpdate() : query)
-    .executeTakeFirstOrThrow();
-  if (!row.rerank_model_id) return;
-  const before = old.models.find((m) => m.id === row.rerank_model_id);
-  const after = next.models.find((m) => m.id === row.rerank_model_id);
-  // The administrator confirmed sending excerpts to this target. Rotating
-  // credentials is safe, but changing the destination requires fresh consent.
-  if (
-    !before?.rerank || !after?.rerank || before.vendorId !== after.vendorId ||
-    before.provider !== after.provider || before.model !== after.model ||
-    before.baseUrl !== after.baseUrl
-  ) fail(409, "请先在搜索设置中关闭重排", { code: "model_rerank_in_use" });
-}
-
 export function modelUsageRates(
   model: Pick<AIModel, "inputRate" | "outputRate" | "imageRate">,
 ) {
@@ -211,59 +139,8 @@ export const aiDefaults: AIConfig = {
   maxSteps: 12,
   models: [],
   vendors: [],
-  officialSkills: defaultOfficialSkills,
   webFetch: { provider: "builtin", apiKey: null },
 };
-// Invalid old settings must not prevent a separately authorized Hub binding
-// from being used. Never repair stored JSON or fill in a model's missing
-// endpoint, limits, vendor ID or credentials.
-async function runtimeLegacyConfig(db: DB, raw: string | undefined, hasPolicy: boolean) {
-  if (raw === undefined) return resolveConfig(aiConfigSchema.parse(aiDefaults));
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    parsed = null;
-  }
-  const value = parsed && typeof parsed === "object" && !Array.isArray(parsed)
-    ? existingImageDefaults(parsed as Record<string, unknown>)
-    : null;
-  const strict = value && aiConfigSchema.safeParse({ ...aiDefaults, ...value });
-  if (
-    strict?.success &&
-    !duplicateLegacyIds(strict.data.vendors ?? []).size &&
-    !duplicateLegacyIds(strict.data.models).size &&
-    strict.data.models.every((m) => strict.data.vendors?.some((v) => v.id === m.vendorId))
-  )
-    return resolveConfig(strict.data);
-
-  const bound = hasPolicy || await db.selectFrom("ai_hub_slots").select("slot")
-    .where((eb) => eb.or([eb("hub_model_id", "is not", null), eb("model_id", "is not", null)]))
-    .executeTakeFirst();
-  if (!bound) fail(503, "ai_hub_legacy_config_invalid");
-
-  const valid: Record<string, unknown> = { ...aiDefaults };
-  for (const [key, schema] of Object.entries(aiConfigSchema.shape)) {
-    if (key === "vendors" || key === "models" || !Object.hasOwn(value ?? {}, key)) continue;
-    const field = schema.safeParse(value?.[key]);
-    if (field.success) valid[key] = field.data;
-  }
-  // Only a complete and unambiguous vendor/model pair may remain routable.
-  const vendors = validLegacyEntries(value?.vendors, vendorSchema);
-  const models = validLegacyEntries(value?.models, linkedModelSchema)
-    .filter((m) => vendors.some((v) => v.id === m.vendorId));
-  return resolveConfig(aiConfigSchema.parse({ ...valid, vendors, models }));
-}
-
-function validLegacyEntries<T extends { id: string }>(raw: unknown, schema: z.ZodType<T>) {
-  if (!Array.isArray(raw) || raw.length > 50) return [];
-  const duplicates = duplicateLegacyIds(raw);
-  return raw.flatMap((entry) => {
-    const parsed = schema.safeParse(entry);
-    return parsed.success && !duplicates.has(parsed.data.id) ? [parsed.data] : [];
-  });
-}
-
 type ServiceBindings = { web_search_service_id: string | null; web_fetch_service_id: string | null };
 
 async function policyServices(db: DB, policy: ServiceBindings, mode: "runtime" | "preview") {
@@ -282,7 +159,13 @@ async function policyServices(db: DB, policy: ServiceBindings, mode: "runtime" |
       let cipher: ReturnType<typeof createCredentialCipher> | undefined;
       try {
         cipher = createCredentialCipher(undefined, "doca.ai-hub.v1");
-        const binding = hubServiceBinding(service.id, service.base_url, kind, service.credential_ref);
+        const binding = hubCredentialBinding(
+          service.id,
+          service.base_url ?? "builtin://local",
+          "",
+          "service:" + kind,
+          service.credential_ref,
+        );
         apiKey = cipher.open(binding, JSON.parse(credential.sealed));
       } catch (error) {
         // A missing host key must still stop inference. Administrators need
@@ -303,63 +186,44 @@ async function policyServices(db: DB, policy: ServiceBindings, mode: "runtime" |
   };
 }
 
-// Preview the validated fields that would survive the first policy write.
-// Never project resolved credentials, raw settings, provider URLs or model IDs.
+// A first policy uses the same product defaults as the runtime. Do not inspect
+// the shared skill record to infer whether this is a new or upgraded site.
 export async function hubPolicyContext(db: DB, policy?: ServiceBindings) {
-  const row = await db.selectFrom("account_settings").select("config").where("id", "=", "ai").executeTakeFirst();
-  const legacy = await runtimeLegacyConfig(db, row?.config, true);
   const bound = policy && await policyServices(db, policy, "preview");
   return {
     defaults: {
-      display_mode: legacy.display,
-      history_rounds: legacy.historyRounds,
-      max_steps: legacy.maxSteps,
-      memory_enabled: legacy.memoryEnabled,
+      display_mode: aiDefaults.display,
+      history_rounds: aiDefaults.historyRounds,
+      max_steps: aiDefaults.maxSteps,
+      memory_enabled: aiDefaults.memoryEnabled,
     },
     webSearch: {
-      fallback: !legacy.webSearch ? null : webSearchConfigured(legacy.webSearch) ? legacy.webSearch.provider : "unavailable",
+      fallback: null,
       unavailable: !!policy?.web_search_service_id && !webSearchConfigured(bound?.webSearch),
     },
     webFetch: {
-      fallback: legacy.webFetch?.provider ?? "builtin",
+      fallback: "builtin" as const,
       unavailable: !!policy?.web_fetch_service_id && !bound?.webFetch,
     },
   };
 }
 
-export async function aiConfig(db: DB) {
-  const row = await db
-    .selectFrom("account_settings")
-    .selectAll()
-    .where("id", "=", "ai")
-    .executeTakeFirst();
-  const policy = await db.selectFrom("ai_hub_policies").selectAll().where("id", "=", "system").executeTakeFirst();
-  const legacy = await runtimeLegacyConfig(db, row?.config, !!policy);
-  if (!policy) return { ...legacy, revision: row?.revision ?? 0 };
-  const { webSearch, webFetch } = await policyServices(db, policy, "runtime");
-  const { activeImageOverrideIds } = await import("./hub-unification.js");
-  const overrides = {
-    generate: policy.image_generate_model_id,
-    reference: policy.image_reference_model_id,
-    edit: policy.image_edit_model_id,
-  };
-  const active = await activeImageOverrideIds(db, Object.values(overrides));
-  const imageToolModels = { ...legacy.imageToolModels };
-  for (const operation of imageOperations) {
-    const id = overrides[operation];
-    if (id && active.has(id)) imageToolModels[operation] = id;
-  }
+export async function aiConfig(db: DB): Promise<AIConfig & { revision: number }> {
+  const policy = await db.selectFrom("ai_hub_policies").selectAll()
+    .where("id", "=", "system").executeTakeFirst();
+  const defaults = { ...aiDefaults, models: [], vendors: [], revision: 0 };
+  if (!policy) return defaults;
+  const services = await policyServices(db, policy, "runtime");
   return {
-    ...legacy,
-    display: aiConfigSchema.shape.display.safeParse(policy.display_mode).data ?? legacy.display,
-    historyRounds: policy.history_rounds ?? legacy.historyRounds,
-    maxSteps: policy.max_steps ?? legacy.maxSteps,
-    memoryEnabled: policy.memory_enabled == null ? legacy.memoryEnabled : !!policy.memory_enabled,
-    chatMemberSwitchEnabled: policy.chat_member_switch_enabled == null ? undefined : !!policy.chat_member_switch_enabled,
-    imageToolModels,
-    webSearch: policy.web_search_service_id == null ? legacy.webSearch : webSearch,
-    webFetch: policy.web_fetch_service_id == null ? legacy.webFetch : webFetch,
-    revision: row?.revision ?? 0,
+    ...defaults,
+    display: policy.display_mode === "real" ? "real" : "alias",
+    historyRounds: policy.history_rounds,
+    maxSteps: policy.max_steps,
+    memoryEnabled: !!policy.memory_enabled,
+    chatMemberSwitchEnabled: !!policy.chat_member_switch_enabled,
+    webSearch: services.webSearch,
+    webFetch: policy.web_fetch_service_id ? services.webFetch : defaults.webFetch,
+    revision: policy.revision,
   };
 }
 // A skill edit shares the settings revision, but never needs model or service secrets.
@@ -381,7 +245,7 @@ export async function readOfficialSkills(db: DB) {
     .select(["config", "revision"])
     .where("id", "=", "ai")
     .executeTakeFirst();
-  const stored = aiConfigSchema.shape.officialSkills.safeParse(
+  const stored = officialSkillSchema.array().max(30).optional().safeParse(
     row ? skillSettings(row.config).officialSkills : undefined,
   );
   if (!stored.success) fail(503, "ai_hub_invalid_official_skills");
@@ -397,56 +261,21 @@ export async function saveOfficialSkills(db: DB, input: unknown, revision: numbe
     const row = await tx.selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirst();
     const currentRevision = row?.revision ?? 0;
     if (currentRevision !== revision) fail(409, "ai_hub_revision_conflict");
-    const config = row ? skillSettings(row.config) : storedAIConfig(aiDefaults);
-    if (row) await alignSkillImportReceipt(tx, config);
+    const config: Record<string, unknown> = row ? skillSettings(row.config) : {};
     const skills = parsed.data.skills.map(refreshOfficialSkill);
     config.officialSkills = skills;
     const nextRevision = currentRevision + 1;
-    if (!row) await tx.insertInto("account_settings").values({ id: "ai", config: JSON.stringify(config), revision: nextRevision }).execute();
-    else {
+    if (!row) {
+      const inserted = await tx.insertInto("account_settings")
+        .values({ id: "ai", config: JSON.stringify(config), revision: nextRevision })
+        .onConflict((oc) => oc.column("id").doNothing()).executeTakeFirst();
+      if (!inserted.numInsertedOrUpdatedRows) fail(409, "ai_hub_revision_conflict");
+    } else {
       const changed = await tx.updateTable("account_settings").set({ config: JSON.stringify(config), revision: nextRevision }).where("id", "=", "ai").where("revision", "=", revision).executeTakeFirst();
       if (!changed.numUpdatedRows) fail(409, "ai_hub_revision_conflict");
     }
     return { revision: nextRevision, skills };
   });
-}
-// Old image settings receive one explicit profile/default size. No legacy
-// protocol remains in execution, and the actual deployment ID stays intact.
-function existingImageDefaults(input: Record<string, any>) {
-  if (!Array.isArray(input.models)) return input;
-  return { ...input, models: input.models.map((value: Record<string, any>) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
-    const { imageEditApi: _discarded, ...model } = value;
-    if (!model.imageGeneration || model.imageProfile) return model;
-    const vendor = Array.isArray(input.vendors) ? input.vendors.find((item) => item?.id === model.vendorId) : undefined;
-    const profile = defaultImageProfile(vendor?.provider, model.model);
-    return profile ? { ...model, imageProfile: profile.id, imageSize: profile.defaultSize } : model;
-  }) };
-}
-// Stored models reference vendors; resolved credentials exist only on the server.
-function resolveConfig(input: z.infer<typeof aiConfigSchema>): AIConfig {
-  const vendors = (input.vendors ?? []).map((v) => ({ ...v }));
-  const models = input.models.map((m) => {
-    const vendor = vendors.find((v) => v.id === m.vendorId);
-    if (!vendor) fail(400, "模型所属厂商不存在，请先移除或转移旗下模型");
-    return {
-      ...m,
-      vendorId: vendor.id,
-      provider: vendor.provider,
-      baseUrl: vendor.baseUrl,
-      apiKey: vendor.apiKey,
-      apiVersion: vendor.apiVersion,
-    } as AIModel;
-  });
-  return {
-    ...input,
-    // Personal memory is a platform capability. Users may opt out in their
-    // own AI preferences, but administrators cannot disable it globally.
-    memoryEnabled: true,
-    vendors,
-    models,
-    officialSkills: refreshOfficialSkills(input.officialSkills),
-  };
 }
 function refreshOfficialSkill(skill: z.infer<typeof officialSkillSchema>) {
   const builtin = defaultOfficialSkills.find((entry) => entry.id === skill.id);
@@ -460,195 +289,14 @@ function refreshOfficialSkill(skill: z.infer<typeof officialSkillSchema>) {
     ...Object.fromEntries(fields.map((field) => [field, skill[field]])),
   };
 }
-function refreshOfficialSkills(stored: AIConfig["officialSkills"] | undefined) {
+function refreshOfficialSkills(stored: z.infer<typeof officialSkillSchema>[] | undefined) {
   return stored?.length ? stored.map(refreshOfficialSkill) : defaultOfficialSkills;
-}
-export function storedAIConfig(config: AIConfig) {
-  return {
-    ...config,
-    models: config.models.map(
-      ({ provider, baseUrl, apiKey, apiVersion, ...m }) => ({
-        ...m,
-        vendorId: m.vendorId!,
-      }),
-    ),
-  };
 }
 export function displayModel(
   config: Pick<AIConfig, "display">,
   model: Pick<AIModel, "model" | "alias">,
 ) {
   return config.display === "alias" ? model.alias : model.model;
-}
-function normalizeConfigInput(input: unknown) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
-  const value = input as Record<string, unknown>;
-  if (!Array.isArray(value.models)) return input;
-  return {
-    ...value,
-    models: value.models.map((model) => {
-      if (!model || typeof model !== "object" || Array.isArray(model))
-        return model;
-      const { provider, baseUrl, apiKey, apiVersion, ...linked } =
-        model as Record<string, unknown>;
-      return "vendorId" in linked ? linked : model;
-    }),
-  };
-}
-export async function saveAIConfig(db: DB, input: unknown, revision: number) {
-  const parsed = aiConfigSchema.safeParse(normalizeConfigInput(input));
-  if (!parsed.success)
-    fail(400, "AI 配置无效：" + parsed.error.issues[0]?.message);
-  const config = resolveConfig(parsed.data);
-  if (config.webSearch?.provider === "searxng") {
-    const url = config.webSearch.baseUrl
-      ? new URL(config.webSearch.baseUrl)
-      : null;
-    if (
-      !url ||
-      !["http:", "https:"].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
-      fail(400, "自建搜索需要有效的 HTTP(S) 服务地址，不能包含凭据或查询参数");
-  }
-  if (config.webFetch?.provider !== "builtin" && config.webFetch?.baseUrl) {
-    const url = new URL(config.webFetch.baseUrl);
-    if (
-      !["http:", "https:"].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
-      fail(400, "网页读取服务地址必须使用 HTTP(S)，不含凭据、参数或片段");
-  }
-  if (new Set(config.vendors.map((v) => v.id)).size !== config.vendors.length)
-    fail(400, "厂商 ID 不得重复");
-  for (const vendor of config.vendors) {
-    const url = new URL(vendor.baseUrl);
-    if (
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash ||
-      !["http:", "https:"].includes(url.protocol)
-    )
-      fail(400, "厂商地址必须使用 HTTP(S)，不含凭据、参数或片段");
-  }
-  if (
-    new Set(config.officialSkills?.map((s) => s.id)).size !==
-    (config.officialSkills?.length ?? 0)
-  )
-    fail(400, "官方 Skill ID 不得重复");
-  const ids = new Set<string>();
-  const aliases = new Set<string>();
-  for (const model of config.models) {
-    if (
-      model.rerank && (!validRanker(model) || model.id === config.defaultModel || model.id === config.mediaModel)
-    ) fail(400, "请选择独立的重排模型和支持重排的厂商", { code: "model_rerank_invalid" });
-    if (!model.embedding && model.imageGeneration) {
-      const profile = imageProfileForModel(model);
-      if (!profile) fail(400, "请从适配器支持清单选择图片模型", { code: model.imageProfile ? "image_profile_invalid" : "image_profile_required" });
-      if (model.imageSize && !validImageSize(profile, model.imageSize)) fail(400, "图片默认尺寸超出所选模型支持范围", { code: "image_size_invalid" });
-    }
-    if (model.embedding) {
-      const source = embeddingSource(model.provider);
-      if (!source)
-        fail(400, "向量模型目前支持 OpenAI 和 OpenAI 兼容接口，请选择对应厂商");
-      if (source === "rest" && !model.embeddingDimensions)
-        fail(400, "兼容接口的向量模型需要填写实际输出维度");
-      if (model.tools || model.vision || model.pdf || model.imageGeneration)
-        fail(400, "向量模型不能同时启用聊天、工具调用或图片生成能力");
-    }
-    if (ids.has(model.id)) fail(400, "模型 ID 不得重复");
-    ids.add(model.id);
-    const url = new URL(model.baseUrl);
-    if (
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash ||
-      !["http:", "https:"].includes(url.protocol)
-    )
-      fail(400, "模型地址必须使用 HTTP(S)，不含凭据、参数或片段");
-    if (config.display === "alias" && model.enabled) {
-      if (!model.alias || aliases.has(model.alias))
-        fail(400, "别名模式下每个启用模型需要不同的别名");
-      aliases.add(model.alias);
-    }
-  }
-  if (
-    config.defaultModel &&
-    !config.models.some(
-      (m) => m.id === config.defaultModel && m.enabled && !m.embedding,
-    )
-  )
-    fail(400, "默认模型必须是已启用的非向量模型");
-  if (
-    config.imageModel &&
-    !config.models.some((m) => m.id === config.imageModel && m.enabled && imageProfileForModel(m))
-  )
-    fail(400, "图片工具默认模型必须是已启用且有适配器的图片模型", { code: "image_model_not_enabled" });
-  for (const operation of imageOperations) {
-    const id = config.imageToolModels?.[operation];
-    if (id && !config.models.some(model => model.id === id && model.enabled && imageProfileForModel(model)?.operations.includes(operation)))
-      fail(400, "工具覆盖模型必须已启用并支持对应图片操作", { code: "image_operation_unsupported" });
-  }
-  if (config.mediaModel) {
-    const media = config.models.find((m) => m.id === config.mediaModel);
-    if (!media || media.embedding)
-      fail(400, "附件识别模型必须是已配置的非向量模型");
-    if (!media.vision) fail(400, "附件识别模型需要启用图片理解");
-  }
-  return transact(db, async (tx) => {
-    const old = await aiConfig(tx);
-    if (old.revision !== revision) fail(409, "配置已变化，请刷新");
-    // A live legacy embedder must remain available until the new Hub
-    // target has been proven. Independent Hub slot changes stay available.
-    const search = await lockSearchSettings(tx);
-    if (search.embedding_model_id && !(await tx.selectFrom("ai_hub_slots")
-      .select("model_id").where("slot", "=", "embedding").executeTakeFirst())?.model_id)
-      await requireNoRebuild(tx);
-    await checkRerankTarget(tx, old, config);
-    if (config.webSearch?.apiKey === null)
-      config.webSearch.apiKey =
-        old.webSearch?.provider === config.webSearch.provider
-          ? (old.webSearch.apiKey ?? "")
-          : "";
-    if (config.webFetch && config.webFetch.apiKey == null)
-      config.webFetch.apiKey =
-        old.webFetch?.provider === config.webFetch.provider &&
-        old.webFetch?.baseUrl === config.webFetch.baseUrl
-          ? (old.webFetch.apiKey ?? "")
-          : "";
-    for (const v of config.vendors)
-      if (v.apiKey === null)
-        v.apiKey =
-          old.vendors.find((x) => x.id === v.id && x.provider === v.provider)
-            ?.apiKey ?? "";
-    const stored = storedAIConfig(config);
-    if (!revision)
-      await tx
-        .insertInto("account_settings")
-        .values({ id: "ai", config: JSON.stringify(stored), revision: 1 })
-        .execute();
-    else {
-      const r = await tx
-        .updateTable("account_settings")
-        .set({ config: JSON.stringify(stored), revision: revision + 1 })
-        .where("id", "=", "ai")
-        .where("revision", "=", revision)
-        .executeTakeFirst();
-      if (!r.numUpdatedRows) fail(409, "配置已变化，请刷新");
-    }
-    return {
-      ...resolveConfig(aiConfigSchema.parse(stored)),
-      revision: revision + 1,
-    };
-  });
 }
 export async function aiUser(db: DB, userId: string) {
   await db
@@ -683,7 +331,7 @@ export async function availableModels(db: DB, userId: string) {
     (m) =>
       // A vision or image binding may also advertise tools. It does not
       // itself grant a member the right to select that model for chat.
-      (!m.id.startsWith("hub:") || m.id === config.bindings.chat?.modelId || m.id.includes(":m:")) &&
+      (m.id === config.bindings.chat?.modelId || m.id.includes(":m:")) &&
       m.enabled &&
       !m.embedding &&
       !m.rerank &&

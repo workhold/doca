@@ -9,10 +9,8 @@ import { chromium } from "playwright-core";
 import { openTestDatabase } from "../tests/database.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
-import {
-  aiDefaults,
-  saveAIConfig,
-} from "../packages/core/src/modules/ai/config.js";
+import { createChunkMeili } from "../tests/fixtures/chunk-meili.js";
+import { searchHubModel } from "../tests/fixtures/search-hub.js";
 
 const builtWeb = process.env.DOCA_QA_BUILT_WEB === "1";
 const output = resolve(
@@ -21,6 +19,7 @@ const output = resolve(
 await mkdir(output, { recursive: true });
 const temporary = await mkdtemp(join(tmpdir(), "doca-search-relevance-"));
 process.env.DOCA_CREDENTIAL_MASTER_KEY = randomBytes(32).toString("hex");
+process.env.DOCA_AI_HUB_ALLOWED_ORIGINS = "http://127.0.0.1:11434";
 process.env.DOCA_FILE_STORE_ID = "local";
 process.env.DOCA_FILE_STORES_JSON = JSON.stringify({
   version: 1,
@@ -30,7 +29,7 @@ const { createApp } = await import("../apps/server/src/app/create-app.js");
 const { storageRuntime } =
   await import("../apps/server/src/adapters/storage.js");
 const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
-const password = "isolated-search-relevance-2026";
+const password = "Qa1!" + randomBytes(16).toString("hex");
 const owner = {
   ...(await createUser(
     db,
@@ -52,76 +51,46 @@ const neighbour = await content.create(owner, {
   title: "绘本项目说明 DOCA",
   markdown: "# 绘本项目说明 DOCA",
 });
-await saveAIConfig(
+const model = await searchHubModel(
   db,
+  owner.id,
+  "embedding",
+  "test-embedding",
   {
-    ...aiDefaults,
-    vendors: [
-      {
-        id: "test",
-        name: "Test",
-        provider: "openai",
-        baseUrl: "https://mock.invalid/v1",
-        apiKey: "test-only-key",
-        enabled: true,
-      },
-    ],
-    models: [
-      {
-        id: "embedding",
-        vendorId: "test",
-        model: "test-embedding",
-        alias: "Test",
-        enabled: true,
-        embedding: true,
-        tools: false,
-        maxInput: 8000,
-        maxOutput: 32,
-      },
-    ],
+    credential: randomBytes(32).toString("hex"),
+    bind: false,
   },
-  0,
 );
-await db
-  .updateTable("search_settings")
-  .set({
-    enabled: 1,
-    generation: 1,
-    endpoint: "http://127.0.0.1:7700",
-    index_name: "doca",
-  })
-  .where("id", "=", "system")
-  .execute();
-let remote: Record<string, unknown> = {};
+const mock = createChunkMeili();
+const synthetic: typeof fetch = async (input, init) => {
+  if (String(input) === "http://127.0.0.1:11434/v1/embeddings") {
+    const batch = JSON.parse(String(init?.body)).input as string[];
+    return Response.json({
+      data: batch.map((text, index) => ({
+        index,
+        embedding: text.includes("火星") ? [0, 1, 0] : [1, 0, 0],
+      })),
+      usage: { prompt_tokens: 5 },
+    });
+  }
+  return mock.fetch(input, init);
+};
+const offline = async (): Promise<never> => {
+  throw new Error("Offline QA");
+};
 const port = 39831,
   origin = `http://127.0.0.1:${port}`;
 const app = await createApp(db, {
   origin,
   ...(builtWeb ? { staticDirectory: resolve("apps/web/dist") } : {}),
   storage: storageRuntime(),
-  ai: { memory: { driver: "sqlite", url: ":memory:" } },
+  pluginDirectory: join(temporary, "plugins"),
+  releaseCheck: { fetch: offline },
+  templateCheck: { fetch: offline },
+  ai: { memory: { driver: "sqlite", url: ":memory:" }, fetch: synthetic },
   search: {
     allowedOrigins: ["http://127.0.0.1:7700"],
-    fetch: async (input, init) => {
-      const path = new URL(String(input)).pathname;
-      if (path.endsWith("/settings/embedders")) {
-        if (init?.method === "PATCH") {
-          remote = { ...remote, ...JSON.parse(String(init.body)) };
-          return Response.json({ taskUid: 42 });
-        }
-        return Response.json(remote);
-      }
-      if (path.startsWith("/tasks/"))
-        return Response.json({ status: "succeeded" });
-      if (path.endsWith("/search"))
-        return Response.json({
-          hits: [
-            { id: neighbour.id, _rankingScore: 0.99 },
-            { id: target.id, _rankingScore: 0.8 },
-          ],
-        });
-      return Response.json({ results: [], total: 0, taskUid: 43 });
-    },
+    fetch: synthetic,
   },
 });
 await app.listen({ host: "127.0.0.1", port: builtWeb ? port : 0 });
@@ -160,26 +129,52 @@ try {
     ).status(),
     200,
   );
+  const settings = await context.request.put(origin + "/api/v1/admin/search", {
+    headers: { origin },
+    data: {
+      enabled: true,
+      endpoint: "http://127.0.0.1:7700",
+      indexName: "relevance_qa",
+      imageRecognitionEnabled: false,
+      reconcileIntervalHours: 6,
+    },
+  });
+  assert.equal(settings.status(), 200, await settings.text());
+  const waitForIndex = async (pattern: RegExp) => {
+    for (let i = 0; i < 200; i++) {
+      const { chunk_index_version } = await db
+        .selectFrom("search_settings")
+        .select("chunk_index_version")
+        .executeTakeFirstOrThrow();
+      if (pattern.test(chunk_index_version ?? "")) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.fail("Search index did not reach " + pattern);
+  };
+  await waitForIndex(/^v2-keyword$/);
   const applied = await context.request.put(
-    origin + "/api/v1/admin/search/embeddings",
+    origin + "/api/v1/admin/ai/hub/unified/slots/embedding",
     {
       headers: { origin },
-      data: {
-        generation: 1,
-        name: "knowledge_v1",
-        modelId: "embedding",
-        aiRevision: 1,
-        documentTemplate: "{{doc.title}}\n{{doc.text}}",
-        documentTemplateMaxBytes: 8000,
-      },
+      data: { modelId: model.id, revision: 0, confirmExternal: true },
     },
   );
-  assert.equal(applied.status(), 202, await applied.text());
-  await context.request.get(origin + "/api/v1/admin/search/embeddings");
+  assert.equal(applied.status(), 200, await applied.text());
+  await waitForIndex(/^v3-/);
+  // Deliberately return below-threshold hits as well. Doca must discard
+  // them after validating source, ACL and chunk hash, without extra pages.
+  mock.hits = (rows, body) =>
+    rows
+      .filter((row) => [target.id, neighbour.id].includes(row.source_id))
+      .map((row) => ({
+        id: row.id,
+        _rankingScore:
+          body.vector?.[0] === 1 && row.source_id === target.id ? 0.99 : 0.01,
+      }));
   await page.goto(origin + "/#/home");
   await page.locator(".sidebar-search").click();
   const panel = page.locator(".global-search");
-  await panel.getByRole("tab", { name: "AI", exact: true }).click();
+  await panel.getByRole("tab", { name: "语义", exact: true }).click();
   const search = async (query: string) => {
     await panel.locator(".search-input input").fill(query);
     const response = page.waitForResponse(
@@ -224,9 +219,18 @@ try {
   );
 } catch (error) {
   await page.screenshot({ path: join(output, "failure.png") });
-  await writeFile(join(output, "failure.json"), JSON.stringify({
-    url: page.url(), text: await page.locator("body").innerText(), errors,
-  }, null, 2));
+  await writeFile(
+    join(output, "failure.json"),
+    JSON.stringify(
+      {
+        url: page.url(),
+        text: await page.locator("body").innerText(),
+        errors,
+      },
+      null,
+      2,
+    ),
+  );
   throw error;
 } finally {
   await browser.close();

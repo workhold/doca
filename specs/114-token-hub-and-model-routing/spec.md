@@ -8,6 +8,12 @@
 
 ## Scope
 
+**Current release.** AC-031 through AC-034 take precedence over earlier
+settings fallback and migration decisions, including the corresponding
+parts of AC-016–022 and AC-025–029. Earlier milestones remain recorded for
+the releases they describe. Use the [AI runtime contract](../../docs/ai-runtime-contract.md)
+for the current HTTP and grant rules.
+
 Doca AI Hub manages connections, model capabilities and assignments in the host. Direct provider calls are the default. Administrators can also use a standard external gateway. Doca never embeds a gateway process in its container and never calls a gateway's private administration API.
 
 The six slots are `chat`, `embedding`, `rerank`, `vision`, `image_generation`, and `search_summary`. A slot may use a direct provider or one of four explicitly selected protocols (OpenAI compatible, OpenAI Responses, Anthropic compatible or Gemini compatible). Slot changes are independent, administrator-controlled and hot-reloadable after validation. Existing assistant, search and RAG entry points continue to enforce their own actor permissions, data authorization and cancellation rules.
@@ -156,3 +162,12 @@ Full scope covers administrator API projections, existing model grants and routi
 - **AC-028**. Distinguish selected Hub services, legacy providers, built-in fetch and missing or unavailable services. Clearing a binding must describe the actual fallback before and after saving. Expose no legacy credential, raw configuration or upstream error.
 - **AC-029**. Resolve saved local edits against the same authorized image route as normal image operations during preparation and execution. Exercise Hub-only, operation-specific, legacy, denied and changed bindings.
 - **AC-030**. A failed rebuild history request must leave the four settings sections and skill navigation usable. Provide an independent retry, suppress stale responses and prevent unsafe cleanup when status is unknown.
+
+## Hub-only cutover (breaking change)
+
+The owner accepts manual reconfiguration on upgrades. This full change supersedes the previous JSON runtime fallback, import and migration-notice requirements. Doca owns configuration, authorization, routing, background search and the administration UI. No editor or storage format changes are involved.
+
+- **AC-031**. Stop loading providers, models, image overrides, conversation policy and web services from account settings. Do not detect upgrade state. Unbound chat is unconfigured. An unbound search summary may use the bound Hub chat only. Preserve explicit Hub grants and reject stale model requests. A stale member preference must not select a retired model.
+- **AC-032**. Remove legacy previews, imports, rollback, old configuration endpoints and notices. Keep skill CAS and the existing official and custom skill records independent. Do not delete JSON, credentials, receipts, usage, points, history, preferences or audit records.
+- **AC-033**. Without a Hub embedding, retain existing vectors and use keyword search. Idle background work must not request an old provider or mark retained vectors current. Validate fingerprints and use protected cutover before changing vector spaces. Do not send candidates to an unbound ranker.
+- **AC-034**. Use a single setup message for new and upgrading sites. Document manual setup, backups, data retention, limitations and recovery. Verify the host and both database engines without a live deployment.

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createApp } from "@server/app/create-app.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { searchHubModel } from "./fixtures/search-hub.js";
 import { createUser } from "@core/modules/identity/passwords.js";
 import { createContent } from "@core/workflows/resources.js";
 import { completionResponse } from "./ai-mock.js";
@@ -28,36 +28,9 @@ it("exposes retrieval tools to the chat model only when enabled and bounds outli
     });
   const selected = await create("ChosenSection");
   const outside = await create("PrivateExcludedSection");
-  await saveAIConfig(
-    db,
-    {
-      ...aiDefaults,
-      defaultModel: "test",
-      vendors: [
-        {
-          id: "vendor",
-          name: "Isolated",
-          provider: "compatible",
-          baseUrl: "https://model.example.test/v1",
-          apiKey: "{{SECRET_hjqram9n}}",
-          enabled: true,
-        },
-      ],
-      models: [
-        {
-          id: "test",
-          vendorId: "vendor",
-          model: "test",
-          alias: "Tester",
-          enabled: true,
-          maxInput: 128000,
-          maxOutput: 1000,
-          tools: true,
-        },
-      ],
-    },
-    0,
-  );
+  const chat = await searchHubModel(db, actor.id, "chat", "test", {
+    credential: "test-key",
+  });
   const catalogs: string[][] = [];
   const outputs: string[] = [];
   const requests: string[] = [];
@@ -123,14 +96,14 @@ it("exposes retrieval tools to the chat model only when enabled and bounds outli
   async function send() {
     const sid = (
       await post("/ai/sessions", {
-        modelId: "test",
+        modelId: chat.runtimeId,
         resourceIds: [selected.id],
       })
     ).json().id;
     const id = randomUUID();
     const sent = await post(`/ai/sessions/${sid}/messages`, {
       id,
-      modelId: "test",
+      modelId: chat.runtimeId,
       text: "查看所选文档的大纲",
       scope: "document",
       references: [{ resourceId: selected.id }],

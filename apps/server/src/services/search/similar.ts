@@ -191,7 +191,9 @@ export function createRecommendations(
   return {
     async enabled() {
       const c = await runtime.config();
-      return !!(c.enabled && (c.embedding_model_id || (await hubBindings(db, ["embedding"])).embedding?.modelId));
+      return !!(
+        c.enabled && (await hubBindings(db, ["embedding"])).embedding?.modelId
+      );
     },
     async links(actor, kind, id) {
       const c = await runtime.config();
@@ -312,7 +314,9 @@ export function createRecommendations(
           );
           if (more && selected.length < maxLinks) return { selected };
           const ranked = await saveLinks(tx, source, selected, verified);
-          return { links: await withRelatedLinks(tx, actor.id, source, ranked) };
+          return {
+            links: await withRelatedLinks(tx, actor.id, source, ranked),
+          };
         });
         if (result.links) return result.links;
         prior = result.selected;

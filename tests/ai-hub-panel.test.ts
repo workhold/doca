@@ -21,11 +21,6 @@ const slots = [
 ];
 const prefix = "/admin/ai/hub/unified";
 let root: Root;
-let login = "one";
-let previewFails = false;
-let activeImportId: string | null;
-let legacyAvailable: boolean;
-let skippedItems: boolean;
 const button = (label: string, container: ParentNode = document) =>
   Array.from(container.querySelectorAll("button")).find(
     (b) => b.textContent?.trim() === label,
@@ -33,13 +28,6 @@ const button = (label: string, container: ParentNode = document) =>
 async function click(element?: HTMLElement | null) {
   expect(element).toBeTruthy();
   await act(async () => element!.click());
-}
-async function details() {
-  await click(
-    document.querySelector<HTMLButtonElement>(
-      ".ai-hub-migration-notice div button",
-    ),
-  );
 }
 async function render() {
   await act(async () =>
@@ -63,13 +51,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", jsdom.window.localStorage);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   root = createRoot(document.body.appendChild(document.createElement("div")));
-  login = "one";
-  previewFails = false;
-  localStorage.clear();
-  activeImportId = null;
-  legacyAvailable = true;
-  skippedItems = false;
-  api.mockImplementation(async (path, method, body) => {
+  api.mockImplementation(async (path, method) => {
     if (path === prefix + "/connections")
       return {
         connections: [],
@@ -85,42 +67,12 @@ beforeEach(() => {
           modelId: null,
           legacyModelId: null,
           revision: 0,
-          fallbackConfigured: slot === "chat",
+          fallbackConfigured: false,
         })),
       };
     if (path.endsWith("/embedding-rebuilds")) return { items: [] };
     if (path === prefix + "/official-skills")
       return { revision: 1, skills: [] };
-    if (path === prefix + "/legacy/preview" && previewFails)
-      throw Error("internal-only");
-    if (path === prefix + "/legacy/preview")
-      return {
-        hasLegacy: true,
-        noticeScope: login,
-        available: legacyAvailable,
-        activeImportId,
-        digest: "source",
-        revision: 3,
-        vendors: [],
-        models: [],
-        warnings: [
-          "legacy_credentials_are_imported_only_as_encrypted_records",
-          "protocol_and_capabilities_require_probe",
-          "unexpected_internal_warning",
-          ...(skippedItems ? ["legacy_items_skipped"] : []),
-        ],
-      };
-    if (path === prefix + "/legacy/rollback" && method === "POST") {
-      activeImportId = null;
-      return { id: body.importId, status: "rolled_back" };
-    }
-    if (path === prefix + "/legacy/import" && method === "POST") {
-      activeImportId = "receipt";
-      return {
-        id: activeImportId,
-        status: skippedItems ? "completed_with_warnings" : "completed",
-      };
-    }
     if (path === prefix + "/policy" && method === "PUT") return { revision: 1 };
     throw new Error(path);
   });
@@ -147,7 +99,11 @@ it("keeps slots, services and policy available before the first connection", asy
   ]);
   const cards = document.querySelectorAll<HTMLElement>("[data-slot]");
   expect(cards).toHaveLength(6);
-  expect(cards[0]?.textContent).toContain(messages["aiHub.fallback.chat"]);
+  expect(cards[0]?.textContent).toContain(messages["aiHub.notConfigured"]);
+  expect(cards[1]?.textContent).toContain(messages["aiHub.notConfigured"]);
+  expect(document.querySelector(".ai-hub-empty")?.textContent).toContain(
+    "升级",
+  );
   expect(cards[2]?.textContent).toContain(messages["aiHub.notConfigured"]);
   expect(
     button(messages["aiHub.addConnection"])?.closest(".ai-hub-empty"),
@@ -183,146 +139,49 @@ it("keeps slots, services and policy available before the first connection", asy
   ).toBe(false);
 });
 
-it("recovers an existing rollback action after a remount and clears it after rollback", async () => {
-  activeImportId = "receipt";
-  await render();
-  await click(button(messages["aiHub.skillsTab"]));
-  await click(button(messages["aiHub.title"]));
-  await details();
-  expect(button(messages["aiHub.rollbackImport"])?.disabled).toBe(true);
-  await click(
-    document.querySelector<HTMLInputElement>(
-      "[role=dialog] input[type=checkbox]",
-    ),
-  );
-  await click(button(messages["aiHub.rollbackImport"]));
-  expect(api).toHaveBeenCalledWith(prefix + "/legacy/rollback", "POST", {
-    importId: "receipt",
-    confirm: true,
-  });
-  expect(button(messages["aiHub.rollbackImport"])).toBeUndefined();
-  await details();
-  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-  for (const key of [
-    "aiHub.legacyEncryptedHint",
-    "aiHub.legacyProbeHint",
-    "aiHub.legacyUnknownHint",
-  ] as const)
-    expect(dialog.textContent).toContain(messages[key]);
-  expect(dialog.textContent).not.toMatch(
-    /encrypted_records|require_probe|unexpected_internal/,
-  );
-  expect(api.mock.calls.some(([path]) => path.endsWith("/legacy/import"))).toBe(
-    false,
-  );
-  await click(button(messages["aiHub.legacyImport"], dialog));
-  expect(api).toHaveBeenCalledWith(prefix + "/legacy/import", "POST", {
-    sourceDigest: "source",
-    sourceRevision: 3,
-    confirm: true,
-  });
-  await details();
-  expect(button(messages["aiHub.rollbackImport"])).toBeDefined();
-});
-
-async function checkManualSetup() {
-  await details();
-  expect(document.body.textContent).toContain(
-    messages["aiHub.legacyManualOnly"],
-  );
-  expect(document.body.textContent).not.toMatch(
-    /legacy_items_skipped|no_importable_items|internal_error/,
-  );
-  expect(button(messages["aiHub.previewImport"])).toBeUndefined();
-  expect(button(messages["aiHub.rollbackImport"])).toBeUndefined();
-  await click(button(messages["aiHub.connectionsTitle"]));
-  expect(document.activeElement?.querySelector("h3")?.textContent).toBe(
-    messages["aiHub.connectionsTitle"],
-  );
-}
-
-it("directs administrators to Connections when no legacy item can be imported", async () => {
-  legacyAvailable = false;
-  skippedItems = true;
-  await render();
-  await checkManualSetup();
-  expect(api.mock.calls.some(([, method]) => method === "POST")).toBe(false);
-});
-
-it("offers manual setup after all candidates fail live import checks", async () => {
-  await render();
-  await details();
-  api.mockRejectedValueOnce({
-    status: 422,
-    payload: {
-      message: "ai_hub_legacy_no_importable_items",
-      detail: "internal_error",
-    },
-  });
-  await click(button(messages["aiHub.legacyImport"]));
-  await checkManualSetup();
-});
-
-it("keeps partial import warnings and rollback available after reloading", async () => {
-  skippedItems = true;
-  await render();
-  await details();
-  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-  expect(dialog.textContent).toContain(messages["aiHub.legacySkippedHint"]);
-  expect(dialog.textContent).not.toContain("legacy_items_skipped");
-  await click(button(messages["aiHub.legacyImport"], dialog));
-  expect(document.body.textContent).toContain(messages["aiHub.legacyPartial"]);
-  await click(button(messages["aiHub.refresh"]));
-  await details();
-  expect(button(messages["aiHub.rollbackImport"])).toBeDefined();
-  expect(button(messages["aiHub.connectionsTitle"])).toBeDefined();
-  expect(
-    document.querySelector(".ai-hub-legacy-preview-dialog")?.textContent,
-  ).toContain(messages["aiHub.legacySkippedHint"]);
-});
-
-it("keeps a revision conflict distinct from unavailable legacy candidates", async () => {
-  await render();
-  await details();
-  api.mockRejectedValueOnce({
-    status: 409,
-    payload: { message: "ai_hub_legacy_revision_conflict" },
-  });
-  await click(button(messages["aiHub.legacyImport"]));
-  const error = document.querySelector('[role="dialog"] [role="alert"]');
-  expect(error?.textContent).toBe(messages["aiHub.conflict"]);
-  expect(document.body.textContent).not.toContain(
-    "ai_hub_legacy_revision_conflict",
-  );
-});
-
-it("keeps dismissed legacy notices scoped to the login and refreshes only the selected skill tab", async () => {
+it("never requests the retired preview and keeps skills refresh independent", async () => {
   await render();
   expect(document.querySelector("h2")?.textContent).toBe("AI 能力");
-  const notice = () => document.querySelector(".ai-hub-migration-notice");
-  expect(notice()?.textContent).toContain("下一版本旧配置将全面下线");
-  await click(notice()?.querySelector<HTMLButtonElement>(".icon"));
-  expect(notice()).toBeNull();
   await click(button(messages["aiHub.refresh"]));
-  expect(notice()).toBeNull();
   await click(button("Doca Skill"));
+  expect(api.mock.calls.some(([path]) => path.includes("/legacy/"))).toBe(
+    false,
+  );
   api.mockClear();
   await click(button(messages["aiHub.refresh"]));
   expect(api.mock.calls.map(([path]) => path)).toEqual([
     prefix + "/official-skills",
   ]);
   await click(button("Doca AI Hub"));
-  expect(notice()).toBeNull();
-  login = "other-session";
-  await click(button(messages["aiHub.refresh"]));
-  expect(notice()).toBeTruthy();
+  expect(document.querySelector(".ai-hub-migration-notice")).toBeNull();
+  expect(api.mock.calls.some(([path]) => path.includes("/legacy/"))).toBe(
+    false,
+  );
 });
-it("keeps operational cards available when the legacy preview fails", async () => {
-  previewFails = true;
+
+it("distinguishes live Hub assignments, image overrides and summary inheritance", async () => {
+  const original = api.getMockImplementation()!;
+  api.mockImplementation(async (path, ...args) =>
+    path === prefix + "/slots"
+      ? {
+          slots: [
+            { slot: "chat", legacyModelId: "catalog-id" },
+            { slot: "search_summary", fallbackConfigured: true },
+            { slot: "image_generation", fallbackConfigured: true },
+          ],
+        }
+      : original(path, ...args),
+  );
   await render();
-  expect(document.querySelectorAll("[data-slot]")).toHaveLength(6);
-  expect(button(messages["aiHub.addConnection"])).toBeTruthy();
-  expect(document.body.textContent).not.toContain("internal-only");
+  expect(document.querySelector("[data-slot=chat]")?.textContent).toContain(
+    messages["aiHub.bound"],
+  );
+  expect(
+    document.querySelector("[data-slot=search_summary]")?.textContent,
+  ).toContain(messages["aiHub.usesChat"]);
+  expect(
+    document.querySelector("[data-slot=image_generation]")?.textContent,
+  ).toContain(messages["aiHub.imageOverridesActive"]);
 });
 
 const historyPath = "/admin/ai/hub/embedding-rebuilds";
@@ -415,7 +274,9 @@ it("discards a late poll after cancellation and rechecks slot bindings on recove
       }
       if (url === historyPath + "/active/cancel") return {};
       if (url === prefix + "/slots" && reads >= 4)
-        return { slots: [{ slot: "embedding", fallbackConfigured: true }] };
+        return {
+          slots: [{ slot: "embedding", legacyModelId: "catalog-index" }],
+        };
       return original(url, ...args);
     });
     await render();
@@ -432,7 +293,7 @@ it("discards a late poll after cancellation and rechecks slot bindings on recove
     await click(button(messages["shell.retry"]));
     expect(
       document.querySelector("[data-slot=embedding]")?.textContent,
-    ).toContain(messages["aiHub.fallback.embedding"]);
+    ).toContain(messages["aiHub.bound"]);
     expect(
       api.mock.calls.some(([url]) => url === prefix + "/connections"),
     ).toBe(false);
@@ -554,7 +415,6 @@ it("moves a single summary capability through declaration and probe, then suppor
         policy: null,
       };
     if (url === prefix + "/slots") return { slots: [binding] };
-    if (url === prefix + "/legacy/preview") return { hasLegacy: false };
     if (url.endsWith("/embedding-rebuilds")) return { items: [] };
     if (url === prefix + "/models/one" && method === "PATCH") {
       model.capabilities = body.capabilities;

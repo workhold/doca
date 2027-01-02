@@ -1,10 +1,11 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { createUser } from "@core/modules/identity/passwords.js";
 import { databaseDriver } from "@db/transactions.js";
 import { createAISessionEventStore, type Schema } from "@db/index.js";
@@ -63,7 +64,7 @@ async function fixture(
     { bootstrap: true },
   );
   const userId = actor.id;
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -98,7 +99,7 @@ async function fixture(
     id: randomUUID(),
     user_id: userId,
     title: "Lifecycle",
-    model_id: "chat",
+    model_id: grant("chat"),
     resource_ids: "[]",
     archived: 0,
     revision: 1,
@@ -163,7 +164,7 @@ async function fixture(
         id: jobId,
         user_id: userId,
         session_id: session.id,
-        model_id: "chat",
+        model_id: grant("chat"),
         status: "queued",
         input: JSON.stringify({
           text: text ?? (jobId === id ? "你好，请简单问候我。" : "刚才说了什么？"),
@@ -224,7 +225,7 @@ it.each(["checkpoint", "empty result"])(
     const result = snapshot === "checkpoint"
       ? JSON.stringify({
           progress: { phase: "completed", text: oldAnswer, events: [] },
-          checkpoint: { modelId: "chat", stage: "review" },
+          checkpoint: { modelId: grant("chat"), stage: "review" },
         })
       : "";
 
@@ -416,7 +417,7 @@ it("rejects a missing factory or a forged wait without a fallback or model charg
   expect((await run(next)).status).toBe("failed");
   expect(create).toHaveBeenCalledTimes(1);
   expect(execute).toHaveBeenCalledWith(
-    expect.objectContaining({ runId: next, modelId: "chat" }),
+    expect.objectContaining({ runId: next, modelId: grant("chat") }),
     expect.objectContaining({ publish: expect.any(Function), pause: expect.any(Function) }),
     expect.any(AbortSignal),
   );
@@ -431,7 +432,7 @@ it("stops before reserving or sending when another worker takes the lease during
   const job = {
     id,
     session_id: session.id,
-    model_id: "chat",
+    model_id: grant("chat"),
     user_id: actor.id,
     status: "running",
     created_at: now,
@@ -457,7 +458,7 @@ it("stops before reserving or sending when another worker takes the lease during
       runId: id,
       sessionId: session.id,
       actorId: actor.id,
-      modelId: "chat",
+      modelId: grant("chat"),
       input: { text: "fixture", scope: "all", references: [], skillIds: [] },
     },
     attempt,

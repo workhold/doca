@@ -1,4 +1,4 @@
-import { routeModels, hubBindings } from "@core/modules/ai/hub.js";
+import { hubBindings, slotModelId } from "@core/modules/ai/hub.js";
 import type { ChunkFileResult } from "../services/search/chunk-source.js";
 import type { SearchQueryContext } from "../services/search/sources.js";
 import {
@@ -64,7 +64,7 @@ import {
 } from "../services/ai/session-file-folders.js";
 import { textMentionsTopic } from "@core/modules/discovery/search-excerpts.js";
 import { fileExtractText } from "@core/modules/discovery/chunking.js";
-import { aiConfig } from "@core/modules/ai/config.js";
+import { pendingRecognitionModelId, recognitionModel } from "../services/ai/file-recognition-model.js";
 import {
   enqueueProjection,
   enqueueProjectionOnce,
@@ -177,6 +177,15 @@ export function registerFiles(
         .where("o.id", "=", objectId)
         .where("f.deleted_at", "is", null)
         .executeTakeFirst();
+      if (!row || row.ai_status !== "pending") return;
+      const claim = await db
+        .updateTable("file_storage_objects")
+        .set({ ai_status: "processing" })
+        .where("id", "=", objectId)
+        .where("ai_status", "=", "pending")
+        .where("ai_model", row.ai_model == null ? "is" : "=", row.ai_model ?? null)
+        .executeTakeFirst();
+      if (!claim.numUpdatedRows) return;
       const setting = await db
         .selectFrom("file_recognition_settings")
         .selectAll()
@@ -186,26 +195,20 @@ export function registerFiles(
         ...defaultRecognitionConfig,
         ...(setting ? JSON.parse(setting.config) : {}),
       };
-      if (!row) return;
-      const routed = config.enabled ? await routeModels(db, await aiConfig(db), ["vision"]) : undefined;
-      config.modelId = routed?.bindings.vision?.modelId ?? config.modelId;
-      if (!config.enabled || !config.modelId) {
+      // Only the grant recorded when work was requested can authorize delivery.
+      // Preserve the previous recognition and model ID when recovery skips a row.
+      const modelConfig = config.enabled && row.ai_model
+        ? await recognitionModel(db, row.ai_model)
+        : undefined;
+      if (!modelConfig) {
         await db
           .updateTable("file_storage_objects")
-          .set({ ai_status: "skipped", ai_model: null })
+          .set({ ai_status: "skipped" })
           .where("id", "=", objectId)
+          .where("ai_status", "=", "processing")
           .execute();
         return;
       }
-      await db
-        .updateTable("file_storage_objects")
-        .set({ ai_status: "processing", ai_model: config.modelId })
-        .where("id", "=", objectId)
-        .execute();
-      const modelConfig = routed?.models.find(
-        (item) => item.id === config.modelId && item.enabled && !item.embedding && !item.rerank,
-      );
-      if (!modelConfig) throw new Error("识别模型不可用");
       const recognition = await recognizeStoredFile(db, {
         objectId,
         filename: row.file_name || row.object_key,
@@ -224,10 +227,11 @@ export function registerFiles(
         .set({
           ai_description: description,
           ai_status: "ready",
-          ai_model: config.modelId,
           ai_generated_at: new Date().toISOString(),
         })
         .where("id", "=", objectId)
+        .where("ai_model", "=", modelConfig.id)
+        .where("ai_status", "=", "processing")
         .execute();
       const items = await db
         .selectFrom("file_items")
@@ -241,23 +245,21 @@ export function registerFiles(
         .updateTable("file_storage_objects")
         .set({ ai_status: "failed" })
         .where("id", "=", objectId)
+        .where("ai_status", "=", "processing")
         .execute()
         .catch(() => {});
     }
   }
 
-  async function enqueueRecognition(objectIds: string[], userId: string) {
-    for (const objectId of [...new Set(objectIds)]) {
-      await db
-        .updateTable("file_storage_objects")
-        .set({ ai_status: "pending" })
-        .where("id", "=", objectId)
-        .execute();
-      await enqueueProjectionOnce(db, "file-recognition", objectId, {
-        objectId,
-        userId,
-      });
-    }
+  async function requestRecognition(objectId: string, userId: string, modelId: string) {
+    const updated = await db
+      .updateTable("file_storage_objects")
+      .set({ ai_status: "pending", ai_model: modelId })
+      .where("id", "=", objectId)
+      .where("ai_status", "!=", "processing")
+      .executeTakeFirst();
+    if (updated.numUpdatedRows)
+      await enqueueProjectionOnce(db, "file-recognition", objectId, { objectId, userId });
   }
   let recognitionStopped = false;
   const recognitionTimer = setInterval(() => {
@@ -304,14 +306,14 @@ export function registerFiles(
       ...defaultRecognitionConfig,
       ...(row ? JSON.parse(row.config) : {}),
     };
-    const models = (await aiConfig(db)).models
-      .filter((model) => model.enabled && !model.embedding && !model.rerank)
-      .map((model) => ({
-        id: model.id,
-        name: model.alias || model.model,
-        vision: !!model.vision,
-        pdf: !!model.pdf,
-      }));
+    const model = await recognitionModel(db);
+    config.modelId = model?.id ?? null;
+    const models = model ? [{
+      id: model.id,
+      name: model.alias || model.model,
+      vision: !!model.vision,
+      pdf: !!model.pdf,
+    }] : [];
     return { revision: row?.revision ?? 0, config, models };
   });
   api.put<{ Body: { revision: number; config: FileRecognitionConfig } }>(
@@ -366,16 +368,12 @@ export function registerFiles(
       if (revision !== req.body.revision)
         fail(409, "文件识别配置已变化，请刷新");
       const config = { ...defaultRecognitionConfig, ...req.body.config };
-      const vision = (await hubBindings(db, ["vision"])).vision?.modelId;
-      if (config.enabled && !config.modelId && !vision)
-        fail(400, "启用文件识别时必须选择模型");
-      if (config.enabled && config.modelId) {
-        const model = (await aiConfig(db)).models.find(
-          (item) =>
-            item.id === config.modelId && item.enabled && !item.embedding && !item.rerank,
-        );
-        if (!model) fail(400, "所选识别模型不存在或未启用");
-      }
+      const vision = await recognitionModel(db);
+      if (config.enabled && !vision)
+        fail(400, "请先在 AI Hub 绑定图片识别模型");
+      if (config.modelId && config.modelId !== vision?.id)
+        fail(400, "所选识别模型与 AI Hub 图片识别槽位不匹配");
+      config.modelId = vision?.id ?? null;
       const next = {
         id: "default",
         config: JSON.stringify(config),
@@ -395,16 +393,17 @@ export function registerFiles(
         .select("id")
         .execute();
       for (const item of indexedItems) await enqueueFileSearch(db, item.id);
-      if (config.enabled && (config.modelId || vision)) {
+      if (config.enabled && vision) {
         const pending = await db
           .selectFrom("file_storage_objects as o")
           .innerJoin("file_items as f", "f.storage_object_id", "o.id")
           .select(["o.id", "f.owner_id"])
           .where("o.ai_status", "in", ["skipped", "failed"])
+          .where((eb) => eb.or([eb("o.ai_model", "is", null), eb("o.ai_model", "=", vision.id)]))
           .where("f.deleted_at", "is", null)
           .execute();
         for (const item of pending)
-          void enqueueRecognition([item.id], item.owner_id);
+          await requestRecognition(item.id, item.owner_id, vision.id);
       }
       return { revision: next.revision, config };
     },
@@ -1310,8 +1309,7 @@ export function registerFiles(
           ...(recognitionRow ? JSON.parse(recognitionRow.config) : {}),
         };
         if (recognition.enabled) {
-          recognition.modelId =
-            (await hubBindings(db, ["vision"])).vision?.modelId ?? recognition.modelId;
+          recognition.modelId = slotModelId("vision", (await hubBindings(db, ["vision"])).vision);
         }
         const recognitionEnabled =
           size <= uploadLimits.asset &&
@@ -1419,8 +1417,10 @@ export function registerFiles(
         committedKey = result.object.object_key;
         if (!mime.startsWith("image/"))
           beginFileExtract(db, result.object.id, runtime);
-        if (recognitionEnabled)
-          void enqueueRecognition([result.object.id], actor.id);
+        if (recognitionEnabled && result.object.ai_status === "pending")
+          await enqueueProjectionOnce(db, "file-recognition", result.object.id, {
+            objectId: result.object.id, userId: actor.id,
+          });
         return {
           ...result.row,
           ai_description: result.object.ai_description,
@@ -2450,8 +2450,11 @@ export function registerFiles(
         }
       }
       const unique = [...new Set(objectIds)];
-      for (const id of unique)
-        void enqueueRecognition([id], ownerByObject.get(id) ?? actor.id);
+      const grant = await pendingRecognitionModelId(db);
+      if (grant) {
+        for (const id of unique)
+          await requestRecognition(id, ownerByObject.get(id) ?? actor.id, grant);
+      }
       return { accepted: true, count: unique.length };
     },
   );

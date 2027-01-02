@@ -3,6 +3,7 @@ import { knowledgeBookRuntime } from "../apps/server/src/services/ai/knowledge-b
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { localBookChat } from "./knowledge-book-local-hub.js";
 import { openDatabase } from "@db/index.js";
 import { saveBookConfiguration } from "@core/modules/knowledge-books/management.js";
 import { executeBookCommand } from "@core/modules/knowledge-books/commands.js";
@@ -37,8 +38,14 @@ const bookId = (
 const sid = await db
   .selectFrom("ai_sessions")
   .select(["id", "model_id"])
+  .where("user_id", "=", actor.id)
   .orderBy("created_at", "desc")
   .executeTakeFirstOrThrow();
+if (
+  process.env.DOCA_BOOK_DEMO_VIEW_ONLY !== "1" &&
+  sid.model_id !== (await localBookChat(db, actor.id))
+)
+  throw new Error("The saved demo session no longer matches the AI Hub chat slot");
 const cookie = (
   await readFile(resolve(root, "browser-cookie.txt"), "utf8")
 ).trim();
@@ -49,7 +56,11 @@ const app = await createApp(db, {
   webhookDispatch: false,
 });
 await app.listen({ host: "127.0.0.1", port: 39282 });
-const request = async (method: any, path: string, payload?: unknown) => {
+const request = async (
+  method: "GET" | "POST",
+  path: string,
+  payload?: Record<string, unknown>,
+) => {
   const response = await app.inject({
     method,
     url: "/api/v1" + path,

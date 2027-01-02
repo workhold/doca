@@ -2,6 +2,7 @@
 // Never pass a production origin or real credentials.
 if (process.env.DOCA_QA_ISOLATED !== "1")
   throw Error("Isolated AI QA only: set DOCA_QA_ISOLATED=1");
+import { seedHubRuntime } from "../tests/fixtures/hub-runtime.js";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -11,9 +12,8 @@ import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "../packages/core/src/modules/ai/config.js";
-import { createApp } from "../apps/server/src/bootstrap/app.js";
+import { createApp } from "../apps/server/src/app/create-app.js";
 import { mockAI } from "../tests/ai-mock.js";
 
 const db = await openDatabase({ driver: "sqlite", path: ":memory:" });
@@ -22,26 +22,21 @@ await createUser(
   { login: "aiqa", displayName: "AI 验收员", password: "isolated-ai-qa-2026" },
   { bootstrap: true },
 );
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,
-    enabled: true,
     defaultModel: "mock",
-    limits: { standard: { day: 1000000, week: 5000000, month: 20000000 } },
+    vendors: [{ id: "mock", name: "Synthetic", provider: "openai", baseUrl: "https://isolated.invalid/v1", apiKey: "not-a-real-key", enabled: true }],
     models: [
       {
         id: "mock",
         model: "gpt-5-mini-ui-qa",
         alias: "创作助手（模拟）",
-        provider: "openai" as const,
-        baseUrl: "https://isolated.invalid/v1",
-        apiKey: "not-a-real-key",
+        vendorId: "mock",
         enabled: true,
-        levels: [],
         inputRate: 1,
         outputRate: 2,
-        cacheRate: 0.5,
         maxInput: 64000,
         maxOutput: 2000,
         tools: true,

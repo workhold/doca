@@ -2,7 +2,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { openDatabase } from "../packages/db/src/index.js";
 import { config } from "../apps/server/src/bootstrap/config.js";
-import { aiConfig } from "../packages/core/src/modules/ai/config.js";
+import { availableModels } from "../packages/core/src/modules/ai/config.js";
 import { meteredModel } from "../apps/server/src/services/ai/model.js";
 import { knowledgeGenerate } from "../apps/server/src/services/ai/knowledge-model.js";
 import {
@@ -19,12 +19,10 @@ try {
     .select(["id", "display_name", "admin"])
     .where("login", "=", "admin")
     .executeTakeFirstOrThrow();
-  const model = await meteredModel(
-    db,
-    actor.id,
-    (await aiConfig(db)).defaultModel,
-    null,
-  );
+  const { config: hub, models } = await availableModels(db, actor.id);
+  if (!models.some((model) => model.id === hub.defaultModel))
+    throw new Error("Bind a verified chat model in AI Hub before generating guides");
+  const model = await meteredModel(db, actor.id, hub.defaultModel, null);
   const directories = await db
     .selectFrom("knowledge_directories")
     .selectAll()

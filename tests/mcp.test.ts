@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -22,7 +23,7 @@ import { aiServiceToken } from "@smartdoca/plugin-sdk/ai";
 import { activeMcpService, allowsMcpTool } from "@server/services/ai/mcp-access.js";
 import { createApp } from "@server/app/create-app.js";
 import type { DB } from "@db/index.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import sharp from "sharp";
 
 let db: DB,
@@ -897,7 +898,7 @@ it("rechecks live ACLs, SKILL enablement, service grants and target account stat
 
 it("keeps chat approval pending when the same user's MCP grant permits the same create", async () => {
   chatFetch = mockAI();
-  await saveAIConfig(db, {
+  await seedHubRuntime(db, {
     ...aiDefaults,
     defaultModel: "chat",
     vendors: [{
@@ -913,12 +914,12 @@ it("keeps chat approval pending when the same user's MCP grant permits the same 
     grantMode: "selected", toolIds: ["document_create"],
   });
   const context = await rpc(key.token, "doca_tools", { purpose: "Create a plan" });
-  const session = await request("POST", "/ai/sessions", { modelId: "chat" });
+  const session = await request("POST", "/ai/sessions", { modelId: grant("chat") });
   expect(session.statusCode, session.body).toBe(200);
   const sid = session.json().id;
   const chatId = randomUUID();
   const sent = await request("POST", `/ai/sessions/${sid}/messages`, {
-    id: chatId, modelId: "chat", scope: "document", text: "创建项目计划",
+    id: chatId, modelId: grant("chat"), scope: "document", text: "创建项目计划",
   });
   expect(sent.statusCode, sent.body).toBe(200);
   const chat = () => db.selectFrom("ai_jobs").selectAll().where("id", "=", chatId).executeTakeFirstOrThrow();
@@ -947,7 +948,7 @@ it("keeps chat approval pending when the same user's MCP grant permits the same 
   await rpc(key.token, "doca_context_close", { contextId: context.contextId });
   const jobs = await db.selectFrom("ai_jobs").select(["id", "session_id", "model_id", "status"]).execute();
   expect(jobs).toHaveLength(2);
-  expect(jobs).toContainEqual({ id: chatId, session_id: sid, model_id: "chat", status: "cancelled" });
+  expect(jobs).toContainEqual({ id: chatId, session_id: sid, model_id: grant("chat"), status: "cancelled" });
   expect(jobs).toContainEqual({ id: context.taskId, session_id: null, model_id: null, status: "completed" });
   expect(await db.selectFrom("ai_calls").select("job_id").distinct().execute()).toEqual([{ job_id: chatId }]);
   expect(await db.selectFrom("ai_operations").select("job_id").execute()).toEqual([{ job_id: context.taskId }]);
@@ -1072,7 +1073,7 @@ it("manages standalone MCP executions without creating conversations or deleting
 });
 
 it("executes an image request from its formal MCP task and exposes schemas without provider credentials", async () => {
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,

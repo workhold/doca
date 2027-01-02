@@ -147,7 +147,6 @@ export async function registerSearch(
   let job: Promise<void> | null = null;
   const embeddings = await registerSearchEmbeddings(api, db, admin, {
     indexing: () => indexing,
-    rebuild: () => reindex("requested"),
     fetch: runtime.fetch,
   });
   // Every provider operation in one search or worker run belongs to a
@@ -248,6 +247,7 @@ export async function registerSearch(
     if (job) return job;
     indexing = true;
     job = (async () => {
+      if (await sync.retained(await config())) return;
       const enqueue =
         reason === "requested" ? enqueueProjection : enqueueProjectionOnce;
       await transact(db, async (tx) => {
@@ -479,7 +479,10 @@ export async function registerSearch(
     const c = await config();
     if (!c.enabled) fail(409, "请先启用 Meilisearch");
     await requireNoRebuild(db);
-    if (c.chunk_index_version !== null && !(await sync.ready(c)))
+    if (
+      (await sync.retained(c)) ||
+      (c.chunk_index_version !== null && !(await sync.ready(c)))
+    )
       fail(409, "ai_hub_rebuild_required");
     void reindex("requested");
     return { accepted: true };
@@ -494,6 +497,7 @@ export async function registerSearch(
       const c = await config();
       if (!c.enabled || indexing || stopping) return;
       if (await writesPaused(db)) return;
+      if (await sync.retained(c)) return;
       if (!(await sync.ready(c))) {
         if (c.chunk_index_version === null && !(await activeRebuild(db)))
           await reindex("missing");
@@ -550,7 +554,7 @@ export async function registerSearch(
       if (!query.trim() || !userId || indexing) return null;
       try {
         const c = await config();
-        if (!(await sync.ready(c))) return null;
+        if (!(await sync.readable(c))) return null;
         const actor = await db
           .selectFrom("users")
           .select(["id", "display_name", "admin", "public_id"])
@@ -608,7 +612,7 @@ export async function registerSearch(
     if (indexing || !query.trim() || !limit) return null;
     try {
       const c = await config();
-      if (!(await sync.ready(c))) return null;
+      if (!(await sync.readable(c))) return null;
       const retrievalQuery = query.trim();
       const vector =
         mode === "ai"
@@ -682,7 +686,8 @@ export async function registerSearch(
         config,
         generation,
         queryVector: embeddings.queryVector,
-        ready: async (c) => !stopping && !indexing && sync.ready(c),
+        ready: async (c) => !stopping && !indexing && sync.readable(c),
+        retained: sync.retained,
         indexRevision: () =>
           provider.chunkRevision(
             searchHost.indexNames(chunkSearchSource).alias,
@@ -733,8 +738,13 @@ export async function registerSearch(
       const offset = query.offset ?? 0;
       const start = offset - (offset % pageSize);
       const skip = query.cursor ? 0 : offset - start;
+      const c = await config();
+      const retained =
+        !!text &&
+        (!!c.enabled || query.mode === "ai") &&
+        (await sync.retained(c));
       const fallback = async (reason?: string) => {
-        if (query.mode === "ai" && text)
+        if (query.mode === "ai" && text && !retained)
           fail(503, reason ?? "语义搜索尚未就绪，请切换关键词搜索");
         const page = await content.list(actor, {
           ...query,
@@ -758,8 +768,9 @@ export async function registerSearch(
           ...(reason ? { notice: reason } : {}),
         };
       };
-      if (!text) return fallback();
-      const c = await config();
+      // Frozen vector projections cannot reflect edits made after upgrade.
+      // Current keyword results come from the authorized database instead.
+      if (!text || retained) return fallback();
       if (!c.enabled)
         return fallback(
           query.mode === "auto"

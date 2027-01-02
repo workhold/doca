@@ -1,4 +1,10 @@
 // Isolated MV3 regression: synthetic account, SQLite, web pages and model only.
+// The extension worker provides these APIs to the Playwright callbacks.
+declare const chrome: {
+  storage: Record<"local" | "session", { set(values: Record<string, unknown>): Promise<void> }>;
+  runtime: { reload(): void };
+};
+import { seedHubRuntime } from "../tests/fixtures/hub-runtime.js";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -12,7 +18,6 @@ import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "../packages/core/src/modules/ai/config.js";
 import { completionResponse, mockAI } from "../tests/ai-mock.js";
 
@@ -54,7 +59,7 @@ const actor = await createUser(
   },
   { bootstrap: true },
 );
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,
