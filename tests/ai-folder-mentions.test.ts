@@ -35,6 +35,14 @@ it("opens the current conversation folder and keeps its session across navigatio
   expect(keepsAssistantSession(href)).toBe(true);
 });
 
+it("preserves the active assistant session when an operated resource is opened", () => {
+  const href = withSessionHash("/r/document-1?focus=heading-2", session);
+  const url = new URL(href, "http://localhost");
+  expect(url.pathname).toBe("/r/document-1");
+  expect(url.searchParams.get("focus")).toBe("heading-2");
+  expect(url.searchParams.get("session")).toBe(session);
+});
+
 it("turns a fenced folder path in the final answer into a card segment", () => {
   const segments = answerSegments(
     "✅ 已确认：文件夹名为 **无敌猫猫**\n\n📁 `我的文件夹 / 无敌猫猫`\n\n改名操作已通过审批并生效",
@@ -89,9 +97,9 @@ it("still inserts a folder card when the answer never mentions the path", () => 
 });
 
 it("does not treat a folder name mention as a card", () => {
-  expect(
-    answerSegments("已确认：文件夹名为 **无敌猫猫**", [folder]),
-  ).toEqual([{ type: "text", text: "已确认：文件夹名为 **无敌猫猫**" }]);
+  expect(answerSegments("已确认：文件夹名为 **无敌猫猫**", [folder])).toEqual([
+    { type: "text", text: "已确认：文件夹名为 **无敌猫猫**" },
+  ]);
 });
 
 it("turns a delivered file path into a file card", () => {

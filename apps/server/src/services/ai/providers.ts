@@ -308,7 +308,10 @@ function modelLimits(model: any): DetectedAIModelLimits {
   return {
     maxInput:
       positiveLimit(
-        model?.context_length ??
+        model?.context_window ??
+          model?.contextWindow ??
+          limits?.context_window ??
+          model?.context_length ??
           model?.contextLength ??
           model?.max_context_length ??
           model?.maxContextLength ??

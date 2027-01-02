@@ -1,5 +1,5 @@
 import { NavigationArea } from "@web/plugins/navigation.js";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Tooltip } from "antd";
 import { Globe, House, LogOut, WifiOff } from "lucide-react";
 import type { Me, User } from "@web/shared/api.js";
@@ -25,7 +25,9 @@ export function AccountMenu({
 }) {
   const { t } = useI18n();
   const root = useRef<HTMLDetailsElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const close = () => {
+    setMenuOpen(false);
     if (root.current) root.current.open = false;
   };
   useEffect(() => {
@@ -57,16 +59,18 @@ export function AccountMenu({
       className="account-menu"
       ref={root}
       onToggle={(e) => {
-        if (e.currentTarget.open)
-          void refresh().catch((e) => onError(e.message));
+        const open = e.currentTarget.open;
+        setMenuOpen(open);
+        if (open) void refresh().catch((e) => onError(e.message));
       }}
     >
       <Tooltip
         title={t("account.menu")}
         placement="bottom"
         mouseEnterDelay={0.3}
+        open={menuOpen ? false : undefined}
       >
-        <summary aria-label={t("account.menu")}>
+        <summary aria-label={t("account.menu")} aria-expanded={menuOpen}>
           <Avatar
             name={displayName}
             avatar={me?.preferences.avatar}

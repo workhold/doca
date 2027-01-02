@@ -23,6 +23,7 @@ import {
   pendingDeliveryHeld, persistOutgoingPending, PendingQueueChangedError,
   PendingQueueStorageError, withPendingDeliveryLock, readPendingQueue,
   readLegacyPendingQueue, pendingScopeKey, withdrawOutgoingPending, verifyLegacyPendingSource,
+  pauseRejectedDelivery, pendingDeliveryPaused, nextAutomaticPending,
 } from "../apps/web/src/features/ai/ai-pending-delivery.js";
 import { hashPendingItem } from "../apps/web/src/features/ai/ai-pending-store.js";
 import { DRAFT_QUEUE_KEY, queueStorageKey, type PendingSendItem } from "../apps/web/src/features/ai/ai-session-ux.js";
@@ -162,6 +163,37 @@ it("refuses delivery without a cross-page lock rather than falling back to an un
   const work = vi.fn();
   await expect(withPendingDeliveryLock(scope(), "session", work)).rejects.toBeInstanceOf(PendingQueueStorageError);
   expect(work).not.toHaveBeenCalled();
+});
+
+it("persists a rejection flag only for the matching site, member, connection and message", async () => {
+  const identity = scope(), original = item();
+  const key = `doca.ai.pending-rejection.v1:${JSON.stringify([identity.docaOrigin, identity.userId, identity.connectionId, original.id])}`;
+  pauseRejectedDelivery(identity, original.id);
+  expect([...stored]).toEqual([[key, "1"]]);
+  store.list.mockResolvedValue([entry(original, { sessionId: "session" })]);
+  expect(await readPendingQueue(identity, "session")).toEqual([original]);
+  expect(await nextAutomaticPending(identity, "session")).toBeUndefined();
+  for (const other of [scope({ docaOrigin: "https://elsewhere.test" }), scope({ userId: "other" }), scope({ connectionId: "other" })])
+    expect(pendingDeliveryPaused(other, original.id)).toBe(false);
+  expect(pendingDeliveryPaused(identity, item().id)).toBe(false);
+
+  // Read storage again on each drain, including after acquiring the Web Lock.
+  stored.delete(key);
+  expect(await nextAutomaticPending(identity, "session")).toEqual(original);
+  stored.set(key, "1");
+  expect(await nextAutomaticPending(identity, "session")).toBeUndefined();
+  await withdrawOutgoingPending(identity, original);
+  expect(stored.size).toBe(0);
+});
+
+it("keeps a runtime rejection when storage is blocked and releases it on acceptance", async () => {
+  const identity = scope(), original = item();
+  vi.stubGlobal("localStorage", undefined);
+  pauseRejectedDelivery(identity, original.id);
+  expect(pendingDeliveryPaused(identity, original.id)).toBe(true);
+  store.get.mockResolvedValue(entry(original, { sessionId: "session" }));
+  await completeOutgoingPending(identity, "session", original);
+  expect(pendingDeliveryPaused(identity, original.id)).toBe(false);
 });
 
 it("recovers a lost accepted reply with the same original ID and readonly reconciliation only", async () => {

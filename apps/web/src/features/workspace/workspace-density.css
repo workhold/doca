@@ -1,14 +1,29 @@
 /* Shared navigation density, independent of the active editor's lazy styles. */
 .app-shell > .workspace > .topbar {
-  height: 56px;
-  min-height: 56px;
-  padding: 0 16px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 18px;
   gap: 12px;
 }
 .settings-shell > .settings-shell-header {
-  height: 56px;
-  min-height: 56px;
-  padding-inline: 16px;
+  height: 48px;
+  min-height: 48px;
+  padding-inline: 18px;
+}
+.global-header-tools {
+  gap: 6px;
+}
+.global-header-tools > *,
+.global-header-tools .notification-trigger,
+.global-header-tools > details > summary {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+}
+.global-header-tools .nav-web-topRight a[data-display="icon"] {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
 }
 .topbar .document-name-line {
   gap: 6px;

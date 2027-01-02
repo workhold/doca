@@ -21,7 +21,11 @@ import {
   modelConnectionReason,
   modelConnectionDetail,
 } from "../services/ai/providers.js";
-import { aiProviders, webSearchConfigured } from "@core/modules/ai/providers.js";
+import {
+  aiProviders,
+  providerPreset,
+  webSearchConfigured,
+} from "@core/modules/ai/providers.js";
 import { usageOf } from "../services/ai/model.js";
 import { suggestDocumentText } from "../services/ai/document-suggestion.js";
 import { testAIEmbeddingModel } from "../services/ai/embeddings.js";
@@ -78,6 +82,32 @@ import {
   generatedImageStatus,
 } from "../services/ai/image-insert.js";
 import { progressPatch, type AIProgress } from "@core/modules/ai/progress.js";
+
+const reasoningRequestSchema = z
+  .object({
+    kind: z.enum(["openai", "anthropic", "google"]),
+    level: z.union([
+      z.enum(["off", "low", "medium", "high", "xhigh"]),
+      z.number().int().min(0).max(100000),
+    ]),
+  })
+  .superRefine((value, ctx) => {
+    const valid =
+      value.kind === "openai"
+        ? typeof value.level === "string" &&
+          ["low", "medium", "high", "xhigh"].includes(value.level)
+        : value.kind === "anthropic"
+          ? typeof value.level === "string" &&
+            ["off", "low", "medium", "high"].includes(value.level)
+          : typeof value.level === "string" &&
+            ["low", "medium", "high"].includes(value.level);
+    if (!valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "unsupported_reasoning_level",
+      });
+    }
+  });
 
 function stripMaskedAIConfig(value: any) {
   const strip = (item: any) => {
@@ -273,6 +303,19 @@ export async function registerAI(
       models: models.map((m) => ({
         id: m.id,
         name: displayModel(config, m),
+        provider: m.provider,
+        protocol: providerPreset(m.provider).protocol,
+        apiMode: m.apiMode ?? null,
+        reasoning: (() => {
+          const protocol = providerPreset(m.provider).protocol;
+          if ((protocol === "openai" || protocol === "azure") && m.apiMode !== "chat")
+            return { kind: "openai", levels: ["low", "medium", "high", "xhigh"] };
+          if (protocol === "anthropic")
+            return { kind: "anthropic", levels: ["off", "low", "medium", "high"] };
+          if (protocol === "google")
+            return { kind: "google", levels: ["low", "medium", "high"] };
+          return null;
+        })(),
         maxInput: m.maxInput,
         maxOutput: m.maxOutput,
         vision: !!m.vision,
@@ -1212,6 +1255,7 @@ export async function registerAI(
               )
               .default([]),
             skillIds: z.array(z.string().max(100)).max(20).default([]),
+            reasoning: reasoningRequestSchema.optional(),
             webSearch: z.boolean().default(true),
             skipApprovals: z
               .object({
@@ -1250,6 +1294,7 @@ export async function registerAI(
           attachments: original.attachments ?? [],
           files: original.files ?? [],
           skillIds: original.skillIds ?? [],
+          reasoning: original.reasoning,
           webSearch: original.webSearch ?? true,
           skipApprovals: original.skipApprovals,
         });

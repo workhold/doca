@@ -1,0 +1,136 @@
+import { expect, it } from "vitest";
+import {
+  aiApprovalActionDisabled,
+  reconcileApprovalActionLocks,
+} from "@web/features/ai/ai-progress-label.js";
+import { discoverAIModels } from "../apps/server/src/services/ai/providers.js";
+import { reasoningOptionsForRequest } from "../apps/server/src/services/ai/runner.js";
+
+it("keeps approval actions enabled while an approval job is waiting", () => {
+  expect(aiApprovalActionDisabled("awaiting_approval", false)).toBe(false);
+  expect(aiApprovalActionDisabled("awaiting_approval", true)).toBe(true);
+  expect(aiApprovalActionDisabled("running", false)).toBe(true);
+  expect(aiApprovalActionDisabled("awaiting_approval", false, true)).toBe(true);
+  expect(aiApprovalActionDisabled("awaiting_approval", true, true)).toBe(true);
+});
+
+it("keeps each approval lock until its own authoritative state is terminal", () => {
+  const locks = new Set(["job-a:approval-a", "job-b:approval-b"]);
+  const stillPending = reconcileApprovalActionLocks(locks, [
+    {
+      id: "job-a",
+      progress: { approvals: [{ id: "approval-a", state: "pending" }] },
+    },
+    {
+      id: "job-b",
+      progress: { approvals: [{ id: "approval-b", state: "approved" }] },
+    },
+  ]);
+  expect([...stillPending]).toEqual(["job-a:approval-a"]);
+  expect(
+    reconcileApprovalActionLocks(stillPending, [
+      {
+        id: "job-a",
+        progress: { approvals: [{ id: "approval-a", state: "rejected" }] },
+      },
+    ]),
+  ).toEqual(new Set());
+});
+
+it("reads DeepSeek context_window and max_output_tokens from /models", async () => {
+  const catalog = await discoverAIModels(
+    {
+      provider: "deepseek",
+      baseUrl: "https://api.deepseek.com/v1",
+      apiKey: "{{SECRET_3k7xq2mv}}",
+    },
+    async (_url, init) => {
+      expect(init?.redirect).toBe("error");
+      return Response.json({
+        data: [
+          {
+            id: "deepseek-flash",
+            context_window: 1048576,
+            max_output_tokens: 393216,
+          },
+        ],
+      });
+    },
+  );
+  expect(catalog.models).toEqual([
+    {
+      id: "deepseek-flash",
+      name: "deepseek-flash",
+      maxInput: 1048576,
+      maxOutput: 393216,
+    },
+  ]);
+});
+
+it("leaves input limits unset for legacy model listings without a context field", async () => {
+  const catalog = await discoverAIModels(
+    {
+      provider: "deepseek",
+      baseUrl: "https://api.deepseek.com/v1",
+      apiKey: "test-key",
+    },
+    async () =>
+      Response.json({
+        data: [{ id: "legacy-model", max_output_tokens: 4096 }],
+      }),
+  );
+  expect(catalog.models).toEqual([
+    {
+      id: "legacy-model",
+      name: "legacy-model",
+      maxOutput: 4096,
+    },
+  ]);
+});
+
+it("maps only protocol-supported reasoning levels to provider options", () => {
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "openai", apiMode: "responses" },
+      { kind: "openai", level: "high" },
+    ),
+  ).toEqual({
+    openai: { reasoningEffort: "high" },
+  });
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "openai", apiMode: "responses" },
+      { kind: "openai", level: "off" },
+    ),
+  ).toBeUndefined();
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "openai", apiMode: "chat" },
+      { kind: "openai", level: "high" },
+    ),
+  ).toBeUndefined();
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "anthropic" },
+      { kind: "anthropic", level: "medium" },
+    ),
+  ).toEqual({
+    anthropic: { thinking: { type: "enabled", budgetTokens: 4096 } },
+  });
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "google" },
+      { kind: "google", level: "high" },
+    ),
+  ).toEqual({
+    google: {
+      thinkingConfig: { includeThoughts: true, thinkingLevel: "high" },
+    },
+  });
+  expect(
+    reasoningOptionsForRequest(
+      { provider: "google" },
+      { kind: "google", level: "xhigh" },
+    ),
+  ).toBeUndefined();
+});

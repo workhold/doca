@@ -3,8 +3,7 @@ import { Sparkles } from "lucide-react";
 import { Prompts, Welcome } from "@ant-design/x";
 import "./assistant-profile.css";
 
-export type AssistantProfileId =
-  "personal";
+export type AssistantProfileId = "personal";
 
 export type AssistantCapabilities = {
   attachments: boolean;
@@ -36,13 +35,10 @@ export const ASSISTANT_PROFILES: Record<
       personalMemory: true,
     },
   },
-
-
 };
 
 const PROFILE_ICONS = {
   personal: Sparkles,
-
 } satisfies Record<AssistantProfileId, typeof Sparkles>;
 
 export function assistantProfileClass(profile: AssistantProfileId) {
@@ -93,6 +89,7 @@ export function AssistantWelcome({
   items,
   vertical = false,
   large = false,
+  showPrompts = true,
   onSelect,
 }: {
   profile: AssistantProfileId;
@@ -101,6 +98,7 @@ export function AssistantWelcome({
   items: AssistantPrompt[];
   vertical?: boolean;
   large?: boolean;
+  showPrompts?: boolean;
   onSelect: (item: AssistantPrompt) => void;
 }) {
   const Icon = PROFILE_ICONS[profile];
@@ -122,14 +120,16 @@ export function AssistantWelcome({
           icon: { color: "var(--assistant-accent)" },
         }}
       />
-      <Prompts
-        className="ai-official-prompts assistant-official-prompts"
-        items={items}
-        vertical={vertical}
-        wrap={!vertical}
-        styles={{ item: { flex: vertical ? undefined : "1 1 40%" } }}
-        onItemClick={({ data }) => onSelect(data as AssistantPrompt)}
-      />
+      {showPrompts && (
+        <Prompts
+          className="ai-official-prompts assistant-official-prompts"
+          items={items}
+          vertical={vertical}
+          wrap={!vertical}
+          styles={{ item: { flex: vertical ? undefined : "1 1 40%" } }}
+          onItemClick={({ data }) => onSelect(data as AssistantPrompt)}
+        />
+      )}
     </div>
   );
 }

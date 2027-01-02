@@ -1,5 +1,8 @@
-
-import { assistantDraft, consumeAssistantDraft, subscribeAssistantDraft } from "./ai-launch.js";
+import {
+  assistantDraft,
+  consumeAssistantDraft,
+  subscribeAssistantDraft,
+} from "./ai-launch.js";
 import { htmlLang } from "@doca/i18n";
 import { AIChoiceCard } from "@web/features/ai/ai-choice-card.js";
 import {
@@ -14,6 +17,7 @@ import {
   aiEventDetail,
   aiEventLabel,
   aiPhaseLabel,
+  aiApprovalActionDisabled,
 } from "@web/features/ai/ai-progress-label.js";
 import { AIGeneratedImage } from "@web/features/ai/ai-generated-image.js";
 import { FolderDeliveryCard } from "@web/features/ai/ai-folder-card.js";
@@ -21,8 +25,17 @@ import { AIFolderPreview } from "./ai-folder-preview.js";
 import { notifyAISessionFilesChanged } from "./ai-file-events.js";
 import { AISessionDeleteDialog } from "./ai-session-delete.js";
 import { uploadErrorMessage } from "./ai-upload-errors.js";
-import { prepareSendFiles, type SendFile, type SendFileProgress } from "./ai-send-files.js";
-import { sendOrReconcilePendingItem, reconcilePendingItem, PendingMessageConflictError, type PendingSessionSnapshot } from "./ai-pending-runner.js";
+import {
+  prepareSendFiles,
+  type SendFile,
+  type SendFileProgress,
+} from "./ai-send-files.js";
+import {
+  sendOrReconcilePendingItem,
+  reconcilePendingItem,
+  PendingMessageConflictError,
+  type PendingSessionSnapshot,
+} from "./ai-pending-runner.js";
 import {
   adoptOutgoingPending,
   completeOutgoingPending,
@@ -36,6 +49,7 @@ import {
   readLegacyPendingQueue,
   subscribePendingStore,
   verifyLegacyPendingSource,
+  pendingDeliveryPaused,
   pendingScopeKey,
   type PendingQueueScope,
   type LegacyPendingItem,
@@ -98,13 +112,18 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  ArrowLeft,
+  ArrowRight,
   SquareCheck,
+  ChevronDown,
+  MoreHorizontal,
+  Check,
+  BookOpen,
+  Plug,
+  Sparkles,
+  ChevronRight,
 } from "lucide-react";
-import {
-  assetUrl,
-  type FileItem,
-  type Resource,
-} from "@web/shared/api.js";
+import { assetUrl, type FileItem, type Resource } from "@web/shared/api.js";
 import {
   captureExternalDrop,
   isExternalFileDrag,
@@ -155,6 +174,31 @@ import {
   AIReferenceTag,
   referenceLabel,
 } from "@web/features/ai/ai-reference-tag.js";
+import {
+  AssistantHistoryPopover,
+  AssistantSessionDrawer,
+  AssistantSkillTags,
+  type AssistantDrawerItem,
+  type AssistantDrawerTab,
+} from "@web/features/ai/ai-assistant-v2-controls.js";
+import {
+  AIModelPicker,
+  type AssistantReasoningLevel,
+  type AIModelPickerModel,
+} from "@web/features/ai/ai-model-picker.js";
+import { AIMessageSelection } from "@web/features/ai/ai-message-selection.js";
+import {
+  composerFallbackText,
+  emptySkipApprovals,
+  sessionScopeKey,
+} from "@web/features/ai/ai-session-scope.js";
+import { reconcileApprovalActionLocks } from "@web/features/ai/ai-progress-label.js";
+import {
+  AssistantV2Shell,
+  assistantV2SurfaceClass,
+  shouldShowAssistantEmptyStage,
+  type AssistantV2Surface,
+} from "@web/features/ai/assistant-v2-shell.js";
 import { referenceTextParts } from "@web/features/ai/ai-reference-text.js";
 import { AIQuestionNav } from "@web/features/ai/ai-question-nav.js";
 import { AIPendingQueue } from "@web/features/ai/ai-pending-queue.js";
@@ -183,6 +227,10 @@ import {
 } from "@web/features/ai/ai-local-cache.js";
 import "@web/features/ai/ai.css";
 import { pendingQueueScope, useAIChatRuntime } from "./ai-runtime.js";
+import {
+  readAIConversationPreferences,
+  type AIConversationPreferences,
+} from "./ai-user-settings.js";
 const AIAnswer = lazy(() => import("@web/features/ai/ai-markdown.js"));
 
 function jobFolderDeliveries(job: {
@@ -242,21 +290,30 @@ const AIBubbleList = memo(function AIBubbleList({
 });
 function AIChatHeader({
   full,
+  browser = false,
   children,
 }: {
   full: boolean;
+  browser?: boolean;
   children: ReactNode;
 }) {
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    setSlot(full ? document.getElementById("ai-header-slot") : null);
+  const [globalTarget, setGlobalTarget] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!full) return;
+    setGlobalTarget(document.getElementById("ai-header-slot"));
   }, [full]);
   const header = (
     <header className={`ai-chat-header ${full ? "ai-page-header" : ""}`}>
       {children}
     </header>
   );
-  return full && slot ? createPortal(header, slot) : header;
+  if (full)
+    return globalTarget
+      ? createPortal(header, globalTarget)
+      : browser
+        ? header
+        : null;
+  return header;
 }
 type Session = {
   id: string;
@@ -287,6 +344,13 @@ type Options = {
     maxInput?: number;
     vision: boolean;
     pdf: boolean;
+    provider?: string;
+    protocol?: string;
+    apiMode?: string | null;
+    reasoning?: {
+      kind: "openai" | "anthropic" | "google";
+      levels: (string | number)[];
+    } | null;
   }[];
 };
 type ChatFile = {
@@ -417,7 +481,10 @@ type Conversation = {
     references?: AIReference[];
     delivery?: "sending" | "queued" | "failed";
     deliveryError?: string;
-    localFiles?: (SendFile & { status?: SendFileProgress["status"]; percent?: number })[];
+    localFiles?: (SendFile & {
+      status?: SendFileProgress["status"];
+      percent?: number;
+    })[];
   }[];
   jobs: {
     id: string;
@@ -481,12 +548,25 @@ function SessionStatusBadges({ session }: { session: Session }) {
 function SessionSourceBadge({ session }: { session: Session }) {
   const { t } = useI18n();
   return session.source === "browser_assistant" ? (
-    <span className="ai-session-status ai-session-source" role="img" aria-label={t("chat.source.browserAssistant")} title={t("chat.source.browserAssistant")}>
+    <span
+      className="ai-session-status ai-session-source"
+      role="img"
+      aria-label={t("chat.source.browserAssistant")}
+      title={t("chat.source.browserAssistant")}
+    >
       <PanelsTopLeft size={15} aria-hidden="true" />
     </span>
   ) : null;
 }
-export function AIChat({ full = false, browser = false }: { full?: boolean; browser?: boolean }) {
+type ComposerTrigger = "attach" | "inline" | "more";
+
+export function AIChat({
+  full = false,
+  browser = false,
+}: {
+  full?: boolean;
+  browser?: boolean;
+}) {
   const runtime = useAIChatRuntime();
   const api = runtime.request;
   const FileSourceDialog = runtime.workspace?.FileSourceDialog;
@@ -533,12 +613,19 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
   const queueScopeIdentity = queueScope ? pendingScopeKey(queueScope) : "";
   const currentQueueScope = useRef(queueScope);
   currentQueueScope.current = queueScope;
-  const launchDraft = useSyncExternalStore(subscribeAssistantDraft, () => assistantDraft(ai.userId, ai.sessionId));
-  const launchModel = useRef<{ sessionId: string; modelId: string } | null>(null);
+  const launchDraft = useSyncExternalStore(subscribeAssistantDraft, () =>
+    assistantDraft(ai.userId, ai.sessionId),
+  );
+  const launchModel = useRef<{ sessionId: string; modelId: string } | null>(
+    null,
+  );
   const currentAI = useRef(ai);
   currentAI.current = ai;
   const [modal, modalContext] = Modal.useModal();
-  const [deleteTarget, setDeleteTarget] = useState<{ id: string; active: boolean } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    active: boolean;
+  } | null>(null);
   const [files, setFiles] = useState<Attachment<ChatFile>[]>([]);
   const [filePickerOpen, setFilePickerOpen] = useState<boolean | "materials">(
     false,
@@ -549,22 +636,25 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     name?: string;
   } | null>(null);
   const filesRef = useRef<Attachment<ChatFile>[]>([]);
-  const localUploads = useRef(
-    new Map<string, SendFile>(),
-  );
+  const localUploads = useRef(new Map<string, SendFile>());
   const localDraftFiles = useRef(new Map<string, Attachment<ChatFile>[]>());
   const activeDraftKey = useRef<string | null>(null);
   const sendControllers = useRef(new Map<string, AbortController>());
-  useLayoutEffect(() => () => {
-    for (const controller of sendControllers.current.values()) controller.abort();
-  }, [queueScopeIdentity]);
+  useLayoutEffect(
+    () => () => {
+      for (const controller of sendControllers.current.values())
+        controller.abort();
+    },
+    [queueScopeIdentity],
+  );
   useEffect(() => {
     const uploads = localUploads.current;
     return () => {
       for (const upload of uploads.values()) {
         if (upload.preview) URL.revokeObjectURL(upload.preview);
       }
-      for (const controller of sendControllers.current.values()) controller.abort();
+      for (const controller of sendControllers.current.values())
+        controller.abort();
       uploads.clear();
     };
   }, []);
@@ -706,8 +796,12 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       /\.(png|jpe?g|webp|gif)$/i.test(file.name);
     const preview = image ? URL.createObjectURL(file) : undefined;
     localUploads.current.set(uid, {
-      uid, local: file, preview, filename: file.name,
-      mime: file.type || "application/octet-stream", size: file.size,
+      uid,
+      local: file,
+      preview,
+      filename: file.name,
+      mime: file.type || "application/octet-stream",
+      size: file.size,
     });
     replaceFiles([
       ...filesRef.current,
@@ -757,8 +851,12 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
   };
   const [folderTargets, setFolderTargetsState] = useState<ExplorerTarget[]>([]);
   const folderTargetsRef = useRef<ExplorerTarget[]>([]);
-  const setFolderTargets = (value: ExplorerTarget[] | ((previous: ExplorerTarget[]) => ExplorerTarget[])) => {
-    const next = typeof value === "function" ? value(folderTargetsRef.current) : value;
+  const setFolderTargets = (
+    value:
+      ExplorerTarget[] | ((previous: ExplorerTarget[]) => ExplorerTarget[]),
+  ) => {
+    const next =
+      typeof value === "function" ? value(folderTargetsRef.current) : value;
     folderTargetsRef.current = next;
     setFolderTargetsState(next);
   };
@@ -796,9 +894,14 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     if (!tree.length) return;
     setFolderImport(tree[0]?.path.split("/")[0] || t("trash.folder"));
     try {
-      const created = await uploadDroppedTree(tree, null, (path) => {
-        setFolderImport(path);
-      }, { rootConflict: "create-new" });
+      const created = await uploadDroppedTree(
+        tree,
+        null,
+        (path) => {
+          setFolderImport(path);
+        },
+        { rootConflict: "create-new" },
+      );
       if (!created.folders.length && files.length)
         ai.setError(t("chat.folderUnavailable"));
       for (const folder of created.folders) addFolderTarget(folder);
@@ -934,21 +1037,52 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     [conversation, setConversation] = useState<Conversation | null>(null),
     [hasDraft, setHasDraft] = useState(false),
     [model, setModel] = useState(""),
+    [reasoningLevel, setReasoningLevel] =
+      useState<AssistantReasoningLevel>("auto"),
     [busy, setBusy] = useState(false),
     [settings, setSettings] = useState(false),
-    [picking, setPicking] = useState(false),
+    [historySearch, setHistorySearch] = useState(""),
+    [historyOpen, setHistoryOpen] = useState(false),
+    [fullMenuOpen, setFullMenuOpen] = useState(false),
+    [pinnedSessions, setPinnedSessions] = useState<Set<string>>(
+      () => new Set(),
+    ),
+    [detailsOpen, setDetailsOpen] = useState(false),
+    [drawerTab, setDrawerTab] = useState<AssistantDrawerTab>("files"),
+    [messageQuote, setMessageQuote] = useState<string | null>(null),
+    [modelPickerOpen, setModelPickerOpen] = useState(false),
+    [composerPopup, setComposerPopup] = useState<{
+      source: ComposerTrigger;
+      search: boolean;
+    } | null>(null),
     [webSearch, setWebSearch] = useState(true),
-    [skipApprovals, setSkipApprovals] = useState({
-      create: false,
-      delete: false,
-      modify: false,
-    }),
-    [list, setList] = useState(full && !runtime.embedded),
+    [skipApprovals, setSkipApprovals] = useState({ ...emptySkipApprovals }),
+    [list, setList] = useState(false),
     [batch, setBatch] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [skillIds, setSkillIds] = useState<string[]>([]),
+    [assistantPreferences, setAssistantPreferences] =
+      useState<AIConversationPreferences>(() =>
+        readAIConversationPreferences(),
+      ),
     [personalSkills, setPersonalSkills] = useState<any[]>([]),
+    [availableSkills, setAvailableSkills] = useState<any[]>([]),
+    [approvalActions, setApprovalActions] = useState<Set<string>>(
+      () => new Set(),
+    ),
     [optimistic, setOptimistic] = useState<ClientMessage[]>([]);
+  const approvalActionRef = useRef<Set<string>>(new Set());
+  const sessionScopeRef = useRef(
+    sessionScopeKey(
+      ai.userId,
+      ai.sessionId,
+      ai.resource?.id ?? ai.fileContext?.id,
+    ),
+  );
+  const resourceScopeRef = useRef(
+    `${ai.userId ?? "anonymous"}:${ai.resource?.id ?? ai.fileContext?.id ?? "global"}`,
+  );
+  const historyTrigger = useRef<HTMLButtonElement>(null);
   const outgoing = useRef(new Map<string, OutgoingMessage>());
   const newSessionRequests = useRef(new Map<string, Promise<Session>>());
   const requestId = useRef<string | null>(null);
@@ -1000,10 +1134,13 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
   };
   const insertComposerDraft = (
     saved: ComposerDraft,
-    attachments = saved.attachments.map((file) => composerFile(asChatFile(file))),
+    attachments = saved.attachments.map((file) =>
+      composerFile(asChatFile(file)),
+    ),
   ) => {
     const slots: SlotConfigType[] = saved.segments.map((segment) => {
-      if (segment.type === "text") return { type: "text", value: segment.value };
+      if (segment.type === "text")
+        return { type: "text", value: segment.value };
       const r = segment.reference,
         key = `ref-${crypto.randomUUID()}`,
         label = referenceLabel(r);
@@ -1043,8 +1180,10 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     let active = true;
     const previousKey = activeDraftKey.current;
     if (previousKey && previousKey !== draftKey)
-      localDraftFiles.current.set(previousKey,
-        filesRef.current.filter(file => localUploads.current.has(file.uid)));
+      localDraftFiles.current.set(
+        previousKey,
+        filesRef.current.filter((file) => localUploads.current.has(file.uid)),
+      );
     activeDraftKey.current = draftKey;
     restoringDraft.current = true;
     skipReferenceInsert.current = true;
@@ -1073,12 +1212,22 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       insertComposerDraft(saved);
     } else ai.setReferences([]);
     if (draftKey) {
-      const local = (localDraftFiles.current.get(draftKey) ?? []).map(file => {
-        const staged = localUploads.current.get(file.uid);
-        return staged?.uploaded ? composerFile(asChatFile(staged.uploaded), file.uid) : file;
-      });
-      replaceFiles([...new Map([...local, ...filesRef.current]
-        .map(file => [file.response?.id ?? file.uid, file])).values()]);
+      const local = (localDraftFiles.current.get(draftKey) ?? []).map(
+        (file) => {
+          const staged = localUploads.current.get(file.uid);
+          return staged?.uploaded
+            ? composerFile(asChatFile(staged.uploaded), file.uid)
+            : file;
+        },
+      );
+      replaceFiles([
+        ...new Map(
+          [...local, ...filesRef.current].map((file) => [
+            file.response?.id ?? file.uid,
+            file,
+          ]),
+        ).values(),
+      ]);
     }
     queueMicrotask(() => {
       if (!active) return;
@@ -1298,11 +1447,14 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       api<Session[]>(
         `/ai/sessions?archived=false${!full && ai.resource ? `&resourceId=${ai.resource.id}` : ""}`,
       ),
-      runtime.workspaceActions ? api<any>("/ai/skills") : Promise.resolve({ personal: [] }),
+      runtime.workspaceActions
+        ? api<any>("/ai/skills")
+        : Promise.resolve({ personal: [] }),
     ]);
     setOptions(o);
     setSessions(s);
     setPersonalSkills(k.personal);
+    setAvailableSkills([...(k.official ?? []), ...(k.personal ?? [])]);
     setModel(
       (current) =>
         [
@@ -1313,6 +1465,178 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
         ].find((id) => o.models.some((m) => m.id === id)) ?? "",
     );
   };
+  const selectedModel = options?.models.find((item) => item.id === model);
+  const approvalBypassEnabled =
+    skipApprovals.create && skipApprovals.delete && skipApprovals.modify;
+  const pickerModels: AIModelPickerModel[] = (options?.models ?? []).map(
+    (item) => ({
+      id: item.id,
+      name: item.name,
+      provider: item.provider,
+      reasoning: item.reasoning
+        ? {
+            kind: item.reasoning.kind,
+            levels: item.reasoning.levels,
+          }
+        : null,
+    }),
+  );
+  const setApprovalMode = (bypass: boolean) => {
+    setSkipApprovals(
+      bypass
+        ? { create: true, delete: true, modify: true }
+        : { ...emptySkipApprovals },
+    );
+  };
+  const chooseModel = (value: string) => {
+    setModel(value);
+    void runtime.writeModel(value).catch(() => undefined);
+    if (ai.sessionId && runtime.workspaceActions)
+      void action(() =>
+        api(`/ai/sessions/${ai.sessionId}`, "PATCH", { modelId: value }),
+      );
+  };
+  // Hidden responsive controls still mount their Ant Design portals. Only the
+  // initiating trigger may render search, in place of its menu, never alongside it.
+  const composerTriggers = useRef<
+    Partial<Record<ComposerTrigger, HTMLElement | null>>
+  >({});
+  const rememberTrigger =
+    (source: ComposerTrigger) => (node: HTMLElement | null) => {
+      composerTriggers.current[source] = node;
+    };
+  const popupProps = (source: ComposerTrigger) => ({
+    trigger: "click" as const,
+    ...(composerPopup?.search && composerPopup.source === source
+      ? {
+          placement: "top" as const,
+          arrow: false,
+          align: { offset: [0, 0] as [number, number] },
+          styles: { root: { padding: 8 } },
+          classNames: { root: "ai-v2-reference-picker" },
+        }
+      : { placement: "topLeft" as const }),
+    destroyOnHidden: true,
+    open: composerPopup?.source === source,
+    onOpenChange: (open: boolean) =>
+      setComposerPopup((current) =>
+        open
+          ? { source, search: source === "inline" }
+          : current?.source === source
+            ? null
+            : current,
+      ),
+  });
+  const referenceMenuItem = (label: string) =>
+    SearchPanel && (
+      <Button
+        type="text"
+        role="menuitem"
+        className="ai-v2-tool-menu-item"
+        onClick={() =>
+          setComposerPopup((current) => current && { ...current, search: true })
+        }
+      >
+        <BookOpen size={16} />
+        {label}
+      </Button>
+    );
+  const referencePanel = (source: ComposerTrigger) =>
+    SearchPanel && composerPopup?.source === source && composerPopup.search ? (
+      <SearchPanel
+        compact
+        select={(r) => {
+          setComposerPopup(null);
+          const range = composerSelection.current;
+          senderRef.current?.focus();
+          if (range && composerRef.current?.contains(range.startContainer)) {
+            const selection = window.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+          }
+          insertReference({
+            resourceId: r.id,
+            label: r.title,
+            format: r.format,
+          });
+        }}
+      />
+    ) : null;
+  useEffect(() => {
+    if (!composerPopup?.search) return;
+    const closePicker = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setComposerPopup(null);
+      composerTriggers.current[composerPopup.source]?.focus({
+        preventScroll: true,
+      });
+    };
+    window.addEventListener("keydown", closePicker, true);
+    return () => window.removeEventListener("keydown", closePicker, true);
+  }, [composerPopup]);
+  useLayoutEffect(() => {
+    setReasoningLevel("auto");
+  }, [model]);
+  useEffect(() => {
+    if (!historyOpen) return;
+    // The chat and its portalled header stop keys bubbling to document editors.
+    const closeHistory = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setHistoryOpen(false);
+      historyTrigger.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", closeHistory, true);
+    return () => window.removeEventListener("keydown", closeHistory, true);
+  }, [historyOpen]);
+  useEffect(() => {
+    if (!detailsOpen && !settings && !modelPickerOpen) return;
+    const closeOverlays = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (detailsOpen) setDetailsOpen(false);
+      else if (settings) setSettings(false);
+      else if (modelPickerOpen) setModelPickerOpen(false);
+    };
+    window.addEventListener("keydown", closeOverlays);
+    return () => window.removeEventListener("keydown", closeOverlays);
+  }, [detailsOpen, modelPickerOpen, settings]);
+  useEffect(() => {
+    const nextScope = sessionScopeKey(
+      ai.userId,
+      ai.sessionId,
+      ai.resource?.id ?? ai.fileContext?.id,
+    );
+    if (sessionScopeRef.current === nextScope) return;
+    sessionScopeRef.current = nextScope;
+    setSkipApprovals({ ...emptySkipApprovals });
+    approvalActionRef.current.clear();
+    setApprovalActions(new Set());
+    const nextResourceScope = `${ai.userId ?? "anonymous"}:${ai.resource?.id ?? ai.fileContext?.id ?? "global"}`;
+    const resourceChanged = resourceScopeRef.current !== nextResourceScope;
+    resourceScopeRef.current = nextResourceScope;
+    if (resourceChanged) {
+      setSkillIds([]);
+      setMessageQuote(null);
+    }
+  }, [ai.userId, ai.sessionId, ai.resource?.id, ai.fileContext?.id]);
+  useEffect(() => {
+    setApprovalActions((current) => {
+      const next = reconcileApprovalActionLocks(
+        current,
+        conversation?.jobs ?? [],
+      );
+      if (
+        next.size === current.size &&
+        [...next].every((key) => current.has(key))
+      )
+        return current;
+      approvalActionRef.current = next;
+      return next;
+    });
+  }, [conversation?.jobs]);
   useEffect(() => {
     const reload = () => {
       if (document.visibilityState === "visible" && (full || ai.open))
@@ -1329,9 +1653,11 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
   useEffect(() => {
     if (!ai.userId) return;
     let active = true;
-    void runtime.readModel()
+    void runtime
+      .readModel()
       .then((item) => {
-        if (active && item && launchModel.current?.sessionId !== ai.sessionId) setModel(item);
+        if (active && item && launchModel.current?.sessionId !== ai.sessionId)
+          setModel(item);
       })
       .catch(() => undefined);
     return () => {
@@ -1358,7 +1684,13 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       }
   }, [ai.references]);
   useEffect(() => {
-    if ((!full && !ai.open) || ai.restoring || !senderRef.current || !ai.composerDraft) return;
+    if (
+      (!full && !ai.open) ||
+      ai.restoring ||
+      !senderRef.current ||
+      !ai.composerDraft
+    )
+      return;
     replaceComposerText(ai.composerDraft);
     setHasDraft(!!ai.composerDraft.trim());
     senderRef.current?.focus();
@@ -1375,7 +1707,10 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     ai.setFileContext(null);
     setHasDraft(!!launchDraft.text.trim());
     if (launchDraft.modelId) setModel(launchDraft.modelId);
-    launchModel.current = { sessionId: launchDraft.sessionId, modelId: launchDraft.modelId };
+    launchModel.current = {
+      sessionId: launchDraft.sessionId,
+      modelId: launchDraft.modelId,
+    };
     setSkillIds([]);
     setSkipApprovals({ create: false, delete: false, modify: false });
     senderRef.current?.focus();
@@ -1383,10 +1718,15 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
   }, [full, launchDraft]);
   useEffect(() => {
     if (
-      (!full && !ai.open) || ai.restoring || ai.contextLoading ||
-      restoringDraft.current || restoredDraftKey !== draftKey ||
-      !senderRef.current || !ai.pendingReferences.length
-    ) return;
+      (!full && !ai.open) ||
+      ai.restoring ||
+      ai.contextLoading ||
+      restoringDraft.current ||
+      restoredDraftKey !== draftKey ||
+      !senderRef.current ||
+      !ai.pendingReferences.length
+    )
+      return;
     const present = new Set(
       (senderRef.current.getValue().slotConfig ?? [])
         .filter((slot) => slot.type === "tag")
@@ -1403,7 +1743,15 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     ai.consumePendingReferences(ai.pendingReferences);
     persistComposer();
     senderRef.current.focus();
-  }, [ai.pendingReferences, ai.restoring, ai.contextLoading, ai.open, full, draftKey, restoredDraftKey]);
+  }, [
+    ai.pendingReferences,
+    ai.restoring,
+    ai.contextLoading,
+    ai.open,
+    full,
+    draftKey,
+    restoredDraftKey,
+  ]);
   useEffect(() => {
     setOlder([]);
     setOlderJobs([]);
@@ -1454,7 +1802,11 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
           };
           setConversation(next);
           if (userId) void writeConversationCache(userId, sessionId, next);
-          if (!modelLoaded && data.session.model_id && launchModel.current?.sessionId !== sessionId)
+          if (
+            !modelLoaded &&
+            data.session.model_id &&
+            launchModel.current?.sessionId !== sessionId
+          )
             setModel(data.session.model_id);
           modelLoaded = true;
           ai.resourcesChanged(data.operations.map((op) => op.id));
@@ -1462,8 +1814,13 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
             applyLivePageState(job.progress);
             if (!freshJob(job)) continue;
           }
-          setOptimistic(items => items.filter(item =>
-            item.sessionId !== sessionId || !data.messages.some(message => message.id === item.id)));
+          setOptimistic((items) =>
+            items.filter(
+              (item) =>
+                item.sessionId !== sessionId ||
+                !data.messages.some((message) => message.id === item.id),
+            ),
+          );
         })
         .catch((e) => {
           if (active && revision === loadRevision) {
@@ -1523,21 +1880,46 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
   useEffect(() => {
     let active = true;
     const sync = async () => {
-      if (!queueScope || !ai.userId) { setPending([]); setLegacyPending([]); return; }
+      if (!queueScope || !ai.userId) {
+        setPending([]);
+        setLegacyPending([]);
+        return;
+      }
       try {
         const items = await readPendingQueue(queueScope, queueKey);
-        const legacy = await readLegacyPendingQueue(queueScope, ai.userId, queueKey);
-        if (active) { setPending(items); setLegacyPending(legacy.items); setLegacyUnknown(legacy.unknown); }
-      } catch (error) { if (active) ai.setError(error instanceof PendingQueueChangedError ? t("chat.pendingConflict") : t("chat.draftSaveFailed")); }
+        const legacy = await readLegacyPendingQueue(
+          queueScope,
+          ai.userId,
+          queueKey,
+        );
+        if (active) {
+          setPending(items);
+          setLegacyPending(legacy.items);
+          setLegacyUnknown(legacy.unknown);
+        }
+      } catch (error) {
+        if (active)
+          ai.setError(
+            error instanceof PendingQueueChangedError
+              ? t("chat.pendingConflict")
+              : t("chat.draftSaveFailed"),
+          );
+      }
     };
-    setPending([]); setLegacyPending([]); setLegacyUnknown(false);
+    setPending([]);
+    setLegacyPending([]);
+    setLegacyUnknown(false);
     void sync();
-    const unsubscribe = queueScope ? subscribePendingStore(queueScope, () => void sync()) : () => {};
+    const unsubscribe = queueScope
+      ? subscribePendingStore(queueScope, () => void sync())
+      : () => {};
     const timer = setInterval(() => void sync(), 2000);
     window.addEventListener(PENDING_QUEUE_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {
-      active = false; unsubscribe(); clearInterval(timer);
+      active = false;
+      unsubscribe();
+      clearInterval(timer);
       window.removeEventListener(PENDING_QUEUE_EVENT, sync);
       window.removeEventListener("storage", sync);
     };
@@ -1581,7 +1963,8 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
   const stopTasks = () => {
     const inflight = submitting.current ? requestId.current : null;
     if (inflight) haltJobId.current = inflight;
-    for (const controller of sendControllers.current.values()) controller.abort();
+    for (const controller of sendControllers.current.values())
+      controller.abort();
     const ids = [
       ...new Set([
         ...jobs.map((job) => job.id),
@@ -1591,14 +1974,31 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     void action(async () => {
       if (queueScope) {
         const items = await readPendingQueue(queueScope, queueKey);
-        for (const item of items) await withdrawOutgoingPending(queueScope, item);
+        for (const item of items)
+          await withdrawOutgoingPending(queueScope, item);
       }
-      await Promise.all(ids.map((jobId) => api(`/ai/jobs/${jobId}/cancel`, "POST")));
+      await Promise.all(
+        ids.map((jobId) => api(`/ai/jobs/${jobId}/cancel`, "POST")),
+      );
     });
   };
-  const openDocument = useCallback((id: string) => {
+  const openDocument = useCallback((id: string, anchor?: unknown) => {
     const current = currentAI.current;
-    runtime.navigate(`/r/${id}${current.sessionId ? `?session=${current.sessionId}` : ""}`);
+    if (anchor) {
+      current.reveal({
+        resourceId: id,
+        anchor,
+        label: "",
+        format: "rich_text",
+      });
+    } else {
+      runtime.navigate(withSessionHash(`/r/${id}`, current.sessionId));
+    }
+    current.setOpen(true);
+  }, []);
+  const openResourceHref = useCallback((href: string) => {
+    const current = currentAI.current;
+    runtime.navigate(withSessionHash(href, current.sessionId));
     current.setOpen(true);
   }, []);
   const seenJumps = useRef(new Set<string>());
@@ -1624,6 +2024,9 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     ai.setSessionId(null);
     if (!full) setList(false);
     ai.setReferences([]);
+    setMessageQuote(null);
+    setSkillIds([]);
+    setSkipApprovals({ ...emptySkipApprovals });
     ai.setError("");
   };
   const action = async (fn: () => Promise<unknown>) => {
@@ -1632,6 +2035,81 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       await refresh();
     } catch (e) {
       ai.setError((e as Error).message);
+    }
+  };
+  const submitApproval = async (
+    jobId: string,
+    approvalId: string,
+    approved: boolean,
+  ) => {
+    const key = `${jobId}:${approvalId}`;
+    if (approvalActionRef.current.has(key)) return;
+    approvalActionRef.current.add(key);
+    setApprovalActions(new Set(approvalActionRef.current));
+    let accepted = false;
+    try {
+      await api(`/ai/jobs/${jobId}/approval`, "POST", {
+        approvalId,
+        approved,
+      });
+      accepted = true;
+      setConversation((current) =>
+        current
+          ? {
+              ...current,
+              jobs: current.jobs.map((job) =>
+                job.id !== jobId
+                  ? job
+                  : {
+                      ...job,
+                      progress: job.progress
+                        ? {
+                            ...job.progress,
+                            approvals: (job.progress.approvals ?? []).map(
+                              (item) =>
+                                item.id === approvalId
+                                  ? {
+                                      ...item,
+                                      state: approved ? "approved" : "rejected",
+                                    }
+                                  : item,
+                            ),
+                          }
+                        : job.progress,
+                    },
+              ),
+            }
+          : current,
+      );
+      await refresh();
+      // Keep the decision locked until a durable session snapshot confirms the
+      // transition. This closes the gap between the POST response and SSE.
+      if (ai.sessionId) {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          if (attempt)
+            await new Promise((resolve) =>
+              window.setTimeout(resolve, 200 * attempt),
+            );
+          const snapshot = await api<Conversation>(
+            `/ai/sessions/${ai.sessionId}`,
+          );
+          setConversation(snapshot);
+          const job = snapshot.jobs.find((item) => item.id === jobId);
+          const pending = job?.progress?.approvals?.some(
+            (item) => item.id === approvalId && item.state === "pending",
+          );
+          if (!pending) break;
+        }
+      }
+    } catch (e) {
+      ai.setError((e as Error).message);
+    } finally {
+      // A successful request remains locked until the authoritative snapshot or
+      // live stream removes the pending approval. Failed requests can retry.
+      if (!accepted) {
+        approvalActionRef.current.delete(key);
+        setApprovalActions(new Set(approvalActionRef.current));
+      }
     }
   };
   const toggleSelected = (id: string) =>
@@ -1651,27 +2129,50 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       .filter((f) => f.status === "done" && f.response)
       .map((f) => f.response!);
   const snapshotComposer = (choice?: string): PendingSendItem | null => {
-    const text = (choice ?? composerValue()).trim();
+    const typed = (choice ?? composerValue()).trim();
+    const text = [messageQuote ? `“${messageQuote}”` : "", typed]
+      .filter(Boolean)
+      .join("\n\n")
+      .trim();
     const attachments = doneFiles();
     const targets = explorerFiles();
-    if (!text && !filesRef.current.length && !folderTargets.length) return null;
+    const profile = selectedModel?.reasoning;
+    if (
+      !text &&
+      !filesRef.current.length &&
+      !folderTargets.length &&
+      !skillIds.length
+    )
+      return null;
     return {
       id: crypto.randomUUID(),
-      text:
-        text ||
-        (filesRef.current.length
-          ? t("chat.analyzeAttachments")
-          : t("chat.processFolders")),
+      text: composerFallbackText({
+        typed: text,
+        hasAttachments: filesRef.current.length > 0,
+        hasFolders: folderTargets.length > 0,
+        hasSkills: skillIds.length > 0,
+        labels: {
+          attachments: t("chat.analyzeAttachments"),
+          folders: t("chat.processFolders"),
+          skills: t("chat.skillOnlyPrompt"),
+        },
+      }),
       attachments,
       files: targets,
       references: ai.references,
       createdAt: new Date().toISOString(),
       modelId: model,
+      ...(reasoningLevel !== "auto" && profile?.levels.includes(reasoningLevel)
+        ? { reasoning: { kind: profile.kind, level: reasoningLevel } }
+        : {}),
       scope: "all",
-      currentResourceId: ai.resource?.id,
-      currentFolder: ai.fileContext
-        ? { type: ai.fileContext.type, id: ai.fileContext.id }
+      currentResourceId: assistantPreferences.autoDocument
+        ? ai.resource?.id
         : undefined,
+      currentFolder:
+        assistantPreferences.autoDocument && ai.fileContext
+          ? { type: ai.fileContext.type, id: ai.fileContext.id }
+          : undefined,
       skillIds,
       webSearch,
       skipApprovals,
@@ -1690,19 +2191,34 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       skipReferenceInsert.current = false;
     });
   };
-  const mutatePending = async (item: PendingSendItem, operation: "withdraw" | "promote") => {
+  const mutatePending = async (
+    item: PendingSendItem,
+    operation: "withdraw" | "promote",
+  ) => {
     if (!ai.userId || !queueScope) return false;
-    const userId = ai.userId, key = queueKey, identity = queueScopeIdentity;
-    const currentScope = () => currentAI.current.userId === userId && (currentAI.current.sessionId ?? DRAFT_QUEUE_KEY) === key && !!currentQueueScope.current && pendingScopeKey(currentQueueScope.current) === identity;
+    const userId = ai.userId,
+      key = queueKey,
+      identity = queueScopeIdentity;
+    const currentScope = () =>
+      currentAI.current.userId === userId &&
+      (currentAI.current.sessionId ?? DRAFT_QUEUE_KEY) === key &&
+      !!currentQueueScope.current &&
+      pendingScopeKey(currentQueueScope.current) === identity;
     try {
-      if (operation === "withdraw") await withdrawOutgoingPending(queueScope, item);
+      if (operation === "withdraw")
+        await withdrawOutgoingPending(queueScope, item);
       else await promoteOutgoingPending(queueScope, item);
       const items = await readPendingQueue(queueScope, key);
       if (!currentScope()) return false;
       setPending(items);
       return true;
     } catch (error) {
-      if (currentScope()) ai.setError(error instanceof PendingQueueChangedError ? t("chat.pendingConflict") : t("chat.draftSaveFailed"));
+      if (currentScope())
+        ai.setError(
+          error instanceof PendingQueueChangedError
+            ? t("chat.pendingConflict")
+            : t("chat.draftSaveFailed"),
+        );
       return false;
     }
   };
@@ -1720,7 +2236,9 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
   };
   const isOutgoingScope = (snapshot: OutgoingMessage) =>
     currentAI.current.userId === snapshot.userId &&
-    !!currentQueueScope.current && pendingScopeKey(currentQueueScope.current) === pendingScopeKey(snapshot.queueScope) &&
+    !!currentQueueScope.current &&
+    pendingScopeKey(currentQueueScope.current) ===
+      pendingScopeKey(snapshot.queueScope) &&
     (currentDraftKey.current === snapshot.draftKey ||
       (!!snapshot.sessionId &&
         currentAI.current.sessionId === snapshot.sessionId));
@@ -1744,6 +2262,7 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     folderTargetsRef.current = [];
     setFolderTargets([]);
     clearComposer();
+    setMessageQuote(null);
     ai.setReferences([]);
     const key = currentDraftKey.current;
     if (key) {
@@ -1804,15 +2323,25 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     });
   };
   const submitOutgoing = async (snapshot: OutgoingMessage) => {
-    const { item, userId: sendingUserId, draftKey: sendingDraftKey, queueScope: sendingScope } = snapshot;
+    const {
+      item,
+      userId: sendingUserId,
+      draftKey: sendingDraftKey,
+      queueScope: sendingScope,
+    } = snapshot;
     const id = item.id;
     if (sendControllers.current.has(id)) return;
     const releaseDelivery = holdPendingDelivery(sendingScope, id);
     let persisted = false;
     const controller = new AbortController();
     const assertSendingScope = () => {
-      if (currentAI.current.userId !== sendingUserId || !currentQueueScope.current ||
-          pendingScopeKey(currentQueueScope.current) !== pendingScopeKey(sendingScope)) controller.abort();
+      if (
+        currentAI.current.userId !== sendingUserId ||
+        !currentQueueScope.current ||
+        pendingScopeKey(currentQueueScope.current) !==
+          pendingScopeKey(sendingScope)
+      )
+        controller.abort();
       controller.signal.throwIfAborted();
     };
     sendControllers.current.set(id, controller);
@@ -1820,29 +2349,55 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     submitting.current = true;
     setBusy(true);
     ai.setError("");
-    setOptimistic(messages => messages.map(message => message.id === id
-      ? { ...message, delivery: "sending", deliveryError: undefined } : message));
+    setOptimistic((messages) =>
+      messages.map((message) =>
+        message.id === id
+          ? { ...message, delivery: "sending", deliveryError: undefined }
+          : message,
+      ),
+    );
     try {
       assertSendingScope();
       const existingPending = await getPendingEntry(sendingScope, id);
       assertSendingScope();
-      if (existingPending && (existingPending.state !== "pending" || !samePendingItem(existingPending.item, item))) throw new PendingQueueChangedError();
+      if (
+        existingPending &&
+        (existingPending.state !== "pending" ||
+          !samePendingItem(existingPending.item, item))
+      )
+        throw new PendingQueueChangedError();
       // Persist a complete replayable snapshot before clearing any input. A
       // local upload is kept in the composer until its remote IDs are ready.
-      if (snapshot.files.every(file => file.uploaded && file.uploaded.extractStatus !== "pending" && file.uploaded.extractStatus !== "failed")) {
-        if (!existingPending) item.attachments = snapshot.files.map(file => asChatFile(file.uploaded!));
-        await persistOutgoingPending(sendingScope, snapshot.sessionId ?? DRAFT_QUEUE_KEY, item);
+      if (
+        snapshot.files.every(
+          (file) =>
+            file.uploaded &&
+            file.uploaded.extractStatus !== "pending" &&
+            file.uploaded.extractStatus !== "failed",
+        )
+      ) {
+        if (!existingPending)
+          item.attachments = snapshot.files.map((file) =>
+            asChatFile(file.uploaded!),
+          );
+        await persistOutgoingPending(
+          sendingScope,
+          snapshot.sessionId ?? DRAFT_QUEUE_KEY,
+          item,
+        );
         assertSendingScope();
         persisted = true;
         flushSync(() => consumeOutgoingComposer(snapshot));
       }
       // Give the newly inserted bubble a frame before document flushing or uploads.
-      await new Promise<void>(resolve => {
+      await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, 100);
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          clearTimeout(timer);
-          resolve();
-        }));
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            clearTimeout(timer);
+            resolve();
+          }),
+        );
       });
       assertSendingScope();
       let sid = snapshot.sessionId;
@@ -1858,17 +2413,26 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
           newSessionRequests.current.set(key, creation);
         }
         let s: Session;
-        try { s = await creation; }
-        finally { newSessionRequests.current.delete(key); }
+        try {
+          s = await creation;
+        } finally {
+          newSessionRequests.current.delete(key);
+        }
         assertSendingScope();
         sid = s.id;
         if (persisted) await adoptOutgoingPending(sendingScope, sid!, item);
         assertSendingScope();
         snapshot.sessionId = sid;
         sendingSession.current = sid;
-        setOptimistic(messages => messages.map(message => message.id === id
-          ? { ...message, sessionId: sid } : message));
-        const sendingDraft = draftRecord.current?.key === sendingDraftKey ? draftRecord.current.value : null;
+        setOptimistic((messages) =>
+          messages.map((message) =>
+            message.id === id ? { ...message, sessionId: sid } : message,
+          ),
+        );
+        const sendingDraft =
+          draftRecord.current?.key === sendingDraftKey
+            ? draftRecord.current.value
+            : null;
         if (sendingDraft && sendingUserId && sendingDraftKey) {
           const nextKey = composerDraftKey(sendingUserId, sid);
           writeComposerDraft(nextKey, sendingDraft);
@@ -1877,19 +2441,41 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
             draftRecord.current = { key: nextKey, value: sendingDraft };
         }
         if (currentDraftKey.current === sendingDraftKey) {
-          localDraftFiles.current.set(composerDraftKey(sendingUserId, sid),
-            filesRef.current.filter(file => localUploads.current.has(file.uid)));
-          if (sendingUserId) setPending(await readPendingQueue(sendingScope, sid));
+          localDraftFiles.current.set(
+            composerDraftKey(sendingUserId, sid),
+            filesRef.current.filter((file) =>
+              localUploads.current.has(file.uid),
+            ),
+          );
+          if (sendingUserId)
+            setPending(await readPendingQueue(sendingScope, sid));
           ai.setSessionId(sid);
         }
       }
       await snapshot.beforeSend();
       assertSendingScope();
-      const attachments = (await prepareSendFiles(snapshot.files, controller.signal, progress => {
-          setOptimistic(messages => messages.map(message => message.id === id
-            ? { ...message, localFiles: message.localFiles?.map(file => file.uid === progress.uid
-              ? { ...file, ...progress } : file) } : message));
-        })).map(file => asChatFile(file));
+      const attachments = (
+        await prepareSendFiles(
+          snapshot.files,
+          controller.signal,
+          (progress) => {
+            setOptimistic((messages) =>
+              messages.map((message) =>
+                message.id === id
+                  ? {
+                      ...message,
+                      localFiles: message.localFiles?.map((file) =>
+                        file.uid === progress.uid
+                          ? { ...file, ...progress }
+                          : file,
+                      ),
+                    }
+                  : message,
+              ),
+            );
+          },
+        )
+      ).map((file) => asChatFile(file));
       assertSendingScope();
       if (!persisted) {
         item.attachments = attachments;
@@ -1898,29 +2484,72 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
         persisted = true;
         flushSync(() => consumeOutgoingComposer(snapshot));
       }
-      setOptimistic(messages => messages.map(message => message.id === id
-        ? { ...message, attachments, localFiles: undefined } : message));
+      setOptimistic((messages) =>
+        messages.map((message) =>
+          message.id === id
+            ? { ...message, attachments, localFiles: undefined }
+            : message,
+        ),
+      );
       if (snapshot.queued) {
-        setOptimistic(messages => messages.filter(message => message.id !== id));
+        setOptimistic((messages) =>
+          messages.filter((message) => message.id !== id),
+        );
       } else {
-        const delivery = await withPendingDeliveryLock(sendingScope, sid, () =>
-          sendOrReconcilePendingItem(sid!, item, api, async () => {
-            assertSendingScope();
-            const latest = await getPendingEntry(sendingScope, item.id);
-            if (!latest || latest.state !== "pending" || latest.sessionId !== sid || !samePendingItem(latest.item, item)) throw new PendingQueueChangedError();
-            await verifyLegacyPendingSource(latest);
-            assertSendingScope();
-          }, controller.signal), controller.signal);
+        const delivery = await withPendingDeliveryLock(
+          sendingScope,
+          sid,
+          () =>
+            sendOrReconcilePendingItem(
+              sid!,
+              item,
+              api,
+              async () => {
+                assertSendingScope();
+                const latest = await getPendingEntry(sendingScope, item.id);
+                if (
+                  !latest ||
+                  latest.state !== "pending" ||
+                  latest.sessionId !== sid ||
+                  !samePendingItem(latest.item, item)
+                )
+                  throw new PendingQueueChangedError();
+                await verifyLegacyPendingSource(latest);
+                assertSendingScope();
+              },
+              controller.signal,
+              sendingScope,
+            ),
+          controller.signal,
+        );
         assertSendingScope();
         if (delivery.state !== "waiting") {
-          try { await completeOutgoingPending(sendingScope, sid!, item, delivery.id); }
-          catch (error) {
-            if (error instanceof PendingQueueChangedError && delivery.state === "sent") await api(`/ai/jobs/${delivery.id}/cancel`, "POST");
+          try {
+            await completeOutgoingPending(
+              sendingScope,
+              sid!,
+              item,
+              delivery.id,
+            );
+          } catch (error) {
+            if (
+              error instanceof PendingQueueChangedError &&
+              delivery.state === "sent"
+            )
+              await api(`/ai/jobs/${delivery.id}/cancel`, "POST");
             throw error;
           }
         }
-        setOptimistic(messages => messages.map(message => message.id === id
-          ? { ...message, delivery: delivery.state === "waiting" ? "queued" : undefined } : message));
+        setOptimistic((messages) =>
+          messages.map((message) =>
+            message.id === id
+              ? {
+                  ...message,
+                  delivery: delivery.state === "waiting" ? "queued" : undefined,
+                }
+              : message,
+          ),
+        );
       }
       if (haltJobId.current === id) {
         haltJobId.current = null;
@@ -1929,19 +2558,38 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       notifyAISessionFilesChanged({ sessionId: sid });
       outgoing.current.delete(id);
       for (const file of snapshot.files) {
-        const needed = filesRef.current.some(draft => draft.uid === file.uid) ||
-          [...localDraftFiles.current.values()].some(drafts => drafts.some(draft => draft.uid === file.uid)) ||
-          [...outgoing.current.values()].some(message => message.files.some(other => other.uid === file.uid));
+        const needed =
+          filesRef.current.some((draft) => draft.uid === file.uid) ||
+          [...localDraftFiles.current.values()].some((drafts) =>
+            drafts.some((draft) => draft.uid === file.uid),
+          ) ||
+          [...outgoing.current.values()].some((message) =>
+            message.files.some((other) => other.uid === file.uid),
+          );
         if (!needed) releaseLocalFile(file.uid);
       }
       if (requestId.current === id) requestId.current = null;
+      if (isOutgoingScope(snapshot)) {
+        setSkillIds([]);
+        setMessageQuote(null);
+      }
       void refresh();
     } catch (e) {
-      const message = controller.signal.aborted ? t("chat.sendCancelled") :
-        e instanceof PendingQueueStorageError ? t("chat.draftSaveFailed") :
-        e instanceof PendingQueueChangedError || (e as { code?: string }).code === "pending_message_conflict" ? t("chat.pendingConflict") : uploadErrorMessage(e, t);
-      setOptimistic(messages => messages.map(entry => entry.id === id
-        ? { ...entry, delivery: "failed", deliveryError: message } : entry));
+      const message = controller.signal.aborted
+        ? t("chat.sendCancelled")
+        : e instanceof PendingQueueStorageError
+          ? t("chat.draftSaveFailed")
+          : e instanceof PendingQueueChangedError ||
+              (e as { code?: string }).code === "pending_message_conflict"
+            ? t("chat.pendingConflict")
+            : uploadErrorMessage(e, t);
+      setOptimistic((messages) =>
+        messages.map((entry) =>
+          entry.id === id
+            ? { ...entry, delivery: "failed", deliveryError: message }
+            : entry,
+        ),
+      );
       ai.setError(message);
       // A durable queued item is the recoverable copy. Restoring a second
       // composer copy would invite a new message ID while it is still pending.
@@ -1955,17 +2603,43 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     }
   };
   const startSend = (choice?: string, queued = false) => {
-    if (ai.restoring || ai.contextLoading || !ai.userId || !queueScope || !model || folderImport) return;
+    if (
+      ai.restoring ||
+      ai.contextLoading ||
+      !ai.userId ||
+      !queueScope ||
+      !model ||
+      folderImport
+    )
+      return;
     const item = snapshotComposer(choice);
     if (!item) return;
-    if ([...outgoing.current.values()].some(message => sendControllers.current.has(message.item.id) &&
-      (message.draftKey === draftKey || message.sessionId === ai.sessionId) && message.composerText === composerValue() &&
-      message.files.map(file => file.uid).join() === filesRef.current.map(file => file.uid).join())) return;
-    const selected = filesRef.current.flatMap<SendFile>(file => {
+    if (
+      [...outgoing.current.values()].some(
+        (message) =>
+          sendControllers.current.has(message.item.id) &&
+          (message.draftKey === draftKey ||
+            message.sessionId === ai.sessionId) &&
+          message.composerText === composerValue() &&
+          message.files.map((file) => file.uid).join() ===
+            filesRef.current.map((file) => file.uid).join(),
+      )
+    )
+      return;
+    const selected = filesRef.current.flatMap<SendFile>((file) => {
       const staged = localUploads.current.get(file.uid);
       if (staged) return [staged];
-      return file.response ? [{ uid: file.uid, filename: file.response.filename,
-        mime: file.response.mime, size: file.response.size, uploaded: file.response }] : [];
+      return file.response
+        ? [
+            {
+              uid: file.uid,
+              filename: file.response.filename,
+              mime: file.response.mime,
+              size: file.response.size,
+              uploaded: file.response,
+            },
+          ]
+        : [];
     });
     if (selected.length !== filesRef.current.length) {
       ai.setError(t("chat.draftSaveFailed"));
@@ -1973,108 +2647,290 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
     }
     const snapshot: OutgoingMessage = {
       item: { ...item, webSearch: webSearch && !!options?.webSearchAvailable },
-      files: selected, userId: ai.userId, queueScope, sessionId: ai.sessionId,
-      draftKey, queued, beforeSend: ai.beforeSend, composerText: composerValue(),
-      composerDraft: captureComposerDraft(), composerFiles: [...filesRef.current],
+      files: selected,
+      userId: ai.userId,
+      queueScope,
+      sessionId: ai.sessionId,
+      draftKey,
+      queued,
+      beforeSend: ai.beforeSend,
+      composerText: composerValue(),
+      composerDraft: captureComposerDraft(),
+      composerFiles: [...filesRef.current],
     };
     outgoing.current.set(item.id, snapshot);
-    flushSync(() => setOptimistic(messages => [...messages, {
-      id: item.id, role: "user", text: item.text, createdAt: item.createdAt,
-      references: item.references, explorer: item.files, delivery: "sending",
-      localFiles: selected.map(file => ({ ...file,
-        status: file.uploaded?.extractStatus === "ready" ? "ready" : "uploading" })),
-      userId: ai.userId!, sessionId: ai.sessionId, draftKey,
-    }]));
+    flushSync(() =>
+      setOptimistic((messages) => [
+        ...messages,
+        {
+          id: item.id,
+          role: "user",
+          text: item.text,
+          createdAt: item.createdAt,
+          references: item.references,
+          explorer: item.files,
+          delivery: "sending",
+          localFiles: selected.map((file) => ({
+            ...file,
+            status:
+              file.uploaded?.extractStatus === "ready" ? "ready" : "uploading",
+          })),
+          userId: ai.userId!,
+          sessionId: ai.sessionId,
+          draftKey,
+        },
+      ]),
+    );
     pinToLatest();
     return submitOutgoing(snapshot);
   };
   const enqueueComposer = (choice?: string) => startSend(choice, true);
-  const send = async (choice?: string) => { await startSend(choice); };
+  const send = async (choice?: string) => {
+    await startSend(choice);
+  };
   const continueDraftPending = (item: PendingSendItem) => {
     if (!ai.userId || !queueScope || ai.sessionId || busy) return;
     const snapshot: OutgoingMessage = {
-      item, userId: ai.userId, queueScope, sessionId: null, draftKey,
-      files: item.attachments.map(file => ({ uid: file.id, filename: file.filename, mime: file.mime, size: file.size, uploaded: file })),
-      queued: false, beforeSend: ai.beforeSend, consumeComposer: false,
-      composerText: composerValue(), composerDraft: captureComposerDraft(), composerFiles: [...filesRef.current],
+      item,
+      userId: ai.userId,
+      queueScope,
+      sessionId: null,
+      draftKey,
+      files: item.attachments.map((file) => ({
+        uid: file.id,
+        filename: file.filename,
+        mime: file.mime,
+        size: file.size,
+        uploaded: file,
+      })),
+      queued: false,
+      beforeSend: ai.beforeSend,
+      consumeComposer: false,
+      composerText: composerValue(),
+      composerDraft: captureComposerDraft(),
+      composerFiles: [...filesRef.current],
     };
     outgoing.current.set(item.id, snapshot);
     void submitOutgoing(snapshot);
   };
-  const continueLegacyPending = (legacy: LegacyPendingItem, withdraw = false) => {
+  const continueLegacyPending = (
+    legacy: LegacyPendingItem,
+    withdraw = false,
+  ) => {
     if (!queueScope || !ai.userId || !model || legacy.conflict) return;
-    const identity = queueScopeIdentity, sessionKey = queueKey, legacyUserId = ai.userId;
+    const identity = queueScopeIdentity,
+      sessionKey = queueKey,
+      legacyUserId = ai.userId;
     let selectedModel = model;
     let selectedScope: "all" | "document" = legacy.item.scope ?? "all";
-    let selectedSearch = legacy.item.webSearch ?? (webSearch && !!options?.webSearchAvailable);
-    let selectedSkills = legacy.item.skillIds ? [...legacy.item.skillIds] : [...skillIds];
+    let selectedSearch =
+      legacy.item.webSearch ?? (webSearch && !!options?.webSearchAvailable);
+    let selectedSkills = legacy.item.skillIds
+      ? [...legacy.item.skillIds]
+      : [...skillIds];
     modal.confirm({
-      title: t(withdraw ? "chat.legacyWithdrawTitle" : "chat.legacyContinueTitle"),
+      title: t(
+        withdraw ? "chat.legacyWithdrawTitle" : "chat.legacyContinueTitle",
+      ),
       okText: t(withdraw ? "chat.legacyWithdraw" : "chat.legacyContinue"),
-      content: <div>
-        <p>{t("chat.legacyConfirm", { origin: queueScope.docaOrigin, account: queueScope.userId,
-          profile: queueScope.profile?.id ?? t("chat.legacyWebsite") })}</p>
-        <p>{legacy.item.text}</p>
-        <label style={{ display: "grid", gap: 6, marginBottom: 12 }}>{t("chat.legacyModel")}<Select style={{ width: "100%" }} defaultValue={selectedModel}
-          options={options?.models.map(model => ({ value: model.id, label: model.name }))}
-          onChange={value => { selectedModel = value; }} /></label>
-        <label style={{ display: "grid", gap: 6, marginBottom: 12 }}>{t("chat.legacyScope")}<Select style={{ width: "100%" }} defaultValue={selectedScope}
-          options={[{ value: "all", label: t("chat.legacyAll") }, { value: "document", label: t("chat.legacyDocument") }]}
-          onChange={value => { selectedScope = value; }} /></label>
-        <label style={{ display: "grid", gap: 6, marginBottom: 12 }}>{t("chat.legacySkills")}<Select mode="multiple" style={{ width: "100%" }} defaultValue={selectedSkills}
-          options={personalSkills.map(skill => ({ value: skill.id, label: skill.name }))}
-          onChange={value => { selectedSkills = value; }} /></label>
-        <Checkbox defaultChecked={selectedSearch} disabled={!options?.webSearchAvailable}
-          onChange={event => { selectedSearch = event.target.checked; }}>{t("chat.webSearch")}</Checkbox>
-        <p>{t("chat.legacyNoMixedSenders")}</p>
-      </div>,
+      content: (
+        <div>
+          <p>
+            {t("chat.legacyConfirm", {
+              origin: queueScope.docaOrigin,
+              account: queueScope.userId,
+              profile: queueScope.profile?.id ?? t("chat.legacyWebsite"),
+            })}
+          </p>
+          <p>{legacy.item.text}</p>
+          <label style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+            {t("chat.legacyModel")}
+            <Select
+              style={{ width: "100%" }}
+              defaultValue={selectedModel}
+              options={options?.models.map((model) => ({
+                value: model.id,
+                label: model.name,
+              }))}
+              onChange={(value) => {
+                selectedModel = value;
+              }}
+            />
+          </label>
+          <label style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+            {t("chat.legacyScope")}
+            <Select
+              style={{ width: "100%" }}
+              defaultValue={selectedScope}
+              options={[
+                { value: "all", label: t("chat.legacyAll") },
+                { value: "document", label: t("chat.legacyDocument") },
+              ]}
+              onChange={(value) => {
+                selectedScope = value;
+              }}
+            />
+          </label>
+          <label style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+            {t("chat.legacySkills")}
+            <Select
+              mode="multiple"
+              style={{ width: "100%" }}
+              defaultValue={selectedSkills}
+              options={personalSkills.map((skill) => ({
+                value: skill.id,
+                label: skill.name,
+              }))}
+              onChange={(value) => {
+                selectedSkills = value;
+              }}
+            />
+          </label>
+          <Checkbox
+            defaultChecked={selectedSearch}
+            disabled={!options?.webSearchAvailable}
+            onChange={(event) => {
+              selectedSearch = event.target.checked;
+            }}
+          >
+            {t("chat.webSearch")}
+          </Checkbox>
+          <p>{t("chat.legacyNoMixedSenders")}</p>
+        </div>
+      ),
       onOk: async () => {
-        if (!currentQueueScope.current || pendingScopeKey(currentQueueScope.current) !== identity ||
-            (currentAI.current.sessionId ?? DRAFT_QUEUE_KEY) !== sessionKey ||
-            !options?.models.some(model => model.id === selectedModel)) throw new PendingQueueChangedError();
-        if (runtime.embedded && (legacy.item.attachments.length || legacy.item.references.length || legacy.item.files?.length)) {
-          ai.setError(t("chat.legacyUnsupported")); throw new PendingQueueChangedError();
+        if (
+          !currentQueueScope.current ||
+          pendingScopeKey(currentQueueScope.current) !== identity ||
+          (currentAI.current.sessionId ?? DRAFT_QUEUE_KEY) !== sessionKey ||
+          !options?.models.some((model) => model.id === selectedModel)
+        )
+          throw new PendingQueueChangedError();
+        if (
+          runtime.embedded &&
+          (legacy.item.attachments.length ||
+            legacy.item.references.length ||
+            legacy.item.files?.length)
+        ) {
+          ai.setError(t("chat.legacyUnsupported"));
+          throw new PendingQueueChangedError();
         }
         try {
-          const latest = await readLegacyPendingQueue(queueScope, legacyUserId, sessionKey);
-          if (!latest.items.some(item => item.item.id === legacy.item.id && item.source.hash === legacy.source.hash && !item.conflict)) throw new PendingQueueChangedError();
+          const latest = await readLegacyPendingQueue(
+            queueScope,
+            legacyUserId,
+            sessionKey,
+          );
+          if (
+            !latest.items.some(
+              (item) =>
+                item.item.id === legacy.item.id &&
+                item.source.hash === legacy.source.hash &&
+                !item.conflict,
+            )
+          )
+            throw new PendingQueueChangedError();
           let accepted = false;
           if (sessionKey !== DRAFT_QUEUE_KEY) {
-            const server = await api<PendingSessionSnapshot & { browserProfile?: { id: string; revision: number } }>(`/ai/sessions/${sessionKey}?pendingId=${encodeURIComponent(legacy.item.id)}`);
-            if (queueScope.profile && (!server.browserProfile || server.browserProfile.id !== queueScope.profile.id || server.browserProfile.revision !== queueScope.profile.revision)) throw new PendingQueueChangedError();
+            const server = await api<
+              PendingSessionSnapshot & {
+                browserProfile?: { id: string; revision: number };
+              }
+            >(
+              `/ai/sessions/${sessionKey}?pendingId=${encodeURIComponent(legacy.item.id)}`,
+            );
+            if (
+              queueScope.profile &&
+              (!server.browserProfile ||
+                server.browserProfile.id !== queueScope.profile.id ||
+                server.browserProfile.revision !== queueScope.profile.revision)
+            )
+              throw new PendingQueueChangedError();
             const state = reconcilePendingItem(legacy.item, server);
-            if (state === "conflict" || state === "unverified") throw new PendingMessageConflictError(state);
+            if (state === "conflict" || state === "unverified")
+              throw new PendingMessageConflictError(state);
             accepted = state === "accepted";
           }
-          if (!currentQueueScope.current || pendingScopeKey(currentQueueScope.current) !== identity ||
-              (currentAI.current.sessionId ?? DRAFT_QUEUE_KEY) !== sessionKey) throw new PendingQueueChangedError();
-          const rechecked = await readLegacyPendingQueue(queueScope, legacyUserId, sessionKey);
-          if (!rechecked.items.some(item => item.item.id === legacy.item.id && item.source.hash === legacy.source.hash && !item.conflict)) throw new PendingQueueChangedError();
-          const item: PendingSendItem = { ...legacy.item, modelId: selectedModel, scope: selectedScope,
-            skillIds: selectedSkills, webSearch: selectedSearch };
-          await persistOutgoingPending(queueScope, sessionKey, item, legacy.source,
-            accepted ? { state: "accepted", serverJobId: item.id } : withdraw ? { state: "withdrawn" } : undefined);
-          setLegacyPending(items => items.filter(entry => entry.source.hash !== legacy.source.hash || entry.item.id !== item.id));
-          if (!accepted && !withdraw && sessionKey === DRAFT_QUEUE_KEY) continueDraftPending(item);
+          if (
+            !currentQueueScope.current ||
+            pendingScopeKey(currentQueueScope.current) !== identity ||
+            (currentAI.current.sessionId ?? DRAFT_QUEUE_KEY) !== sessionKey
+          )
+            throw new PendingQueueChangedError();
+          const rechecked = await readLegacyPendingQueue(
+            queueScope,
+            legacyUserId,
+            sessionKey,
+          );
+          if (
+            !rechecked.items.some(
+              (item) =>
+                item.item.id === legacy.item.id &&
+                item.source.hash === legacy.source.hash &&
+                !item.conflict,
+            )
+          )
+            throw new PendingQueueChangedError();
+          const item: PendingSendItem = {
+            ...legacy.item,
+            modelId: selectedModel,
+            scope: selectedScope,
+            skillIds: selectedSkills,
+            webSearch: selectedSearch,
+          };
+          await persistOutgoingPending(
+            queueScope,
+            sessionKey,
+            item,
+            legacy.source,
+            accepted
+              ? { state: "accepted", serverJobId: item.id }
+              : withdraw
+                ? { state: "withdrawn" }
+                : undefined,
+          );
+          setLegacyPending((items) =>
+            items.filter(
+              (entry) =>
+                entry.source.hash !== legacy.source.hash ||
+                entry.item.id !== item.id,
+            ),
+          );
+          if (!accepted && !withdraw && sessionKey === DRAFT_QUEUE_KEY)
+            continueDraftPending(item);
         } catch (error) {
-          ai.setError(error instanceof PendingQueueChangedError || error instanceof PendingMessageConflictError ? t("chat.pendingConflict") : t("chat.draftSaveFailed"));
+          ai.setError(
+            error instanceof PendingQueueChangedError ||
+              error instanceof PendingMessageConflictError
+              ? t("chat.pendingConflict")
+              : t("chat.draftSaveFailed"),
+          );
           throw error;
         }
       },
     });
   };
   if (!ai.userId) return <div className="empty">{t("chat.signIn")}</div>;
-  const currentOptimistic = optimistic.filter(message => message.userId === ai.userId &&
-    (message.sessionId ? message.sessionId === ai.sessionId : message.draftKey === draftKey));
-  const timelineMessages = currentOptimistic.filter(message => message.delivery !== "queued");
-  const waitingPending = waitingPendingItems(pending, [...older, ...timelineMessages, ...(conversation?.messages ?? [])]);
+  const currentOptimistic = optimistic.filter(
+    (message) =>
+      message.userId === ai.userId &&
+      (message.sessionId
+        ? message.sessionId === ai.sessionId
+        : message.draftKey === draftKey),
+  );
+  const timelineMessages = currentOptimistic.filter(
+    (message) => message.delivery !== "queued",
+  );
+  const waitingPending = waitingPendingItems(pending, [
+    ...older,
+    ...timelineMessages,
+    ...(conversation?.messages ?? []),
+  ]);
   const visibleMessages: Conversation["messages"] = [
     ...new Map(
-      [
-        ...older,
-        ...timelineMessages,
-        ...(conversation?.messages ?? []),
-      ].map((m) => [m.id, m]),
+      [...older, ...timelineMessages, ...(conversation?.messages ?? [])].map(
+        (m) => [m.id, m],
+      ),
     ).values(),
   ];
   const visibleJobs = [
@@ -2082,6 +2938,46 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       [...olderJobs, ...(conversation?.jobs ?? [])].map((job) => [job.id, job]),
     ).values(),
   ];
+  const lastJobStatuses = useRef(new Map<string, string>());
+  useEffect(() => {
+    const current = new Map(visibleJobs.map((job) => [job.id, job.status]));
+    if (assistantPreferences.completionSound) {
+      const completed = visibleJobs.some(
+        (job) =>
+          job.status === "completed" &&
+          lastJobStatuses.current.get(job.id) !== "completed",
+      );
+      if (completed && typeof window !== "undefined") {
+        try {
+          const AudioContextCtor =
+            window.AudioContext ??
+            (
+              window as typeof window & {
+                webkitAudioContext?: typeof AudioContext;
+              }
+            ).webkitAudioContext;
+          if (AudioContextCtor) {
+            const context = new AudioContextCtor();
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            oscillator.frequency.value = 660;
+            gain.gain.setValueAtTime(0.04, context.currentTime);
+            gain.gain.exponentialRampToValueAtTime(
+              0.001,
+              context.currentTime + 0.18,
+            );
+            oscillator.connect(gain).connect(context.destination);
+            oscillator.start();
+            oscillator.stop(context.currentTime + 0.18);
+            oscillator.addEventListener("ended", () => void context.close());
+          }
+        } catch {
+          // Audio is best effort and must never affect the conversation.
+        }
+      }
+    }
+    lastJobStatuses.current = current;
+  }, [assistantPreferences.completionSound, visibleJobs]);
   const visibleOperations = [
     ...new Map(
       [...olderOperations, ...(conversation?.operations ?? [])].map((op) => [
@@ -2097,6 +2993,19 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
           .map((approval) => ({ job: j, approval }))
       : [],
   );
+  useEffect(() => {
+    const pendingKeys = new Set(
+      pendingApprovals.map(({ job, approval }) => `${job.id}:${approval.id}`),
+    );
+    let changed = false;
+    for (const key of approvalActionRef.current) {
+      if (!pendingKeys.has(key)) {
+        approvalActionRef.current.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) setApprovalActions(new Set(approvalActionRef.current));
+  }, [pendingApprovals]);
   const pendingQuestions = visibleJobs.flatMap((j) =>
     visibleMessages.some(
       (m) =>
@@ -2177,98 +3086,134 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
   const surface = browser
     ? "browser"
     : full
-    ? "full"
-    : ai.resource?.knowledgeBook
-      ? "book"
-    : ai.resource?.kind === "library"
-      ? "library"
-      : ai.fileContext
-        ? "folder"
-        : "document";
+      ? "full"
+      : ai.resource?.knowledgeBook
+        ? "book"
+        : ai.resource?.kind === "library"
+          ? "library"
+          : ai.fileContext
+            ? "folder"
+            : "document";
+  const assistantSurface: AssistantV2Surface =
+    surface === "full"
+      ? "full"
+      : surface === "browser"
+        ? "browser"
+        : "document-side";
   const suggestions =
     surface === "browser"
       ? [
-          { key: "capture", icon: <FileText size={18} />, label: t("clipper.chat.capture"), description: t("clipper.chat.capturePrompt") },
-          { key: "summary", icon: <Search size={18} />, label: t("clipper.chat.summary"), description: t("clipper.chat.summaryPrompt") },
-          { key: "selection", icon: <WandSparkles size={18} />, label: t("clipper.chat.selection"), description: t("clipper.chat.selectionPrompt") },
-          { key: "organize", icon: <FolderOpen size={18} />, label: t("clipper.chat.organize"), description: t("clipper.chat.organizePrompt") },
-        ]
-    : surface === "book"
-      ? [
-          { key: "book-sources", icon: <FolderOpen size={18} />, label: t("books.case.sources.title"), description: t("books.case.sources.prompt") },
-          { key: "book-review", icon: <Search size={18} />, label: t("books.humanTasks"), description: t("books.assistantPrompt") },
-        ]
-    : surface === "library"
-      ? [
           {
-            key: "knowledge-build",
-            icon: <FolderOpen size={18} />,
-            label: t("knowledge.assistantBuild"),
-            description: t("knowledge.assistantBuildPrompt"),
+            key: "capture",
+            icon: <FileText size={18} />,
+            label: t("clipper.chat.capture"),
+            description: t("clipper.chat.capturePrompt"),
           },
           {
-            key: "knowledge-review",
+            key: "summary",
             icon: <Search size={18} />,
-            label: t("knowledge.assistantReview"),
-            description: t("knowledge.assistantReviewPrompt"),
+            label: t("clipper.chat.summary"),
+            description: t("clipper.chat.summaryPrompt"),
+          },
+          {
+            key: "selection",
+            icon: <WandSparkles size={18} />,
+            label: t("clipper.chat.selection"),
+            description: t("clipper.chat.selectionPrompt"),
+          },
+          {
+            key: "organize",
+            icon: <FolderOpen size={18} />,
+            label: t("clipper.chat.organize"),
+            description: t("clipper.chat.organizePrompt"),
           },
         ]
-      : surface === "full"
+      : surface === "book"
         ? [
             {
-              key: "search",
-              icon: <Search size={18} />,
-              label: t("chat.research"),
-              description: t("chat.researchPrompt"),
-            },
-            {
-              key: "write",
-              icon: <FileText size={18} />,
-              label: t("chat.draft"),
-              description: t("chat.draftPrompt"),
-            },
-            {
-              key: "outline",
-              icon: <WandSparkles size={18} />,
-              label: t("chat.outline"),
-              description: t("chat.outlinePrompt"),
-            },
-            {
-              key: "organize",
+              key: "book-sources",
               icon: <FolderOpen size={18} />,
-              label: t("chat.organize"),
-              description: t("chat.organizePrompt"),
+              label: t("books.case.sources.title"),
+              description: t("books.case.sources.prompt"),
+            },
+            {
+              key: "book-review",
+              icon: <Search size={18} />,
+              label: t("books.humanTasks"),
+              description: t("books.assistantPrompt"),
             },
           ]
-        : surface === "folder"
+        : surface === "library"
           ? [
               {
-                key: "folder-find",
-                icon: <Search size={18} />,
-                label: t("chat.folderFind"),
-                description: t("chat.folderFindPrompt"),
+                key: "knowledge-build",
+                icon: <FolderOpen size={18} />,
+                label: t("knowledge.assistantBuild"),
+                description: t("knowledge.assistantBuildPrompt"),
               },
               {
-                key: "folder-organize",
-                icon: <FolderOpen size={18} />,
-                label: t("chat.folderOrganize"),
-                description: t("chat.folderOrganizePrompt"),
+                key: "knowledge-review",
+                icon: <Search size={18} />,
+                label: t("knowledge.assistantReview"),
+                description: t("knowledge.assistantReviewPrompt"),
               },
             ]
-          : [
-              {
-                key: "summary",
-                icon: <FileText size={18} />,
-                label: t("chat.summarize"),
-                description: t("chat.summarizePrompt"),
-              },
-              {
-                key: "polish",
-                icon: <WandSparkles size={18} />,
-                label: t("chat.polish"),
-                description: t("chat.polishPrompt"),
-              },
-            ];
+          : surface === "full"
+            ? [
+                {
+                  key: "search",
+                  icon: <Search size={18} />,
+                  label: t("chat.research"),
+                  description: t("chat.researchPrompt"),
+                },
+                {
+                  key: "write",
+                  icon: <FileText size={18} />,
+                  label: t("chat.draft"),
+                  description: t("chat.draftPrompt"),
+                },
+                {
+                  key: "outline",
+                  icon: <WandSparkles size={18} />,
+                  label: t("chat.outline"),
+                  description: t("chat.outlinePrompt"),
+                },
+                {
+                  key: "organize",
+                  icon: <FolderOpen size={18} />,
+                  label: t("chat.organize"),
+                  description: t("chat.organizePrompt"),
+                },
+              ]
+            : surface === "folder"
+              ? [
+                  {
+                    key: "folder-find",
+                    icon: <Search size={18} />,
+                    label: t("chat.folderFind"),
+                    description: t("chat.folderFindPrompt"),
+                  },
+                  {
+                    key: "folder-organize",
+                    icon: <FolderOpen size={18} />,
+                    label: t("chat.folderOrganize"),
+                    description: t("chat.folderOrganizePrompt"),
+                  },
+                ]
+              : [
+                  {
+                    key: "summary",
+                    icon: <FileText size={18} />,
+                    label: t("chat.summarize"),
+                    description: t("chat.summarizePrompt"),
+                  },
+                  {
+                    key: "polish",
+                    icon: <WandSparkles size={18} />,
+                    label: t("chat.polish"),
+                    description: t("chat.polishPrompt"),
+                  },
+                ];
   const messageBubble = (
     m: Conversation["messages"][number] & {
       folders?: FolderDelivery[];
@@ -2288,17 +3233,31 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       header:
         m.role === "user" ? (
           <div className="ai-message-send-header">
-            {m.createdAt && <time className="ai-message-time" dateTime={m.createdAt}>
-              {new Date(m.createdAt).toLocaleString(htmlLang(locale), {
-                month: "2-digit",
-                day: "2-digit",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </time>}
-            {m.delivery && <span role="status" data-delivery={m.delivery} className="ai-message-send-state">
-              {t(m.delivery === "failed" ? "chat.sendFailed" : m.delivery === "queued" ? "chat.sendQueued" : "chat.sending")}
-            </span>}
+            {m.createdAt && (
+              <time className="ai-message-time" dateTime={m.createdAt}>
+                {new Date(m.createdAt).toLocaleString(htmlLang(locale), {
+                  month: "2-digit",
+                  day: "2-digit",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
+            )}
+            {m.delivery && (
+              <span
+                role="status"
+                data-delivery={m.delivery}
+                className="ai-message-send-state"
+              >
+                {t(
+                  m.delivery === "failed"
+                    ? "chat.sendFailed"
+                    : m.delivery === "queued"
+                      ? "chat.sendQueued"
+                      : "chat.sending",
+                )}
+              </span>
+            )}
           </div>
         ) : (
           t("nav.assistant")
@@ -2306,19 +3265,35 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       streaming: !!m.streaming,
       content: (
         <>
-          {!!m.localFiles?.length && <FileCard.List
-            className="ai-message-attachments" removable={false} overflow="wrap" size="small"
-            items={m.localFiles.map(file => ({
-              key: file.uid, name: file.filename, byte: file.size,
-              type: file.mime.startsWith("image/") ? "image" : "file",
-              src: file.mime.startsWith("image/") ? file.uploaded ? assetUrl(file.uploaded.id) : file.preview : undefined,
-              loading: file.status === "uploading" || file.status === "parsing",
-              description: file.status === "parsing" ? t("chat.preparingFiles")
-                : file.status === "error" ? t("chat.uploadFailed")
-                : file.status === "ready" ? t("chat.attachments")
-                : `${t("common.uploading")}${file.percent == null ? "" : ` ${Math.round(file.percent)}%`}`,
-            }))}
-          />}
+          {!!m.localFiles?.length && (
+            <FileCard.List
+              className="ai-message-attachments"
+              removable={false}
+              overflow="wrap"
+              size="small"
+              items={m.localFiles.map((file) => ({
+                key: file.uid,
+                name: file.filename,
+                byte: file.size,
+                type: file.mime.startsWith("image/") ? "image" : "file",
+                src: file.mime.startsWith("image/")
+                  ? file.uploaded
+                    ? assetUrl(file.uploaded.id)
+                    : file.preview
+                  : undefined,
+                loading:
+                  file.status === "uploading" || file.status === "parsing",
+                description:
+                  file.status === "parsing"
+                    ? t("chat.preparingFiles")
+                    : file.status === "error"
+                      ? t("chat.uploadFailed")
+                      : file.status === "ready"
+                        ? t("chat.attachments")
+                        : `${t("common.uploading")}${file.percent == null ? "" : ` ${Math.round(file.percent)}%`}`,
+              }))}
+            />
+          )}
           {!!m.explorer?.length && (
             <div className="ai-sent-targets">
               {m.explorer.map((item) => (
@@ -2362,9 +3337,16 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                 name: f.filename,
                 byte: f.size,
                 type: f.mime.startsWith("image/") ? "image" : "file",
-                src: runtime.workspaceActions && f.mime.startsWith("image/") ? assetUrl(f.id) : undefined,
+                src:
+                  runtime.workspaceActions && f.mime.startsWith("image/")
+                    ? assetUrl(f.id)
+                    : undefined,
                 description: (
-                  <a href={runtime.resolveHref(assetUrl(f.id))} target="_blank" rel="noreferrer">
+                  <a
+                    href={runtime.resolveHref(assetUrl(f.id))}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     {t("chat.attachments")}
                   </a>
                 ),
@@ -2424,13 +3406,20 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
             </span>
           )}
           <WebSources sources={m.sources ?? []} />
-          {m.delivery === "failed" && <div className="ai-message-send-error" role="alert">
-            <span>{m.deliveryError}</span>
-            <Button size="small" onClick={() => {
-              const snapshot = outgoing.current.get(m.id);
-              if (snapshot) void submitOutgoing(snapshot);
-            }}>{t("chat.retrySend")}</Button>
-          </div>}
+          {m.delivery === "failed" && (
+            <div className="ai-message-send-error" role="alert">
+              <span>{m.deliveryError}</span>
+              <Button
+                size="small"
+                onClick={() => {
+                  const snapshot = outgoing.current.get(m.id);
+                  if (snapshot) void submitOutgoing(snapshot);
+                }}
+              >
+                {t("chat.retrySend")}
+              </Button>
+            </div>
+          )}
         </>
       ),
       footer:
@@ -2519,7 +3508,10 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                 <Button
                   type="link"
                   onClick={() =>
-                    openDocument(o.result.resourceId ?? o.result.id)
+                    openDocument(
+                      o.result.resourceId ?? o.result.id,
+                      o.result.anchor,
+                    )
                   }
                 >
                   {t("record.view")}
@@ -2553,18 +3545,28 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
               ? "loading"
               : j.status === "failed"
                 ? "error"
-                : ["cancelled", "interrupted", "awaiting_approval", "awaiting_dependency"].includes(
-                      j.status,
-                    )
+                : [
+                      "cancelled",
+                      "interrupted",
+                      "awaiting_approval",
+                      "awaiting_dependency",
+                    ].includes(j.status)
                   ? "abort"
                   : "success") as "loading" | "error" | "abort" | "success",
             description:
               systemErrorMessage(j.error, t) ||
               (j.status === "running" ? t("chat.background") : undefined),
-            footer: ["failed", "interrupted", "cancelled"].includes(j.status) ? (
+            footer: ["failed", "interrupted", "cancelled"].includes(
+              j.status,
+            ) ? (
               <Button
                 size="small"
-                disabled={busy || !model || jobs.length > 0 || imageRetryBlocked(j.error)}
+                disabled={
+                  busy ||
+                  !model ||
+                  jobs.length > 0 ||
+                  imageRetryBlocked(j.error)
+                }
                 onClick={() =>
                   void action(async () => {
                     await api(`/ai/sessions/${ai.sessionId}/messages`, "POST", {
@@ -2580,9 +3582,12 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
               >
                 {t("chat.retry")}
               </Button>
-            ) : ["queued", "running", "awaiting_approval", "awaiting_dependency"].includes(
-              j.status,
-            ) ? (
+            ) : [
+                "queued",
+                "running",
+                "awaiting_approval",
+                "awaiting_dependency",
+              ].includes(j.status) ? (
               <Button
                 size="small"
                 onClick={() =>
@@ -2623,6 +3628,7 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
               visibleJobs.some(
                 (j) =>
                   `${j.id}-answer` === item.message.id &&
+                  assistantPreferences.showSteps &&
                   (j.progress?.events?.length || j.progress?.questions?.length),
               )
             )
@@ -2641,7 +3647,9 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
           }
           const j = item.job;
           const active = ["running", "queued"].includes(j.status);
-          const eventItems = (j.progress?.events ?? [])
+          const eventItems = (
+            assistantPreferences.showSteps ? (j.progress?.events ?? []) : []
+          )
             .filter(
               (event) =>
                 (event.kind === "text" || event.kind === "reasoning"
@@ -2722,7 +3730,10 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                                   type="link"
                                   size="small"
                                   onClick={() =>
-                                    openDocument(event.resourceId!)
+                                    openDocument(
+                                      event.resourceId!,
+                                      event.data?.anchor,
+                                    )
                                   }
                                 >
                                   {t("chat.viewSaved")}
@@ -2873,7 +3884,10 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
                         title: o.result.title,
                       })}
                       onClick={() =>
-                        openDocument(o.result.id ?? o.result.resourceId)
+                        openDocument(
+                          o.result.id ?? o.result.resourceId,
+                          o.result.anchor,
+                        )
                       }
                     >
                       <span className="ai-document-card-icon">
@@ -3014,7 +4028,12 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
             const imageItems: BubbleItemType[] = [
               ...new Map(
                 (j.progress.events ?? [])
-                  .filter((e) => e.image && (!e.image.validation || e.image.validation.state === "passed"))
+                  .filter(
+                    (e) =>
+                      e.image &&
+                      (!e.image.validation ||
+                        e.image.validation.state === "passed"),
+                  )
                   .map((e) => [e.image!.assetId, e.image!]),
               ).values(),
             ].map((image) => ({
@@ -3117,10 +4136,21 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       );
   if (!reuseThread) {
     if (
-      !visibleMessages.length && !visibleJobs.length &&
-      !currentOptimistic.length && !pending.length &&
+      !visibleMessages.length &&
+      !visibleJobs.length &&
+      !currentOptimistic.length &&
+      !pending.length &&
       (!ai.sessionId || conversation?.session.id === ai.sessionId)
-    )
+    ) {
+      const welcomeItems = [
+        ...suggestions,
+        ...availableSkills.map((skill) => ({
+          key: `skill:${skill.id}`,
+          icon: <WandSparkles size={18} />,
+          label: skill.name,
+          description: skill.description ?? "",
+        })),
+      ];
       bubbleItems.push({
         key: "welcome",
         role: "welcome",
@@ -3135,41 +4165,56 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
             title={
               surface === "browser"
                 ? t("clipper.chat.welcome")
-              : surface === "full"
-                ? t("chat.welcome")
-                : surface === "book"
-                  ? t("books.assistantWelcome")
-                : surface === "library"
-                  ? t("knowledge.assistantWelcome")
-                  : surface === "folder"
-                    ? t("chat.folderWelcome", {
-                        name: ai.fileContext?.name ?? t("trash.folder"),
-                      })
-                    : t("chat.documentWelcome")
+                : surface === "full"
+                  ? t("chat.welcome")
+                  : surface === "book"
+                    ? t("books.assistantWelcome")
+                    : surface === "library"
+                      ? t("knowledge.assistantWelcome")
+                      : surface === "folder"
+                        ? t("chat.folderWelcome", {
+                            name: ai.fileContext?.name ?? t("trash.folder"),
+                          })
+                        : t("chat.documentWelcome")
             }
             description={
               surface === "browser"
                 ? t("clipper.chat.welcomeHelp")
-              : surface === "full"
-                ? t("chat.welcomeHelp")
-                : surface === "book"
-                  ? t("books.assistantHelp")
-                : surface === "library"
-                  ? t("knowledge.assistantHelp")
-                  : surface === "folder"
-                    ? t("chat.folderWelcomeHelp")
-                    : t("chat.documentWelcomeHelp")
+                : surface === "full"
+                  ? t("chat.welcomeHelp")
+                  : surface === "book"
+                    ? t("books.assistantHelp")
+                    : surface === "library"
+                      ? t("knowledge.assistantHelp")
+                      : surface === "folder"
+                        ? t("chat.folderWelcomeHelp")
+                        : t("chat.documentWelcomeHelp")
             }
-            items={suggestions}
+            items={full ? welcomeItems.slice(0, 4) : welcomeItems}
             vertical={!full}
             large={full}
+            showPrompts={surface === "browser"}
             onSelect={(item) => {
+              const selectedSkill = availableSkills.find(
+                (skill) => item.key === `skill:${skill.id}`,
+              );
+              if (selectedSkill) {
+                setSkillIds((current) =>
+                  current.includes(selectedSkill.id)
+                    ? current
+                    : [...current, selectedSkill.id],
+                );
+                setHasDraft(true);
+                senderRef.current?.focus();
+                return;
+              }
               replaceComposerText(String(item.description));
               senderRef.current?.focus();
             }}
           />
         ),
       });
+    }
     threadCache.current = {
       sessionId: ai.sessionId,
       conversation,
@@ -3186,6 +4231,107 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       items: bubbleItems,
     };
   }
+  const sessionDrawerFiles: AssistantDrawerItem[] = conversation
+    ? conversation.messages.flatMap((message) =>
+        (message.attachments ?? []).map((file) => ({
+          id: file.id,
+          label: file.filename,
+          detail: t("chat.attachments"),
+        })),
+      )
+    : [];
+  const sessionDrawerResources: AssistantDrawerItem[] =
+    conversation?.resources?.map((resource) => ({
+      id: resource.id,
+      label: resource.title,
+      detail: resource.kind,
+    })) ?? [];
+  const sessionDrawerQuestions: AssistantDrawerItem[] = userQuestions(
+    conversation?.messages ?? [],
+  ).map((question) => ({ id: question.id, label: question.text }));
+  const selectHistorySession = (id: string) => {
+    ai.setSessionId(id);
+    setMessageQuote(null);
+    setSkillIds([]);
+    setSkipApprovals({ ...emptySkipApprovals });
+    setList(false);
+    setHistoryOpen(false);
+  };
+  const togglePinnedSession = (id: string) => {
+    setPinnedSessions((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const deleteHistorySession = (id: string) => {
+    const session = sessions.find((item) => item.id === id);
+    setDeleteTarget({
+      id,
+      active: !!(session?.running || session?.awaitingApproval),
+    });
+  };
+  const moveHistorySession = (direction: -1 | 1) => {
+    if (!sessions.length) return;
+    const index = sessions.findIndex((item) => item.id === ai.sessionId);
+    const nextIndex =
+      index < 0
+        ? direction > 0
+          ? 0
+          : sessions.length - 1
+        : (index + direction + sessions.length) % sessions.length;
+    const next = sessions[nextIndex];
+    if (next) selectHistorySession(next.id);
+  };
+  const historyContent = (
+    <AssistantHistoryPopover
+      open
+      sessions={sessions.map((item) => ({
+        id: item.id,
+        title: item.title,
+        updatedAt: item.updated_at,
+        status: item.awaitingApproval
+          ? "awaiting_approval"
+          : item.running
+            ? "running"
+            : item.executionFailed
+              ? "failed"
+              : "idle",
+      }))}
+      activeSessionId={ai.sessionId}
+      query={historySearch}
+      onQueryChange={setHistorySearch}
+      onSelect={selectHistorySession}
+      onNewSession={newSession}
+      onPrevious={() => moveHistorySession(-1)}
+      onNext={() => moveHistorySession(1)}
+      pinnedSessionIds={pinnedSessions}
+      onTogglePin={togglePinnedSession}
+      onDeleteSession={deleteHistorySession}
+      title={t("chat.recentChats")}
+      emptyLabel={t("chat.historyEmpty")}
+      labels={{
+        close: t("common.cancel"),
+        search: t("common.search"),
+        awaitingApproval: t("chat.waitApproval"),
+        newSession: t("chat.newSession"),
+        pinned: t("nav.pinned"),
+        recent: t("search.recent"),
+      }}
+    />
+  );
+  const showEmptyStage = shouldShowAssistantEmptyStage({
+    full,
+    messages: visibleMessages.length,
+    jobs: visibleJobs.length,
+    pending: pending.length,
+  });
+  const showSideEmptyStage =
+    assistantSurface === "document-side" &&
+    visibleMessages.length === 0 &&
+    visibleJobs.length === 0 &&
+    pending.length === 0;
   return (
     <ConfigProvider
       locale={antdLocale(locale)}
@@ -3198,21 +4344,25 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
       }}
     >
       {modalContext}
-      {deleteTarget && <AISessionDeleteDialog
-        key={deleteTarget.id}
-        sessionId={deleteTarget.id}
-        active={deleteTarget.active}
-        onClose={() => setDeleteTarget(null)}
-        onDeleted={() => {
-          const sessionId = deleteTarget.id;
-          notifyAISessionFilesChanged({ sessionId, deleted: true });
-          if (currentAI.current.sessionId === sessionId) currentAI.current.setSessionId(null);
-          setDeleteTarget(null);
-          void refresh().catch(error => ai.setError(error.message));
-        }}
-      />}
+      {deleteTarget && (
+        <AISessionDeleteDialog
+          key={deleteTarget.id}
+          sessionId={deleteTarget.id}
+          active={deleteTarget.active}
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={() => {
+            const sessionId = deleteTarget.id;
+            notifyAISessionFilesChanged({ sessionId, deleted: true });
+            if (currentAI.current.sessionId === sessionId)
+              currentAI.current.setSessionId(null);
+            setDeleteTarget(null);
+            void refresh().catch((error) => ai.setError(error.message));
+          }}
+        />
+      )}
       <section
-        className={`ai-chat ${assistantProfileClass("personal")} ${full ? "ai-chat-full" : ""} ${list ? "ai-history-open" : ""} ${composerDrop ? "is-file-drop" : ""}`}
+        className={`ai-chat ${assistantProfileClass("personal")} ${full ? "ai-chat-full" : ""} ${assistantV2SurfaceClass(assistantSurface)} ${showEmptyStage ? "ai-empty-state" : showSideEmptyStage ? "ai-side-empty-state" : ""} ${list ? "ai-history-open" : ""} ${composerDrop ? "is-file-drop" : ""}`}
+        data-ai-surface={assistantSurface}
         aria-label={t("nav.assistant")}
         // Embedded editors listen on window. Let Sender handle input first,
         // then keep typing, deletion and history shortcuts inside this chat.
@@ -3225,889 +4375,1453 @@ export function AIChat({ full = false, browser = false }: { full?: boolean; brow
         }}
         onDropCapture={onExplorerDrop}
       >
-        <AIChatHeader full={full}>
-          <AssistantIdentity
-            profile="personal"
-            title={t("nav.assistant")}
-            compact
-          />
-          {conversation?.session.id === ai.sessionId && (
-            <SessionSourceBadge session={conversation.session} />
-          )}
-          {!full && <span className="ai-flex" />}
-          {runtime.workspaceActions && <button
-            type="button"
-            title={t("chat.sessionFiles")}
-            aria-label={t("chat.sessionFiles")}
-            disabled={!ai.sessionId || conversation?.session.id !== ai.sessionId}
-            onClick={() => {
-              if (conversation?.session.id !== ai.sessionId) return;
-              openFolderDelivery(
-                aiSessionFolderHref(conversation.session, t("nav.assistant")),
-              );
-            }}
-          >
-            <FolderOpen size={17} />
-          </button>}
-          {!!conversation?.resources?.length && (
-            <Popover
-              trigger="click"
-              placement="bottomLeft"
-              content={
-                <div className="ai-resource-history">
-                  {conversation.resources.map((r) => (
-                    <Button
-                      key={`${r.kind}:${r.id}`}
-                      type="text"
-                      {...(r.kind === "webpage" ? { href: r.href, target: "_blank", rel: "noopener noreferrer" } : {})}
-                      onClick={r.kind === "webpage" ? undefined : () =>
-                        r.href
-                          ? runtime.navigate(r.href)
-                          : openDocument(r.id)
-                      }
-                    >
-                      {r.kind === "webpage" ? <Globe size={15} /> : <FileText size={15} />}
-                      <span>{r.title}</span>
-                    </Button>
-                  ))}
-                </div>
-              }
-            >
-              <Button
-                type="text"
-                size="small"
-                aria-label={t("chat.operatedResources")}
-                title={t("chat.operatedResources")}
+        <AssistantV2Shell surface={assistantSurface}>
+          {assistantSurface === "document-side" ? (
+            <header className="ai-chat-header ai-side-header">
+              <Popover
+                trigger="click"
+                placement="bottomLeft"
+                open={historyOpen}
+                onOpenChange={setHistoryOpen}
+                content={historyContent}
               >
-                <Link2 size={17} />
-              </Button>
-            </Popover>
-          )}
-          <button
-            title={t("chat.sessionList")}
-            aria-label={t("chat.sessionList")}
-            aria-expanded={list}
-            className={list ? "active" : ""}
-            onClick={() => setList(!list)}
-          >
-            <MessageSquare size={17} />
-          </button>
-          <button title={t("chat.newSession")} onClick={newSession}>
-            <Plus size={18} />
-          </button>
-          {!full && (
-            <AIQuestionNav
-              variant="popover"
-              questions={questions}
-              activeId={activeQuestionId ?? questions.at(-1)?.id}
-              onJump={jumpToQuestion}
-            />
-          )}
-          {runtime.workspaceActions && <button
-            title={t("chat.preferences")}
-            onClick={() => setSettings(true)}
-          >
-            <Settings size={17} />
-          </button>}
-          {!full && (
-            <>
-              <button
-                title={t("chat.openFull")}
-                onClick={() => {
-                  location.hash = `/ai${ai.sessionId ? `?session=${ai.sessionId}` : ""}`;
-                }}
-              >
-                <Maximize2 size={17} />
-              </button>
-              <button
-                title={t("chat.collapse")}
-                onClick={() => ai.setOpen(false)}
-              >
-                <PanelRightClose size={17} />
-              </button>
-            </>
-          )}
-        </AIChatHeader>
-        <div className="ai-chat-body">
-          {list && (
-            <nav
-              ref={sessionListRef}
-              className="ai-session-list"
-              aria-label={t("chat.history")}
-            >
-              {runtime.workspaceActions && <div className="ai-session-tools">
-                <div className="ai-session-batch-row">
-                  <button
-                    className="ai-batch-toggle"
-                    aria-pressed={batch}
-                    disabled={!sessions.length}
-                    onClick={() => {
-                      setBatch((value) => !value);
-                      setSelected([]);
-                    }}
+                <button
+                  ref={historyTrigger}
+                  type="button"
+                  className="ai-v2-icon-button ai-side-nav-button"
+                  title={t("chat.recentChats")}
+                  aria-label={t("chat.recentChats")}
+                  aria-expanded={historyOpen}
+                >
+                  <PanelsTopLeft size={17} aria-hidden="true" />
+                </button>
+              </Popover>
+              <span className="ai-flex" />
+              <div className="ai-side-header-actions">
+                <button
+                  type="button"
+                  className="ai-v2-icon-button"
+                  title={t("chat.operatedResources")}
+                  aria-label={t("chat.operatedResources")}
+                  onClick={() => setDetailsOpen(true)}
+                >
+                  <MoreHorizontal size={17} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="ai-v2-icon-button"
+                  title={t("chat.openFull")}
+                  aria-label={t("chat.openFull")}
+                  onClick={() => {
+                    location.hash = `/ai${ai.sessionId ? `?session=${ai.sessionId}` : ""}`;
+                  }}
+                >
+                  <Maximize2 size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="ai-v2-icon-button"
+                  title={t("chat.collapse")}
+                  aria-label={t("chat.collapse")}
+                  onClick={() => ai.setOpen(false)}
+                >
+                  <PanelRightClose size={17} aria-hidden="true" />
+                </button>
+              </div>
+            </header>
+          ) : (
+            <AIChatHeader full={full} browser={browser}>
+              {full && (
+                <>
+                  <Popover
+                    trigger="click"
+                    placement="bottomLeft"
+                    open={historyOpen}
+                    onOpenChange={setHistoryOpen}
+                    content={historyContent}
                   >
-                    <SquareCheck size={13} />
-                    {batch ? t("chat.exitBulk") : t("chat.bulk")}
-                  </button>
-                </div>
-                {batch && (
-                  <div className="ai-selection-bar">
-                    <span>
-                      {selected.length
-                        ? t("chat.selectedCount", { count: selected.length })
-                        : t("chat.chooseSessions")}
-                    </span>
                     <button
-                      disabled={!sessions.length}
-                      onClick={() => setSelected(sessions.map((s) => s.id))}
+                      ref={historyTrigger}
+                      type="button"
+                      className="ai-v2-icon-button ai-side-nav-button"
+                      title={t("chat.recentChats")}
+                      aria-label={t("chat.recentChats")}
+                      aria-expanded={historyOpen}
                     >
-                      {t("common.selectAll")}
+                      <PanelsTopLeft size={17} aria-hidden="true" />
                     </button>
+                  </Popover>
+                  <span className="ai-flex" />
+                  <Popover
+                    trigger="click"
+                    placement="bottomRight"
+                    open={fullMenuOpen}
+                    onOpenChange={setFullMenuOpen}
+                    content={
+                      <div className="ai-v2-tool-menu" role="menu">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ai-v2-tool-menu-item"
+                          onClick={() => {
+                            setFullMenuOpen(false);
+                            setSettings(true);
+                          }}
+                        >
+                          <Settings size={16} />
+                          {t("chat.preferences")}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ai-v2-tool-menu-item"
+                          onClick={() => {
+                            setFullMenuOpen(false);
+                            setDetailsOpen(true);
+                          }}
+                        >
+                          <MoreHorizontal size={16} />
+                          {t("chat.operatedResources")}
+                        </button>
+                      </div>
+                    }
+                  >
                     <button
-                      disabled={!selected.length}
-                      onClick={() => setSelected([])}
+                      type="button"
+                      className="ai-v2-icon-button"
+                      title={t("chat.operatedResources")}
+                      aria-label={t("chat.operatedResources")}
                     >
-                      {t("common.clearSelection")}
+                      <MoreHorizontal size={17} aria-hidden="true" />
                     </button>
-                    <button
-                      className="primary"
-                      disabled={!selected.length}
-                      onClick={() => void archiveSelected()}
-                    >
-                      <Archive size={13} />
-                      {t("chat.archiveSelected")}
-                    </button>
-                  </div>
-                )}
-              </div>}
-              <Conversations
-                creation={{ label: t("chat.newChat"), onClick: newSession }}
-                activeKey={ai.sessionId ?? undefined}
-                items={sessions.map((s) => ({
-                  key: s.id,
-                  label: batch ? (
-                    <span className="ai-session-check">
-                      <Checkbox
-                        aria-label={t("chat.selectSession", { name: s.title })}
-                        checked={selected.includes(s.id)}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => toggleSelected(s.id)}
-                      />
-                      <span className="ai-session-label" title={s.title}>
-                        <span className="ai-session-check-title">
-                          {s.title}
-                        </span>
-                        <SessionStatusBadges session={s} />
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="ai-session-label" title={s.title}>
-                      <span className="ai-session-title">{s.title}</span>
-                      <SessionStatusBadges session={s} />
-                    </span>
-                  ),
-                  className:
-                    batch && selected.includes(s.id)
-                      ? "ai-session-picked"
-                      : undefined,
-                  icon: (
-                    s.id === ai.sessionId
-                      ? jobs.some(
-                          (j) =>
-                            j.status === "queued" || j.status === "running",
-                        )
-                      : s.running
-                  ) ? (
-                    <Spin size="small" aria-label={t("chat.running")} />
-                  ) : undefined,
-                  group: s.updated_at
-                    ? new Date(s.updated_at).toDateString() ===
-                      new Date().toDateString()
-                      ? t("common.today")
-                      : t("chat.earlier")
-                    : t("chat.session"),
-                }))}
-                groupable
-                onActiveChange={(id) => {
-                  if (batch) {
-                    toggleSelected(id);
-                    return;
-                  }
-                  ai.setSessionId(id);
-                  bubbleRef.current?.scrollTo({
-                    top: "bottom",
-                    behavior: "instant",
-                  });
-                  if (!full) setList(false);
-                  ai.setReferences([]);
-                  ai.setError("");
-                }}
-                menu={(item) =>
-                  batch || !runtime.workspaceActions
-                    ? undefined
-                    : {
-                        items: [
-                          { key: "rename", label: t("shell.rename") },
-                          {
-                            key: "archive",
-                            label: t("chat.archive"),
-                            icon: <Archive size={14} />,
-                          },
-                          {
-                            key: "delete",
-                            label: t("chat.delete"),
-                            danger: true,
-                            icon: <Trash2 size={14} />,
-                          },
-                        ],
-                        onClick: ({ key }) => {
-                          if (key === "rename") {
-                            let title =
-                              sessions.find((s) => s.id === item.key)?.title ??
-                              "";
-                            modal.confirm({
-                              title: t("chat.rename"),
-                              content: (
-                                <Input
-                                  aria-label={t("chat.sessionName")}
-                                  defaultValue={title}
-                                  maxLength={120}
-                                  onChange={(e) => {
-                                    title = e.target.value;
-                                  }}
-                                />
-                              ),
-                              onOk: async () => {
-                                if (!title.trim())
-                                  throw Error(t("chat.nameRequired"));
-                                await api(`/ai/sessions/${item.key}`, "PATCH", {
-                                  title,
-                                });
-                                notifyAISessionFilesChanged({ sessionId: String(item.key), title });
-                                await refresh();
-                              },
-                            });
-                          }
-                          if (key === "archive")
-                            void action(() =>
-                              api(`/ai/sessions/${item.key}`, "PATCH", {
-                                archived: true,
-                              }),
-                            );
-                          if (key === "delete") {
-                            const session = sessions.find(session => session.id === item.key);
-                            setDeleteTarget({ id: String(item.key), active: !!(session?.running || session?.awaitingApproval) });
-                          }
-                        },
-                      }
-                }
-              />
-              {!sessions.length && (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={t("chat.historyEmpty")}
+                  </Popover>
+                </>
+              )}
+              {!full && (
+                <AssistantIdentity
+                  profile="personal"
+                  title={t("nav.assistant")}
+                  compact
                 />
               )}
-            </nav>
-          )}
-          <div className="ai-conversation">
-            <div className="ai-messages" aria-live="polite">
-              {full && (
+              {!full && conversation?.session.id === ai.sessionId && (
+                <SessionSourceBadge session={conversation.session} />
+              )}
+              {!full && <span className="ai-flex" />}
+              {runtime.workspaceActions && !full && (
+                <button
+                  type="button"
+                  title={t("chat.sessionFiles")}
+                  aria-label={t("chat.sessionFiles")}
+                  disabled={
+                    !ai.sessionId || conversation?.session.id !== ai.sessionId
+                  }
+                  onClick={() => {
+                    if (conversation?.session.id !== ai.sessionId) return;
+                    openFolderDelivery(
+                      aiSessionFolderHref(
+                        conversation.session,
+                        t("nav.assistant"),
+                      ),
+                    );
+                  }}
+                >
+                  <FolderOpen size={17} />
+                </button>
+              )}
+              {!!conversation?.resources?.length && !full && (
+                <Popover
+                  trigger="click"
+                  placement="bottomLeft"
+                  content={
+                    <div className="ai-resource-history">
+                      {conversation.resources.map((r) => (
+                        <Button
+                          key={`${r.kind}:${r.id}`}
+                          type="text"
+                          {...(r.kind === "webpage"
+                            ? {
+                                href: r.href,
+                                target: "_blank",
+                                rel: "noopener noreferrer",
+                              }
+                            : {})}
+                          onClick={
+                            r.kind === "webpage"
+                              ? undefined
+                              : () =>
+                                  r.href
+                                    ? openResourceHref(r.href)
+                                    : openDocument(r.id)
+                          }
+                        >
+                          {r.kind === "webpage" ? (
+                            <Globe size={15} />
+                          ) : (
+                            <FileText size={15} />
+                          )}
+                          <span>{r.title}</span>
+                        </Button>
+                      ))}
+                    </div>
+                  }
+                >
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={t("chat.operatedResources")}
+                    title={t("chat.operatedResources")}
+                  >
+                    <Link2 size={17} />
+                  </Button>
+                </Popover>
+              )}
+              {!full && (
+                <Popover
+                  trigger="click"
+                  placement="bottomLeft"
+                  open={historyOpen}
+                  onOpenChange={setHistoryOpen}
+                  content={historyContent}
+                >
+                  <button
+                    ref={historyTrigger}
+                    title={t("chat.recentChats")}
+                    aria-label={t("chat.recentChats")}
+                    aria-expanded={historyOpen}
+                    className={
+                      historyOpen
+                        ? "active ai-v2-current-session"
+                        : "ai-v2-current-session"
+                    }
+                  >
+                    <MessageSquare size={16} />
+                    <span>
+                      {conversation?.session.title ?? t("chat.recentChats")}
+                    </span>
+                    <ChevronDown size={13} />
+                  </button>
+                </Popover>
+              )}
+              {!full && (
+                <button
+                  title={t("chat.operatedResources")}
+                  aria-label={t("chat.operatedResources")}
+                  onClick={() => setDetailsOpen(true)}
+                >
+                  <MoreHorizontal size={17} />
+                </button>
+              )}
+              {!full && (
+                <button
+                  className="ai-v2-new-session"
+                  title={t("chat.newSession")}
+                  onClick={newSession}
+                >
+                  <Plus size={18} />
+                  {full && <span>{t("chat.newSession")}</span>}
+                </button>
+              )}
+              {!full && (
                 <AIQuestionNav
-                  variant="rail"
+                  variant="popover"
                   questions={questions}
                   activeId={activeQuestionId ?? questions.at(-1)?.id}
                   onJump={jumpToQuestion}
                 />
               )}
-              <AIBubbleList items={bubbleItems} listRef={bubbleRef} />
-              {atHistoryHead &&
-                (windowed.startIndex > 0 ||
-                  !!(conversation?.hasMore && more)) && (
+              {runtime.workspaceActions && !full && (
+                <button
+                  title={t("chat.preferences")}
+                  onClick={() => setSettings(true)}
+                >
+                  <Settings size={17} />
+                </button>
+              )}
+              {!full && (
+                <>
+                  <button
+                    title={t("chat.openFull")}
+                    onClick={() => {
+                      location.hash = `/ai${ai.sessionId ? `?session=${ai.sessionId}` : ""}`;
+                    }}
+                  >
+                    <Maximize2 size={17} />
+                  </button>
+                  <button
+                    title={t("chat.collapse")}
+                    onClick={() => ai.setOpen(false)}
+                  >
+                    <PanelRightClose size={17} />
+                  </button>
+                </>
+              )}
+            </AIChatHeader>
+          )}
+          <div className="ai-chat-body">
+            {list && !full && (
+              <nav
+                ref={sessionListRef}
+                className="ai-session-list"
+                aria-label={t("chat.history")}
+              >
+                {runtime.workspaceActions && (
+                  <div className="ai-session-tools">
+                    <div className="ai-session-batch-row">
+                      <button
+                        className="ai-batch-toggle"
+                        aria-pressed={batch}
+                        disabled={!sessions.length}
+                        onClick={() => {
+                          setBatch((value) => !value);
+                          setSelected([]);
+                        }}
+                      >
+                        <SquareCheck size={13} />
+                        {batch ? t("chat.exitBulk") : t("chat.bulk")}
+                      </button>
+                    </div>
+                    {batch && (
+                      <div className="ai-selection-bar">
+                        <span>
+                          {selected.length
+                            ? t("chat.selectedCount", {
+                                count: selected.length,
+                              })
+                            : t("chat.chooseSessions")}
+                        </span>
+                        <button
+                          disabled={!sessions.length}
+                          onClick={() => setSelected(sessions.map((s) => s.id))}
+                        >
+                          {t("common.selectAll")}
+                        </button>
+                        <button
+                          disabled={!selected.length}
+                          onClick={() => setSelected([])}
+                        >
+                          {t("common.clearSelection")}
+                        </button>
+                        <button
+                          className="primary"
+                          disabled={!selected.length}
+                          onClick={() => void archiveSelected()}
+                        >
+                          <Archive size={13} />
+                          {t("chat.archiveSelected")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <Conversations
+                  creation={{ label: t("chat.newChat"), onClick: newSession }}
+                  activeKey={ai.sessionId ?? undefined}
+                  items={sessions.map((s) => ({
+                    key: s.id,
+                    label: batch ? (
+                      <span className="ai-session-check">
+                        <Checkbox
+                          aria-label={t("chat.selectSession", {
+                            name: s.title,
+                          })}
+                          checked={selected.includes(s.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleSelected(s.id)}
+                        />
+                        <span className="ai-session-label" title={s.title}>
+                          <span className="ai-session-check-title">
+                            {s.title}
+                          </span>
+                          <SessionStatusBadges session={s} />
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="ai-session-label" title={s.title}>
+                        <span className="ai-session-title">{s.title}</span>
+                        <SessionStatusBadges session={s} />
+                      </span>
+                    ),
+                    className:
+                      batch && selected.includes(s.id)
+                        ? "ai-session-picked"
+                        : undefined,
+                    icon: (
+                      s.id === ai.sessionId
+                        ? jobs.some(
+                            (j) =>
+                              j.status === "queued" || j.status === "running",
+                          )
+                        : s.running
+                    ) ? (
+                      <Spin size="small" aria-label={t("chat.running")} />
+                    ) : undefined,
+                    group: s.updated_at
+                      ? new Date(s.updated_at).toDateString() ===
+                        new Date().toDateString()
+                        ? t("common.today")
+                        : t("chat.earlier")
+                      : t("chat.session"),
+                  }))}
+                  groupable
+                  onActiveChange={(id) => {
+                    if (batch) {
+                      toggleSelected(id);
+                      return;
+                    }
+                    ai.setSessionId(id);
+                    setSkillIds([]);
+                    setSkipApprovals({ ...emptySkipApprovals });
+                    bubbleRef.current?.scrollTo({
+                      top: "bottom",
+                      behavior: "instant",
+                    });
+                    if (!full) setList(false);
+                    ai.setReferences([]);
+                    ai.setError("");
+                  }}
+                  menu={(item) =>
+                    batch || !runtime.workspaceActions
+                      ? undefined
+                      : {
+                          items: [
+                            { key: "rename", label: t("shell.rename") },
+                            {
+                              key: "archive",
+                              label: t("chat.archive"),
+                              icon: <Archive size={14} />,
+                            },
+                            {
+                              key: "delete",
+                              label: t("chat.delete"),
+                              danger: true,
+                              icon: <Trash2 size={14} />,
+                            },
+                          ],
+                          onClick: ({ key }) => {
+                            if (key === "rename") {
+                              let title =
+                                sessions.find((s) => s.id === item.key)
+                                  ?.title ?? "";
+                              modal.confirm({
+                                title: t("chat.rename"),
+                                content: (
+                                  <Input
+                                    aria-label={t("chat.sessionName")}
+                                    defaultValue={title}
+                                    maxLength={120}
+                                    onChange={(e) => {
+                                      title = e.target.value;
+                                    }}
+                                  />
+                                ),
+                                onOk: async () => {
+                                  if (!title.trim())
+                                    throw Error(t("chat.nameRequired"));
+                                  await api(
+                                    `/ai/sessions/${item.key}`,
+                                    "PATCH",
+                                    {
+                                      title,
+                                    },
+                                  );
+                                  notifyAISessionFilesChanged({
+                                    sessionId: String(item.key),
+                                    title,
+                                  });
+                                  await refresh();
+                                },
+                              });
+                            }
+                            if (key === "archive")
+                              void action(() =>
+                                api(`/ai/sessions/${item.key}`, "PATCH", {
+                                  archived: true,
+                                }),
+                              );
+                            if (key === "delete") {
+                              const session = sessions.find(
+                                (session) => session.id === item.key,
+                              );
+                              setDeleteTarget({
+                                id: String(item.key),
+                                active: !!(
+                                  session?.running || session?.awaitingApproval
+                                ),
+                              });
+                            }
+                          },
+                        }
+                  }
+                />
+                {!sessions.length && (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={t("chat.historyEmpty")}
+                  />
+                )}
+              </nav>
+            )}
+            <div className="ai-conversation">
+              <div className="ai-messages" aria-live="polite">
+                {full && (
+                  <AIQuestionNav
+                    variant="rail"
+                    questions={questions}
+                    activeId={activeQuestionId ?? questions.at(-1)?.id}
+                    onJump={jumpToQuestion}
+                  />
+                )}
+                <AIMessageSelection
+                  labels={{
+                    quote: t("chat.quoteFollowup"),
+                    copy: t("chat.copyAnswer"),
+                  }}
+                  onQuote={(text) => {
+                    setMessageQuote(text);
+                    setHasDraft(true);
+                    ai.setComposerDraft("");
+                    ai.setOpen(true);
+                  }}
+                  onCopy={(text) => {
+                    void navigator.clipboard?.writeText(text);
+                  }}
+                >
+                  <AIBubbleList items={bubbleItems} listRef={bubbleRef} />
+                </AIMessageSelection>
+                {atHistoryHead &&
+                  (windowed.startIndex > 0 ||
+                    !!(conversation?.hasMore && more)) && (
+                    <Button
+                      className="ai-older-button"
+                      shape="round"
+                      size="small"
+                      icon={<ArrowUp size={14} />}
+                      disabled={busy}
+                      onClick={revealOlderHistory}
+                    >
+                      {windowed.startIndex > 0
+                        ? t("chat.earlierChats")
+                        : t("chat.earlierMessages")}
+                    </Button>
+                  )}
+                {awayFromLatest && (
                   <Button
-                    className="ai-older-button"
+                    className="ai-latest-button"
                     shape="round"
                     size="small"
-                    icon={<ArrowUp size={14} />}
-                    disabled={busy}
-                    onClick={revealOlderHistory}
+                    icon={<ArrowDown size={14} />}
+                    onClick={pinToLatest}
                   >
-                    {windowed.startIndex > 0
-                      ? t("chat.earlierChats")
-                      : t("chat.earlierMessages")}
+                    {t("chat.latest")}
                   </Button>
                 )}
-              {awayFromLatest && (
-                <Button
-                  className="ai-latest-button"
-                  shape="round"
-                  size="small"
-                  icon={<ArrowDown size={14} />}
-                  onClick={pinToLatest}
-                >
-                  {t("chat.latest")}
-                </Button>
-              )}
-            </div>
-            <div
-              className="ai-composer"
-              ref={composerRef}
-              onPasteCapture={(event) => {
-                const text = event.clipboardData?.getData("text/plain") ?? "";
-                if (!text || !isComposerEditable(event.target)) return;
-                event.preventDefault();
-                event.stopPropagation();
-                insertComposerPlainText(senderRef.current, text);
-              }}
-              onKeyDownCapture={(event) => {
-                if (
-                  event.key !== "Enter" ||
-                  !event.shiftKey ||
-                  event.nativeEvent.isComposing ||
-                  !isComposerEditable(event.target)
-                )
-                  return;
-                event.preventDefault();
-                event.stopPropagation();
-                insertComposerPlainText(senderRef.current, "\n");
-              }}
-            >
-              {!!(pendingApprovals.length || pendingQuestions.length) && (
-                <div className="ai-composer-requests">
-                  {pendingApprovals.map(({ job: j, approval }) => (
-                    <div className="ai-approval-card" key={approval.id}>
-                      <strong>{aiApprovalTitle(approval, t)}</strong>
-                      <p>{aiApprovalDetail(approval, t)}</p>
-                      {approval.preview && (
-                        <details>
-                          <summary>{t("chat.pendingContent")}</summary>
-                          <Suspense fallback={approval.preview}>
-                            <AIAnswer
-                              text={approval.preview}
-                              onDocument={openDocument}
-                            />
-                          </Suspense>
-                        </details>
-                      )}
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <Button
-                          size="small"
-                          type="primary"
-                          disabled={busy}
-                          onClick={() =>
-                            void action(async () => {
-                              await api(`/ai/jobs/${j.id}/approval`, "POST", {
-                                approvalId: approval.id,
-                                approved: true,
-                              });
-                              await refresh();
-                            })
-                          }
-                        >
-                          {t("chat.approveContinue")}
-                        </Button>
-                        <Button
-                          size="small"
-                          disabled={busy}
-                          onClick={() =>
-                            void action(async () => {
-                              await api(`/ai/jobs/${j.id}/approval`, "POST", {
-                                approvalId: approval.id,
-                                approved: false,
-                              });
-                              await refresh();
-                            })
-                          }
-                        >
-                          {t("ticket.reject")}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                  {pendingQuestions.map(({ job: j, question }) => (
-                    <AIChoiceCard
-                      key={`${j.id}-${question.id}-choice`}
-                      question={question}
-                      disabled={busy || jobs.length > 0}
-                      answer={send}
-                    />
-                  ))}
-                </div>
-              )}
-              {ai.error && (
-                <Alert
-                  type="error"
-                  title={ai.error}
-                  closable
-                  onClose={() => ai.setError("")}
-                />
-              )}
-              {legacyUnknown && <Alert type="warning" title={t("chat.legacyUnknown")} />}
-              {!!legacyPending.length && <div className="ai-pending-list ai-legacy-pending-list">
-                <div className="ai-pending-heading">{t("chat.legacyHeading")}</div>
-                <p>{t("chat.legacyReadOnly")}</p>
-                {legacyPending.map(entry => <div className="ai-pending-item" key={entry.item.id + entry.source.hash}>
-                  <span className="ai-pending-text" title={entry.item.text}>{entry.item.text}</span>
-                  {entry.conflict && <span>{t("chat.pendingConflict")}</span>}
-                  <Button size="small" disabled={entry.conflict || busy || !model} onClick={() => continueLegacyPending(entry)}>{t("chat.legacyContinue")}</Button>
-                  <Button size="small" disabled={entry.conflict || busy || !model} onClick={() => continueLegacyPending(entry, true)}>{t("chat.legacyWithdraw")}</Button>
-                </div>)}
-              </div>}
-              <AIPendingQueue
-                items={waitingPending}
-                waiting={jobs.length > 0 || busy}
-                onEdit={async (item) => {
-                  sendControllers.current.get(item.id)?.abort();
-                  if (!await mutatePending(item, "withdraw")) return;
-                  restorePending(item);
-                  senderRef.current?.focus();
+              </div>
+              <div
+                className="ai-composer"
+                ref={composerRef}
+                onPasteCapture={(event) => {
+                  const text = event.clipboardData?.getData("text/plain") ?? "";
+                  if (!text || !isComposerEditable(event.target)) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  insertComposerPlainText(senderRef.current, text);
                 }}
-                onWithdraw={(id) => {
-                  sendControllers.current.get(id)?.abort();
-                  const item = pending.find(item => item.id === id);
-                  if (item) void mutatePending(item, "withdraw");
-                }}
-                onBump={async (item) => {
-                  if (!ai.sessionId) {
-                    continueDraftPending(item);
+                onKeyDownCapture={(event) => {
+                  if (
+                    event.key === "Backspace" &&
+                    !composerValue() &&
+                    skillIds.length
+                  ) {
+                    event.preventDefault();
+                    setSkillIds((current) => current.slice(0, -1));
                     return;
                   }
-                  if (!await mutatePending(item, "promote")) return;
-                  if (!jobs.length) return;
-                  void action(() =>
-                    Promise.all(
-                      jobs.map((j) => api(`/ai/jobs/${j.id}/cancel`, "POST")),
-                    ),
-                  );
-                }}
-              />
-              {contextLabel && (
-                <div className="ai-composer-meta">
-                  <span
-                    className="ai-context-count"
-                    title={t("chat.inputTokens")}
-                  >
-                    {contextLabel}
-                  </span>
-                </div>
-              )}
-              {!!folderTargets.length && (
-                <div className="ai-drop-targets">
-                  {folderTargets.map((folder) => (
-                    <span className="ai-drop-target" key={folder.id}>
-                      <button
-                        type="button"
-                        className="ai-folder-preview-trigger"
-                        onClick={() => setPreviewFolder(folder)}
-                      >
-                        <Folder size={14} />
-                        {folder.name || t("shell.unnamed")}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t("chat.removeFolder", {
-                          name: folder.name || "",
-                        })}
-                        onClick={() =>
-                          setFolderTargets((prev) =>
-                            prev.filter((item) => item.id !== folder.id),
-                          )
-                        }
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              {!!folderImport && (
-                <div className="ai-drop-targets">
-                  {t("chat.importingFolder")}
-                  {folderImport}
-                </div>
-              )}
-              {composerDrop && (
-                <div className="ai-file-drop-hint">{t("chat.dropHelp")}</div>
-              )}
-              {runtime.composerContext}
-              <Sender
-                ref={senderRef}
-                slotConfig={initialSlots.current}
-                onBlur={(event) => {
-                  const selection = window.getSelection();
                   if (
-                    selection?.rangeCount &&
-                    event.currentTarget.contains(selection.anchorNode)
-                  )
-                    composerSelection.current = selection
-                      .getRangeAt(0)
-                      .cloneRange();
-                }}
-                onChange={(value, _event, slots) => {
-                  persistComposer(slots);
-                  requestId.current = null;
-                  const next =
-                    !!value.trim() ||
-                    (slots ?? []).some(
-                      (slot) =>
-                        slot.type === "tag" ||
-                        (slot.type === "text" &&
-                          String(slot.value ?? "").trim()),
-                    );
-                  setHasDraft((current) => (current === next ? current : next));
-                  const tags = (slots ?? []).filter(
-                    (slot) => slot.type === "tag",
-                  );
-                  const active = tags
-                    .map((slot) => referenceSlots.current.get(slot.key!))
-                    .filter((r): r is AIReference => !!r);
-                  if (composerReady.current && !restoringDraft.current) {
-                    const sameRefs =
-                      active.length === ai.references.length &&
-                      active.every(
-                        (r, i) =>
-                          referenceIdentity(r) ===
-                          referenceIdentity(ai.references[i]!),
-                      );
-                    if (!sameRefs) ai.setReferences(active);
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing &&
+                    messageQuote &&
+                    !composerValue() &&
+                    isComposerEditable(event.target)
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void send();
+                    return;
                   }
+                  if (
+                    event.key !== "Enter" ||
+                    !event.shiftKey ||
+                    event.nativeEvent.isComposing ||
+                    !isComposerEditable(event.target)
+                  )
+                    return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  insertComposerPlainText(senderRef.current, "\n");
                 }}
-                onSubmit={(message) => {
-                  if (jobs.length > 0 || busy || pending.length > 0)
-                    enqueueComposer(message);
-                  else void send(message);
-                }}
-                loading={false}
-                suffix={false}
-                header={
-                  <>
-                    <Attachments
-                      ref={attachmentRef}
-                      style={{ display: files.length ? undefined : "none" }}
-                      overflow="scrollX"
-                      maxCount={options?.uploadLimits.maxFiles || undefined}
-                      className="ai-upload-list"
-                      items={files}
-                      accept=".txt,.md,.csv,.json,.log,.yaml,.yml,.docx,.xlsx,.pptx,.pdf,.png,.jpg,.jpeg,.webp,.gif"
-                      multiple
-                      disabled={busy}
-                      beforeUpload={(file) => {
-                        void upload(file);
-                        return false;
-                      }}
-                      onRemove={(file) => {
-                        releaseLocalFile(file.uid);
-                        replaceFiles(
-                          filesRef.current.filter((f) => f.uid !== file.uid),
-                        );
-                        return true;
-                      }}
-                      getDropContainer={() => null}
-                    />
-                  </>
-                }
-                footer={(_, { components: { SendButton } }) => (
-                  <div className="ai-composer-tools">
-                    {runtime.workspaceActions && <Button
-                      type="text"
-                      onClick={() => setFileSourceOpen(true)}
-                      className="ai-upload-trigger"
-                      disabled={busy}
-                      title={t("chat.upload")}
-                      aria-label={t("chat.upload")}
-                    >
-                      <Plus size={20} />
-                    </Button>}
-
-                    {runtime.workspaceActions && SearchPanel && <Popover
-                      trigger="click"
-                      placement="topLeft"
-                      open={picking}
-                      onOpenChange={setPicking}
-                      destroyOnHidden
-                      styles={{
-                        container: {
-                          padding: 8,
-                          borderRadius: 12,
-                          border: "1px solid #e7e5ed",
-                          boxShadow: "0 8px 32px #201b3020",
-                        },
-                      }}
-                      content={
-                        <SearchPanel
-                          compact
-                          select={(r) => {
-                            setPicking(false);
-                            // Preserve the insertion point while the search input has focus.
-                            const range = composerSelection.current;
-                            senderRef.current?.focus();
-                            if (
-                              range &&
-                              composerRef.current?.contains(
-                                range.startContainer,
-                              )
-                            ) {
-                              const selection = window.getSelection();
-                              selection?.removeAllRanges();
-                              selection?.addRange(range);
+              >
+                {!!(pendingApprovals.length || pendingQuestions.length) && (
+                  <div className="ai-composer-requests">
+                    {pendingApprovals.map(({ job: j, approval }) => (
+                      <div className="ai-approval-card" key={approval.id}>
+                        <strong>{aiApprovalTitle(approval, t)}</strong>
+                        <p>{aiApprovalDetail(approval, t)}</p>
+                        {approval.preview && (
+                          <details>
+                            <summary>{t("chat.pendingContent")}</summary>
+                            <Suspense fallback={approval.preview}>
+                              <AIAnswer
+                                text={approval.preview}
+                                onDocument={openDocument}
+                              />
+                            </Suspense>
+                          </details>
+                        )}
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <Button
+                            size="small"
+                            type="primary"
+                            disabled={aiApprovalActionDisabled(
+                              j.status,
+                              approvalActions.has(`${j.id}:${approval.id}`),
+                            )}
+                            onClick={() =>
+                              void submitApproval(j.id, approval.id, true)
                             }
-                            insertReference({
-                              resourceId: r.id,
-                              label: r.title,
-                              format: r.format,
-                            });
-                          }}
-                        />
-                      }
-                    >
-                      <Button
-                        type="text"
-                        title={t("chat.reference")}
-                        aria-label={t("chat.reference")}
-                      >
-                        <AtSign size={17} />
-                      </Button>
-                    </Popover>}
-                    <Button
-                      type={webSearch ? "primary" : "text"}
-                      size="small"
-                      disabled={!options?.webSearchAvailable}
-                      aria-label={t("chat.webSearch")}
-                      aria-pressed={webSearch}
-                      title={
-                        options?.webSearchAvailable
-                          ? t("chat.webHelp")
-                          : t("chat.webUnavailable")
-                      }
-                      onClick={() => setWebSearch((value) => !value)}
-                    >
-                      <Globe size={16} />
-                      {full && t("chat.web")}
-                    </Button>
-                    {runtime.workspaceActions && <Popover
-                      trigger="click"
-                      placement="topLeft"
-                      content={
-                        <div className="ai-skip-approvals">
-                          <small>{t("chat.approvalHelp")}</small>
-                          {(
-                            [
-                              ["create", t("chat.createActions")],
-                              ["delete", t("chat.deleteActions")],
-                              ["modify", t("chat.updateActions")],
-                            ] as const
-                          ).map(([key, label]) => (
-                            <Checkbox
-                              key={key}
-                              checked={skipApprovals[key]}
-                              onChange={(e) =>
-                                setSkipApprovals((value) => ({
-                                  ...value,
-                                  [key]: e.target.checked,
-                                }))
-                              }
-                            >
-                              {label}
-                            </Checkbox>
-                          ))}
+                          >
+                            {t("chat.approveContinue")}
+                          </Button>
+                          <Button
+                            size="small"
+                            disabled={aiApprovalActionDisabled(
+                              j.status,
+                              approvalActions.has(`${j.id}:${approval.id}`),
+                            )}
+                            onClick={() =>
+                              void submitApproval(j.id, approval.id, false)
+                            }
+                          >
+                            {t("ticket.reject")}
+                          </Button>
                         </div>
-                      }
-                    >
-                      <Button
-                        type={
-                          skipApprovals.create ||
-                          skipApprovals.delete ||
-                          skipApprovals.modify
-                            ? "primary"
-                            : "text"
-                        }
-                        size="small"
-                        title={t("chat.skipApprovalHelp")}
-                        aria-label={t("chat.skipApproval")}
-                      >
-                        <ShieldCheck size={16} />
-                        {full && t("chat.approvals")}
-                      </Button>
-                    </Popover>}
-
-                    <span className="ai-flex" />
-                    <Select
-                      aria-label={t("chat.selectModel")}
-                      className="ai-model-select"
-                      variant="borderless"
-                      popupMatchSelectWidth={false}
-                      value={
-                        options?.models.some((m) => m.id === model)
-                          ? model
-                          : undefined
-                      }
-                      placeholder={t("chat.noModel")}
-                      onChange={(value) => {
-                        setModel(value);
-                        void runtime.writeModel(value).catch(
-                          () => undefined,
-                        );
-                        if (ai.sessionId && runtime.workspaceActions)
-                          void action(() =>
-                            api(`/ai/sessions/${ai.sessionId}`, "PATCH", {
-                              modelId: value,
-                            }),
-                          );
-                      }}
-                      options={options?.models.map((m) => ({
-                        value: m.id,
-                        label: m.name,
-                        title: t("chat.modelRates", {
-                          input: m.inputRate,
-                          output: m.outputRate,
-                        }),
-                      }))}
-                    />
-                    <span className="ai-send-control">
-                      <SendButton
-                        className={replying ? "ai-send-standby" : undefined}
-                        aria-hidden={replying || undefined}
-                        tabIndex={replying ? -1 : undefined}
-                        aria-label={t("common.send")}
-                        title={
-                          replying
-                              ? t("chat.queueEnter")
-                              : t("common.send")
-                        }
-                        disabled={
-                          !!folderImport ||
-                          !options?.models.some((m) => m.id === model) ||
-                          !options?.enabled
-                        }
+                      </div>
+                    ))}
+                    {pendingQuestions.map(({ job: j, question }) => (
+                      <AIChoiceCard
+                        key={`${j.id}-${question.id}-choice`}
+                        question={question}
+                        disabled={busy || jobs.length > 0}
+                        answer={send}
                       />
-                      {replying && (
+                    ))}
+                  </div>
+                )}
+                {ai.error && (
+                  <Alert
+                    type="error"
+                    title={ai.error}
+                    closable
+                    onClose={() => ai.setError("")}
+                  />
+                )}
+                {legacyUnknown && (
+                  <Alert type="warning" title={t("chat.legacyUnknown")} />
+                )}
+                {!!legacyPending.length && (
+                  <div className="ai-pending-list ai-legacy-pending-list">
+                    <div className="ai-pending-heading">
+                      {t("chat.legacyHeading")}
+                    </div>
+                    <p>{t("chat.legacyReadOnly")}</p>
+                    {legacyPending.map((entry) => (
+                      <div
+                        className="ai-pending-item"
+                        key={entry.item.id + entry.source.hash}
+                      >
+                        <span
+                          className="ai-pending-text"
+                          title={entry.item.text}
+                        >
+                          {entry.item.text}
+                        </span>
+                        {entry.conflict && (
+                          <span>{t("chat.pendingConflict")}</span>
+                        )}
                         <Button
-                          type="primary"
-                          shape="circle"
-                          className="ai-stop-button"
-                          aria-label={t("chat.stopAll")}
-                          title={t("chat.stopAll")}
-                          icon={<span className="ai-stop-icon" />}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            stopTasks();
-                          }}
-                        />
-                      )}
+                          size="small"
+                          disabled={entry.conflict || busy || !model}
+                          onClick={() => continueLegacyPending(entry)}
+                        >
+                          {t("chat.legacyContinue")}
+                        </Button>
+                        <Button
+                          size="small"
+                          disabled={entry.conflict || busy || !model}
+                          onClick={() => continueLegacyPending(entry, true)}
+                        >
+                          {t("chat.legacyWithdraw")}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <AIPendingQueue
+                  items={waitingPending}
+                  pausedIds={new Set(
+                    waitingPending
+                      .filter((item) => queueScope && pendingDeliveryPaused(queueScope, item.id))
+                      .map((item) => item.id),
+                  )}
+                  waiting={jobs.length > 0 || busy}
+                  onEdit={async (item) => {
+                    sendControllers.current.get(item.id)?.abort();
+                    if (!(await mutatePending(item, "withdraw"))) return;
+                    restorePending(item);
+                    senderRef.current?.focus();
+                  }}
+                  onWithdraw={(id) => {
+                    sendControllers.current.get(id)?.abort();
+                    const item = pending.find((item) => item.id === id);
+                    if (item) void mutatePending(item, "withdraw");
+                  }}
+                  onBump={async (item) => {
+                    if (!ai.sessionId) {
+                      continueDraftPending(item);
+                      return;
+                    }
+                    if (!(await mutatePending(item, "promote"))) return;
+                    if (!jobs.length) return;
+                    void action(() =>
+                      Promise.all(
+                        jobs.map((j) => api(`/ai/jobs/${j.id}/cancel`, "POST")),
+                      ),
+                    );
+                  }}
+                />
+                {contextLabel && (
+                  <div className="ai-composer-meta">
+                    <span
+                      className="ai-context-count"
+                      title={t("chat.inputTokens")}
+                    >
+                      {contextLabel}
                     </span>
                   </div>
                 )}
-                onPasteFile={(items) => {
-                  for (const file of Array.from(items)) void upload(file);
-                }}
-                autoSize={{ minRows: 2, maxRows: 6 }}
-                disabled={ai.restoring || ai.contextLoading}
-                placeholder={
-                  full ? t("chat.placeholder") : t("chat.documentPlaceholder")
-                }
-              />
-              {!!personalSkills.length && (
-                <details>
-                  <summary>{t("chat.personalSkills")}</summary>
-                  {personalSkills.map((s) => (
-                    <label key={s.id}>
-                      <input
-                        type="checkbox"
-                        checked={skillIds.includes(s.id)}
-                        onChange={(e) =>
-                          setSkillIds(
-                            e.target.checked
-                              ? [...skillIds, s.id]
-                              : skillIds.filter((id) => id !== s.id),
-                          )
-                        }
+                {!!folderTargets.length && (
+                  <div className="ai-drop-targets">
+                    {folderTargets.map((folder) => (
+                      <span className="ai-drop-target" key={folder.id}>
+                        <button
+                          type="button"
+                          className="ai-folder-preview-trigger"
+                          onClick={() => setPreviewFolder(folder)}
+                        >
+                          <Folder size={14} />
+                          {folder.name || t("shell.unnamed")}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t("chat.removeFolder", {
+                            name: folder.name || "",
+                          })}
+                          onClick={() =>
+                            setFolderTargets((prev) =>
+                              prev.filter((item) => item.id !== folder.id),
+                            )
+                          }
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {!!folderImport && (
+                  <div className="ai-drop-targets">
+                    {t("chat.importingFolder")}
+                    {folderImport}
+                  </div>
+                )}
+                {composerDrop && (
+                  <div className="ai-file-drop-hint">{t("chat.dropHelp")}</div>
+                )}
+                {runtime.composerContext}
+                <Sender
+                  ref={senderRef}
+                  slotConfig={initialSlots.current}
+                  onBlur={(event) => {
+                    const selection = window.getSelection();
+                    if (
+                      selection?.rangeCount &&
+                      event.currentTarget.contains(selection.anchorNode)
+                    )
+                      composerSelection.current = selection
+                        .getRangeAt(0)
+                        .cloneRange();
+                  }}
+                  onChange={(value, _event, slots) => {
+                    persistComposer(slots);
+                    requestId.current = null;
+                    const next =
+                      !!value.trim() ||
+                      (slots ?? []).some(
+                        (slot) =>
+                          slot.type === "tag" ||
+                          (slot.type === "text" &&
+                            String(slot.value ?? "").trim()),
+                      );
+                    setHasDraft((current) =>
+                      current === next ? current : next,
+                    );
+                    const tags = (slots ?? []).filter(
+                      (slot) => slot.type === "tag",
+                    );
+                    const active = tags
+                      .map((slot) => referenceSlots.current.get(slot.key!))
+                      .filter((r): r is AIReference => !!r);
+                    if (composerReady.current && !restoringDraft.current) {
+                      const sameRefs =
+                        active.length === ai.references.length &&
+                        active.every(
+                          (r, i) =>
+                            referenceIdentity(r) ===
+                            referenceIdentity(ai.references[i]!),
+                        );
+                      if (!sameRefs) ai.setReferences(active);
+                    }
+                  }}
+                  onSubmit={(message) => {
+                    if (jobs.length > 0 || busy || pending.length > 0)
+                      enqueueComposer(message);
+                    else void send(message);
+                  }}
+                  loading={false}
+                  suffix={false}
+                  header={
+                    <>
+                      {messageQuote && (
+                        <div className="ai-v2-message-quote-chip" role="status">
+                          <span>✦ {messageQuote}</span>
+                          <button
+                            type="button"
+                            aria-label={t("common.cancel")}
+                            onClick={() => {
+                              setMessageQuote(null);
+                              setHasDraft(!!composerValue().trim());
+                            }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      )}
+                      {!!skillIds.length && (
+                        <AssistantSkillTags
+                          skills={skillIds.flatMap((id) => {
+                            const skill = availableSkills.find(
+                              (item) => item.id === id,
+                            );
+                            return skill ? [{ id, label: skill.name }] : [];
+                          })}
+                          onRemove={(id) => {
+                            setSkillIds((current) =>
+                              current.filter((item) => item !== id),
+                            );
+                            setHasDraft(!!composerValue().trim());
+                          }}
+                          labels={{
+                            current: t("chat.personalSkills"),
+                            remove: (name) => `${t("chat.delete")}: ${name}`,
+                          }}
+                        />
+                      )}
+                      <Attachments
+                        ref={attachmentRef}
+                        style={{ display: files.length ? undefined : "none" }}
+                        overflow="scrollX"
+                        maxCount={options?.uploadLimits.maxFiles || undefined}
+                        className="ai-upload-list"
+                        items={files}
+                        accept=".txt,.md,.csv,.json,.log,.yaml,.yml,.docx,.xlsx,.pptx,.pdf,.png,.jpg,.jpeg,.webp,.gif"
+                        multiple
+                        disabled={busy}
+                        beforeUpload={(file) => {
+                          void upload(file);
+                          return false;
+                        }}
+                        onRemove={(file) => {
+                          releaseLocalFile(file.uid);
+                          replaceFiles(
+                            filesRef.current.filter((f) => f.uid !== file.uid),
+                          );
+                          return true;
+                        }}
+                        getDropContainer={() => null}
                       />
-                      {s.name}
-                    </label>
-                  ))}
-                </details>
-              )}
-              {options && !options.models.length && (
-                <p className="ai-muted">{t("chat.noModelHelp")}</p>
-              )}
+                    </>
+                  }
+                  footer={(_, { components: { SendButton } }) => (
+                    <div className="ai-composer-tools ai-v2-composer-footer">
+                      <div className="ai-v2-composer-left">
+                        {runtime.workspaceActions && (
+                          <Popover
+                            {...popupProps("attach")}
+                            content={referencePanel("attach") ?? (
+                              <div className="ai-v2-tool-menu" role="menu">
+                                <Button
+                                  type="text"
+                                  role="menuitem"
+                                  className="ai-v2-tool-menu-item"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setComposerPopup(null);
+                                    setFileSourceOpen(true);
+                                  }}
+                                >
+                                  <Plus size={16} />
+                                  {t("chat.upload")}
+                                </Button>
+                                {referenceMenuItem(t("chat.reference"))}
+                              </div>
+                            )}
+                          >
+                            <Button
+                              type="text"
+                              ref={rememberTrigger("attach")}
+                              className="ai-v2-tool-menu-trigger"
+                              title={t("chat.upload")}
+                              aria-label={t("chat.upload")}
+                            >
+                              <Plus size={20} />
+                            </Button>
+                          </Popover>
+                        )}
+                        <span className="tool-sep" />
+                        <div className="ai-v2-tools-inline">
+                          {SearchPanel && (
+                            <Popover
+                              {...popupProps("inline")}
+                              content={<>{referencePanel("inline")}</>}
+                            >
+                              <Button
+                                ref={rememberTrigger("inline")}
+                                type="text"
+                                role="menuitem"
+                                className="ai-v2-tool-menu-item ai-v2-inline-tool"
+                              >
+                                <BookOpen size={16} />
+                                {t("chat.knowledge")}
+                              </Button>
+                            </Popover>
+                          )}
+                          <Popover
+                            trigger="click"
+                            placement="topLeft"
+                            content={
+                              <div className="ai-v2-tool-menu" role="menu">
+                                <div className="ai-v2-tool-menu-heading">
+                                  <Sparkles size={15} />
+                                  {t("chat.skills")}
+                                </div>
+                                {!availableSkills.length && (
+                                  <span className="ai-v2-tool-menu-empty">
+                                    {t("chat.noSkills")}
+                                  </span>
+                                )}
+                                {availableSkills.map((skill) => (
+                                  <label
+                                    className="ai-v2-tool-check"
+                                    key={skill.id}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={skillIds.includes(skill.id)}
+                                      onChange={(event) => {
+                                        const enabled = event.target.checked;
+                                        setSkillIds((current) =>
+                                          enabled
+                                            ? current.includes(skill.id)
+                                              ? current
+                                              : [...current, skill.id]
+                                            : current.filter(
+                                                (id) => id !== skill.id,
+                                              ),
+                                        );
+                                        setHasDraft(
+                                          enabled || !!composerValue().trim(),
+                                        );
+                                      }}
+                                    />
+                                    <span>{skill.name}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            }
+                          >
+                            <Button
+                              type="text"
+                              className="ai-v2-inline-tool"
+                              aria-label={t("chat.skills")}
+                            >
+                              <Sparkles size={15} />
+                              {t("chat.skills")}
+                            </Button>
+                          </Popover>
+                          <Popover
+                            trigger="click"
+                            placement="topLeft"
+                            content={
+                              <div className="ai-v2-tool-menu" role="menu">
+                                <div className="ai-v2-tool-menu-heading">
+                                  <Plug size={15} />
+                                  {t("chat.plugins")}
+                                </div>
+                                <Button
+                                  type={webSearch ? "primary" : "text"}
+                                  role="menuitem"
+                                  className="ai-v2-tool-menu-item"
+                                  disabled={!options?.webSearchAvailable}
+                                  aria-pressed={webSearch}
+                                  onClick={() =>
+                                    setWebSearch((value) => !value)
+                                  }
+                                >
+                                  <Globe size={16} />
+                                  {t("chat.webSearch")}
+                                </Button>
+                                <span className="ai-v2-tool-menu-empty">
+                                  {t("chat.pluginsHelp")}
+                                </span>
+                              </div>
+                            }
+                          >
+                            <Button
+                              type="text"
+                              className="ai-v2-inline-tool"
+                              aria-label={t("chat.plugins")}
+                            >
+                              <Plug size={15} />
+                              {t("chat.plugins")}
+                            </Button>
+                          </Popover>
+                        </div>
+                        <Popover
+                          {...popupProps("more")}
+                          content={referencePanel("more") ?? (
+                            <div className="ai-v2-tool-menu" role="menu">
+                              {referenceMenuItem(t("chat.knowledge"))}
+                              <Popover
+                                trigger="click"
+                                placement="rightTop"
+                                content={
+                                  <div className="ai-v2-tool-menu" role="menu">
+                                    <div className="ai-v2-tool-menu-heading">
+                                      <Sparkles size={15} />
+                                      {t("chat.skills")}
+                                    </div>
+                                    {!availableSkills.length && (
+                                      <span className="ai-v2-tool-menu-empty">
+                                        {t("chat.noSkills")}
+                                      </span>
+                                    )}
+                                    {availableSkills.map((skill) => (
+                                      <label
+                                        className="ai-v2-tool-check"
+                                        key={skill.id}
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={skillIds.includes(skill.id)}
+                                          onChange={(event) => {
+                                            const enabled =
+                                              event.target.checked;
+                                            setSkillIds((current) =>
+                                              enabled
+                                                ? current.includes(skill.id)
+                                                  ? current
+                                                  : [...current, skill.id]
+                                                : current.filter(
+                                                    (id) => id !== skill.id,
+                                                  ),
+                                            );
+                                            setHasDraft(
+                                              enabled ||
+                                                !!composerValue().trim(),
+                                            );
+                                          }}
+                                        />
+                                        <span>{skill.name}</span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                }
+                              >
+                                <Button
+                                  type="text"
+                                  role="menuitem"
+                                  className="ai-v2-tool-menu-item"
+                                >
+                                  <Sparkles size={15} />
+                                  {t("chat.skills")}
+                                </Button>
+                              </Popover>
+                              <Popover
+                                trigger="click"
+                                placement="rightTop"
+                                content={
+                                  <div className="ai-v2-tool-menu" role="menu">
+                                    <div className="ai-v2-tool-menu-heading">
+                                      <Plug size={15} />
+                                      {t("chat.plugins")}
+                                    </div>
+                                    <Button
+                                      type={webSearch ? "primary" : "text"}
+                                      role="menuitem"
+                                      className="ai-v2-tool-menu-item"
+                                      disabled={!options?.webSearchAvailable}
+                                      aria-pressed={webSearch}
+                                      onClick={() =>
+                                        setWebSearch((value) => !value)
+                                      }
+                                    >
+                                      <Globe size={16} />
+                                      {t("chat.webSearch")}
+                                    </Button>
+                                    <span className="ai-v2-tool-menu-empty">
+                                      {t("chat.pluginsHelp")}
+                                    </span>
+                                  </div>
+                                }
+                              >
+                                <Button
+                                  type="text"
+                                  role="menuitem"
+                                  className="ai-v2-tool-menu-item"
+                                >
+                                  <Plug size={15} />
+                                  {t("chat.plugins")}
+                                </Button>
+                              </Popover>
+                            </div>
+                          )}
+                        >
+                          <Button
+                            type="text"
+                            ref={rememberTrigger("more")}
+                            className="ai-v2-tool-menu-trigger ai-v2-tools-more"
+                            title={t("chat.toolsMore")}
+                            aria-label={t("chat.toolsMore")}
+                          >
+                            <MoreHorizontal size={18} />
+                          </Button>
+                        </Popover>
+                      </div>
+                      <span className="ai-flex" />
+                      <div className="ai-v2-composer-right">
+                        <Popover
+                          trigger="click"
+                          placement="topRight"
+                          content={
+                            <div className="ai-v2-tool-menu ai-v2-approval-menu">
+                              <div className="ai-v2-tool-menu-heading">
+                                <ShieldCheck size={15} />
+                                {t("chat.approvalPolicy")}
+                              </div>
+                              <button
+                                type="button"
+                                className={`ai-v2-approval-option${!approvalBypassEnabled ? " is-selected" : ""}`}
+                                onClick={() => setApprovalMode(false)}
+                              >
+                                <span>
+                                  <strong>{t("chat.approvalConfirm")}</strong>
+                                  <small>{t("chat.approvalConfirmHelp")}</small>
+                                </span>
+                                {!approvalBypassEnabled && <Check size={14} />}
+                              </button>
+                              <button
+                                type="button"
+                                className={`ai-v2-approval-option${approvalBypassEnabled ? " is-selected" : ""}`}
+                                onClick={() => setApprovalMode(true)}
+                              >
+                                <span>
+                                  <strong>{t("chat.approvalAuto")}</strong>
+                                  <small>{t("chat.approvalAutoHelp")}</small>
+                                </span>
+                                {approvalBypassEnabled && <Check size={14} />}
+                              </button>
+                            </div>
+                          }
+                        >
+                          <Button
+                            type="text"
+                            className={`ai-v2-shield-button${approvalBypassEnabled ? " is-auto" : ""}`}
+                            aria-label={t("chat.approvalPolicy")}
+                            title={t("chat.approvalPolicy")}
+                          >
+                            <ShieldCheck size={15} />
+                            <span>
+                              {approvalBypassEnabled
+                                ? t("chat.approvalAuto")
+                                : t("chat.approvalConfirm")}
+                            </span>
+                          </Button>
+                        </Popover>
+                        <Popover
+                          trigger="click"
+                          placement="topRight"
+                          open={modelPickerOpen}
+                          onOpenChange={setModelPickerOpen}
+                          content={
+                            <AIModelPicker
+                              models={pickerModels}
+                              selectedId={model}
+                              reasoningLevel={reasoningLevel}
+                              onSelectModel={chooseModel}
+                              onChangeReasoning={setReasoningLevel}
+                              labels={{
+                                automatic: t("chat.reasoningAutomatic"),
+                                effort: t("chat.reasoningEffort"),
+                                low: t("chat.reasoningLow"),
+                                medium: t("chat.reasoningMedium"),
+                                high: t("chat.reasoningHigh"),
+                                selected: t("chat.selectModel"),
+                                supported: t("chat.reasoningSupported"),
+                                unsupported: t("chat.noModel"),
+                              }}
+                            />
+                          }
+                        >
+                          <Button
+                            type="text"
+                            className="ai-v2-model-pill"
+                            aria-label={t("chat.selectModel")}
+                            title={selectedModel?.name ?? t("chat.modelAuto")}
+                          >
+                            <span>
+                              {selectedModel?.name ?? t("chat.modelAuto")}
+                            </span>
+                            <ChevronRight size={14} aria-hidden="true" />
+                          </Button>
+                        </Popover>
+                        <span className="ai-send-control">
+                          <SendButton
+                            className={replying ? "ai-send-standby" : undefined}
+                            aria-hidden={replying || undefined}
+                            tabIndex={replying ? -1 : undefined}
+                            aria-label={t("common.send")}
+                            title={
+                              replying ? t("chat.queueEnter") : t("common.send")
+                            }
+                            disabled={
+                              !!folderImport ||
+                              !options?.models.some((m) => m.id === model) ||
+                              !options?.enabled
+                            }
+                          />
+                          {replying && (
+                            <Button
+                              type="primary"
+                              shape="circle"
+                              className="ai-stop-button"
+                              aria-label={t("chat.stopAll")}
+                              title={t("chat.stopAll")}
+                              icon={<span className="ai-stop-icon" />}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                stopTasks();
+                              }}
+                            />
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  onPasteFile={(items) => {
+                    for (const file of Array.from(items)) void upload(file);
+                  }}
+                  autoSize={{ minRows: 2, maxRows: 6 }}
+                  disabled={ai.restoring || ai.contextLoading}
+                  placeholder={
+                    full ? t("chat.placeholder") : t("chat.documentPlaceholder")
+                  }
+                />
+                {full && showEmptyStage && (
+                  <div
+                    className="ai-v2-skill-pills"
+                    aria-label={t("chat.personalSkills")}
+                  >
+                    {(availableSkills.length
+                      ? availableSkills.slice(0, 4).map((skill) => ({
+                          key: `skill:${skill.id}`,
+                          label: skill.name,
+                          description: skill.description ?? "",
+                          skillId: skill.id,
+                        }))
+                      : suggestions.slice(0, 4).map((item) => ({
+                          key: item.key,
+                          label: item.label,
+                          description: item.description,
+                          skillId: undefined,
+                        }))
+                    ).map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className="ai-v2-skill-pill"
+                        onClick={() => {
+                          if (item.skillId) {
+                            setSkillIds((current) =>
+                              current.includes(item.skillId!)
+                                ? current
+                                : [...current, item.skillId!],
+                            );
+                            setHasDraft(true);
+                          } else {
+                            replaceComposerText(item.description);
+                            setHasDraft(!!item.description.trim());
+                          }
+                          senderRef.current?.focus();
+                        }}
+                        title={item.description}
+                      >
+                        <WandSparkles size={14} aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {options && !options.models.length && (
+                  <p className="ai-muted">{t("chat.noModelHelp")}</p>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-        {settings && AIUserSettings && (
-          <AIUserSettings
-            options={options}
-            openSession={async (id) => {
-              setSettings(false);
-              ai.setSessionId(id);
-              setList(false);
-              await refresh();
-            }}
-            close={() => {
-              setSettings(false);
-              void refresh();
-            }}
-          />
-        )}
-        {filePickerOpen && FolderFilePicker && (
-          <FolderFilePicker
-            initialSource={filePickerOpen === "materials" ? "materials" : "folders"}
-            close={() => setFilePickerOpen(false)}
-            select={chooseStoredFile}
-            selectFiles={async (items) => {
-              for (const item of items) await chooseStoredFile(item);
-            }}
-            selectFolder={async (folder) => {
-              if (folder.type === "document") {
-                const { resource } = await api<{ resource: Resource }>(
-                  `/resources/${folder.id}`,
+          <AssistantSessionDrawer
+            open={detailsOpen}
+            tab={drawerTab}
+            files={sessionDrawerFiles}
+            resources={sessionDrawerResources}
+            questions={sessionDrawerQuestions}
+            onTabChange={setDrawerTab}
+            onClose={() => setDetailsOpen(false)}
+            onSelectItem={(tab, id) => {
+              if (tab === "resources") {
+                const resource = conversation?.resources?.find(
+                  (item) => item.id === id,
                 );
-                ai.addDocument(resource);
-              } else addFolderTarget(folder);
+                if (resource?.href) openResourceHref(resource.href);
+                else if (resource) openDocument(resource.id);
+              } else if (tab === "questions") {
+                jumpToQuestion(id);
+              }
+              setDetailsOpen(false);
+            }}
+            onDelete={
+              ai.sessionId
+                ? () =>
+                    setDeleteTarget({
+                      id: ai.sessionId!,
+                      active: !!conversation?.jobs.some((job) =>
+                        ["running", "queued", "awaiting_approval"].includes(
+                          job.status,
+                        ),
+                      ),
+                    })
+                : undefined
+            }
+            labels={{
+              files: t("chat.sessionFiles"),
+              resources: t("chat.operatedResources"),
+              questions: t("chat.questionIndex"),
+              close: t("common.cancel"),
+              delete: t("chat.delete"),
+              empty: t("chat.historyEmpty"),
             }}
           />
-        )}
-        {previewFolder && (
-          <AIFolderPreview
-            key={previewFolder.id}
-            folder={previewFolder}
-            close={() => setPreviewFolder(null)}
+          {settings && AIUserSettings && (
+            <AIUserSettings
+              options={options}
+              value={assistantPreferences}
+              onChange={setAssistantPreferences}
+              openSession={async (id) => {
+                setSettings(false);
+                ai.setSessionId(id);
+                setSkillIds([]);
+                setSkipApprovals({ ...emptySkipApprovals });
+                setList(false);
+                await refresh();
+              }}
+              close={() => {
+                setSettings(false);
+                void refresh();
+              }}
+            />
+          )}
+          {filePickerOpen && FolderFilePicker && (
+            <FolderFilePicker
+              initialSource={
+                filePickerOpen === "materials" ? "materials" : "folders"
+              }
+              close={() => setFilePickerOpen(false)}
+              select={chooseStoredFile}
+              selectFiles={async (items) => {
+                for (const item of items) await chooseStoredFile(item);
+              }}
+              selectFolder={async (folder) => {
+                if (folder.type === "document") {
+                  const { resource } = await api<{ resource: Resource }>(
+                    `/resources/${folder.id}`,
+                  );
+                  ai.addDocument(resource);
+                } else addFolderTarget(folder);
+              }}
+            />
+          )}
+          {previewFolder && (
+            <AIFolderPreview
+              key={previewFolder.id}
+              folder={previewFolder}
+              close={() => setPreviewFolder(null)}
+            />
+          )}
+          {fileSourceOpen && FileSourceDialog && (
+            <FileSourceDialog
+              title={t("chat.addFiles")}
+              close={() => setFileSourceOpen(false)}
+              chooseDoca={(source) => setFilePickerOpen(source ?? true)}
+              chooseLocal={() =>
+                attachmentRef.current?.select({ multiple: true })
+              }
+              chooseLocalFolder={() => folderInputRef.current?.click()}
+            />
+          )}
+          <input
+            ref={folderInputRef}
+            hidden
+            multiple
+            type="file"
+            onChange={(event) => {
+              const picked = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              if (!picked.length) return;
+              void importDroppedFolders(
+                picked.map((file) => ({
+                  file,
+                  path:
+                    (file as File & { webkitRelativePath?: string })
+                      .webkitRelativePath || file.name,
+                })),
+              );
+            }}
+            {...({ webkitdirectory: "", directory: "" } as Record<
+              string,
+              string
+            >)}
           />
-        )}
-        {fileSourceOpen && FileSourceDialog && (
-          <FileSourceDialog
-            title={t("chat.addFiles")}
-            close={() => setFileSourceOpen(false)}
-            chooseDoca={(source) => setFilePickerOpen(source ?? true)}
-            chooseLocal={() =>
-              attachmentRef.current?.select({ multiple: true })
-            }
-            chooseLocalFolder={() => folderInputRef.current?.click()}
-          />
-        )}
-        <input
-          ref={folderInputRef}
-          hidden
-          multiple
-          type="file"
-          onChange={(event) => {
-            const picked = Array.from(event.target.files ?? []);
-            event.target.value = "";
-            if (!picked.length) return;
-            void importDroppedFolders(
-              picked.map((file) => ({
-                file,
-                path:
-                  (file as File & { webkitRelativePath?: string })
-                    .webkitRelativePath || file.name,
-              })),
-            );
-          }}
-          {...({ webkitdirectory: "", directory: "" } as Record<
-            string,
-            string
-          >)}
-        />
+        </AssistantV2Shell>
       </section>
     </ConfigProvider>
   );
