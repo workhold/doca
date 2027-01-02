@@ -153,6 +153,8 @@ function knownArkPlanKimi(model: AIModel) {
 }
 function defaultNativeReasoningOptions(model: AIModel, options: any) {
   if (!knownDoubaoSeedPro(model) && !knownArkPlanKimi(model)) return options;
+  // On opted-in Chat models, automatic effort lets the endpoint choose.
+  if (model.reasoning === true && model.apiMode !== "responses") return options;
   const doca = options.providerOptions?.doca;
   if (
     doca !== undefined &&
@@ -251,6 +253,17 @@ export function createAIModel(
     // A native runtime default, outside the old optional-summary adaptation.
     // Rejection of this effort is an error; it is never retried without it.
     options = defaultNativeReasoningOptions(model, options);
+    if (
+      model.reasoning === true &&
+      model.apiMode === "chat" &&
+      (protocol === "openai" || protocol === "azure")
+    ) {
+      // Both official Chat adapters read the openai namespace. The compatible
+      // adapter reads doca directly. Keep prompt caching and other SDK options.
+      const effort = options.providerOptions?.doca?.reasoningEffort;
+      if (effort === "low" || effort === "medium" || effort === "high")
+        options = withReasoning(options, { openai: { reasoningEffort: effort } });
+    }
     // Each Hub invocation owns one usage reservation. It uses the bound
     // protocol once, isolated from legacy capability hints and retries.
     if (model.id.startsWith("hub:")) return bound[method](options);

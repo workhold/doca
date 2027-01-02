@@ -13,6 +13,15 @@
   min-width: 0;
   min-height: 0;
 }
+/* Anchor the host search panel to the reading pane, below the AI overlay
+   on compact screens. The pane resizes continuously during a split drag. */
+.ai-document-main > .document-find-panel {
+  position: absolute;
+  top: 22px;
+  right: 12px;
+  z-index: 29;
+  width: min(410px, calc(100% - 24px));
+}
 .ai-document-main > .main-scroll {
   flex: 1;
   min-height: 0;
@@ -1410,6 +1419,11 @@ body.ai-panel-resizing {
   overflow: hidden;
   position: relative;
 }
+/* Keep the selection boundary in the DOM without breaking Bubble.List's
+   height constraint. The list owns scrolling, including expanded steps. */
+.ai-messages > .ai-message-selection {
+  display: contents;
+}
 .ai-chat-full .ai-conversation {
   position: relative;
 }
@@ -1797,11 +1811,8 @@ body.ai-panel-resizing {
   margin-bottom: 0;
 }
 .ai-bubble-list .ant-bubble.ai-response-bubble {
-  position: relative;
   padding-top: 10px;
-  /* Room for the copy control. It is taken out of flow, so this padding
-     keeps it inside the bubble instead of under the next message. */
-  padding-bottom: 36px;
+  padding-bottom: 10px;
 }
 .ai-bubble-list .ai-step-bubble .ant-thought-chain-node-header {
   flex-direction: row;
@@ -2070,40 +2081,18 @@ body.ai-panel-resizing {
   margin-bottom: 10px;
 }
 .ai-response-bubble .ant-bubble-body {
-  position: static;
   flex: 0 1 auto;
   width: fit-content;
   max-width: 100%;
 }
 .ai-bubble-list .ai-response-bubble .ant-bubble-footer {
-  position: absolute;
-  right: 0;
-  bottom: 6px;
-  top: auto;
-  margin: 0;
-  z-index: 1;
-  opacity: 0;
-  pointer-events: none;
-  background: var(--color-bg-container, #fff);
-  border-radius: 6px;
-  box-shadow: 0 2px 8px #00000012;
-  transition: opacity 0.15s;
+  align-self: flex-start;
+  margin-block-start: 4px;
 }
-.ai-response-bubble:hover .ant-bubble-footer,
-.ai-response-bubble:focus-within .ant-bubble-footer {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media (hover: none) {
-  .ai-bubble-list .ant-bubble.ai-response-bubble {
-    padding-bottom: 10px;
-  }
-  .ai-bubble-list .ai-response-bubble .ant-bubble-footer {
-    position: static;
-    opacity: 1;
-    pointer-events: auto;
-    margin-top: 4px;
-  }
+.ai-chat .ai-copy-answer.ant-btn {
+  color: light-dark(#686f7c, var(--doca-dark-muted, #a3aab7));
+  font-size: 12px;
+  padding-inline: 6px;
 }
 .ai-latest-button,
 .ai-older-button {
@@ -2405,15 +2394,20 @@ body.ai-panel-resizing {
   border-radius: 12px;
   box-shadow: 0 14px 36px #201b3026;
 }
-.ant-popover .ai-v2-history-popover {
-  margin: -4px;
+.ant-popover.ai-v2-history-overlay {
+  filter: none;
 }
-.ant-popover .ai-v2-history-popover .ai-v2-history-search {
-  box-shadow: none;
+.ai-v2-history-overlay .ant-popover-arrow {
+  display: none;
 }
-.ant-popover:has(.ai-v2-history-popover) .ant-popover-inner {
+.ant-popover.ai-v2-history-overlay :is(.ant-popover-container, .ant-popover-inner) {
   padding: 0;
   background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ai-v2-history-overlay .ai-v2-history-search {
   box-shadow: none;
 }
 .ai-v2-popover-head,
@@ -2500,9 +2494,6 @@ body.ai-panel-resizing {
   border-radius: 18px;
   background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   box-shadow: 0 14px 36px #201b3026;
-}
-.ant-popover .ai-v2-nav-card {
-  margin: -4px;
 }
 .ai-v2-nav-card-head {
   padding: 2px 6px 10px;
@@ -2703,6 +2694,9 @@ body.ai-panel-resizing {
   flex-wrap: wrap;
   gap: 5px;
   padding: 8px 12px 0;
+  max-height: min(96px, 20dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .ai-v2-message-quote-chip {
   display: inline-flex;
@@ -2738,6 +2732,8 @@ body.ai-panel-resizing {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
+  min-width: 0;
   min-height: 24px;
   padding: 2px 7px;
   border-radius: 999px;
@@ -2745,7 +2741,14 @@ body.ai-panel-resizing {
   background: light-dark(#f1ebfc, #33274b);
   font-size: 12px;
 }
+.ai-v2-skill-name,
+.ai-v2-skill-pill > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ai-v2-skill-tag button {
+  flex: none;
   width: 18px;
   height: 18px;
   padding: 0;
@@ -2762,11 +2765,12 @@ body.ai-panel-resizing {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin: 14px auto 0;
+  margin: 12px auto 0;
   max-width: 760px;
 }
 .ai-v2-skill-pill {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
   min-height: 30px;
@@ -2782,10 +2786,29 @@ body.ai-panel-resizing {
     border-color 0.15s ease,
     transform 0.15s ease;
 }
-.ai-v2-skill-pill:hover {
+.ai-v2-skill-pill:disabled,
+.ai-v2-tool-check:has(:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.ai-v2-skill-pill:enabled:hover {
   border-color: light-dark(#bba3d8, #8b6ce0);
   background: light-dark(#f2ecfb, #342a42);
   transform: translateY(-1px);
+}
+/* The picker owns its surface. AntD 6 adds a shadow to the root and a
+   separate padded background to the container. Keep its positioning only. */
+.ant-popover:has(.ai-model-pop) {
+  filter: none;
+}
+.ant-popover:has(.ai-model-pop) .ant-popover-arrow {
+  display: none;
+}
+.ant-popover-container:has(.ai-model-pop) {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .ai-model-pop {
   width: 248px;
@@ -2906,22 +2929,19 @@ body.ai-panel-resizing {
   min-width: 0;
 }
 .ai-v2-composer-left,
-.ai-v2-composer-right,
-.ai-v2-tools-inline {
+.ai-v2-composer-right {
   display: inline-flex;
   align-items: center;
   min-width: 0;
   gap: 3px;
 }
 .ai-v2-composer-right { flex: none; gap: 2px; }
-.ai-v2-tools-inline .ai-v2-inline-tool { width: auto; min-width: 0; gap: 5px; }
-.ai-v2-model-pill > svg,
-.ai-v2-tools-inline .ai-v2-inline-tool > svg { flex: none; }
-.ai-v2-tools-inline .ai-v2-inline-tool > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.ai-v2-composer-left .ai-v2-tool-menu-trigger {
+  width: 32px;
+  height: 32px;
+  padding: 0;
 }
-.ai-v2-inline-tool,
+.ai-v2-model-pill > svg { flex: none; }
 .ai-v2-shield-button,
 .ai-v2-model-pill {
   display: inline-flex;
@@ -2936,7 +2956,6 @@ body.ai-panel-resizing {
   font-size: 12px;
   white-space: nowrap;
 }
-.ai-v2-inline-tool:hover,
 .ai-v2-shield-button:hover,
 .ai-v2-model-pill:hover {
   color: light-dark(#5d429a, #c2a8ff);
@@ -2956,6 +2975,46 @@ body.ai-panel-resizing {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ai-v2-tools-menu {
+  display: flex;
+  flex-direction: column;
+  width: min(232px, calc(100vw - 56px));
+  max-height: min(360px, 48dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.ai-v2-tools-menu label { margin: 0; }
+.ai-v2-web-search,
+.ai-v2-web-search label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-v2-web-search {
+  justify-content: space-between;
+  padding: 4px 9px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ai-v2-web-search label { flex: 1; cursor: pointer; }
+.ai-v2-web-search:has(:disabled) label { cursor: default; }
+.ai-v2-web-search svg,
+.ai-v2-web-search .ant-switch,
+.ai-v2-tool-check input { flex: none; }
+.ai-v2-tools-skills {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid light-dark(#ebe8ef, var(--doca-dark-subtle, #30343b));
+  margin-top: 10px;
+  padding-top: 6px;
+}
+.ai-v2-tool-options {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ai-v2-tool-menu-heading span { margin-inline-start: auto; }
 .ai-v2-tool-menu-heading {
   display: flex;
   align-items: center;
@@ -2967,6 +3026,7 @@ body.ai-panel-resizing {
 }
 .ai-v2-tool-check {
   display: flex;
+  cursor: pointer;
   align-items: center;
   gap: 8px;
   min-height: 31px;
@@ -2974,8 +3034,8 @@ body.ai-panel-resizing {
   border-radius: 7px;
   font-size: 12px;
 }
-.ai-v2-tool-check:hover { background: light-dark(#f3eff8, var(--doca-dark-raised, #25282e)); }
-.ai-v2-tool-check input { accent-color: #7051be; }
+.ai-v2-tool-check:has(:enabled):hover { background: light-dark(#f3eff8, var(--doca-dark-raised, #25282e)); }
+.ai-v2-tool-check input { margin: 0; accent-color: light-dark(#7051be, #aa8aef); }
 .ai-v2-approval-menu { width: 260px; }
 .ai-v2-approval-option {
   display: flex;
@@ -2994,7 +3054,6 @@ body.ai-panel-resizing {
 .ai-v2-approval-option.is-selected { background: light-dark(#f3eff8, var(--doca-dark-raised, #25282e)); }
 .ai-v2-approval-option span { display: grid; gap: 2px; }
 .ai-v2-approval-option small { color: light-dark(#898290, var(--doca-dark-muted, #a3aab7)); font-size: 11px; }
-.ai-chat .ai-v2-tools-more { display: none; }
 .ai-preferences-dialog {
   height: auto;
   max-height: min(720px, calc(100dvh - 48px));
@@ -3014,17 +3073,13 @@ body.ai-panel-resizing {
 .ai-preference-row small { color: light-dark(#898290, var(--doca-dark-muted, #a3aab7)); font-size: 11px; line-height: 1.4; }
 .ai-preference-row .ant-switch { flex: none; }
 @container ai-chat (width < 680px) {
-  .ai-v2-composer-left .ai-v2-tool-menu-trigger,
-  .ai-v2-composer-left .ai-v2-inline-tool { padding-inline: 4px; }
   .ai-v2-shield-button span { display: none; }
   .ai-v2-model-pill { max-width: 116px; }
 }
-@container ai-chat (455px <= width < 480px) {
-  .ai-v2-model-pill { max-width: 92px; }
+@container ai-chat (width < 360px) {
+  .ai-v2-composer-left .ai-v2-tool-menu-trigger { width: 28px; }
 }
 @container ai-chat (width < 455px) {
-  .ai-v2-tools-inline { display: none; }
-  .ai-chat .ai-v2-tools-more { display: inline-flex; }
   .ai-effort-flyout { position: static; width: auto; margin-top: 4px; box-shadow: none; }
 }
 
@@ -3133,6 +3188,16 @@ body.ai-panel-resizing {
 .ai-v2-surface-full.ai-empty-state .assistant-welcome {
   width: 100%;
   max-width: none;
+  padding: 10px 0 0;
+}
+.ai-v2-surface-full.ai-empty-state .ant-welcome {
+  gap: 10px;
+}
+.ai-v2-surface-full.ai-empty-state .ant-welcome-icon {
+  height: auto;
+}
+.ai-v2-surface-full.ai-empty-state .ant-welcome-content-wrapper {
+  gap: 6px;
 }
 .ai-v2-surface-full.ai-empty-state .ai-composer {
   width: min(760px, calc(100% - 48px));
@@ -3193,18 +3258,6 @@ body.ai-panel-resizing {
 }
 .ai-v2-surface-full .ai-composer-tools > .ai-legacy-toolbar-control {
   display: none;
-}
-/* Keep the source button in reach even when the composer is vertically centered. */
-.ai-v2-reference-picker .search-panel-compact {
-  max-height: 55dvh;
-}
-.ai-v2-reference-picker .search-input input {
-  font-size: 14px;
-}
-.ai-v2-reference-picker .search-results > .empty {
-  min-height: 100%;
-  margin: 0;
-  padding: 12px;
 }
 .ai-v2-tool-menu {
   display: flex;

@@ -28,6 +28,18 @@ const item = (): PendingSendItem => ({
   createdAt: "2026-10-22T00:00:00.000Z",
 });
 
+it("accepts only explicit compatible effort in persisted pending messages", () => {
+  const valid = (level: unknown) =>
+    validatePendingItem(
+      { ...item(), reasoning: { kind: "compatible", level } },
+      true,
+    );
+  for (const level of ["low", "medium", "high", "max"])
+    expect(valid(level)).toBe(true);
+  for (const level of ["auto", "off", "xhigh", 1, null])
+    expect(valid(level)).toBe(false);
+});
+
 it("hashes the complete known payload deterministically without trimming input or changing array order", async () => {
   const original = {
     ...item(),

@@ -1,5 +1,5 @@
 import { routeModels } from "@core/modules/ai/hub.js";
-import { providerPreset } from "@core/modules/ai/providers.js";
+import { supportsReasoningRequest, type ReasoningModel, type ReasoningRequest } from "./reasoning.js";
 import { executionJobIds, recordExecutionResource, requireConversationJob, type ConversationJob } from "@core/modules/ai/execution.js";
 import { currentAssistantSkills, selectedSkillInstruction } from "./skill-catalog.js";
 import { createToolPolicy, type SkipApprovals, type ExternalToolOptions, type AssistantToolRuntime } from "./external-tools.js";
@@ -31,26 +31,14 @@ import { recognizeStoredFile } from "./file-recognition.js";
 import { recoveredDocumentArtifacts } from "./checkpoint.js";
 
 export function reasoningOptionsForRequest(
-  model: { provider?: string; apiMode?: string | null },
+  model: ReasoningModel,
   requested: { kind: string; level: string | number } | undefined,
+  source: "request" | "queued" = "request",
 ) {
-  if (!requested) return undefined;
-  const protocol = providerPreset(model.provider).protocol;
-  if (
-    (requested.kind === "openai" &&
-      ((protocol !== "openai" && protocol !== "azure") || model.apiMode === "chat")) ||
-    (requested.kind === "anthropic" && protocol !== "anthropic") ||
-    (requested.kind === "google" && protocol !== "google")
-  )
-    return undefined;
+  if (!requested || !supportsReasoningRequest(model, requested, source)) return undefined;
   const level = String(requested.level);
-  const allowed =
-    requested.kind === "openai"
-      ? ["low", "medium", "high", "xhigh"]
-      : requested.kind === "anthropic"
-        ? ["off", "low", "medium", "high"]
-        : ["low", "medium", "high"];
-  if (!allowed.includes(level)) return undefined;
+  if (requested.kind === "compatible")
+    return { doca: { reasoningEffort: level } };
   if (requested.kind === "openai")
     return { openai: { reasoningEffort: level } };
   if (requested.kind === "anthropic") {
@@ -228,7 +216,7 @@ import { createAssistantRegistry, registerDefaultAssistant, type AssistantRegist
 import { createAttempt, dispatchChat, type ChatHost, type ChatState, type ChatResult } from "./runtime/lifecycle.js";
 import type { DeliveryScope } from "./runtime/delivery.js";
 import { createAssistantScheduler } from "./runtime/scheduler.js";
-import { parseChatState } from "./runtime/state.js";
+import { parseChatState, retryContext } from "./runtime/state.js";
 import { imageTaskRoute } from "./image-task-route.js";
 import { modelImage } from "./model-image.js";
 import { completeExchanges, checkpointMessages, type AICheckpoint } from "./checkpoint.js";
@@ -324,7 +312,7 @@ export type AIInput = {
     id: string;
   };
   skillIds: string[];
-  reasoning?: { kind: "openai" | "anthropic" | "google"; level: string | number };
+  reasoning?: ReasoningRequest;
   webSearch?: boolean;
   skipApprovals?: SkipApprovals;
   retryOf?: string;
@@ -921,6 +909,7 @@ export function createAIRunner(
     const bookCandidates=[...new Set([...sources,...liveResourceIds])];
     const hasBookContext=bookCandidates.length>0 && !!await db.selectFrom("knowledge_books").select("id").where("id","in",bookCandidates).executeTakeFirst();
     const previousJobIds: string[] = [];
+    const previousResults: string[] = [];
     let retryId = input.retryOf;
     while (retryId && previousJobIds.length < 10) {
       const previous = await db
@@ -932,26 +921,39 @@ export function createAIRunner(
         .executeTakeFirst();
       if (!previous || previousJobIds.includes(previous.id))
         fail(409, "重试任务记录不可用");
-      if (!checkpoint && previous.result) {
-        const saved = JSON.parse(previous.result);
-        if (saved.checkpoint?.modelId === job.model_id) {
-          checkpoint = saved.checkpoint;
-          progress.text = saved.progress?.text ?? "";
-          addSystemEvent(
-            "status",
-            "retry_resumed",
-            {},
-            randomUUID(),
-            "success",
-          );
-          if (checkpoint?.stage === "review" && progress.text)
-            addContentEvent("text", progress.text, randomUUID(), "success");
-        }
-      }
+      if (previous.result) previousResults.push(previous.result);
       previousJobIds.push(previous.id);
       retryId = JSON.parse(previous.input).retryOf;
     }
     if (retryId) fail(409, "该任务已多次重试，请核对结果后新建任务");
+    const inherited = retryContext(job.model_id, previousResults);
+    async function requiresNewApproval() {
+      if (!inherited.invalidated) return false;
+      // A real approval on this job resumes the normal flow. Only
+      // approveOperation may authorize a write, against its current arguments.
+      if (progress.approvals?.some(a => a.state === "approved")) return false;
+      // A separate turn can grant access in the meantime. Only live ACL and
+      // session scope on that exact resource can satisfy an access request.
+      for (const item of inherited.expired) {
+        if (!item.resourceId || (item.action !== "access" && item.action !== "permission_request"))
+          return true;
+        try {
+          await checkScope(db, ctx, item.resourceId, item.code === "request_document_edit_access");
+        } catch (error) {
+          if (error instanceof AppError && [403, 404].includes(error.status)) return true;
+          throw error;
+        }
+      }
+      return inherited.expired.length === 0;
+    }
+    const needsFreshApproval = await requiresNewApproval();
+    if (!checkpoint && inherited.checkpoint) {
+      checkpoint = inherited.checkpoint;
+      progress.text = inherited.text;
+      addSystemEvent("status", "retry_resumed", {}, randomUUID(), "success");
+      if (checkpoint.stage === "review" && progress.text)
+        addContentEvent("text", progress.text, randomUUID(), "success");
+    }
     if (checkpoint) checkpoint.messages = checkpointMessages(checkpoint.messages);
     const formalRootJobId = previousJobIds.at(-1) ?? job.id;
     let rootJobId = formalRootJobId;
@@ -1488,7 +1490,7 @@ export function createAIRunner(
     let awaitingApproval = false;
     let awaitingChoice = !!progress.questions?.length && !continuationOutcomes;
     let batchBoundaryChanged = false;
-    const policy = createToolPolicy(external, input.skipApprovals);
+    const policy = createToolPolicy(external, inherited.invalidated ? undefined : input.skipApprovals);
     const approveOperation = async (
       action: "create" | "move" | "delete" | "access" | "permission_request",
       args: unknown,
@@ -5947,10 +5949,10 @@ export function createAIRunner(
     const neededFormats = relevantSkillFormats(input.text, formats);
     // Verified on the configured Seed Lite gateway: deterministic canvas tools
     // use its native non-thinking mode; independent pixel inspection stays separate.
-    const canvasReasoning = neededFormats.has("canvas") &&
+    const canvasReasoning = !model.reasoning && neededFormats.has("canvas") &&
       model.provider === "compatible" && model.model === "doubao-seed-2.1-lite"
       ? { doca: { thinking: { type: "disabled" } } } : undefined;
-    const selectedReasoning = reasoningOptionsForRequest(model, input.reasoning);
+    const selectedReasoning = reasoningOptionsForRequest(model, input.reasoning, "queued");
     const providerReasoning = canvasReasoning ?? selectedReasoning;
     const skills = stablePromptCatalog([
       ...(config.officialSkills ?? defaultOfficialSkills).filter(
@@ -6184,6 +6186,9 @@ export function createAIRunner(
             ? [
                 `这是未完成任务的重试。已完成操作：${JSON.stringify(recovery)}。只补齐剩余工作，不重复创建。`,
               ]
+            : []),
+          ...(needsFreshApproval
+            ? ["上次任务的审批已失效，本次没有待确认的申请。按原要求重新调用对应工具发起审批，不重复执行已完成的操作。只有本次工具返回审批请求后才能等待用户确认，不能用文字代替调用。"]
             : []),
           ...(previousPlan
             ? [`历史任务计划：${JSON.stringify(previousPlan)}。`]
@@ -6505,6 +6510,7 @@ export function createAIRunner(
             const responseMessages = step.response.messages;
             if (
               responseMessages?.length &&
+              (!needsFreshApproval || responseMessages.at(-1)?.role === "tool") &&
               completeExchanges(responseMessages)
             ) {
               const completeMessages = fitPromptToModelInput(
@@ -6547,6 +6553,10 @@ export function createAIRunner(
       try {
         for await (const chunk of stream.fullStream) {
           signal.throwIfAborted();
+          // Do not publish unverified model claims as text or reasoning
+          // while only a real tool call can produce the new approval.
+          if (needsFreshApproval && (chunk.type === "text-delta" || chunk.type === "reasoning-delta"))
+            continue;
           if (chunk.type === "step-start") {
             activeStepId = `${job.id}:step:${executionId}:${currentRound}:${stepOrdinal++}`;
             await emit({
@@ -6561,7 +6571,7 @@ export function createAIRunner(
             progress.text = "";
             progress.phase = "thinking";
             progress.phaseData = undefined;
-            addContentEvent("reasoning", "");
+            if (!needsFreshApproval) addContentEvent("reasoning", "");
           } else if (chunk.type === "text-delta") {
             progress.phase = "answering";
             progress.phaseData = undefined;
@@ -6747,10 +6757,11 @@ export function createAIRunner(
             },
           ],
         };
-      progress.text =
-        [...(result.steps ?? [])].reverse().find((step) => step.text)?.text ||
-        result.text ||
-        progress.text;
+      progress.text = needsFreshApproval
+        ? ""
+        : [...(result.steps ?? [])].reverse().find((step) => step.text)?.text ||
+          result.text ||
+          progress.text;
       for (const event of progress.events!)
         if (event.status === "loading" && event.kind !== "tool")
           event.status = "success";
@@ -7016,6 +7027,10 @@ export function createAIRunner(
             await publish(true);
             return executionContinuation;
           }
+          if (needsFreshApproval && progress.plan?.mode !== "clarify")
+            fail(422, "本次重试未发起新的审批请求，请重试或重新说明操作要求。", {
+              code: "ai_retry_approval_missing",
+            });
           if (progress.imageGenerationError)
             fail(422, progress.imageGenerationError, progress.imageGenerationFailure);
           if (imageBatch && imageBatch.books.some(book => book.pages.some(page => !imageBatch!.delivered[page.referenceImageId] || !imageBatch!.reviews[page.referenceImageId]?.passed || imageBatch!.reviews[page.referenceImageId]?.assetId !== imageBatch!.delivered[page.referenceImageId])))
@@ -7201,7 +7216,8 @@ export function createAIRunner(
               modelSettings: {
                 maxOutputTokens: Math.min(model.maxOutput, 6000),
                 maxRetries: 0,
-                providerOptions: providerReasoning ?? { doca: { reasoning: false } },
+                providerOptions: providerReasoning ??
+                  (model.reasoning ? undefined : { doca: { reasoning: false } }),
               } as any,
             },
           );

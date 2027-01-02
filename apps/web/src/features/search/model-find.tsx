@@ -222,7 +222,7 @@ export function ModelFind<M>({
               </div>
             )}
           </div>,
-          document.body,
+          document.getElementById("document-find-host") ?? document.body,
         )}
     </>
   );

@@ -118,12 +118,12 @@ import {
   ChevronDown,
   MoreHorizontal,
   Check,
-  BookOpen,
-  Plug,
-  Sparkles,
+  Copy,
   ChevronRight,
 } from "lucide-react";
 import { assetUrl, type FileItem, type Resource } from "@web/shared/api.js";
+import { writeClipboardText } from "@web/shared/clipboard.js";
+import { notifyFeedback } from "@web/shared/components/feedback.js";
 import {
   captureExternalDrop,
   isExternalFileDrag,
@@ -134,7 +134,6 @@ import {
 } from "@web/features/files/file-interactions.js";
 import { uploadDroppedTree } from "@web/features/files/upload-tree.js";
 import {
-  Actions,
   Attachments,
   Bubble,
   Conversations,
@@ -186,11 +185,21 @@ import {
   type AssistantReasoningLevel,
   type AIModelPickerModel,
 } from "@web/features/ai/ai-model-picker.js";
+import {
+  ComposerPicker,
+  lookupAtCaret,
+  type ComposerLookup,
+} from "./ai-composer-picker.js";
+import type { ComposerSkill } from "./ai-composer-lookup.js";
+import { AIComposerTools } from "./ai-composer-tools.js";
 import { AIMessageSelection } from "@web/features/ai/ai-message-selection.js";
 import {
+  availableSkillIds,
   composerFallbackText,
+  composerSkillLimit,
   emptySkipApprovals,
   sessionScopeKey,
+  updateSelectedSkills,
 } from "@web/features/ai/ai-session-scope.js";
 import { reconcileApprovalActionLocks } from "@web/features/ai/ai-progress-label.js";
 import {
@@ -250,6 +259,35 @@ function jobFileDeliveries(job: {
     if (event.file?.id) files.set(event.file.id, event.file);
   }
   return [...files.values()];
+}
+function CopyAnswer({ text }: { text: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <Button
+      type="text"
+      size="small"
+      className="ai-copy-answer"
+      aria-label={t("chat.copyAnswer")}
+      icon={copied ? <Check size={14} /> : <Copy size={14} />}
+      onClick={async () => {
+        try {
+          await writeClipboardText(text);
+          setCopied(true);
+        } catch {
+          setCopied(false);
+          notifyFeedback(t("fileManager.copyFailed"), "error");
+        }
+      }}
+    >
+      <span aria-live="polite">{t(copied ? "sharingUi.copied" : "common.copy")}</span>
+    </Button>
+  );
 }
 function WebSources({
   sources,
@@ -348,7 +386,7 @@ type Options = {
     protocol?: string;
     apiMode?: string | null;
     reasoning?: {
-      kind: "openai" | "anthropic" | "google";
+      kind: "openai" | "anthropic" | "google" | "compatible";
       levels: (string | number)[];
     } | null;
   }[];
@@ -558,7 +596,6 @@ function SessionSourceBadge({ session }: { session: Session }) {
     </span>
   ) : null;
 }
-type ComposerTrigger = "attach" | "inline" | "more";
 
 export function AIChat({
   full = false,
@@ -571,7 +608,6 @@ export function AIChat({
   const api = runtime.request;
   const FileSourceDialog = runtime.workspace?.FileSourceDialog;
   const FolderFilePicker = runtime.workspace?.FolderFilePicker;
-  const SearchPanel = runtime.workspace?.SearchPanel;
   const AIUserSettings = runtime.workspace?.AIUserSettings;
   const { t, locale } = useI18n();
   const documentFormats: Record<string, string> = {
@@ -661,6 +697,13 @@ export function AIChat({
   const composerRef = useRef<HTMLDivElement>(null);
   const attachmentRef = useRef<AttachmentsRef>(null);
   const senderRef = useRef<SenderRef>(null);
+  const [lookup, setLookup] = useState<ComposerLookup | null>(null);
+  const composing = useRef(false);
+  const canLookup = !!(runtime.workspaceActions && runtime.workspace);
+  const refreshLookup = (ime: boolean) => {
+    if (canLookup)
+      setLookup(lookupAtCaret(senderRef.current?.inputElement, ime));
+  };
   const initialSlots = useRef<SlotConfigType[]>([]);
   const composerReady = useRef(false);
   const composerSelection = useRef<Range | null>(null);
@@ -685,16 +728,16 @@ export function AIChat({
     (senderRef.current?.getValue().slotConfig ?? []).filter(
       (slot) => slot.type === "tag",
     ).length;
-  const insertReference = (r: AIReference) => {
-    if (tagCount() >= 20) {
+  const insertReferences = (items: AIReference[]) => {
+    if (tagCount() + items.length > 20) {
       ai.setError(t("chat.referenceLimit"));
       return;
     }
-    const key = `ref-${crypto.randomUUID()}`;
-    const label = referenceLabel(r);
-    referenceSlots.current.set(key, r);
-    senderRef.current?.insert(
-      [
+    const slots = items.flatMap((r): SlotConfigType[] => {
+      const key = `ref-${crypto.randomUUID()}`;
+      const label = referenceLabel(r);
+      referenceSlots.current.set(key, r);
+      return [
         {
           type: "tag",
           key,
@@ -710,12 +753,13 @@ export function AIChat({
           formatResult: () => `@【${label}】`,
         },
         { type: "text", value: " " },
-      ],
-      "cursor",
-    );
+      ];
+    });
+    senderRef.current?.insert(slots, "cursor");
   };
   const skipReferenceInsert = useRef(false);
   const clearComposer = () => {
+    setLookup(null);
     composerSelection.current = null;
     referenceSlots.current.clear();
     senderRef.current?.clear();
@@ -1051,10 +1095,6 @@ export function AIChat({
     [drawerTab, setDrawerTab] = useState<AssistantDrawerTab>("files"),
     [messageQuote, setMessageQuote] = useState<string | null>(null),
     [modelPickerOpen, setModelPickerOpen] = useState(false),
-    [composerPopup, setComposerPopup] = useState<{
-      source: ComposerTrigger;
-      search: boolean;
-    } | null>(null),
     [webSearch, setWebSearch] = useState(true),
     [skipApprovals, setSkipApprovals] = useState({ ...emptySkipApprovals }),
     [list, setList] = useState(false),
@@ -1065,8 +1105,8 @@ export function AIChat({
       useState<AIConversationPreferences>(() =>
         readAIConversationPreferences(),
       ),
-    [personalSkills, setPersonalSkills] = useState<any[]>([]),
-    [availableSkills, setAvailableSkills] = useState<any[]>([]),
+    [personalSkills, setPersonalSkills] = useState<ComposerSkill[]>([]),
+    [availableSkills, setAvailableSkills] = useState<ComposerSkill[]>([]),
     [approvalActions, setApprovalActions] = useState<Set<string>>(
       () => new Set(),
     ),
@@ -1448,13 +1488,21 @@ export function AIChat({
         `/ai/sessions?archived=false${!full && ai.resource ? `&resourceId=${ai.resource.id}` : ""}`,
       ),
       runtime.workspaceActions
-        ? api<any>("/ai/skills")
-        : Promise.resolve({ personal: [] }),
+        ? api<{
+            official: ComposerSkill[];
+            personal: (ComposerSkill & { enabled: number })[];
+          }>("/ai/skills")
+        : Promise.resolve({ official: [], personal: [] }),
     ]);
     setOptions(o);
     setSessions(s);
     setPersonalSkills(k.personal);
-    setAvailableSkills([...(k.official ?? []), ...(k.personal ?? [])]);
+    const enabledSkills = [
+      ...(k.official ?? []),
+      ...(k.personal ?? []).filter((skill) => skill.enabled),
+    ];
+    setAvailableSkills(enabledSkills);
+    setSkillIds((current) => availableSkillIds(current, enabledSkills));
     setModel(
       (current) =>
         [
@@ -1496,86 +1544,42 @@ export function AIChat({
         api(`/ai/sessions/${ai.sessionId}`, "PATCH", { modelId: value }),
       );
   };
-  // Hidden responsive controls still mount their Ant Design portals. Only the
-  // initiating trigger may render search, in place of its menu, never alongside it.
-  const composerTriggers = useRef<
-    Partial<Record<ComposerTrigger, HTMLElement | null>>
-  >({});
-  const rememberTrigger =
-    (source: ComposerTrigger) => (node: HTMLElement | null) => {
-      composerTriggers.current[source] = node;
-    };
-  const popupProps = (source: ComposerTrigger) => ({
-    trigger: "click" as const,
-    ...(composerPopup?.search && composerPopup.source === source
-      ? {
-          placement: "top" as const,
-          arrow: false,
-          align: { offset: [0, 0] as [number, number] },
-          styles: { root: { padding: 8 } },
-          classNames: { root: "ai-v2-reference-picker" },
-        }
-      : { placement: "topLeft" as const }),
-    destroyOnHidden: true,
-    open: composerPopup?.source === source,
-    onOpenChange: (open: boolean) =>
-      setComposerPopup((current) =>
-        open
-          ? { source, search: source === "inline" }
-          : current?.source === source
-            ? null
-            : current,
-      ),
-  });
-  const referenceMenuItem = (label: string) =>
-    SearchPanel && (
-      <Button
-        type="text"
-        role="menuitem"
-        className="ai-v2-tool-menu-item"
-        onClick={() =>
-          setComposerPopup((current) => current && { ...current, search: true })
-        }
-      >
-        <BookOpen size={16} />
-        {label}
-      </Button>
+  const prepareLookupInsertion = () => {
+    if (!lookup) return false;
+    setLookup(null);
+    const sender = senderRef.current;
+    const input = sender?.inputElement;
+    if (!sender || !input) return false;
+    const range =
+      lookup.trigger === "add" ? composerSelection.current : lookup.range;
+    if (
+      lookup.trigger !== "add" &&
+      (!range ||
+        !input.contains(range.commonAncestorContainer) ||
+        range.toString() !== lookup.trigger + lookup.query)
+    )
+      return false;
+    if (lookup.trigger === "add") sender.focus({ preventScroll: true });
+    if (range && input.contains(range.commonAncestorContainer)) {
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+    return true;
+  };
+  const selectReferences = (resources: Resource[]) => {
+    if (!prepareLookupInsertion()) return;
+    insertReferences(
+      resources.map((resource) => ({
+        resourceId: resource.id,
+        label: resource.title,
+        format: resource.format,
+      })),
     );
-  const referencePanel = (source: ComposerTrigger) =>
-    SearchPanel && composerPopup?.source === source && composerPopup.search ? (
-      <SearchPanel
-        compact
-        select={(r) => {
-          setComposerPopup(null);
-          const range = composerSelection.current;
-          senderRef.current?.focus();
-          if (range && composerRef.current?.contains(range.startContainer)) {
-            const selection = window.getSelection();
-            selection?.removeAllRanges();
-            selection?.addRange(range);
-          }
-          insertReference({
-            resourceId: r.id,
-            label: r.title,
-            format: r.format,
-          });
-        }}
-      />
-    ) : null;
-  useEffect(() => {
-    if (!composerPopup?.search) return;
-    const closePicker = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setComposerPopup(null);
-      composerTriggers.current[composerPopup.source]?.focus({
-        preventScroll: true,
-      });
-    };
-    window.addEventListener("keydown", closePicker, true);
-    return () => window.removeEventListener("keydown", closePicker, true);
-  }, [composerPopup]);
+  };
+  const selectSkill = (id: string, checked: boolean) => {
+    setSkillIds((current) => updateSelectedSkills(current, id, checked));
+  };
   useLayoutEffect(() => {
     setReasoningLevel("auto");
   }, [model]);
@@ -1613,6 +1617,7 @@ export function AIChat({
     sessionScopeRef.current = nextScope;
     setSkipApprovals({ ...emptySkipApprovals });
     approvalActionRef.current.clear();
+    setLookup(null);
     setApprovalActions(new Set());
     const nextResourceScope = `${ai.userId ?? "anonymous"}:${ai.resource?.id ?? ai.fileContext?.id ?? "global"}`;
     const resourceChanged = resourceScopeRef.current !== nextResourceScope;
@@ -1679,7 +1684,7 @@ export function AIChat({
     );
     for (const r of ai.references)
       if (!present.has(referenceIdentity(r))) {
-        insertReference(r);
+        insertReferences([r]);
         present.add(referenceIdentity(r));
       }
   }, [ai.references]);
@@ -1737,7 +1742,7 @@ export function AIChat({
     for (const ref of ai.pendingReferences) {
       const identity = referenceIdentity(ref);
       if (present.has(identity)) continue;
-      insertReference(ref);
+      insertReferences([ref]);
       present.add(identity);
     }
     ai.consumePendingReferences(ai.pendingReferences);
@@ -3424,15 +3429,7 @@ export function AIChat({
       ),
       footer:
         m.role === "assistant" && !!m.text && !m.streaming ? (
-          <Actions
-            items={[
-              {
-                key: "copy",
-                label: t("chat.copyAnswer"),
-                actionRender: <Actions.Copy text={m.text} />,
-              },
-            ]}
-          />
+          <CopyAnswer text={m.text} />
         ) : undefined,
     };
   };
@@ -3647,9 +3644,16 @@ export function AIChat({
           }
           const j = item.job;
           const active = ["running", "queued"].includes(j.status);
+          const hasPendingApproval = pendingApprovals.some(({ job }) => job.id === j.id);
           const eventItems = (
             assistantPreferences.showSteps ? (j.progress?.events ?? []) : []
           )
+            .filter(
+              (event) =>
+                event.kind !== "tool" ||
+                event.code !== "approval_requested" ||
+                hasPendingApproval,
+            )
             .filter(
               (event) =>
                 (event.kind === "text" || event.kind === "reasoning"
@@ -4199,12 +4203,7 @@ export function AIChat({
                 (skill) => item.key === `skill:${skill.id}`,
               );
               if (selectedSkill) {
-                setSkillIds((current) =>
-                  current.includes(selectedSkill.id)
-                    ? current
-                    : [...current, selectedSkill.id],
-                );
-                setHasDraft(true);
+                selectSkill(selectedSkill.id, true);
                 senderRef.current?.focus();
                 return;
               }
@@ -4381,6 +4380,8 @@ export function AIChat({
               <Popover
                 trigger="click"
                 placement="bottomLeft"
+                arrow={false}
+                classNames={{ root: "ai-v2-history-overlay" }}
                 open={historyOpen}
                 onOpenChange={setHistoryOpen}
                 content={historyContent}
@@ -4436,6 +4437,8 @@ export function AIChat({
                   <Popover
                     trigger="click"
                     placement="bottomLeft"
+                    arrow={false}
+                    classNames={{ root: "ai-v2-history-overlay" }}
                     open={historyOpen}
                     onOpenChange={setHistoryOpen}
                     content={historyContent}
@@ -4580,6 +4583,8 @@ export function AIChat({
                 <Popover
                   trigger="click"
                   placement="bottomLeft"
+                  arrow={false}
+                  classNames={{ root: "ai-v2-history-overlay" }}
                   open={historyOpen}
                   onOpenChange={setHistoryOpen}
                   content={historyContent}
@@ -4920,6 +4925,23 @@ export function AIChat({
               <div
                 className="ai-composer"
                 ref={composerRef}
+                onCompositionStartCapture={(event) => {
+                  if (!isComposerEditable(event.target)) return;
+                  composing.current = true;
+                  setLookup(null);
+                }}
+                onCompositionEndCapture={(event) => {
+                  if (!isComposerEditable(event.target)) return;
+                  composing.current = false;
+                  refreshLookup(false);
+                }}
+                onInputCapture={(event) => {
+                  if (isComposerEditable(event.target))
+                    refreshLookup(
+                      composing.current ||
+                        (event.nativeEvent as InputEvent).isComposing,
+                    );
+                }}
                 onPasteCapture={(event) => {
                   const text = event.clipboardData?.getData("text/plain") ?? "";
                   if (!text || !isComposerEditable(event.target)) return;
@@ -4930,6 +4952,8 @@ export function AIChat({
                 onKeyDownCapture={(event) => {
                   if (
                     event.key === "Backspace" &&
+                    !event.nativeEvent.isComposing &&
+                    isComposerEditable(event.target) &&
                     !composerValue() &&
                     skillIds.length
                   ) {
@@ -5149,6 +5173,24 @@ export function AIChat({
                   <div className="ai-file-drop-hint">{t("chat.dropHelp")}</div>
                 )}
                 {runtime.composerContext}
+                {lookup && (
+                  <ComposerPicker
+                    lookup={lookup}
+                    skills={availableSkills}
+                    skillIds={skillIds}
+                    remaining={Math.max(0, 20 - tagCount())}
+                    onDismiss={() => setLookup(null)}
+                    onDocuments={selectReferences}
+                    onSkill={(id) => {
+                      if (!prepareLookupInsertion()) return;
+                      senderRef.current?.insert(
+                        [{ type: "text", value: "" }],
+                        "cursor",
+                      );
+                      selectSkill(id, !skillIds.includes(id));
+                    }}
+                  />
+                )}
                 <Sender
                   ref={senderRef}
                   slotConfig={initialSlots.current}
@@ -5217,23 +5259,38 @@ export function AIChat({
                           </button>
                         </div>
                       )}
-                      {!!skillIds.length && (
+                      {(!!skillIds.length ||
+                        (options?.webSearchAvailable && webSearch)) && (
                         <AssistantSkillTags
+                          leading={
+                            options?.webSearchAvailable &&
+                            webSearch && (
+                              <span
+                                className="ai-v2-skill-tag ai-v2-web-chip"
+                                role="listitem"
+                              >
+                                <Globe size={13} aria-hidden="true" />
+                                {t("chat.web")}
+                                <button
+                                  type="button"
+                                  aria-label={t("chat.turnOffWebSearch")}
+                                  onClick={() => setWebSearch(false)}
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            )
+                          }
                           skills={skillIds.flatMap((id) => {
                             const skill = availableSkills.find(
                               (item) => item.id === id,
                             );
                             return skill ? [{ id, label: skill.name }] : [];
                           })}
-                          onRemove={(id) => {
-                            setSkillIds((current) =>
-                              current.filter((item) => item !== id),
-                            );
-                            setHasDraft(!!composerValue().trim());
-                          }}
+                          onRemove={(id) => selectSkill(id, false)}
                           labels={{
-                            current: t("chat.personalSkills"),
-                            remove: (name) => `${t("chat.delete")}: ${name}`,
+                            current: t("chat.skills"),
+                            remove: (name) => t("chat.removeSkill", { name }),
                           }}
                         />
                       )}
@@ -5264,260 +5321,19 @@ export function AIChat({
                   }
                   footer={(_, { components: { SendButton } }) => (
                     <div className="ai-composer-tools ai-v2-composer-footer">
-                      <div className="ai-v2-composer-left">
-                        {runtime.workspaceActions && (
-                          <Popover
-                            {...popupProps("attach")}
-                            content={referencePanel("attach") ?? (
-                              <div className="ai-v2-tool-menu" role="menu">
-                                <Button
-                                  type="text"
-                                  role="menuitem"
-                                  className="ai-v2-tool-menu-item"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    setComposerPopup(null);
-                                    setFileSourceOpen(true);
-                                  }}
-                                >
-                                  <Plus size={16} />
-                                  {t("chat.upload")}
-                                </Button>
-                                {referenceMenuItem(t("chat.reference"))}
-                              </div>
-                            )}
-                          >
-                            <Button
-                              type="text"
-                              ref={rememberTrigger("attach")}
-                              className="ai-v2-tool-menu-trigger"
-                              title={t("chat.upload")}
-                              aria-label={t("chat.upload")}
-                            >
-                              <Plus size={20} />
-                            </Button>
-                          </Popover>
-                        )}
-                        <span className="tool-sep" />
-                        <div className="ai-v2-tools-inline">
-                          {SearchPanel && (
-                            <Popover
-                              {...popupProps("inline")}
-                              content={<>{referencePanel("inline")}</>}
-                            >
-                              <Button
-                                ref={rememberTrigger("inline")}
-                                type="text"
-                                role="menuitem"
-                                className="ai-v2-tool-menu-item ai-v2-inline-tool"
-                              >
-                                <BookOpen size={16} />
-                                {t("chat.knowledge")}
-                              </Button>
-                            </Popover>
-                          )}
-                          <Popover
-                            trigger="click"
-                            placement="topLeft"
-                            content={
-                              <div className="ai-v2-tool-menu" role="menu">
-                                <div className="ai-v2-tool-menu-heading">
-                                  <Sparkles size={15} />
-                                  {t("chat.skills")}
-                                </div>
-                                {!availableSkills.length && (
-                                  <span className="ai-v2-tool-menu-empty">
-                                    {t("chat.noSkills")}
-                                  </span>
-                                )}
-                                {availableSkills.map((skill) => (
-                                  <label
-                                    className="ai-v2-tool-check"
-                                    key={skill.id}
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      checked={skillIds.includes(skill.id)}
-                                      onChange={(event) => {
-                                        const enabled = event.target.checked;
-                                        setSkillIds((current) =>
-                                          enabled
-                                            ? current.includes(skill.id)
-                                              ? current
-                                              : [...current, skill.id]
-                                            : current.filter(
-                                                (id) => id !== skill.id,
-                                              ),
-                                        );
-                                        setHasDraft(
-                                          enabled || !!composerValue().trim(),
-                                        );
-                                      }}
-                                    />
-                                    <span>{skill.name}</span>
-                                  </label>
-                                ))}
-                              </div>
-                            }
-                          >
-                            <Button
-                              type="text"
-                              className="ai-v2-inline-tool"
-                              aria-label={t("chat.skills")}
-                            >
-                              <Sparkles size={15} />
-                              {t("chat.skills")}
-                            </Button>
-                          </Popover>
-                          <Popover
-                            trigger="click"
-                            placement="topLeft"
-                            content={
-                              <div className="ai-v2-tool-menu" role="menu">
-                                <div className="ai-v2-tool-menu-heading">
-                                  <Plug size={15} />
-                                  {t("chat.plugins")}
-                                </div>
-                                <Button
-                                  type={webSearch ? "primary" : "text"}
-                                  role="menuitem"
-                                  className="ai-v2-tool-menu-item"
-                                  disabled={!options?.webSearchAvailable}
-                                  aria-pressed={webSearch}
-                                  onClick={() =>
-                                    setWebSearch((value) => !value)
-                                  }
-                                >
-                                  <Globe size={16} />
-                                  {t("chat.webSearch")}
-                                </Button>
-                                <span className="ai-v2-tool-menu-empty">
-                                  {t("chat.pluginsHelp")}
-                                </span>
-                              </div>
-                            }
-                          >
-                            <Button
-                              type="text"
-                              className="ai-v2-inline-tool"
-                              aria-label={t("chat.plugins")}
-                            >
-                              <Plug size={15} />
-                              {t("chat.plugins")}
-                            </Button>
-                          </Popover>
-                        </div>
-                        <Popover
-                          {...popupProps("more")}
-                          content={referencePanel("more") ?? (
-                            <div className="ai-v2-tool-menu" role="menu">
-                              {referenceMenuItem(t("chat.knowledge"))}
-                              <Popover
-                                trigger="click"
-                                placement="rightTop"
-                                content={
-                                  <div className="ai-v2-tool-menu" role="menu">
-                                    <div className="ai-v2-tool-menu-heading">
-                                      <Sparkles size={15} />
-                                      {t("chat.skills")}
-                                    </div>
-                                    {!availableSkills.length && (
-                                      <span className="ai-v2-tool-menu-empty">
-                                        {t("chat.noSkills")}
-                                      </span>
-                                    )}
-                                    {availableSkills.map((skill) => (
-                                      <label
-                                        className="ai-v2-tool-check"
-                                        key={skill.id}
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={skillIds.includes(skill.id)}
-                                          onChange={(event) => {
-                                            const enabled =
-                                              event.target.checked;
-                                            setSkillIds((current) =>
-                                              enabled
-                                                ? current.includes(skill.id)
-                                                  ? current
-                                                  : [...current, skill.id]
-                                                : current.filter(
-                                                    (id) => id !== skill.id,
-                                                  ),
-                                            );
-                                            setHasDraft(
-                                              enabled ||
-                                                !!composerValue().trim(),
-                                            );
-                                          }}
-                                        />
-                                        <span>{skill.name}</span>
-                                      </label>
-                                    ))}
-                                  </div>
-                                }
-                              >
-                                <Button
-                                  type="text"
-                                  role="menuitem"
-                                  className="ai-v2-tool-menu-item"
-                                >
-                                  <Sparkles size={15} />
-                                  {t("chat.skills")}
-                                </Button>
-                              </Popover>
-                              <Popover
-                                trigger="click"
-                                placement="rightTop"
-                                content={
-                                  <div className="ai-v2-tool-menu" role="menu">
-                                    <div className="ai-v2-tool-menu-heading">
-                                      <Plug size={15} />
-                                      {t("chat.plugins")}
-                                    </div>
-                                    <Button
-                                      type={webSearch ? "primary" : "text"}
-                                      role="menuitem"
-                                      className="ai-v2-tool-menu-item"
-                                      disabled={!options?.webSearchAvailable}
-                                      aria-pressed={webSearch}
-                                      onClick={() =>
-                                        setWebSearch((value) => !value)
-                                      }
-                                    >
-                                      <Globe size={16} />
-                                      {t("chat.webSearch")}
-                                    </Button>
-                                    <span className="ai-v2-tool-menu-empty">
-                                      {t("chat.pluginsHelp")}
-                                    </span>
-                                  </div>
-                                }
-                              >
-                                <Button
-                                  type="text"
-                                  role="menuitem"
-                                  className="ai-v2-tool-menu-item"
-                                >
-                                  <Plug size={15} />
-                                  {t("chat.plugins")}
-                                </Button>
-                              </Popover>
-                            </div>
-                          )}
-                        >
-                          <Button
-                            type="text"
-                            ref={rememberTrigger("more")}
-                            className="ai-v2-tool-menu-trigger ai-v2-tools-more"
-                            title={t("chat.toolsMore")}
-                            aria-label={t("chat.toolsMore")}
-                          >
-                            <MoreHorizontal size={18} />
-                          </Button>
-                        </Popover>
-                      </div>
+                      <AIComposerTools
+                        busy={busy}
+                        onUpload={() => setFileSourceOpen(true)}
+                        onReference={(returnTo) =>
+                          setLookup({ trigger: "add", returnTo })
+                        }
+                        webSearchAvailable={!!options?.webSearchAvailable}
+                        webSearch={webSearch}
+                        onWebSearchChange={setWebSearch}
+                        skills={availableSkills}
+                        selectedIds={skillIds}
+                        onSkillChange={selectSkill}
+                      />
                       <span className="ai-flex" />
                       <div className="ai-v2-composer-right">
                         <Popover
@@ -5586,6 +5402,7 @@ export function AIChat({
                                 low: t("chat.reasoningLow"),
                                 medium: t("chat.reasoningMedium"),
                                 high: t("chat.reasoningHigh"),
+                                max: t("chat.reasoningMax"),
                                 selected: t("chat.selectModel"),
                                 supported: t("chat.reasoningSupported"),
                                 unsupported: t("chat.noModel"),
@@ -5645,13 +5462,17 @@ export function AIChat({
                   autoSize={{ minRows: 2, maxRows: 6 }}
                   disabled={ai.restoring || ai.contextLoading}
                   placeholder={
-                    full ? t("chat.placeholder") : t("chat.documentPlaceholder")
+                    canLookup
+                      ? t("chat.composerHint")
+                      : full
+                        ? t("chat.placeholder")
+                        : t("chat.documentPlaceholder")
                   }
                 />
                 {full && showEmptyStage && (
                   <div
                     className="ai-v2-skill-pills"
-                    aria-label={t("chat.personalSkills")}
+                    aria-label={t("chat.skills")}
                   >
                     {(availableSkills.length
                       ? availableSkills.slice(0, 4).map((skill) => ({
@@ -5671,14 +5492,14 @@ export function AIChat({
                         key={item.key}
                         type="button"
                         className="ai-v2-skill-pill"
+                        disabled={
+                          !!item.skillId &&
+                          skillIds.length >= composerSkillLimit &&
+                          !skillIds.includes(item.skillId)
+                        }
                         onClick={() => {
                           if (item.skillId) {
-                            setSkillIds((current) =>
-                              current.includes(item.skillId!)
-                                ? current
-                                : [...current, item.skillId!],
-                            );
-                            setHasDraft(true);
+                            selectSkill(item.skillId, true);
                           } else {
                             replaceComposerText(item.description);
                             setHasDraft(!!item.description.trim());

@@ -1,3 +1,4 @@
+import { reasoningProfile, reasoningLevels, supportsReasoningRequest } from "../services/ai/reasoning.js";
 import { registerAIHub } from "./ai-hub.js";
 import { registerUnifiedAIHub } from "./ai-hub-unified.js";
 import { readAIConversation } from "../services/ai/conversation.js";
@@ -85,22 +86,14 @@ import { progressPatch, type AIProgress } from "@core/modules/ai/progress.js";
 
 const reasoningRequestSchema = z
   .object({
-    kind: z.enum(["openai", "anthropic", "google"]),
+    kind: z.enum(["openai", "anthropic", "google", "compatible"]),
     level: z.union([
-      z.enum(["off", "low", "medium", "high", "xhigh"]),
+      z.enum(["off", "low", "medium", "high", "xhigh", "max"]),
       z.number().int().min(0).max(100000),
     ]),
   })
   .superRefine((value, ctx) => {
-    const valid =
-      value.kind === "openai"
-        ? typeof value.level === "string" &&
-          ["low", "medium", "high", "xhigh"].includes(value.level)
-        : value.kind === "anthropic"
-          ? typeof value.level === "string" &&
-            ["off", "low", "medium", "high"].includes(value.level)
-          : typeof value.level === "string" &&
-            ["low", "medium", "high"].includes(value.level);
+    const valid = reasoningLevels[value.kind].some((level) => level === value.level);
     if (!valid) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -306,16 +299,7 @@ export async function registerAI(
         provider: m.provider,
         protocol: providerPreset(m.provider).protocol,
         apiMode: m.apiMode ?? null,
-        reasoning: (() => {
-          const protocol = providerPreset(m.provider).protocol;
-          if ((protocol === "openai" || protocol === "azure") && m.apiMode !== "chat")
-            return { kind: "openai", levels: ["low", "medium", "high", "xhigh"] };
-          if (protocol === "anthropic")
-            return { kind: "anthropic", levels: ["off", "low", "medium", "high"] };
-          if (protocol === "google")
-            return { kind: "google", levels: ["low", "medium", "high"] };
-          return null;
-        })(),
+        reasoning: reasoningProfile(m),
         maxInput: m.maxInput,
         maxOutput: m.maxOutput,
         vision: !!m.vision,
@@ -1302,6 +1286,8 @@ export async function registerAI(
       if (body.currentResourceId)
         await authorize(db, actor, body.currentResourceId, 1);
       const { model, config } = await requireModel(db, actor.id, body.modelId);
+      if (body.reasoning && !supportsReasoningRequest(model, body.reasoning))
+        fail(400, "unsupported_reasoning_level");
       const media = config.mediaModel
         ? config.models.find((item) => item.id === config.mediaModel)
         : undefined;

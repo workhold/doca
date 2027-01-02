@@ -140,6 +140,8 @@ export interface Schema extends KnowledgeBookTables, BrowserClipperSchema, Group
     output_rate: number | null;
     image_rate: number | null;
     pdf_enabled: number;
+    // Only an explicit 1 opts a compatible chat model into effort selection.
+    reasoning_enabled: Generated<number | null>;
     member_selectable: number;
     enabled: number;
     revision: number;

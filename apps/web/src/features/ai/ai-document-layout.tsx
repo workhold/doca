@@ -128,7 +128,7 @@ export function AIDocumentLayout({
     <div
       className={`ai-document-layout ${enabled && ai?.open ? "ai-document-open" : ""}`}
     >
-      <div className="ai-document-main">
+      <div id="document-find-host" className="ai-document-main">
         {children}
         {(format === "rich_text" || format === "markdown") && (
           <DocumentScrollButtons />

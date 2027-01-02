@@ -1,3 +1,4 @@
+import { isComposerEffort } from "./ai-reasoning.js";
 import { useEffect, useRef } from "react";
 import { api } from "@web/shared/api.js";
 import { pendingQueueScope, useAIChatRuntime, type AIJobStream } from "./ai-runtime.js";
@@ -114,7 +115,7 @@ export async function sendPendingItem(
     currentFolder: item.currentFolder,
     references: item.references,
     skillIds: item.skillIds ?? [],
-    ...(item.reasoning && ["low", "medium", "high"].includes(String(item.reasoning.level))
+    ...(item.reasoning && isComposerEffort(item.reasoning.kind, item.reasoning.level)
       ? { reasoning: item.reasoning }
       : {}),
     webSearch: item.webSearch !== false,

@@ -71,6 +71,8 @@ The host saves the submitted question before planning. A resumed attempt keeps t
 
 Host operations bind progress, pauses, scoped history, metered inference and tool guards to the current attempt. The trusted Mastra turn retains the existing reviewer, image batches and delivery workflow. It returns an answer and review evidence, an existing host pause receipt or a failure. The scheduler owns retry decisions, including the original incomplete first-review exception. A wait releases the lease once and preserves the attempt budget. `meteredModel` retains `beginCall` and `settleCall` for actual model attempts. History repair has no inference path.
 
+An explicit retry of a rejected or stopped approval starts a separate job with the original input. The host retains completed operations and paid-attempt limits. The old approval exchange cannot authorize a new job or put it into a waiting state. Only a pending decision recorded by the current job can do that. A model reply alone fails this retry with `ai_retry_approval_missing`. Approval within the same job still resumes its own checkpoint. The Web timeline shows the waiting prompt only while the corresponding job has a live approval.
+
 ### Tools and MCP
 
 [Tool policy](../apps/server/src/services/ai/external-tools.ts) selects the channel from the entry point. Chat retains user approval choices and browser profile restrictions. The host `externalTools` operation works even with an empty chat registry. The existing MCP service owns its grants, independent execution, receipts and audit. It does not start a chat turn. Both paths use the existing handlers and contribution pipeline. The live contribution must still expose the caller's channel. An explicit `approval: "always"` requires an approver and fails closed when none is wired. This phase supplies no new plugin approval UI.
@@ -157,6 +159,49 @@ an archived model grants no capabilities.
   28 MiB response limit, while text probes retain the 256 KiB cap.
   Normal destination restrictions,
   DNS validation, pinning and redirect rejection still apply.
+
+#### Compatible Chat reasoning effort
+
+On an `openai_compatible` connection, an administrator can set the optional
+boolean `reasoning` when creating or editing a model with the `chat` capability.
+The server rejects an opt-in for any other protocol or capability set.
+The Web form clears the flag explicitly when removing Chat. An omitted
+PATCH field always preserves the stored value, which has no effect without
+verified Chat access. It grants no abilities and never skips a probe.
+The flag is off by default on new, restored and imported rows. Only
+`reasoning_enabled = 1` enables it. Old catalog entries stay read-only.
+
+For verified, opted-in Chat models, `GET /api/v1/ai/options` advertises
+`reasoning.kind = "compatible"`. The host determines `reasoning.levels`.
+The client renders Automatic and the supported choices without inspecting
+model names. A disabled model offers no effort selector. The normal tool
+probe checks Chat. Administrators should confirm the upstream accepts the
+advertised levels before enabling the option.
+
+| Chat model | Explicit levels |
+| --- | --- |
+| DeepSeek provider or a recognized DeepSeek upstream ID on a compatible connection | `low`, `high`, `max` |
+| Other compatible providers and OpenAI or Azure in Chat mode | `low`, `medium`, `high` |
+
+The compatible gateway check uses the exact upstream ID, ignoring case and
+an optional `deepseek/` or `deepseek-ai/` namespace. It recognizes
+`deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and
+`deepseek-v4-pro`. Display aliases have no effect. Native Responses, Google
+and Anthropic keep their own profiles.
+
+Automatic omits `reasoning` from the message and leaves `reasoning_effort`
+out of the opted-in Chat request. [DeepSeek thinking mode](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)
+defaults to high. The host validates explicit choices such as
+`{"kind":"compatible","level":"max"}` before enqueueing and forwards
+the level as the top-level `reasoning_effort` field.
+
+The outbox and `ai_jobs.input` extend the optional enum in place. Accepted
+DeepSeek jobs retain the earlier `medium` alias for high. Unsent DeepSeek
+drafts using `medium` and other incompatible choices receive HTTP 400
+`unsupported_reasoning_level`. The outbox keeps the draft and pauses
+automatic retries. Resolve pending messages before changing versions and
+upgrade or roll back Web and server together. Old clients may reject `max`.
+The change leaves existing records and the database schema untouched.
 
 #### Doca Skill
 

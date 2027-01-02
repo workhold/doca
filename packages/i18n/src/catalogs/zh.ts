@@ -722,6 +722,7 @@ export const zh = {
   "ai.error.ai_task_stopped": "任务已停止，已保存内容保留，可核对后重试",
   "ai.error.ai_task_interrupted":
     "任务运行已中断，已保存内容保留，可核对后重试",
+  "ai.error.ai_retry_approval_missing": "本次重试未发起新的审批请求，请重试或重新说明操作要求。",
   "ai.error.ai_task_failed":
     "AI 任务未完成，已保存操作保留，请检查模型和文档状态",
   "ai.error.ai_worker_failed": "后台 AI 工作流执行异常",
@@ -2191,6 +2192,14 @@ export const zh = {
   "chat.upload": "上传文件或图片",
   "chat.reference": "引用知识库或文档",
   "chat.quoteFollowup": "引用追问",
+  "chat.removeSkill": "移除技能：{name}",
+  "chat.turnOffWebSearch": "关闭联网搜索",
+  "chat.findDocument": "搜索文档",
+  "chat.confirmReferences": "确认引用 ({count})",
+  "chat.noMatchingDocuments": "暂无匹配的文档",
+  "chat.noMatchingSkills": "暂无匹配的技能",
+  "chat.composerHint": "输入问题，/ 使用技能，@ 引用文档",
+  "chat.reasoningMax": "最高",
   "chat.webSearch": "联网搜索",
   "chat.webHelp": "允许本轮检索互联网公开资料",
   "chat.webUnavailable": "管理员尚未配置联网搜索",

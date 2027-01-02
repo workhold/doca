@@ -793,6 +793,7 @@ export const en = {
     "The task was stopped. Saved content is preserved. Check the results before trying again.",
   "ai.error.ai_task_interrupted":
     "The task was interrupted. Saved content is preserved. Check the results before trying again.",
+  "ai.error.ai_retry_approval_missing": "This retry did not request approval. Try again or describe the operation in a new message.",
   "ai.error.ai_task_failed":
     "The AI task did not complete. Saved operations are preserved. Check the model and document status.",
   "ai.error.ai_worker_failed":
@@ -2373,6 +2374,14 @@ export const en = {
   "chat.upload": "Upload files or images",
   "chat.reference": "Reference libraries or documents",
   "chat.quoteFollowup": "Quote follow-up",
+  "chat.removeSkill": "Remove skill: {name}",
+  "chat.turnOffWebSearch": "Turn off web search",
+  "chat.findDocument": "Search documents",
+  "chat.confirmReferences": "Add references ({count})",
+  "chat.noMatchingDocuments": "No matching documents",
+  "chat.noMatchingSkills": "No matching skills",
+  "chat.composerHint": "Ask a question, / for skills, @ for documents",
+  "chat.reasoningMax": "Max",
   "chat.webSearch": "Web search",
   "chat.webHelp": "Allow searching public web sources for this turn",
   "chat.webUnavailable":

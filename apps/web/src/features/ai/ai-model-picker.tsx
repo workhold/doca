@@ -1,8 +1,10 @@
+import { isComposerEffort } from "./ai-reasoning.js";
 import { Check, ChevronRight, BrainCircuit } from "lucide-react";
 import { useState } from "react";
 export type AssistantReasoningProtocol =
-  "openai" | "anthropic" | "google" | "other";
-export type AssistantReasoningLevel = "auto" | "low" | "medium" | "high";
+  "openai" | "anthropic" | "google" | "compatible" | "other";
+export type AssistantReasoningLevel =
+  "auto" | "low" | "medium" | "high" | "max";
 export type AssistantReasoningOption = {
   value: AssistantReasoningLevel;
   label: string;
@@ -15,15 +17,20 @@ export type AssistantReasoningModelOption = {
 
 export function reasoningOptionsForProtocol(
   protocol: AssistantReasoningProtocol,
+  levels: readonly (string | number)[],
 ): readonly AssistantReasoningOption[] {
   if (protocol === "other") return [];
-  return (["auto", "low", "medium", "high"] as const).map((value) => ({
-    value,
-    label: value,
-  }));
+  const options: AssistantReasoningOption[] = [
+    { value: "auto", label: "auto" },
+  ];
+  for (const value of levels) {
+    if (isComposerEffort(protocol, value)) options.push({ value, label: value });
+  }
+  return options;
 }
 
 export function reasoningProtocolField(protocol: AssistantReasoningProtocol) {
+  if (protocol === "compatible") return "reasoning_effort";
   if (protocol === "openai") return "reasoning.effort";
   if (protocol === "anthropic") return "thinking.budget_tokens";
   if (protocol === "google") return "thinkingLevel";
@@ -79,6 +86,7 @@ export function AIModelPicker({
     low: string;
     medium: string;
     high: string;
+    max: string;
     selected: string;
     supported: string;
     unsupported: string;
@@ -89,9 +97,7 @@ export function AIModelPicker({
   const selected = models.find((item) => item.id === selectedId);
   const profile = selected?.reasoning;
   const efforts = profile
-    ? reasoningOptionsForProtocol(profile.kind).filter(
-        ({ value }) => value === "auto" || profile.levels.includes(value),
-      )
+    ? reasoningOptionsForProtocol(profile.kind, profile.levels)
     : [];
   const effortText = (level: AssistantReasoningLevel) =>
     level === "auto" ? labels.automatic : labels[level];

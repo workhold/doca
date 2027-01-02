@@ -398,6 +398,7 @@ export type AssistantSkillTagsProps = {
   onRemove: (skillId: string) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   emptyFallback?: ReactNode;
+  leading?: ReactNode;
   labels?: { current?: string; remove?: (name: string) => string };
 };
 
@@ -407,6 +408,7 @@ export function AssistantSkillTags({
   onRemove,
   onKeyDown,
   emptyFallback,
+  leading,
   labels,
 }: AssistantSkillTagsProps) {
   return (
@@ -417,10 +419,13 @@ export function AssistantSkillTags({
       onKeyDown={onKeyDown}
       aria-label={labels?.current ?? "当前技能"}
     >
+      {leading}
       {skills.map((skill) => (
         <span className="ai-v2-skill-tag" role="listitem" key={skill.id}>
           <span aria-hidden="true">✦</span>
-          <span>{skill.label}</span>
+          <span className="ai-v2-skill-name" title={skill.label}>
+            {skill.label}
+          </span>
           <button
             type="button"
             onClick={() => onRemove(skill.id)}
