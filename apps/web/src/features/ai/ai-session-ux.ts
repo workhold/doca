@@ -60,7 +60,7 @@ export type PendingSendItem = {
   references: AIReference[];
   createdAt: string;
   modelId?: string;
-  reasoning?: { kind: "openai" | "anthropic" | "google"; level: string | number };
+  reasoning?: { kind: "openai" | "anthropic" | "google" | "compatible"; level: string | number };
   scope?: "document" | "all";
   currentResourceId?: string;
   currentFolder?: FileContextSnapshot;

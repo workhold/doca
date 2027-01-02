@@ -420,7 +420,9 @@ export function AssistantSkillTags({
       {skills.map((skill) => (
         <span className="ai-v2-skill-tag" role="listitem" key={skill.id}>
           <span aria-hidden="true">✦</span>
-          <span>{skill.label}</span>
+          <span className="ai-v2-skill-name" title={skill.label}>
+            {skill.label}
+          </span>
           <button
             type="button"
             onClick={() => onRemove(skill.id)}

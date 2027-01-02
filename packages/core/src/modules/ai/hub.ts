@@ -321,6 +321,8 @@ export async function hubModel(
     embeddingApi: d.source === "gateway" ? "openai" : undefined,
     apiVersion: d.apiVersion,
     enabled: true,
+    // Only unified model rows have an administrator-controlled Chat effort flag.
+    reasoning: false,
     tools: slot === "chat",
     vision: slot === "vision",
     imageGeneration: slot === "image_generation",

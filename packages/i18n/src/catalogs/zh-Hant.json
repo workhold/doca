@@ -861,6 +861,7 @@
   "ai.error.ai_worker_interrupted": "服務中斷，已儲存的操作保留。請繼續會話核對結果後再操作。",
   "ai.error.ai_task_stopped": "任務已停止，已儲存內容保留，可核對後重試",
   "ai.error.ai_task_interrupted": "任務執行已中斷，已儲存內容保留，可核對後重試",
+  "ai.error.ai_retry_approval_missing": "此次重試未送出新的審批申請，請重試或重新說明操作要求。",
   "ai.error.ai_task_failed": "AI 任務未完成，已儲存操作保留，請檢查模型和文件狀態",
   "ai.error.ai_worker_failed": "後臺 AI 工作流執行異常",
   "ai.error.model_auth_failed": "模型認證失敗（401），請檢查廠商金鑰是否正確或已失效",

@@ -126,7 +126,11 @@ async function check(
           toolChoice: { type: "tool" as const, toolName: tool },
         }
       : {}),
-    providerOptions: { doca: { reasoning: false } },
+    // An opted-in Chat endpoint may accept reasoning_effort but reject a
+    // separate reasoning boolean. Probe the same automatic mode as the UI.
+    providerOptions: slot === "chat" && model.reasoning
+      ? undefined
+      : { doca: { reasoning: false } },
     maxOutputTokens: Math.min(model.maxOutput, 128),
     abortSignal: signal,
   });

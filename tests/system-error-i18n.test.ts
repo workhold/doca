@@ -1,16 +1,23 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createTranslator } from "@doca/i18n";
+import { createTranslator, locales } from "@doca/i18n";
 import { AppError, fail, systemErrorReason, systemErrorText } from "@core/shared/errors.js";
 import { decodeSystemError, encodeSystemError } from "@doca/i18n";
 import { errorDetails } from "../packages/ai-host/src/errors.js";
 import { api } from "../apps/web/src/shared/api.js";
-import { setAPIErrorLocale, systemErrorMessage } from "../apps/web/src/shared/system-errors.js";
+import { apiErrorMessage, setAPIErrorLocale, systemErrorMessage } from "../apps/web/src/shared/system-errors.js";
 import { modelConnectionError, modelConnectionReason, transientModelFailure } from "../apps/server/src/services/ai/providers.js";
 import { applyProgressPatch, progressPatch, type AIProgress } from "@core/modules/ai/progress.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   setAPIErrorLocale("zh");
+});
+
+it.each(locales)("explains a disabled Chat effort in %s without exposing the API code", (locale) => {
+  setAPIErrorLocale(locale);
+  const message = apiErrorMessage("unsupported_reasoning_level");
+  expect(message).not.toContain("unsupported_reasoning_level");
+  expect(message).toBe(createTranslator(locale)("aiHub.reasoningUnavailable"));
 });
 
 it("explains unavailable plugin policy checks in both languages", () => {
@@ -75,6 +82,13 @@ it("translates only new coded errors and preserves structured HTTP parameters", 
   expect(systemErrorMessage(encoded, createTranslator("en"))).toContain("will not automatically switch");
   expect(systemErrorMessage(encodeSystemError({ code: "future_error" }), createTranslator("en")))
     .toBe("The operation failed. Try again or contact an administrator.");
+});
+
+it.each(locales)("explains a missing retry approval in %s without reporting a live wait", (locale) => {
+  const t = createTranslator(locale);
+  const error = encodeSystemError({ code: "ai_retry_approval_missing" });
+  expect(systemErrorMessage(error, t)).toBe(t("ai.error.ai_retry_approval_missing"));
+  expect(systemErrorMessage(error, t)).not.toBe(t("ai.progress.event.approvalRequested"));
 });
 
 it("presents a coded workflow connection interruption without exposing provider diagnostics", () => {

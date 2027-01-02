@@ -66,6 +66,7 @@ export const modelSchema = z
     apiVersion: z.string().max(60).optional(),
     vision: z.boolean().optional(),
     pdf: z.boolean().optional(),
+    reasoning: z.boolean().optional(),
     imageGeneration: z.boolean().optional(),
     imageProfile: z.string().max(160).optional(),
     embedding: z.boolean().optional(),

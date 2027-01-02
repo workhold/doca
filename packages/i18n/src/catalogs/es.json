@@ -861,6 +861,7 @@
   "ai.error.ai_worker_interrupted": "El servicio se interrumpió. Las operaciones salvadas se conservan. Continúe la conversación y verifique los resultados antes de tomar más acciones.",
   "ai.error.ai_task_stopped": "La tarea se detuvo. El contenido guardado se conserva. Verifique los resultados antes de intentarlo de nuevo.",
   "ai.error.ai_task_interrupted": "La tarea fue interrumpida. El contenido guardado se conserva. Verifique los resultados antes de intentarlo de nuevo.",
+  "ai.error.ai_retry_approval_missing": "Este reintento no solicitó una nueva aprobación. Vuelve a intentarlo o describe la operación en otro mensaje.",
   "ai.error.ai_task_failed": "La tarea de IA no se completó. Las operaciones guardadas se conservan. Verifique el estado del modelo y del documento.",
   "ai.error.ai_worker_failed": "El flujo de trabajo de IA de fondo encontró un error.",
   "ai.error.model_auth_failed": "Autenticación del modelo falló (401). Verifique si la clave del proveedor es correcta y aún válida.",

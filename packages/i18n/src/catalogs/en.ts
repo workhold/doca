@@ -793,6 +793,7 @@ export const en = {
     "The task was stopped. Saved content is preserved. Check the results before trying again.",
   "ai.error.ai_task_interrupted":
     "The task was interrupted. Saved content is preserved. Check the results before trying again.",
+  "ai.error.ai_retry_approval_missing": "This retry did not request approval. Try again or describe the operation in a new message.",
   "ai.error.ai_task_failed":
     "The AI task did not complete. Saved operations are preserved. Check the model and document status.",
   "ai.error.ai_worker_failed":

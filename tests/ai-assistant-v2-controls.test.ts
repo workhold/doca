@@ -8,7 +8,7 @@ import {
   type AssistantReasoningModelOption,
 } from "../apps/web/src/features/ai/ai-model-picker.js";
 
-it.each(["openai", "google", "anthropic"] as const)(
+it.each(["openai", "google", "anthropic", "compatible"] as const)(
   "%s keeps automatic out of the message body and forwards only explicit effort",
   async (kind) => {
     const levels = reasoningOptionsForProtocol(kind).map(({ value }) => value);
@@ -61,6 +61,7 @@ it("exposes the provider field represented by the depth slider", () => {
   expect(reasoningProtocolField("openai")).toBe("reasoning.effort");
   expect(reasoningProtocolField("anthropic")).toBe("thinking.budget_tokens");
   expect(reasoningProtocolField("google")).toBe("thinkingLevel");
+  expect(reasoningProtocolField("compatible")).toBe("reasoning_effort");
   expect(reasoningProtocolField("other")).toBe("");
 });
 

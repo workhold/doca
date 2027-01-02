@@ -150,6 +150,112 @@ it("stores a connection credential without exposing it and enforces model capabi
   });
 });
 
+it("gates the reasoning opt-in on compatible chat without changing verification or reactivating archived settings", async () => {
+  const addConnection = async (protocol: string) => {
+    const r = await request("/unified/connections", "POST", {
+      name: protocol,
+      source: "gateway",
+      providerFamily: "compatible",
+      gatewayKind: "litellm",
+      protocol,
+      origin: upstream,
+      basePath: "/v1",
+      credential: secret,
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    return `/unified/connections/${r.json().id}/models`;
+  };
+  const input = {
+    upstreamModel: "test",
+    alias: "Chat",
+    capabilities: ["chat"],
+  };
+  for (const protocol of ["openai_responses", "gemini", "anthropic"]) {
+    const path = await addConnection(protocol);
+    expect(
+      (await request(path, "POST", { ...input, reasoning: true })).statusCode,
+    ).toBe(400);
+    const created = await request(path, "POST", input);
+    expect(created.statusCode).toBe(200);
+    expect(
+      (
+        await request("/unified/models/" + created.json().id, "PATCH", {
+          revision: 1,
+          reasoning: true,
+        })
+      ).statusCode,
+    ).toBe(400);
+  }
+  const mismatched = await request("/unified/connections", "POST", {
+    name: "Native endpoint",
+    source: "direct",
+    providerFamily: "anthropic",
+    protocol: "openai_compatible",
+    origin: upstream,
+    basePath: "/v1",
+    credential: secret,
+  });
+  expect(mismatched.statusCode).toBe(200);
+  const wrongAdapter =
+    "/unified/connections/" + mismatched.json().id + "/models";
+  expect(
+    (await request(wrongAdapter, "POST", { ...input, reasoning: true }))
+      .statusCode,
+  ).toBe(400);
+  const path = await addConnection("openai_compatible");
+  expect(
+    (
+      await request(path, "POST", {
+        ...input,
+        capabilities: ["vision"],
+        reasoning: true,
+      })
+    ).statusCode,
+  ).toBe(400);
+  const saved = await request(path, "POST", { ...input, reasoning: true });
+  expect(saved.statusCode, saved.body).toBe(200);
+  expect(saved.json()).toMatchObject({
+    reasoning: true,
+    enabled: false,
+    verifiedCapabilities: [],
+  });
+  const id = saved.json().id;
+  const patch = (body: object) =>
+    request("/unified/models/" + id, "PATCH", body);
+  expect(
+    (await patch({ revision: 1, capabilities: ["vision"] })).json().reasoning,
+  ).toBe(false);
+  // A PATCH from an older client does not erase the preference. It is inert
+  // while Chat is absent. The current Web form explicitly clears it.
+  const row = await db
+    .selectFrom("ai_hub_models")
+    .select("reasoning_enabled")
+    .where("id", "=", id)
+    .executeTakeFirstOrThrow();
+  expect(row.reasoning_enabled).toBe(1);
+  expect((await patch({ revision: 2, reasoning: true })).statusCode).toBe(400);
+  const edit = await patch({
+    revision: 2,
+    capabilities: ["chat"],
+    reasoning: true,
+  });
+  expect(edit.json()).toMatchObject({
+    revision: 3,
+    reasoning: true,
+    verifiedCapabilities: [],
+  });
+  const archived = await request("/unified/models/" + id, "DELETE", {
+    revision: 3,
+    confirm: true,
+  });
+  expect(archived.statusCode, archived.body).toBe(200);
+  expect((await request(path, "POST", input)).json()).toMatchObject({
+    id,
+    reasoning: false,
+    enabled: false,
+  });
+});
+
 it("rotates credentials through declared capability probes instead of requiring /models", async () => {
   const connection = await request("/unified/connections", "POST", {
     name: "Probe rotation",
@@ -751,10 +857,12 @@ it("generates a redacted legacy preview and performs idempotent encrypted import
     .selectAll()
     .executeTakeFirstOrThrow();
   expect(importedModel.verified_capabilities_json).toBe("[]");
+  expect(importedModel.reasoning_enabled).toBe(0);
   await db
     .updateTable("ai_hub_models")
     .set((eb) => ({
       enabled: 1,
+      reasoning_enabled: 1,
       verified_capabilities_json: eb.ref("capabilities_json"),
     }))
     .where("id", "=", importedModel.id)
@@ -827,10 +935,11 @@ it("generates a redacted legacy preview and performs idempotent encrypted import
   expect(
     await db
       .selectFrom("ai_hub_models")
-      .select(["enabled", "archived_at", "verified_capabilities_json"])
+      .select(["enabled", "archived_at", "verified_capabilities_json", "reasoning_enabled"])
       .executeTakeFirstOrThrow(),
   ).toMatchObject({
     enabled: 0,
+    reasoning_enabled: 0,
     archived_at: null,
     verified_capabilities_json: "[]",
   });

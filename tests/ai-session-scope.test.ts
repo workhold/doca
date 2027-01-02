@@ -1,10 +1,34 @@
 import { expect, it } from "vitest";
 import {
+  availableSkillIds,
+  updateSelectedSkills,
   emptySkipApprovals,
   composerFallbackText,
   resetSessionScopedState,
   sessionScopeKey,
 } from "@web/features/ai/ai-session-scope.js";
+
+it("shares skill selection without duplicates or exceeding the message API limit", () => {
+  const selected = Array.from({ length: 20 }, (_, i) => "skill-" + i);
+  expect(updateSelectedSkills(selected, "skill-3", true)).toBe(selected);
+  expect(updateSelectedSkills(selected, "extra", true)).toBe(selected);
+  const removed = updateSelectedSkills(selected, "skill-0", false);
+  expect(updateSelectedSkills(removed, "extra", true)).toEqual([
+    ...selected.slice(1),
+    "extra",
+  ]);
+  expect(selected[0]).toBe("skill-0");
+});
+
+it("drops disabled or deleted skills when refreshing available tools", () => {
+  const selected = ["personal", "disabled", "official", "deleted"];
+  const enabled = [{ id: "official" }, { id: "personal" }];
+  expect(availableSkillIds(selected, enabled)).toEqual([
+    "personal",
+    "official",
+  ]);
+  expect(availableSkillIds(selected, [])).toEqual([]);
+});
 
 it("creates a distinct scope for every session and resource", () => {
   expect(sessionScopeKey("user-1", "session-a", "doc-a")).not.toBe(

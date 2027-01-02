@@ -45,6 +45,30 @@ function reply(content: string | null, tools?: unknown[]) {
   });
 }
 
+it("leaves the provider in automatic mode when probing an opted-in Chat model", async () => {
+  const bodies: object[] = [];
+  const result = await probeHubModel(
+    db,
+    admin,
+    { ...model, reasoning: true, apiMode: "chat" },
+    "chat",
+    async (_, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return reply(null, [
+        {
+          id: "probe",
+          type: "function",
+          function: { name: "doca_health", arguments: "{}" },
+        },
+      ]);
+    },
+  );
+  expect(result.ok).toBe(true);
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]).not.toHaveProperty("reasoning");
+  expect(bodies[0]).not.toHaveProperty("reasoning_effort");
+});
+
 it("checks tool execution support with one non-executable synthetic function and meters only safe counts", async () => {
   let request: any;
   const result = await probeHubModel(

@@ -15,6 +15,27 @@ export type SessionScopedState = {
   skillIds: readonly string[];
 };
 
+// The message route accepts at most 20 skill IDs across all entry points.
+export const composerSkillLimit = 20;
+
+export function updateSelectedSkills(
+  ids: string[],
+  id: string,
+  checked: boolean,
+) {
+  if (ids.includes(id) === checked) return ids;
+  if (!checked) return ids.filter((item) => item !== id);
+  return ids.length < composerSkillLimit ? [...ids, id] : ids;
+}
+
+export function availableSkillIds(
+  ids: string[],
+  skills: readonly { id: string }[],
+) {
+  const kept = ids.filter((id) => skills.some((skill) => skill.id === id));
+  return kept.length === ids.length ? ids : kept;
+}
+
 export function sessionScopeKey(
   userId: string | undefined,
   sessionId: string | null | undefined,

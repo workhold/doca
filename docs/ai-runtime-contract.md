@@ -71,6 +71,8 @@ The host saves the submitted question before planning. A resumed attempt keeps t
 
 Host operations bind progress, pauses, scoped history, metered inference and tool guards to the current attempt. The trusted Mastra turn retains the existing reviewer, image batches and delivery workflow. It returns an answer and review evidence, an existing host pause receipt or a failure. The scheduler owns retry decisions, including the original incomplete first-review exception. A wait releases the lease once and preserves the attempt budget. `meteredModel` retains `beginCall` and `settleCall` for actual model attempts. History repair has no inference path.
 
+An explicit retry of a rejected or stopped approval starts a separate job with the original input. The host retains completed operations and paid-attempt limits. The old approval exchange cannot authorize a new job or put it into a waiting state. Only a pending decision recorded by the current job can do that. A model reply alone fails this retry with `ai_retry_approval_missing`. Approval within the same job still resumes its own checkpoint. The Web timeline shows the waiting prompt only while the corresponding job has a live approval.
+
 ### Tools and MCP
 
 [Tool policy](../apps/server/src/services/ai/external-tools.ts) selects the channel from the entry point. Chat retains user approval choices and browser profile restrictions. The host `externalTools` operation works even with an empty chat registry. The existing MCP service owns its grants, independent execution, receipts and audit. It does not start a chat turn. Both paths use the existing handlers and contribution pipeline. The live contribution must still expose the caller's channel. An explicit `approval: "always"` requires an approver and fails closed when none is wired. This phase supplies no new plugin approval UI.
@@ -157,6 +159,35 @@ an archived model grants no capabilities.
   28 MiB response limit, while text probes retain the 256 KiB cap.
   Normal destination restrictions,
   DNS validation, pinning and redirect rejection still apply.
+
+#### Compatible Chat reasoning effort
+
+On an `openai_compatible` connection, an administrator can set the optional
+boolean `reasoning` when creating or editing a model with the `chat` capability.
+The server rejects an opt-in for any other protocol or capability set.
+The Web form clears the flag explicitly when removing Chat. An omitted
+PATCH field always preserves the stored value, which has no effect without
+verified Chat access. It grants no abilities and never skips a probe.
+The flag is off by default on new, restored and imported rows. Only
+`reasoning_enabled = 1` enables it. Old catalog entries stay read-only.
+
+For eligible, verified models, `GET /api/v1/ai/options` advertises
+`{"kind":"compatible","levels":["low","medium","high"]}` in `reasoning`.
+This covers compatible providers and the OpenAI and Azure Chat adapters.
+Native Responses, Google and Anthropic keep their own profiles. A disabled
+Chat model offers no effort selector. Choose this setting only for an
+upstream that accepts all three levels. The normal tool probe checks Chat,
+not individual effort levels.
+
+Automatic omits `reasoning` in the user message and leaves `reasoning_effort`
+out of the opted-in Chat request. An explicit selection, for example
+`{"kind":"compatible","level":"medium"}`, is validated against the selected
+model before enqueueing and maps to the top-level `reasoning_effort` field.
+An incompatible choice returns HTTP 400. A paused pending message stays
+available for manual action. The outbox and job input extend the existing
+optional enum without rewriting older rows. Resolve pending messages before
+upgrading or downgrading Web and server together. Older clients may not
+recognize the new enum.
 
 #### Doca Skill
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useId } from "react";
 import { Input, InputNumber, Select } from "antd";
-import { providerPreset } from "@core/modules/ai/providers.js";
+import { providerPreset, supportsHubChatEffort } from "@core/modules/ai/providers.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { api } from "@web/shared/api.js";
 import { Dialog } from "@web/features/documents/dialogs.js";
@@ -29,7 +29,7 @@ type Discovery = {
 type Candidate = Pick<
   Model,
   "upstreamModel" | "alias" | "capabilities" | "dimensions"
->;
+> & { reasoning: boolean };
 type FailedItem = { request: Candidate; reason: string };
 type Batch = {
   connectionId: string;
@@ -344,6 +344,7 @@ export function ConnectionDialog({
             alias: id.slice(0, 120),
             capabilities: [capability],
             dimensions: capability === "embedding" ? dimensions : null,
+            reasoning: false,
           })),
         );
       } else await saved(created.id);
@@ -660,6 +661,7 @@ export function ModelDialog({
     outputRate: model?.outputRate ?? 1,
     imageRate: model?.imageRate ?? 1,
     pdfEnabled: model?.pdfEnabled ?? false,
+    reasoning: model?.reasoning ?? false,
     memberSelectable: model?.memberSelectable ?? false,
   }));
   const [busy, setBusy] = useState(false),
@@ -683,6 +685,10 @@ export function ModelDialog({
         ),
       ];
   const hasEmbedding = capabilities.includes("embedding");
+  const canSetReasoning =
+    !!current &&
+    capabilities.includes("chat") &&
+    supportsHubChatEffort(current.source, current.providerFamily, current.protocol);
   const canSave =
     !busy &&
     !!current &&
@@ -698,6 +704,7 @@ export function ModelDialog({
       : [...capabilities, cap];
     patch({
       capabilities: next,
+      reasoning: next.includes("chat") && draft.reasoning,
       memberSelectable: next.includes("chat") && draft.memberSelectable,
     });
   }
@@ -709,6 +716,7 @@ export function ModelDialog({
     const { upstreamModel: _, alias, ...options } = draft;
     const metadata = {
       ...options,
+      reasoning: canSetReasoning && draft.reasoning,
       dimensions: hasEmbedding ? draft.dimensions : null,
     };
     try {
@@ -765,7 +773,7 @@ export function ModelDialog({
               ) {
                 selected.push(initialSlot);
               }
-              patch({ capabilities: selected });
+              patch({ capabilities: selected, reasoning: false });
             }}
             options={available.map((c) => ({
               value: c.id,
@@ -876,6 +884,18 @@ export function ModelDialog({
             />
             {t("aiHub.pdfEnabled")}
           </label>
+          {canSetReasoning && (
+            <label className="check">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={draft.reasoning}
+                aria-describedby={`${formId}-reasoning`}
+                onChange={(e) => patch({ reasoning: e.target.checked })}
+              />
+              {t("aiHub.reasoning")}
+            </label>
+          )}
           <label className="check">
             <input
               type="checkbox"
@@ -886,6 +906,11 @@ export function ModelDialog({
             {t("aiHub.memberSelectable")}
           </label>
         </div>
+        {canSetReasoning && (
+          <p id={`${formId}-reasoning`} className="subtle">
+            {t("aiHub.reasoningHelp")}
+          </p>
+        )}
         {error && (
           <div role="alert" className="ai-hub-alert">
             {error}

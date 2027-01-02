@@ -1608,6 +1608,105 @@ it("preserves the system and previous user prefix across turns with changed refe
   }
 }, 30000);
 
+it.each(["reject", "stop", "claim"] as const)(
+  "requests fresh approval when retrying a stopped creation (%s)",
+  async (scenario) => {
+    await configured();
+    const origin = "http://localhost:39135";
+    const originalText = "创建项目计划";
+    const falseClaim = "我已提交创建审批，正在等待你确认。";
+    const requests: any[][] = [];
+    const normal = mockAI();
+    let pretend = false;
+    const app = await createApp(db, {
+      origin,
+      ai: {
+        memory: { driver: "sqlite", url: ":memory:" },
+        fetch: async (url, options) => {
+          const body = JSON.parse(String(options?.body));
+          const messages = body.messages;
+          requests.push(messages);
+          const stale = messages.at(-1)?.role === "tool" &&
+            JSON.stringify(messages.at(-1)).includes("requiresApproval");
+          if (!pretend && !stale) return normal(url, options);
+          return completionResponse({
+            id: randomUUID(), object: "chat.completion", created: 1, model: "mock",
+            choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: falseClaim } }],
+            usage: { prompt_tokens: 90, completion_tokens: 10, total_tokens: 100 },
+          }, body.stream);
+        },
+      },
+    });
+    try {
+      const headers = { host: "localhost:39135", origin, cookie: "" };
+      const post = async (path: string, payload: object) => {
+        const res = await app.inject({ method: "POST", url: "/api/v1" + path, headers, payload });
+        expect(res.statusCode, res.body).toBe(200);
+        return res;
+      };
+      headers.cookie = String((await post("/auth/login", { login: "owner", password })).headers["set-cookie"]).split(";")[0]!;
+      const sid = (await post("/ai/sessions", { modelId: "test" })).json().id;
+      const send = async (retryOf?: string) => (await post(`/ai/sessions/${sid}/messages`, {
+        id: randomUUID(), modelId: "test", scope: "all", text: retryOf ? "重试原任务" : originalText, retryOf,
+      })).json().id as string;
+      const read = async () => (await app.inject({
+        method: "GET", url: `/api/v1/ai/sessions/${sid}`, headers,
+      })).json();
+      const wait = async (id: string) => vi.waitFor(async () => {
+        const job = (await read()).jobs.find((item: any) => item.id === id);
+        expect(job).toBeDefined();
+        expect(["running", "queued"]).not.toContain(job.status);
+        return job;
+      }, { timeout: 10000, interval: 35 });
+      const decide = (id: string, approvalId: string, approved: boolean) =>
+        post(`/ai/jobs/${id}/approval`, { approvalId, approved });
+      const first = await send();
+      const pending = await wait(first);
+      expect(pending.status).toBe("awaiting_approval");
+      if (scenario === "stop") await post(`/ai/jobs/${first}/cancel`, {});
+      else await decide(first, pending.progress.approvals[0].id, false);
+      const original = await wait(first);
+      expect(original.status).toBe("cancelled");
+      let source = first;
+      if (scenario === "claim") {
+        pretend = true;
+        source = await send(first);
+        const failed = await wait(source);
+        expect(failed.status).toBe("failed");
+        expect(JSON.parse(failed.error)).toMatchObject({ code: "ai_retry_approval_missing" });
+        expect(JSON.stringify(await read())).not.toContain(falseClaim);
+        const events = await createAISessionEventStore(db).read(sid);
+        expect(JSON.stringify(events)).not.toContain(falseClaim);
+        expect(requests).toHaveLength(2);
+        expect(failed.progress.approvals ?? []).toHaveLength(0);
+        pretend = false;
+      }
+      const before = requests.length;
+      const retry = await send(source);
+      const next = await wait(retry);
+      expect(next.status, next.error).toBe("awaiting_approval");
+      expect(retry).not.toBe(first);
+      expect(requests[before]?.at(-1)).toMatchObject({ role: "user" });
+      expect(JSON.stringify(requests[before]?.at(-1))).toContain(originalText);
+      expect(requests[before]?.filter(m => m.role === "tool")).toHaveLength(0);
+      expect(JSON.stringify(requests[before])).not.toContain(falseClaim);
+      expect(next.progress.approvals).toMatchObject([{ state: "pending", action: "create" }]);
+      const fresh = await read();
+      expect(fresh.messages.find((m: any) => m.id === retry).text).toBe(originalText);
+      expect(fresh.operations).toHaveLength(0);
+      expect(await send(source)).toBe(retry);
+      expect(requests.length).toBe(before + 1);
+      await decide(retry, next.progress.approvals[0].id, true);
+      const done = await wait(retry);
+      expect(done.status, done.error).toBe("completed");
+      expect((await read()).operations).toHaveLength(1);
+      expect((await wait(first)).progress).toEqual(original.progress);
+    } finally {
+      await app.close();
+    }
+  }, 30000,
+);
+
 it("requires exact creation approval, rejects other users, and resumes without creating twice", async () => {
   const c = await configured();
   await saveAIConfig(db, { ...c }, 1);
@@ -2067,6 +2166,21 @@ it("requests session document scope, waits for approval, and preserves the grant
     );
     expect(approval.action).toBe("access");
     expect(readCount).toBe(0);
+    const rejected = jobId;
+    expect((await req("POST", `/ai/jobs/${jobId}/approval`, {
+      approvalId: approval.id, approved: false,
+    })).statusCode).toBe(200);
+    // A separate turn can legitimately grant access to the original target.
+    jobId = randomUUID();
+    await req("POST", `/ai/sessions/${sid}/messages`, {
+      id: jobId, modelId: "test", scope: "document", text: `请重新读取 ${doc.id}`,
+    });
+    await vi.waitFor(async () => {
+      const result = (await req("GET", `/ai/sessions/${sid}`)).json();
+      const next = result.jobs.find((j: any) => j.id === jobId);
+      expect(next?.status).toBe("awaiting_approval");
+      approval = next.progress.approvals[0];
+    }, { timeout: 10000 });
     expect(
       (
         await req("POST", `/ai/jobs/${jobId}/approval`, {
@@ -2109,6 +2223,20 @@ it("requests session document scope, waits for approval, and preserves the grant
       { timeout: 10000 },
     );
     expect(readCount).toBe(2);
+    const retriedId = randomUUID();
+    const retry = await req("POST", `/ai/sessions/${sid}/messages`, {
+      id: retriedId, modelId: "test", retryOf: rejected, scope: "document", text: "重试原任务",
+    });
+    expect(retry.statusCode, retry.body).toBe(200);
+    const retried = await vi.waitFor(async () => {
+      const result = (await req("GET", `/ai/sessions/${sid}`)).json();
+      const job = result.jobs.find((j: any) => j.id === retriedId);
+      expect(job).toBeDefined();
+      expect(["running", "queued"]).not.toContain(job.status);
+      return job;
+    }, { timeout: 10000 });
+    expect(retried.status, retried.error).toBe("completed");
+    expect(readCount).toBe(3);
   } finally {
     await app.close();
   }

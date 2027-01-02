@@ -192,6 +192,7 @@ const reasonKeys = {
   ai_worker_interrupted: "ai.error.ai_worker_interrupted",
   ai_task_stopped: "ai.error.ai_task_stopped",
   ai_task_interrupted: "ai.error.ai_task_interrupted",
+  ai_retry_approval_missing: "ai.error.ai_retry_approval_missing",
   ai_task_failed: "ai.error.ai_task_failed",
   ai_worker_failed: "ai.error.ai_worker_failed",
   model_auth_failed: "ai.error.model_auth_failed",

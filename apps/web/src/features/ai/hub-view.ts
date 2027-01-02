@@ -36,6 +36,7 @@ export type Model = {
   outputRate: number;
   imageRate: number;
   pdfEnabled: boolean;
+  reasoning?: boolean;
   memberSelectable: boolean;
   enabled: boolean;
   revision: number;

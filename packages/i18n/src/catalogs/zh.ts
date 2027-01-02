@@ -722,6 +722,7 @@ export const zh = {
   "ai.error.ai_task_stopped": "任务已停止，已保存内容保留，可核对后重试",
   "ai.error.ai_task_interrupted":
     "任务运行已中断，已保存内容保留，可核对后重试",
+  "ai.error.ai_retry_approval_missing": "本次重试未发起新的审批请求，请重试或重新说明操作要求。",
   "ai.error.ai_task_failed":
     "AI 任务未完成，已保存操作保留，请检查模型和文档状态",
   "ai.error.ai_worker_failed": "后台 AI 工作流执行异常",

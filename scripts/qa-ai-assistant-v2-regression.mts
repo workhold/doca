@@ -11,29 +11,79 @@ import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
 import { aiDefaults, saveAIConfig } from "../packages/core/src/modules/ai/config.js";
-import { responsesResponse } from "../tests/ai-mock.js";
+import { completionResponse, responsesResponse } from "../tests/ai-mock.js";
 
 const output = resolve(
   process.env.DOCA_QA_OUTPUT ?? "artifacts/verification/ai-assistant-v2/retest-automatic",
 );
 assert(output.startsWith(resolve("artifacts") + sep));
 const protocols = ["openai", "google", "anthropic"] as const;
+const compatibleOrigin = "https://127.0.0.1:39136";
 const answer = "本地模拟模型已收到消息。";
+const retryTitle = "AssistantRetryApprovalFixture";
 const messages = /\/api\/v1\/ai\/sessions\/[^/]+\/messages$/;
 const providerCalls: { protocol: string; effort?: string; thinking?: string; budget?: number }[] = [];
 
 // Stub the provider transport after the real runner and SDK serialize their options.
 const modelFetch: typeof fetch = async (url, init) => {
-  const host = new URL(String(url)).hostname;
-  const protocol = protocols.find((name) => host === name + ".invalid");
+  const endpoint = new URL(String(url));
+  const protocol = endpoint.origin === compatibleOrigin
+    ? "compatible"
+    : protocols.find((name) => endpoint.hostname === name + ".invalid");
   assert(protocol, "Unexpected provider endpoint");
   const body = JSON.parse(String(init?.body));
   providerCalls.push({
     protocol,
-    effort: body.reasoning?.effort ?? body.generationConfig?.thinkingConfig?.thinkingLevel,
+    effort: protocol === "compatible"
+      ? body.reasoning_effort
+      : body.reasoning?.effort ?? body.generationConfig?.thinkingConfig?.thinkingLevel,
     thinking: body.thinking?.type,
     budget: body.thinking?.budget_tokens,
   });
+  if (protocol === "compatible") {
+    assert.equal(endpoint.pathname, "/v1/chat/completions");
+    assert.equal(body.model, "compatible-chat");
+    assert(!Object.hasOwn(body, "reasoning"));
+    const probe = body.tools?.some((tool: { function: { name: string } }) => tool.function.name === "doca_health");
+    const message = probe ? {
+      role: "assistant",
+      content: null,
+      tool_calls: [{ id: "qa-probe", type: "function", function: { name: "doca_health", arguments: "{}" } }],
+    } : { role: "assistant", content: answer };
+    return completionResponse({
+      id: "chatcmpl-qa",
+      object: "chat.completion",
+      created: 1,
+      model: body.model,
+      choices: [{ index: 0, finish_reason: probe ? "tool_calls" : "stop", message }],
+      usage: { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 },
+    }, body.stream);
+  }
+  if (protocol === "openai" && Array.isArray(body.input) && JSON.stringify(body.input).includes(retryTitle)) {
+    // Reproduce an upstream mistaking a previous tool receipt for a live approval.
+    const waiting = body.input.some(
+      (item: { type: string; output?: unknown }) =>
+        item.type === "function_call_output" && JSON.stringify(item.output)?.includes("requiresApproval"),
+    );
+    const create = {
+      id: "call_" + randomBytes(8).toString("hex"),
+      type: "function",
+      function: {
+        name: "document_create",
+        arguments: JSON.stringify({
+          title: retryTitle,
+          kind: "document",
+          format: "markdown",
+          markdown: "# " + retryTitle,
+        }),
+      },
+    };
+    return responsesResponse(
+      waiting ? { content: "已提交创建审批，正在等待你确认。" } : { tool_calls: [create] },
+      body.model,
+      body.stream,
+    );
+  }
   if (protocol === "openai") return responsesResponse({ content: answer }, body.model, body.stream);
   const events =
     protocol === "google"
@@ -89,6 +139,39 @@ async function send(page: Page, text = "请只回复收到。") {
   return response;
 }
 
+async function captureCompatiblePicker(page: Page) {
+  const picker = page.locator(".ai-model-pop");
+  const choices = picker.getByRole("menuitemradio");
+  await picker.getByRole("menuitemradio", { checked: true }).click({ trial: true });
+  assert.deepEqual(await choices.allInnerTexts(), ["自动", "低", "中", "高"]);
+  const geometry = await picker.evaluate((card) => {
+    const surface = getComputedStyle(card.closest(".ant-popover-container")!);
+    const bounds = card.getBoundingClientRect();
+    const flyout = card.querySelector('[role="menu"]')!.getBoundingClientRect();
+    return {
+      padding: surface.padding,
+      shadow: surface.boxShadow,
+      background: surface.backgroundColor,
+      filter: getComputedStyle(card.closest(".ant-popover")!).filter,
+      cardShadow: getComputedStyle(card).boxShadow,
+      leftFlyout: flyout.right <= bounds.left && flyout.left >= 0 && bounds.right <= innerWidth,
+      visible: [bounds, flyout].every(({ top, bottom }) => top >= 0 && bottom <= innerHeight),
+      obscured: Array.from(card.querySelectorAll("button")).filter((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return !el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      }).map((el) => el.innerText),
+    };
+  });
+  await page.screenshot({ path: join(output, "compatible-reasoning.png"), animations: "disabled" });
+  assert.equal(geometry.padding, "0px");
+  assert.equal(geometry.shadow, "none");
+  assert.equal(geometry.filter, "none");
+  assert.equal(geometry.background, "rgba(0, 0, 0, 0)");
+  assert.notEqual(geometry.cardShadow, "none");
+  assert(geometry.leftFlyout && geometry.visible, JSON.stringify(geometry));
+  assert.deepEqual(geometry.obscured, []);
+}
+
 await test("AI assistant V2 in the built Web shell", async (t) => {
   const staticDirectory = resolve("apps/web/dist");
   const entry = join(staticDirectory, "index.html");
@@ -97,6 +180,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
   await mkdir(output, { recursive: true });
   const runtime = await mkdtemp(join(output, "runtime-"));
   process.env.DOCA_CREDENTIAL_MASTER_KEY = randomBytes(32).toString("hex");
+  process.env.DOCA_AI_HUB_ALLOWED_ORIGINS = compatibleOrigin;
   process.env.DOCA_FILE_STORE_ID = "local";
   process.env.DOCA_FILE_STORES_JSON = JSON.stringify({
     version: 1,
@@ -152,11 +236,12 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
   assert.equal(auth.status(), 200);
   const storageState = await session.storageState();
   await session.close();
-  const run = (name: string, check: (page: Page) => Promise<void>, width = 1280) =>
+  const run = (name: string, check: (page: Page) => Promise<void>, width = 1280, hasTouch = false) =>
     t.test(name, async () => {
       const context = await browser.newContext({
         storageState,
         viewport: { width, height: 800 },
+        hasTouch,
         locale: "zh-CN",
         serviceWorkers: "block",
       });
@@ -185,6 +270,8 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       {
         ...aiDefaults,
         memoryEnabled: false,
+        // One synthetic upstream has search configured. webFetch remains offline in all cases.
+        webSearch: protocol === "google" ? { provider: "tavily", apiKey: randomBytes(16).toString("hex") } : undefined,
         defaultModel: protocol,
         vendors: [
           {
@@ -214,6 +301,85 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       revision,
     );
     revision = config.revision;
+    if (protocol === "openai") await run("retry-approval", async (page) => {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      const first = await send(page, "请创建一篇 Markdown 文档，标题为 " + retryTitle + "，先申请审批。");
+      assert.equal(first.status(), 200);
+      const original = (await first.json()).id;
+      const card = page.locator(".ai-approval-card");
+      const rejected = page.locator(".ai-approval-state.rejected");
+      const waiting = page.getByText("已提交操作审批，等待确认", { exact: true });
+      const reject = async (id: string) => {
+        await card.getByRole("button", { name: "批准并继续" }).waitFor();
+        assert.equal(await card.count(), 1);
+        assert.equal(await waiting.count(), 1);
+        const [decision] = await Promise.all([
+          page.waitForResponse((r) => r.url().endsWith("/ai/jobs/" + id + "/approval")),
+          card.getByRole("button", { name: /^拒\s*绝$/ }).click(),
+        ]);
+        assert.equal(decision.status(), 200);
+        assert.equal(decision.request().postDataJSON().approved, false);
+        await card.waitFor({ state: "hidden" });
+      };
+      await reject(original);
+      await rejected.waitFor();
+      assert.equal(await waiting.count(), 0);
+      const [retry] = await Promise.all([
+        page.waitForResponse((r) => r.url() === first.url() && r.request().method() === "POST"),
+        button(page, "重试任务").click(),
+      ]);
+      assert.equal(retry.status(), 200);
+      assert.equal(retry.request().postDataJSON().retryOf, original);
+      const next = (await retry.json()).id;
+      assert.notEqual(next, original);
+      await card.waitFor();
+      await rejected.waitFor();
+      const pending = await db.selectFrom("ai_jobs").select(["status", "result"])
+        .where("id", "=", next).executeTakeFirstOrThrow();
+      assert.equal(pending.status, "awaiting_approval");
+      assert.equal(JSON.parse(pending.result).progress.approvals[0].state, "pending");
+      await page.screenshot({ path: join(output, "retry-approval-pending.png"), animations: "disabled" });
+      await reject(next);
+      await rejected.nth(1).waitFor();
+      assert.equal(await waiting.count(), 0);
+      const jobs = await db.selectFrom("ai_jobs").select(["status", "result"])
+        .where("id", "in", [original, next]).execute();
+      assert.equal(jobs.length, 2);
+      for (const job of jobs) {
+        assert.equal(job.status, "cancelled");
+        assert.equal(JSON.parse(job.result).progress.approvals[0].state, "rejected");
+      }
+      assert.equal(await db.selectFrom("ai_operations").select("id")
+        .where("job_id", "in", [original, next]).executeTakeFirst(), undefined);
+      assert.equal(await db.selectFrom("resources").select("id")
+        .where("title", "=", retryTitle).executeTakeFirst(), undefined);
+    });
+    await checkReasoning(protocol, protocol);
+    if (protocol === "google") {
+      await run("tools-more-1280", async (page) => {
+        await checkToolsMenu(page, "1280", true);
+        const first = await send(page);
+        assert.equal(first.status(), 200);
+        const body = first.request().postDataJSON();
+        assert.equal(body.webSearch, false);
+        assert.deepEqual(body.skillIds, ["spreadsheet"]);
+        await page.getByText(answer, { exact: true }).first().waitFor();
+        await page.locator(".ai-v2-skill-tag").waitFor({ state: "hidden" });
+        await button(page, "更多工具").click();
+        const search = page.getByRole("switch", { name: "联网搜索", exact: true });
+        assert.equal(await search.isChecked(), false);
+        await search.click();
+        assert(await search.isChecked());
+        await page.keyboard.press("Escape");
+        const second = await send(page, "请再次回复收到。");
+        assert.equal(second.status(), 200);
+        assert.equal(second.request().postDataJSON().webSearch, true);
+        await page.getByText(answer, { exact: true }).nth(1).waitFor();
+      });
+    }
+  }
+
+  async function checkReasoning(protocol: typeof protocols[number] | "compatible", modelId: string) {
     for (const mode of ["initial", "medium", "back-to-auto"]) {
       const name = protocol + "-" + mode;
       await run(name, async (page) => {
@@ -232,6 +398,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
           }
         }
         const selected = await checked.innerText();
+        if (protocol === "compatible" && mode === "medium") await captureCompatiblePicker(page);
         await button(page, "选择 AI 模型").click();
         const start = providerCalls.length;
         const response = await send(page);
@@ -248,10 +415,11 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
           calls,
         };
         await writeFile(join(output, name + ".json"), JSON.stringify(evidence, null, 2));
-        assert.equal(body.modelId, protocol);
+        assert.equal(body.modelId, modelId);
         assert.equal(response.status(), 200, JSON.stringify(evidence));
         assert.equal(calls[0]?.protocol, protocol);
         if (mode === "medium") {
+          assert.equal(selected, "中");
           assert.deepEqual(body.reasoning, { kind: protocol, level: "medium" });
           if (protocol === "anthropic") assert.equal(calls[0].budget, 4096);
           else assert.equal(calls[0].effort, "medium");
@@ -355,8 +523,44 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     assert(await trigger.evaluate((el) => el === document.activeElement));
   });
 
+  await run("read-copy", async (page) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+    assert.equal((await send(page, "这是提问，不应被复制。")).status(), 200);
+    const reply = page.locator(".ai-response-bubble").last();
+    const text = reply.getByText(answer, { exact: true });
+    const copy = reply.locator(".ant-bubble-footer button");
+    await text.waitFor();
+    await copy.waitFor();
+    const line = await text.boundingBox();
+    const control = await copy.boundingBox();
+    assert(line && control);
+    assert(
+      control.y >= line.y + line.height - 1 && Math.abs(control.x - line.x) < 12,
+      JSON.stringify({ line, control }),
+    );
+    await page.screenshot({ path: join(output, "copy-before-hover.png") });
+    await copy.hover();
+    await copy.click();
+    await copy.getByText("已复制", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), answer);
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: join(output, "copy-success.png") });
+    await copy.getByText("复制", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("tooltip").count(), 0);
+    assert(await copy.evaluate((el) => document.activeElement === el));
+    await page.context().clearPermissions();
+    await page.context().grantPermissions([], { origin });
+    assert.equal(
+      await page.evaluate(async () => (await navigator.permissions.query({ name: "clipboard-write" as PermissionName })).state),
+      "denied",
+    );
+    await copy.press("Enter");
+    await page.getByRole("alert").getByText("复制失败", { exact: true }).waitFor();
+    assert.equal(await copy.innerText(), "复制");
+  });
+
   const title = "AssistantReferenceFixture";
-  await createContent(db).create(
+  const doc = await createContent(db).create(
     { ...owner, admin: 1 },
     {
       title,
@@ -365,16 +569,200 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       markdown: "# " + title,
     },
   );
-  for (const entry of ["plus", "inline", "overflow"]) {
+  for (const [input, width] of [["wheel", 768], ["touch", 390], ["sidebar", 1280]] as const) {
+    await run("read-" + input, async (page) => {
+      const result = await send(page, "请展示完整的执行过程。");
+      assert.equal(result.status(), 200);
+      await page.getByText(answer, { exact: true }).first().waitFor();
+      const jobId = result.request().postDataJSON().id;
+      const job = await db.selectFrom("ai_jobs").selectAll()
+        .where("id", "=", jobId).executeTakeFirstOrThrow();
+      assert.equal(job.status, "completed");
+      // Only lengthen the fixture's recorded steps. Reopen it via the normal conversation API.
+      const saved = JSON.parse(job.result);
+      saved.progress.events = Array.from({ length: 24 }, (_, i) => ({
+        kind: "reasoning",
+        id: String(i),
+        status: "success",
+        at: job.created_at,
+        text: "测试步骤 " + (i + 1),
+      }));
+      await db.updateTable("ai_jobs").set({ result: JSON.stringify(saved) }).where("id", "=", jobId).execute();
+      const route = input === "sidebar" ? "/r/" + doc.id : "/ai";
+      await page.goto(origin + "/#" + route + "?session=" + job.session_id);
+      await page.reload();
+      if (input === "sidebar") await page.locator(".ai-document-open .ai-document-panel").waitFor();
+      const heading = page.locator(".ai-completed-process .ant-collapse-header");
+      await heading.click();
+      const steps = page.locator(".ai-process-events .ant-think-status-wrapper");
+      await steps.last().waitFor();
+      await steps.first().click();
+      await page.getByText("测试步骤 1", { exact: true }).waitFor();
+      await page.waitForTimeout(600); // Both the outer collapse and nested step animate their height.
+      const box = page.locator(".ai-bubble-scroll");
+      const height = await box.evaluate((el) => el.scrollHeight - el.clientHeight);
+      assert(height > 100, "Expanded steps must overflow the message scroller");
+      const bounds = await box.boundingBox();
+      const footer = await page.locator(".ai-composer").boundingBox();
+      assert(bounds && footer && bounds.y + bounds.height <= footer.y);
+      const x = bounds.x + bounds.width / 3;
+      const cdp = input === "touch" ? await page.context().newCDPSession(page) : null;
+      const scroll = async (direction: 1 | -1) => {
+        if (!cdp) {
+          await page.mouse.move(x, bounds.y + bounds.height / 2);
+          await page.mouse.wheel(0, height * direction);
+          return;
+        }
+        // Send a real vertical swipe to Chromium rather than assigning scrollTop.
+        for (let i = 0; i <= 10; i++) {
+          const y = bounds.y + bounds.height * (0.5 + direction * (0.35 - i * 0.07));
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: i ? "touchMove" : "touchStart",
+            touchPoints: [{ x, y }],
+          });
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await page.screenshot({ path: join(output, input + "-expanded.png") });
+      const scrollUntilVisible = async (direction: 1 | -1, target: typeof heading) => {
+        await scroll(direction);
+        if (cdp) await scroll(direction);
+        await page.waitForFunction((el) => {
+          const list = el!.closest(".ai-bubble-scroll")!.getBoundingClientRect();
+          const row = el!.getBoundingClientRect();
+          return row.bottom <= list.bottom + 1 && row.top >= list.top - 1;
+        }, await target.elementHandle());
+      };
+      await scrollUntilVisible(1, page.locator(".ai-response-bubble").last());
+      await page.screenshot({ path: join(output, input + "-answer.png") });
+      await scrollUntilVisible(-1, heading);
+      assert.deepEqual(await page.locator(".ai-composer").boundingBox(), footer);
+      await heading.click();
+      await steps.first().waitFor({ state: "hidden" });
+      await cdp?.detach();
+    }, width, input === "touch");
+  }
+
+  async function checkToolsMenu(page: Page, name: string, searchAvailable: boolean) {
+    const more = button(page, "更多工具");
+    const plus = button(page, "上传文件或图片");
+    const tools = page.locator(".ai-v2-tools-menu:visible");
+    const reference = page.getByRole("menuitem", { name: "引用知识库或文档", exact: true });
+    const tags = page.locator(".ai-v2-skill-tag");
+    if (name !== "sidebar") {
+      const pills = page.locator(".ai-v2-skill-pills button");
+      await pills.nth(3).waitFor();
+      assert.equal(await pills.count(), 4);
+    }
+    await more.click();
+    const search = tools.getByRole("switch", { name: "联网搜索", exact: true });
+    await search.waitFor();
+    assert.equal(await search.isEnabled(), searchAvailable);
+    assert.equal(await search.isChecked(), searchAvailable);
+    if (!searchAvailable) assert(await tools.getByText("管理员尚未配置联网搜索").isVisible());
+    if (searchAvailable) {
+      await search.click();
+      assert.equal(await search.isChecked(), false);
+    }
+    const writing = tools.getByRole("checkbox", { name: "文档创作", exact: true });
+    const spreadsheet = tools.getByRole("checkbox", { name: "表格与公式", exact: true });
+    await writing.check();
+    await spreadsheet.check();
+    await tags.nth(1).waitFor();
+    assert.equal(await tags.count(), 2);
+    assert(await tags.getByText("文档创作", { exact: true }).isVisible());
+    assert(await tags.getByText("表格与公式", { exact: true }).isVisible());
+    assert.equal(await tools.getByText(/^(插件|知识库|上传文件或图片|引用知识库或文档)$/).count(), 0);
+    const box = await tools.boundingBox();
+    const viewport = page.viewportSize()!;
+    assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
+      JSON.stringify({ box, viewport }));
+    const toggle = await search.boundingBox();
+    assert(toggle && toggle.y >= box.y && toggle.y + toggle.height <= box.y + box.height);
+    await page.screenshot({ path: join(output, "tools-menu-" + name + ".png"), animations: "disabled" });
+    await writing.uncheck();
+    assert(await spreadsheet.isChecked());
+    await tags.getByText("文档创作", { exact: true }).waitFor({ state: "hidden" });
+    assert.equal(await tags.count(), 1);
+    assert(await tags.getByText("表格与公式", { exact: true }).isVisible());
+    await page.keyboard.press("Escape");
+    await tools.waitFor({ state: "hidden" });
+    await more.and(page.locator(":focus")).waitFor();
+    // Switching directly between the two triggers must leave one usable surface.
+    await plus.click();
+    await reference.waitFor();
+    await more.click();
+    await reference.waitFor({ state: "hidden" });
+    assert(await spreadsheet.isChecked());
+    assert.equal(await search.isChecked(), false);
+    await plus.click();
+    await tools.waitFor({ state: "hidden" });
+    await reference.waitFor();
+    await page.keyboard.press("Escape");
+    await reference.waitFor({ state: "hidden" });
+    await plus.and(page.locator(":focus")).waitFor();
+  }
+
+  await run("tools-more-390", async (page) => {
+    await checkToolsMenu(page, "390", false);
+    // A skill-only draft must be actionable without inserting placeholder text.
+    const [result] = await Promise.all([
+      page.waitForResponse((r) => messages.test(r.url()) && r.request().method() === "POST"),
+      composer(page).press("Enter"),
+    ]);
+    assert.equal(result.status(), 200);
+    assert.equal(result.request().postDataJSON().webSearch, false);
+    assert.equal(result.request().postDataJSON().text, "请按已选技能处理当前请求。");
+    assert.deepEqual(result.request().postDataJSON().skillIds, ["spreadsheet"]);
+    await page.getByText(answer, { exact: true }).first().waitFor();
+  }, 390);
+
+  await run("tools-shortcuts-and-upload", async (page) => {
+    const pills = page.locator(".ai-v2-skill-pills");
+    const writing = pills.getByRole("button", { name: "文档创作", exact: true });
+    const tags = page.locator(".ai-v2-skill-tag");
+    await writing.click();
+    await tags.waitFor();
+    await button(page, "更多工具").click();
+    const choice = page.getByRole("checkbox", { name: "文档创作", exact: true });
+    await choice.waitFor();
+    assert(await choice.isChecked());
+    await page.keyboard.press("Escape");
+    await tags.getByRole("button").click();
+    await tags.waitFor({ state: "hidden" });
+    await writing.click();
+    await tags.waitFor();
+    await composer(page).press("Backspace");
+    await tags.waitFor({ state: "hidden" });
+    await button(page, "上传文件或图片").click();
+    await page.getByRole("menuitem", { name: "上传文件或图片" }).click();
+    await page.locator(".file-source-dialog").waitFor();
+    await page.locator(".ai-v2-tool-menu").waitFor({ state: "hidden" });
+  });
+
+  await run("tools-more-sidebar", async (page) => {
+    await page.goto(origin + "/#/r/" + doc.id);
+    await page.reload();
+    await page.locator(".ai-document-trigger").click();
+    const panel = page.locator(".ai-document-open .ai-document-panel");
+    const resizer = panel.locator(".ai-panel-resizer");
+    for (let i = 0; i < 3; i++) await resizer.press("Shift+ArrowRight");
+    await panel.locator(".ai-v2-composer-left").hover({ trial: true });
+    assert.equal((await panel.boundingBox())?.width, 360);
+    assert.equal(await panel.locator(".ai-v2-composer-left button").count(), 2);
+    assert.equal(await panel.locator(".ai-v2-skill-pills").count(), 0);
+    await checkToolsMenu(page, "sidebar", false);
+  });
+
+  for (const width of [1280, 390]) {
     await run(
-      "reference-" + entry,
+      "reference-plus-" + width,
       async (page) => {
         const item = page.getByRole("menuitem", {
-          name: entry === "plus" ? "引用知识库或文档" : "知识库",
+          name: "引用知识库或文档",
           exact: true,
         });
-        const trigger =
-          entry === "inline" ? item : button(page, entry === "plus" ? "上传文件或图片" : "更多工具");
+        const trigger = button(page, "上传文件或图片");
         const viewport = page.viewportSize();
         assert(viewport);
         const panels = page.locator(".search-panel-compact");
@@ -382,7 +770,10 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         const menu = page.locator(".ai-v2-tool-menu:visible").first();
         const refs = page.locator(".ai-inline-reference-document");
         const open = async () => {
-          if (entry !== "inline") await trigger.click();
+          await trigger.click();
+          // Wait for the Ant Design entrance motion before sampling the menu.
+          await item.hover({ trial: true });
+          assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), ["上传文件或图片", "引用知识库或文档"]);
           await item.click();
           // Reopening during the previous exit animation can briefly mount the
           // new content under a hidden portal. Check counts once it can be used.
@@ -403,7 +794,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
                 box.y >= 0 &&
                 box.x + box.width <= viewport.width &&
                 box.y + box.height <= viewport.height,
-              JSON.stringify({ entry, box, viewport }),
+              JSON.stringify({ width, box, viewport }),
             );
           }
         };
@@ -421,7 +812,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         await input.fill(title);
         const hit = panels.locator(".search-result", { hasText: title });
         await hit.waitFor();
-        await page.screenshot({ path: join(output, "reference-" + entry + "-search.png") });
+        await page.screenshot({ path: join(output, "reference-plus-" + width + "-search.png") });
         await hit.click();
         await panels.first().waitFor({ state: "detached" });
         await menu.waitFor({ state: "hidden" });
@@ -429,7 +820,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         assert.equal(await refs.count(), 1);
         assert((await refs.innerText()).includes(title));
       },
-      entry === "overflow" ? 390 : 1280,
+      width,
     );
   }
 
@@ -441,21 +832,19 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         const size = await chat.boundingBox();
         assert(size);
         if (width < 500) assert.equal(size.width, width, "Check the actual chat container breakpoint");
-        const narrow = size.width < 455;
-        const inline = [
-          chat.getByRole("menuitem", { name: "知识库" }),
-          button(page, "技能"),
-          button(page, "插件"),
-        ];
-        for (const control of inline) assert.equal(await control.isVisible(), !narrow);
+        const left = chat.locator(".ai-v2-composer-left");
+        const plus = button(page, "上传文件或图片");
         const more = button(page, "更多工具");
-        assert.equal(await more.isVisible(), narrow);
+        assert.equal(await left.locator("button").count(), 2);
+        assert(await plus.isVisible() && await more.isVisible());
+        assert.equal(await left.getByRole("menuitem").count(), 0);
         const chevron = button(page, "选择 AI 模型").locator("svg");
         assert((await chevron.evaluate((node) => node.getBoundingClientRect().width)) >= 14);
         // isVisible() alone accepts clipped buttons and overlapping hit targets.
         await composer(page).fill("布局检查");
         const controls = [
-          ...(narrow ? [more] : inline),
+          plus,
+          more,
           button(page, "当前会话写入审批"),
           button(page, "选择 AI 模型"),
           button(page, "发送"),
@@ -476,22 +865,135 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
           assert(box.clickable, box.name + " clipped or obscured");
           if (index) assert(bounds[index - 1]!.right <= box.left, box.name + " overlaps adjacent button");
         }
-        if (!narrow) {
-          for (const control of inline) {
-            const clipped = await control.evaluate((el) =>
-              Array.from(el.children).some(
-                (child) => child.textContent?.trim() && child.scrollWidth > child.clientWidth + 1,
-              ),
-            );
-            assert(!clipped, (await control.innerText()) + " label is clipped");
-          }
-        } else {
-          await more.click();
-          for (const name of ["知识库", "技能", "插件"])
-            await page.getByRole("menuitem", { name, exact: true }).waitFor();
-        }
       },
       width,
     );
   }
+
+  // Bind last so the other scenarios still exercise the original unbound model.
+  // Only the upstream response is simulated; the admin endpoints and probe are real.
+  const admin = await browser.newContext({
+    storageState,
+    viewport: { width: 1280, height: 1000 },
+    locale: "zh-CN",
+    serviceWorkers: "block",
+  });
+  try {
+    const hub = async (path: string, data: object, method = "POST") => {
+      const response = await admin.request.fetch(origin + "/api/v1/admin/ai/hub/unified" + path, {
+        method, headers: { origin }, data,
+      });
+      const result = await response.json();
+      assert.equal(response.status(), 200, path + " " + result.message);
+      return result;
+    };
+    const connection = await hub("/connections", {
+      source: "direct",
+      providerFamily: "compatible",
+      protocol: "openai_compatible",
+      origin: compatibleOrigin,
+      basePath: "/v1",
+      name: "Offline compatible",
+      credential: randomBytes(16).toString("hex"),
+    });
+    const model = await hub("/connections/" + connection.id + "/models", {
+      upstreamModel: "compatible-chat",
+      alias: "兼容推理模型",
+      capabilities: ["chat"],
+      contextLimit: 256000,
+      maxOutput: 20000,
+    });
+    assert.equal(model.reasoning, false);
+    const edit = await admin.newPage();
+    edit.setDefaultTimeout(8000);
+    await edit.route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    await edit.goto(origin + "/#/admin?tab=ai");
+    await button(edit, "编辑模型").click();
+    const optIn = edit.getByRole("checkbox", { name: "支持思考/推理档位" });
+    assert.equal(await optIn.isChecked(), false);
+    await optIn.check();
+    await edit.screenshot({ path: join(output, "compatible-setting.png"), animations: "disabled" });
+    const [saved] = await Promise.all([
+      edit.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith("/models/" + model.id)),
+      edit.locator(".ai-hub-model-dialog button[type=submit]").click(),
+    ]);
+    assert.equal(saved.status(), 200);
+    const updated = await saved.json();
+    assert.equal(updated.reasoning, true);
+    await edit.close();
+    const verified = await hub("/models/" + model.id + "/probe", { slot: "chat", revision: updated.revision });
+    await hub("/slots/chat", { modelId: model.id, revision: 0, confirmExternal: true }, "PUT");
+    const options = await admin.request.get(origin + "/api/v1/ai/options");
+    assert.equal(options.status(), 200);
+    const { defaultModel, models } = await options.json();
+    assert.equal(defaultModel, "hub:" + model.id + ":c:1");
+    assert.deepEqual(models.find((m: { id: string }) => m.id === defaultModel)?.reasoning, {
+      kind: "compatible", levels: ["low", "medium", "high"],
+    });
+    await checkReasoning("compatible", defaultModel);
+    await run("compatible-disabled-draft", async (page) => {
+      const sent: unknown[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "POST" && messages.test(request.url())) sent.push(request.postDataJSON());
+      });
+      await button(page, "选择 AI 模型").click();
+      await page.getByText("推理强度", { exact: true }).click();
+      await page.getByRole("menuitemradio", { name: "低", exact: true }).click();
+      await button(page, "选择 AI 模型").click();
+      const before = providerCalls.length;
+      await hub("/models/" + model.id, { revision: verified.revision, reasoning: false }, "PATCH");
+      const text = "模型配置变更后请保留此草稿";
+      const rejected = await send(page, text);
+      assert.equal(rejected.status(), 400);
+      assert.equal((await rejected.json()).message, "unsupported_reasoning_level");
+      await page.getByText(text, { exact: true }).waitFor();
+      await page.getByText("发送失败", { exact: true }).waitFor();
+      await page.getByText("当前模型不支持所选推理强度", { exact: false }).first().waitFor();
+      assert.equal(await page.getByText("unsupported_reasoning_level").count(), 0);
+      await page.waitForTimeout(2500);
+      assert.equal(sent.length, 1);
+      assert.equal(providerCalls.length, before);
+    });
+  } finally {
+    await admin.close();
+  }
+
+  // Isolate the long-list fixture from the preceding default-skill scenarios.
+  await db.insertInto("user_preferences").values({
+    user_id: owner.id, avatar: "A", theme: "dark", density: "comfortable",
+    default_sort: "updated_at", sort_order: "desc", version: 1,
+  }).onConflict((oc) => oc.column("user_id").doUpdateSet({ theme: "dark" })).execute();
+  const longName = "QA".repeat(39);
+  await db.insertInto("ai_skills").values(Array.from({ length: 24 }, (_, index) => ({
+    id: "composer-qa-" + index, user_id: owner.id, enabled: index === 0 ? 0 : 1,
+    name: index === 1 ? longName : "QA " + index, description: "QA", content: "QA",
+    formats: "[]", revision: 1, updated_at: new Date().toISOString(),
+  }))).execute();
+  await run("tools-many-dark", async (page) => {
+    await button(page, "更多工具").click();
+    const menu = page.locator(".ai-v2-tools-menu");
+    const list = menu.locator(".ai-v2-tool-options");
+    const long = list.getByRole("checkbox", { name: longName, exact: true });
+    await long.waitFor();
+    assert.equal(await list.getByRole("checkbox", { name: "QA 0", exact: true }).count(), 0);
+    assert(await list.evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth));
+    await long.check();
+    for (let i = 1; i < 20; i++) await list.locator("input:not(:checked):enabled").first().check();
+    assert.equal(await list.locator("input:checked").count(), 20);
+    assert.equal(await list.locator("input:not(:checked):enabled").count(), 0);
+    assert(await list.evaluate((el) => el.scrollTop > 0));
+    assert(await menu.getByRole("switch").evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }));
+    await page.screenshot({ path: join(output, "tools-menu-many-dark.png"), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    const tags = page.locator(".ai-v2-skill-tags");
+    assert(await tags.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight));
+    await tags.getByRole("listitem").filter({ hasText: longName }).getByRole("button").click();
+    assert.equal(await tags.getByRole("listitem").count(), 19);
+  }, 390);
 });

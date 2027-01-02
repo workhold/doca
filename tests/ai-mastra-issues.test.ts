@@ -88,6 +88,30 @@ it("leaves input limits unset for legacy model listings without a context field"
   ]);
 });
 
+it.each(["compatible", "deepseek", "openai", "azure"])(
+  "%s Chat requires an explicit opt-in before forwarding compatible effort",
+  (provider) => {
+    const model = { provider, apiMode: "chat", reasoning: true };
+    expect(reasoningOptionsForRequest(model, undefined)).toBeUndefined();
+    for (const level of ["low", "medium", "high"]) {
+      const request = { kind: "compatible", level };
+      expect(reasoningOptionsForRequest(model, request)).toEqual({
+        doca: { reasoningEffort: level },
+      });
+      expect(
+        reasoningOptionsForRequest({ ...model, reasoning: false }, request),
+      ).toBeUndefined();
+      expect(
+        reasoningOptionsForRequest({ ...model, apiMode: "responses" }, request),
+      ).toBeUndefined();
+    }
+    for (const level of ["off", "auto", "xhigh", 2])
+      expect(
+        reasoningOptionsForRequest(model, { kind: "compatible", level }),
+      ).toBeUndefined();
+  },
+);
+
 it("maps only protocol-supported reasoning levels to provider options", () => {
   expect(
     reasoningOptionsForRequest(
