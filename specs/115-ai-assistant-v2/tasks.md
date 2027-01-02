@@ -19,3 +19,4 @@
 - [x] T015 [AC-011] Verify keyboard focus restoration and the mutually exclusive tool layouts in Chromium against the production bundle.
 - [x] T016 [AC-012] Reproduce overlapping reference searches, isolate the active trigger and verify one panel and one insertion per selection.
 - [x] T017 [AC-013] Reproduce clipped execution details and the detached copy action. Test wheel, touch, answer reachability and clipboard contents.
+- [x] T018 [AC-014] Isolate expired approvals from retry prompts and verify that only live tool requests can restore a waiting state.

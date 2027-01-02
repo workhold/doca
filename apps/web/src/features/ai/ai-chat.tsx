@@ -3670,9 +3670,16 @@ export function AIChat({
           }
           const j = item.job;
           const active = ["running", "queued"].includes(j.status);
+          const hasPendingApproval = pendingApprovals.some(({ job }) => job.id === j.id);
           const eventItems = (
             assistantPreferences.showSteps ? (j.progress?.events ?? []) : []
           )
+            .filter(
+              (event) =>
+                event.kind !== "tool" ||
+                event.code !== "approval_requested" ||
+                hasPendingApproval,
+            )
             .filter(
               (event) =>
                 (event.kind === "text" || event.kind === "reasoning"

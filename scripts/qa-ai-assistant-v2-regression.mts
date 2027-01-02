@@ -19,6 +19,7 @@ const output = resolve(
 assert(output.startsWith(resolve("artifacts") + sep));
 const protocols = ["openai", "google", "anthropic"] as const;
 const answer = "本地模拟模型已收到消息。";
+const retryTitle = "AssistantRetryApprovalFixture";
 const messages = /\/api\/v1\/ai\/sessions\/[^/]+\/messages$/;
 const providerCalls: { protocol: string; effort?: string; thinking?: string; budget?: number }[] = [];
 
@@ -34,6 +35,31 @@ const modelFetch: typeof fetch = async (url, init) => {
     thinking: body.thinking?.type,
     budget: body.thinking?.budget_tokens,
   });
+  if (protocol === "openai" && Array.isArray(body.input) && JSON.stringify(body.input).includes(retryTitle)) {
+    // Reproduce an upstream mistaking a previous tool receipt for a live approval.
+    const waiting = body.input.some(
+      (item: { type: string; output?: unknown }) =>
+        item.type === "function_call_output" && JSON.stringify(item.output)?.includes("requiresApproval"),
+    );
+    const create = {
+      id: "call_" + randomBytes(8).toString("hex"),
+      type: "function",
+      function: {
+        name: "document_create",
+        arguments: JSON.stringify({
+          title: retryTitle,
+          kind: "document",
+          format: "markdown",
+          markdown: "# " + retryTitle,
+        }),
+      },
+    };
+    return responsesResponse(
+      waiting ? { content: "已提交创建审批，正在等待你确认。" } : { tool_calls: [create] },
+      body.model,
+      body.stream,
+    );
+  }
   if (protocol === "openai") return responsesResponse({ content: answer }, body.model, body.stream);
   const events =
     protocol === "google"
@@ -215,6 +241,59 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       revision,
     );
     revision = config.revision;
+    if (protocol === "openai") await run("retry-approval", async (page) => {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      const first = await send(page, "请创建一篇 Markdown 文档，标题为 " + retryTitle + "，先申请审批。");
+      assert.equal(first.status(), 200);
+      const original = (await first.json()).id;
+      const card = page.locator(".ai-approval-card");
+      const rejected = page.locator(".ai-approval-state.rejected");
+      const waiting = page.getByText("已提交操作审批，等待确认", { exact: true });
+      const reject = async (id: string) => {
+        await card.getByRole("button", { name: "批准并继续" }).waitFor();
+        assert.equal(await card.count(), 1);
+        assert.equal(await waiting.count(), 1);
+        const [decision] = await Promise.all([
+          page.waitForResponse((r) => r.url().endsWith("/ai/jobs/" + id + "/approval")),
+          card.getByRole("button", { name: /^拒\s*绝$/ }).click(),
+        ]);
+        assert.equal(decision.status(), 200);
+        assert.equal(decision.request().postDataJSON().approved, false);
+        await card.waitFor({ state: "hidden" });
+      };
+      await reject(original);
+      await rejected.waitFor();
+      assert.equal(await waiting.count(), 0);
+      const [retry] = await Promise.all([
+        page.waitForResponse((r) => r.url() === first.url() && r.request().method() === "POST"),
+        button(page, "重试任务").click(),
+      ]);
+      assert.equal(retry.status(), 200);
+      assert.equal(retry.request().postDataJSON().retryOf, original);
+      const next = (await retry.json()).id;
+      assert.notEqual(next, original);
+      await card.waitFor();
+      await rejected.waitFor();
+      const pending = await db.selectFrom("ai_jobs").select(["status", "result"])
+        .where("id", "=", next).executeTakeFirstOrThrow();
+      assert.equal(pending.status, "awaiting_approval");
+      assert.equal(JSON.parse(pending.result).progress.approvals[0].state, "pending");
+      await page.screenshot({ path: join(output, "retry-approval-pending.png"), animations: "disabled" });
+      await reject(next);
+      await rejected.nth(1).waitFor();
+      assert.equal(await waiting.count(), 0);
+      const jobs = await db.selectFrom("ai_jobs").select(["status", "result"])
+        .where("id", "in", [original, next]).execute();
+      assert.equal(jobs.length, 2);
+      for (const job of jobs) {
+        assert.equal(job.status, "cancelled");
+        assert.equal(JSON.parse(job.result).progress.approvals[0].state, "rejected");
+      }
+      assert.equal(await db.selectFrom("ai_operations").select("id")
+        .where("job_id", "in", [original, next]).executeTakeFirst(), undefined);
+      assert.equal(await db.selectFrom("resources").select("id")
+        .where("title", "=", retryTitle).executeTakeFirst(), undefined);
+    });
     for (const mode of ["initial", "medium", "back-to-auto"]) {
       const name = protocol + "-" + mode;
       await run(name, async (page) => {

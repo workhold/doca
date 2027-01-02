@@ -861,6 +861,7 @@
   "ai.error.ai_worker_interrupted": "서비스가 중단되었습니다. 저장된 작업은 보존됩니다. 계속해서 대화를 이어가고, 추가 조치을 취하기 전에 결과를 확인하세요.",
   "ai.error.ai_task_stopped": "작업이 중단되었습니다. 저장된 내용은 보존됩니다. 다시 시도하기 전에 결과를 확인하세요.",
   "ai.error.ai_task_interrupted": "작업이 중단되었습니다. 저장된 내용은 보존됩니다. 다시 시도하기 전에 결과를 확인하세요.",
+  "ai.error.ai_retry_approval_missing": "다시 시도했지만 새 승인 요청이 생성되지 않았습니다. 다시 시도하거나 새 메시지에서 작업 내용을 설명하세요.",
   "ai.error.ai_task_failed": "AI 작업이 완료되지 않았습니다. 저장된 작업은 보존됩니다. 모델 및 문서 상태를 확인하세요.",
   "ai.error.ai_worker_failed": "백그라운드 AI 워크플로우에서 오류가 발생했습니다.",
   "ai.error.model_auth_failed": "모델 인증 실패(401). 제공자 키가 올바르고 유효한지 확인하세요.",

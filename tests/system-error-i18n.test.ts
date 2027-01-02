@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createTranslator } from "@doca/i18n";
+import { createTranslator, locales } from "@doca/i18n";
 import { AppError, fail, systemErrorReason, systemErrorText } from "@core/shared/errors.js";
 import { decodeSystemError, encodeSystemError } from "@doca/i18n";
 import { errorDetails } from "../packages/ai-host/src/errors.js";
@@ -75,6 +75,13 @@ it("translates only new coded errors and preserves structured HTTP parameters", 
   expect(systemErrorMessage(encoded, createTranslator("en"))).toContain("will not automatically switch");
   expect(systemErrorMessage(encodeSystemError({ code: "future_error" }), createTranslator("en")))
     .toBe("The operation failed. Try again or contact an administrator.");
+});
+
+it.each(locales)("explains a missing retry approval in %s without reporting a live wait", (locale) => {
+  const t = createTranslator(locale);
+  const error = encodeSystemError({ code: "ai_retry_approval_missing" });
+  expect(systemErrorMessage(error, t)).toBe(t("ai.error.ai_retry_approval_missing"));
+  expect(systemErrorMessage(error, t)).not.toBe(t("ai.progress.event.approvalRequested"));
 });
 
 it("presents a coded workflow connection interruption without exposing provider diagnostics", () => {

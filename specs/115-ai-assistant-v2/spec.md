@@ -38,6 +38,7 @@ The Doca host improves Mastra chat reliability and provides a compact V2 assista
 - **AC-011**: One Escape closes an open history popover and restores trigger focus, including in the global header portal. The composer shows inline tools from 455 CSS pixels and the overflow trigger below that width, never both.
 - **AC-012**: Opening document references from the attachment menu, inline Knowledge button or narrow tools menu mounts one search panel at the initiating control. The parent menu gives way to the search results. Escape, dismissal and selection close the panel. Selecting a document inserts one reference in the current draft.
 - **AC-013**: Expanded task steps, nested thinking and the final answer remain reachable by wheel and touch in the assistant message viewport. The composer stays in place. The copy control stays below the associated answer at its leading edge, copies only that answer and gives temporary inline feedback without a persistent tooltip.
+- **AC-014**: Retrying a rejected or stopped approval keeps the user's request and successful operation receipts but does not reuse a previous task's pending tool result or consent. A fresh approval requires a current host request. A text-only claim cannot complete the retry or appear as a pending decision. Rejection remains final for the old job. The Web timeline shows a waiting prompt only while that job has a live approval card.
 
 ## Architecture and contracts
 

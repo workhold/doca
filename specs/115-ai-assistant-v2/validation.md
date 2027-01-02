@@ -3,6 +3,14 @@
 **Spec**: [spec.md](spec.md)
 **Result**: passed
 
+## Explicit retry after rejection or cancellation (AC-014)
+
+- Reproduced a false completion on the original code. A rejected or stopped job passed its pending tool result to the next model invocation. The model reported a wait without a new card. The Web timeline also showed a waiting prompt beside an already rejected decision.
+- In the isolated HTTP tests, an explicit retry preserved the original request and decisions, made a new approval request and wrote nothing before approval. Repeating the request reused the job. Approving the new card produced one operation. A simulated text-only claim failed with `ai_retry_approval_missing` without publishing the claim in history or events. The next explicit retry could still request approval. Separate cases cover changing models, an ordinary retry and access already granted in a different turn.
+- With SQLite 3.53.4 the focused Vitest run passed 335 tests in 28 files, including the eight locale messages. On fresh PostgreSQL 17.12 and 18.7 instances, the same nine selected approval, retry and history checks passed on each version. Both instances and their disposable data directories were removed.
+- The built Web app passed all 30 Playwright scenarios in Chrome 159 (31 tests including the parent). After rejection, retry showed one new actionable card. Rejecting it left two rejected decisions, zero waiting prompts, zero operations and zero created documents. Checked the viewport captures `retry-approval-pending.png` and `retry-approval.png` under `artifacts/verification/ai-assistant-v2/retry/final/`.
+- `pnpm typecheck` and `pnpm build` passed. Verification used local fixtures and simulated model transports. No existing job was rewritten or automatically retried. No live provider or deployed site was used for this change.
+
 ## Expanded steps and per-answer copy (AC-013)
 
 - On the previous Web build, 36 expanded steps grew the list to 1310px inside a 574px viewport. Its scroll height and client height were identical. The host selection wrapper interrupted the flex layout, so the outer frame clipped content. Copy was positioned at the far right, and its tooltip remained visible after clicking and moving the pointer away.
