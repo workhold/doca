@@ -10,3 +10,4 @@
 6. Validate with isolated unit tests, the existing approval and context tests, typecheck, web build and browser screenshots at light, dark and narrow widths.
 7. Keep Automatic local to the picker. Check outgoing Web messages and the serialized SDK options against three simulated providers. Recheck rejected queue entries inside the delivery lock, preserving uncertain network recovery and manual resend.
 8. In Chromium, check Escape with focus inside the history overlay and test the actual horizontal bounds of composer controls at the 455px breakpoint.
+9. Doca owns the composer popovers. Use a single active entry for the attachment menu, inline Knowledge and compact tools. Keep the existing workspace SearchPanel and sender reference insertion contract. Verify both widths in Chromium without touching document editor internals.

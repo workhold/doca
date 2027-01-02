@@ -17,3 +17,4 @@
 - [x] T013 [AC-009] Add the model popover card border/shadow and keep the overflow tools trigger visible only in the narrow container layout.
 - [x] T014 [AC-010] Verify actual Web message payloads and provider calls in isolation. Stop client-error retries without dropping unsent text or disabling manual resend.
 - [x] T015 [AC-011] Verify keyboard focus restoration and the mutually exclusive tool layouts in Chromium against the production bundle.
+- [x] T016 [AC-012] Reproduce overlapping reference searches, isolate the active trigger and verify one panel and one insertion per selection.

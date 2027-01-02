@@ -558,6 +558,8 @@ function SessionSourceBadge({ session }: { session: Session }) {
     </span>
   ) : null;
 }
+type ComposerTrigger = "attach" | "inline" | "more";
+
 export function AIChat({
   full = false,
   browser = false,
@@ -1049,8 +1051,10 @@ export function AIChat({
     [drawerTab, setDrawerTab] = useState<AssistantDrawerTab>("files"),
     [messageQuote, setMessageQuote] = useState<string | null>(null),
     [modelPickerOpen, setModelPickerOpen] = useState(false),
-    [picking, setPicking] = useState(false),
-    [composerMenuOpen, setComposerMenuOpen] = useState(false),
+    [composerPopup, setComposerPopup] = useState<{
+      source: ComposerTrigger;
+      search: boolean;
+    } | null>(null),
     [webSearch, setWebSearch] = useState(true),
     [skipApprovals, setSkipApprovals] = useState({ ...emptySkipApprovals }),
     [list, setList] = useState(false),
@@ -1492,49 +1496,86 @@ export function AIChat({
         api(`/ai/sessions/${ai.sessionId}`, "PATCH", { modelId: value }),
       );
   };
-  const referencePicker = (label: string) =>
-    SearchPanel ? (
-      <Popover
-        trigger="click"
-        placement="topLeft"
-        open={picking}
-        onOpenChange={setPicking}
-        destroyOnHidden
-        content={
-          <SearchPanel
-            compact
-            select={(r) => {
-              setPicking(false);
-              setComposerMenuOpen(false);
-              const range = composerSelection.current;
-              senderRef.current?.focus();
-              if (
-                range &&
-                composerRef.current?.contains(range.startContainer)
-              ) {
-                const selection = window.getSelection();
-                selection?.removeAllRanges();
-                selection?.addRange(range);
-              }
-              insertReference({
-                resourceId: r.id,
-                label: r.title,
-                format: r.format,
-              });
-            }}
-          />
+  // Hidden responsive controls still mount their Ant Design portals. Only the
+  // initiating trigger may render search, in place of its menu, never alongside it.
+  const composerTriggers = useRef<
+    Partial<Record<ComposerTrigger, HTMLElement | null>>
+  >({});
+  const rememberTrigger =
+    (source: ComposerTrigger) => (node: HTMLElement | null) => {
+      composerTriggers.current[source] = node;
+    };
+  const popupProps = (source: ComposerTrigger) => ({
+    trigger: "click" as const,
+    ...(composerPopup?.search && composerPopup.source === source
+      ? {
+          placement: "top" as const,
+          arrow: false,
+          align: { offset: [0, 0] as [number, number] },
+          styles: { root: { padding: 8 } },
+          classNames: { root: "ai-v2-reference-picker" },
+        }
+      : { placement: "topLeft" as const }),
+    destroyOnHidden: true,
+    open: composerPopup?.source === source,
+    onOpenChange: (open: boolean) =>
+      setComposerPopup((current) =>
+        open
+          ? { source, search: source === "inline" }
+          : current?.source === source
+            ? null
+            : current,
+      ),
+  });
+  const referenceMenuItem = (label: string) =>
+    SearchPanel && (
+      <Button
+        type="text"
+        role="menuitem"
+        className="ai-v2-tool-menu-item"
+        onClick={() =>
+          setComposerPopup((current) => current && { ...current, search: true })
         }
       >
-        <Button
-          type="text"
-          role="menuitem"
-          className="ai-v2-tool-menu-item ai-v2-inline-tool"
-        >
-          <BookOpen size={16} />
-          {label}
-        </Button>
-      </Popover>
+        <BookOpen size={16} />
+        {label}
+      </Button>
+    );
+  const referencePanel = (source: ComposerTrigger) =>
+    SearchPanel && composerPopup?.source === source && composerPopup.search ? (
+      <SearchPanel
+        compact
+        select={(r) => {
+          setComposerPopup(null);
+          const range = composerSelection.current;
+          senderRef.current?.focus();
+          if (range && composerRef.current?.contains(range.startContainer)) {
+            const selection = window.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+          }
+          insertReference({
+            resourceId: r.id,
+            label: r.title,
+            format: r.format,
+          });
+        }}
+      />
     ) : null;
+  useEffect(() => {
+    if (!composerPopup?.search) return;
+    const closePicker = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setComposerPopup(null);
+      composerTriggers.current[composerPopup.source]?.focus({
+        preventScroll: true,
+      });
+    };
+    window.addEventListener("keydown", closePicker, true);
+    return () => window.removeEventListener("keydown", closePicker, true);
+  }, [composerPopup]);
   useLayoutEffect(() => {
     setReasoningLevel("auto");
   }, [model]);
@@ -5226,11 +5267,8 @@ export function AIChat({
                       <div className="ai-v2-composer-left">
                         {runtime.workspaceActions && (
                           <Popover
-                            trigger="click"
-                            placement="topLeft"
-                            open={composerMenuOpen}
-                            onOpenChange={setComposerMenuOpen}
-                            content={
+                            {...popupProps("attach")}
+                            content={referencePanel("attach") ?? (
                               <div className="ai-v2-tool-menu" role="menu">
                                 <Button
                                   type="text"
@@ -5238,19 +5276,20 @@ export function AIChat({
                                   className="ai-v2-tool-menu-item"
                                   disabled={busy}
                                   onClick={() => {
-                                    setComposerMenuOpen(false);
+                                    setComposerPopup(null);
                                     setFileSourceOpen(true);
                                   }}
                                 >
                                   <Plus size={16} />
                                   {t("chat.upload")}
                                 </Button>
-                                {referencePicker(t("chat.reference"))}
+                                {referenceMenuItem(t("chat.reference"))}
                               </div>
-                            }
+                            )}
                           >
                             <Button
                               type="text"
+                              ref={rememberTrigger("attach")}
                               className="ai-v2-tool-menu-trigger"
                               title={t("chat.upload")}
                               aria-label={t("chat.upload")}
@@ -5261,7 +5300,22 @@ export function AIChat({
                         )}
                         <span className="tool-sep" />
                         <div className="ai-v2-tools-inline">
-                          {referencePicker(t("chat.knowledge"))}
+                          {SearchPanel && (
+                            <Popover
+                              {...popupProps("inline")}
+                              content={<>{referencePanel("inline")}</>}
+                            >
+                              <Button
+                                ref={rememberTrigger("inline")}
+                                type="text"
+                                role="menuitem"
+                                className="ai-v2-tool-menu-item ai-v2-inline-tool"
+                              >
+                                <BookOpen size={16} />
+                                {t("chat.knowledge")}
+                              </Button>
+                            </Popover>
+                          )}
                           <Popover
                             trigger="click"
                             placement="topLeft"
@@ -5354,11 +5408,10 @@ export function AIChat({
                           </Popover>
                         </div>
                         <Popover
-                          trigger="click"
-                          placement="topLeft"
-                          content={
+                          {...popupProps("more")}
+                          content={referencePanel("more") ?? (
                             <div className="ai-v2-tool-menu" role="menu">
-                              {referencePicker(t("chat.knowledge"))}
+                              {referenceMenuItem(t("chat.knowledge"))}
                               <Popover
                                 trigger="click"
                                 placement="rightTop"
@@ -5452,10 +5505,11 @@ export function AIChat({
                                 </Button>
                               </Popover>
                             </div>
-                          }
+                          )}
                         >
                           <Button
                             type="text"
+                            ref={rememberTrigger("more")}
                             className="ai-v2-tool-menu-trigger ai-v2-tools-more"
                             title={t("chat.toolsMore")}
                             aria-label={t("chat.toolsMore")}

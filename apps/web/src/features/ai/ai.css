@@ -3194,6 +3194,18 @@ body.ai-panel-resizing {
 .ai-v2-surface-full .ai-composer-tools > .ai-legacy-toolbar-control {
   display: none;
 }
+/* Keep the source button in reach even when the composer is vertically centered. */
+.ai-v2-reference-picker .search-panel-compact {
+  max-height: 55dvh;
+}
+.ai-v2-reference-picker .search-input input {
+  font-size: 14px;
+}
+.ai-v2-reference-picker .search-results > .empty {
+  min-height: 100%;
+  margin: 0;
+  padding: 12px;
+}
 .ai-v2-tool-menu {
   display: flex;
   min-width: 188px;

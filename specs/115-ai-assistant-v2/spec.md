@@ -36,6 +36,7 @@ The Doca host improves Mastra chat reliability and provides a compact V2 assista
 - **AC-009**: The composer uses the compact model and reasoning picker, the three-tab session drawer and three-toggle preference dialog match the V2 interaction contract, and legacy reasoning controls are removed without changing the server model contract.
 - **AC-010**: The Web composer defaults to Automatic and resets to it on model change. Automatic omits `reasoning` from the request. Only explicit low, medium and high selections send a supported level. A client rejection (HTTP 4xx) surfaces immediately and stops automatic delivery of that message. Manual retries remain available.
 - **AC-011**: One Escape closes an open history popover and restores trigger focus, including in the global header portal. The composer shows inline tools from 455 CSS pixels and the overflow trigger below that width, never both.
+- **AC-012**: Opening document references from the attachment menu, inline Knowledge button or narrow tools menu mounts one search panel at the initiating control. The parent menu gives way to the search results. Escape, dismissal and selection close the panel. Selecting a document inserts one reference in the current draft.
 
 ## Architecture and contracts
 

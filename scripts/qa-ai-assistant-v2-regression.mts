@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { chromium, type Page } from "playwright-core";
 import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
+import { createContent } from "../packages/core/src/workflows/resources.js";
 import { aiDefaults, saveAIConfig } from "../packages/core/src/modules/ai/config.js";
 import { responsesResponse } from "../tests/ai-mock.js";
 
@@ -131,7 +132,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       "Web build changed during QA. Rerun on a stable build.",
     );
   });
-  await createUser(db, { ...credentials, displayName: "Assistant QA" }, { bootstrap: true });
+  const owner = await createUser(db, { ...credentials, displayName: "Assistant QA" }, { bootstrap: true });
   await app.listen({ host: "127.0.0.1", port: address.port });
   const browser = await chromium.launch({
     ...(process.env.DOCA_QA_BROWSER
@@ -353,6 +354,84 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     assert.equal(await trigger.getAttribute("aria-expanded"), "false");
     assert(await trigger.evaluate((el) => el === document.activeElement));
   });
+
+  const title = "AssistantReferenceFixture";
+  await createContent(db).create(
+    { ...owner, admin: 1 },
+    {
+      title,
+      kind: "document",
+      format: "markdown",
+      markdown: "# " + title,
+    },
+  );
+  for (const entry of ["plus", "inline", "overflow"]) {
+    await run(
+      "reference-" + entry,
+      async (page) => {
+        const item = page.getByRole("menuitem", {
+          name: entry === "plus" ? "引用知识库或文档" : "知识库",
+          exact: true,
+        });
+        const trigger =
+          entry === "inline" ? item : button(page, entry === "plus" ? "上传文件或图片" : "更多工具");
+        const viewport = page.viewportSize();
+        assert(viewport);
+        const panels = page.locator(".search-panel-compact");
+        const visible = page.locator(".search-panel-compact:visible");
+        const menu = page.locator(".ai-v2-tool-menu:visible").first();
+        const refs = page.locator(".ai-inline-reference-document");
+        const open = async () => {
+          if (entry !== "inline") await trigger.click();
+          await item.click();
+          // Reopening during the previous exit animation can briefly mount the
+          // new content under a hidden portal. Check counts once it can be used.
+          await panels.first().hover({ trial: true });
+          assert.deepEqual(
+            { mounted: await panels.count(), visible: await visible.count() },
+            { mounted: 1, visible: 1 },
+          );
+          await menu.waitFor({ state: "hidden" });
+          // Include the popover padding, which can be clipped even when the search field fits.
+          const card = page.getByRole("tooltip").filter({ has: panels });
+          await trigger.click({ trial: true, timeout: 2000 });
+          for (const surface of [panels, card]) {
+            const box = await surface.boundingBox();
+            assert(box);
+            assert(
+              box.x >= 0 &&
+                box.y >= 0 &&
+                box.x + box.width <= viewport.width &&
+                box.y + box.height <= viewport.height,
+              JSON.stringify({ entry, box, viewport }),
+            );
+          }
+        };
+        await open();
+        const input = panels.locator(".search-input input");
+        await input.focus();
+        await page.keyboard.press("Escape");
+        await panels.first().waitFor({ state: "detached" });
+        await trigger.and(page.locator(":focus")).waitFor();
+        await open();
+        await page.mouse.click(viewport.width - 6, viewport.height - 8);
+        await panels.first().waitFor({ state: "detached" });
+        assert.equal(await refs.count(), 0);
+        await open();
+        await input.fill(title);
+        const hit = panels.locator(".search-result", { hasText: title });
+        await hit.waitFor();
+        await page.screenshot({ path: join(output, "reference-" + entry + "-search.png") });
+        await hit.click();
+        await panels.first().waitFor({ state: "detached" });
+        await menu.waitFor({ state: "hidden" });
+        await refs.first().waitFor();
+        assert.equal(await refs.count(), 1);
+        assert((await refs.innerText()).includes(title));
+      },
+      entry === "overflow" ? 390 : 1280,
+    );
+  }
 
   for (const width of [1280, 768, 720, 640, 540, 480, 455, 454, 420, 375, 320]) {
     await run(

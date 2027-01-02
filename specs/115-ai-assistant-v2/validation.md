@@ -3,6 +3,13 @@
 **Spec**: [spec.md](spec.md)
 **Result**: passed
 
+## Reference picker follow-up (AC-012)
+
+- The previous Web build mounted two visible search panels from either the attachment menu or compact tools. Both requested discovery policy. Escape left the inline Knowledge picker open when its input had focus.
+- On the revised production Web build, Chrome 159 and isolated SQLite passed all 25 scenarios in `scripts/qa-ai-assistant-v2-regression.mts` (26 tests including the parent). The three picker scenarios also passed three consecutive focused runs. They cover 1280 and 390 CSS pixels, one mounted and visible search, menu replacement, visible bounds, trigger access, Escape with focus restoration, outside dismissal and one reference after selection.
+- Additional short-window checks at 723×600, 390×600 and 1280×600 observed one panel and one discovery policy request per open. Local screenshots and logs are in `artifacts/verification/ai-assistant-v2/ref-popup/`. The preview tests below predate this Web-only correction.
+- The 13-file focused Vitest run passed 178 tests. Type checking and the production build passed.
+
 ## Automatic reasoning and delivery recovery (AC-010, AC-011)
 
 - On `20b8e7e2` the picker sent `off` for Automatic. The queue could submit a rejected message three times. An in-memory guard alone failed when a second tab opened the session or the page reloaded.
