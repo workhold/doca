@@ -1,5 +1,5 @@
 import { routeModels } from "@core/modules/ai/hub.js";
-import { providerPreset } from "@core/modules/ai/providers.js";
+import { supportsReasoningRequest, type ReasoningModel, type ReasoningRequest } from "./reasoning.js";
 import { executionJobIds, recordExecutionResource, requireConversationJob, type ConversationJob } from "@core/modules/ai/execution.js";
 import { currentAssistantSkills, selectedSkillInstruction } from "./skill-catalog.js";
 import { createToolPolicy, type SkipApprovals, type ExternalToolOptions, type AssistantToolRuntime } from "./external-tools.js";
@@ -31,26 +31,13 @@ import { recognizeStoredFile } from "./file-recognition.js";
 import { recoveredDocumentArtifacts } from "./checkpoint.js";
 
 export function reasoningOptionsForRequest(
-  model: { provider?: string; apiMode?: string | null },
+  model: ReasoningModel,
   requested: { kind: string; level: string | number } | undefined,
 ) {
-  if (!requested) return undefined;
-  const protocol = providerPreset(model.provider).protocol;
-  if (
-    (requested.kind === "openai" &&
-      ((protocol !== "openai" && protocol !== "azure") || model.apiMode === "chat")) ||
-    (requested.kind === "anthropic" && protocol !== "anthropic") ||
-    (requested.kind === "google" && protocol !== "google")
-  )
-    return undefined;
+  if (!requested || !supportsReasoningRequest(model, requested)) return undefined;
   const level = String(requested.level);
-  const allowed =
-    requested.kind === "openai"
-      ? ["low", "medium", "high", "xhigh"]
-      : requested.kind === "anthropic"
-        ? ["off", "low", "medium", "high"]
-        : ["low", "medium", "high"];
-  if (!allowed.includes(level)) return undefined;
+  if (requested.kind === "compatible")
+    return { doca: { reasoningEffort: level } };
   if (requested.kind === "openai")
     return { openai: { reasoningEffort: level } };
   if (requested.kind === "anthropic") {
@@ -324,7 +311,7 @@ export type AIInput = {
     id: string;
   };
   skillIds: string[];
-  reasoning?: { kind: "openai" | "anthropic" | "google"; level: string | number };
+  reasoning?: ReasoningRequest;
   webSearch?: boolean;
   skipApprovals?: SkipApprovals;
   retryOf?: string;
@@ -5961,7 +5948,7 @@ export function createAIRunner(
     const neededFormats = relevantSkillFormats(input.text, formats);
     // Verified on the configured Seed Lite gateway: deterministic canvas tools
     // use its native non-thinking mode; independent pixel inspection stays separate.
-    const canvasReasoning = neededFormats.has("canvas") &&
+    const canvasReasoning = !model.reasoning && neededFormats.has("canvas") &&
       model.provider === "compatible" && model.model === "doubao-seed-2.1-lite"
       ? { doca: { thinking: { type: "disabled" } } } : undefined;
     const selectedReasoning = reasoningOptionsForRequest(model, input.reasoning);
@@ -7228,7 +7215,8 @@ export function createAIRunner(
               modelSettings: {
                 maxOutputTokens: Math.min(model.maxOutput, 6000),
                 maxRetries: 0,
-                providerOptions: providerReasoning ?? { doca: { reasoning: false } },
+                providerOptions: providerReasoning ??
+                  (model.reasoning ? undefined : { doca: { reasoning: false } }),
               } as any,
             },
           );

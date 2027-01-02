@@ -278,9 +278,11 @@ function validItem(
       (input) =>
         object(input) &&
         keys(input, ["kind", "level"], ["kind", "level"]) &&
-        ["openai", "anthropic", "google"].includes(input.kind as string) &&
-        ((typeof input.level === "string" && input.level.length <= 16) ||
-          (typeof input.level === "number" && Number.isInteger(input.level))),
+        (input.kind === "compatible"
+          ? typeof input.level === "string" && ["low", "medium", "high"].includes(input.level)
+          : ["openai", "anthropic", "google"].includes(input.kind as string) &&
+            ((typeof input.level === "string" && input.level.length <= 16) ||
+              (typeof input.level === "number" && Number.isInteger(input.level)))),
     ) ||
     !optional(value.webSearch, (input) => typeof input === "boolean") ||
     !optional(

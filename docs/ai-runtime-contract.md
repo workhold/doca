@@ -160,6 +160,35 @@ an archived model grants no capabilities.
   Normal destination restrictions,
   DNS validation, pinning and redirect rejection still apply.
 
+#### Compatible Chat reasoning effort
+
+On an `openai_compatible` connection, an administrator can set the optional
+boolean `reasoning` when creating or editing a model with the `chat` capability.
+The server rejects an opt-in for any other protocol or capability set.
+The Web form clears the flag explicitly when removing Chat. An omitted
+PATCH field always preserves the stored value, which has no effect without
+verified Chat access. It grants no abilities and never skips a probe.
+The flag is off by default on new, restored and imported rows. Only
+`reasoning_enabled = 1` enables it. Old catalog entries stay read-only.
+
+For eligible, verified models, `GET /api/v1/ai/options` advertises
+`{"kind":"compatible","levels":["low","medium","high"]}` in `reasoning`.
+This covers compatible providers and the OpenAI and Azure Chat adapters.
+Native Responses, Google and Anthropic keep their own profiles. A disabled
+Chat model offers no effort selector. Choose this setting only for an
+upstream that accepts all three levels. The normal tool probe checks Chat,
+not individual effort levels.
+
+Automatic omits `reasoning` in the user message and leaves `reasoning_effort`
+out of the opted-in Chat request. An explicit selection, for example
+`{"kind":"compatible","level":"medium"}`, is validated against the selected
+model before enqueueing and maps to the top-level `reasoning_effort` field.
+An incompatible choice returns HTTP 400. A paused pending message stays
+available for manual action. The outbox and job input extend the existing
+optional enum without rewriting older rows. Resolve pending messages before
+upgrading or downgrading Web and server together. Older clients may not
+recognize the new enum.
+
 #### Doca Skill
 
 Administrators read and save skills with `GET` and revision-checked `PUT` at

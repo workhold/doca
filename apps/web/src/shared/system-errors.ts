@@ -8,5 +8,8 @@ export function setAPIErrorLocale(locale: Locale) {
 }
 
 export function apiErrorMessage(message: string) {
-  return systemErrorMessage(message, createTranslator(apiLocale));
+  const t = createTranslator(apiLocale);
+  return message === "unsupported_reasoning_level"
+    ? t("aiHub.reasoningUnavailable")
+    : systemErrorMessage(message, t);
 }

@@ -217,6 +217,7 @@ it("keeps the new connection and successful candidates and retries only failed s
       "POST",
     ]);
     expect(body.capabilities).toEqual(["vision"]);
+    expect(body.reasoning).toBe(false);
     expect(JSON.stringify(body)).not.toContain("synthetic-key");
   }
 });
@@ -244,6 +245,100 @@ it("deduplicates manual bulk IDs and accepts blank aliases without granting capa
     [base + "/connections/gateway/models", "two", ["rerank"]],
   ]);
   expect(saved).toHaveBeenCalledOnce();
+});
+
+it("offers reasoning only for a compatible chat model and persists an explicit selection", async () => {
+  await render(
+    createElement(ModelDialog, {
+      ...props,
+      connection,
+      connections: [connection],
+      model,
+    }),
+  );
+  const label = messages["aiHub.reasoning"];
+  expect(choice(label).checked).toBe(false);
+  expect(controls().textContent).toContain(messages["aiHub.reasoningHelp"]);
+  await click(choice(label));
+  expect(choice(label).checked).toBe(true);
+  await click(choice(messages["aiHub.slot.chat"]));
+  expect(controls().textContent).not.toContain(label);
+  await click(choice(messages["aiHub.slot.chat"]));
+  expect(choice(label).checked).toBe(false);
+  await click(choice(label));
+  api.mockResolvedValueOnce({});
+  await click(submit());
+  expect(api).toHaveBeenCalledWith(
+    base + "/models/model",
+    "PATCH",
+    expect.objectContaining({ revision: model.revision, reasoning: true }),
+  );
+});
+
+it("loads the saved effort setting and turns it off when removing chat", async () => {
+  await render(
+    createElement(ModelDialog, {
+      ...props,
+      connection,
+      connections: [connection],
+      model: { ...model, reasoning: true, capabilities: ["chat", "vision"] },
+    }),
+  );
+  expect(choice(messages["aiHub.reasoning"]).checked).toBe(true);
+  await click(choice(messages["aiHub.slot.chat"]));
+  expect(controls().textContent).not.toContain(messages["aiHub.reasoningHelp"]);
+  await click(submit());
+  expect(api).toHaveBeenCalledWith(
+    base + "/models/model",
+    "PATCH",
+    expect.objectContaining({ capabilities: ["vision"], reasoning: false }),
+  );
+});
+
+it("resets effort on connection change and applies a new choice to each manual batch item", async () => {
+  const target = { ...connection, id: "second", name: "Second gateway" };
+  await render(
+    createElement(ModelDialog, {
+      ...props,
+      connection,
+      connections: [connection, target],
+    }),
+  );
+  await type("aiHub.modelId", "one, two");
+  const label = messages["aiHub.reasoning"];
+  await click(choice(label));
+  await select(
+    "aiHub.connection",
+    target.name + " · " + messages["aiHub.protocol.openai_compatible"],
+  );
+  expect(choice(label).checked).toBe(false);
+  await click(choice(label));
+  await click(submit());
+  expect(
+    api.mock.calls.map(([path, , body]) => [
+      path,
+      body.upstreamModel,
+      body.reasoning,
+    ]),
+  ).toEqual([
+    [base + "/connections/second/models", "one", true],
+    [base + "/connections/second/models", "two", true],
+  ]);
+});
+
+it.each([
+  { ...connection, protocol: "openai_responses" },
+  { ...connection, source: "direct" as const, providerFamily: "anthropic" },
+])("hides the compatible setting on non-Chat adapters", async (native) => {
+  await render(
+    createElement(ModelDialog, {
+      ...props,
+      connection: native,
+      connections: [native],
+      model,
+    }),
+  );
+  expect(controls().textContent).not.toContain(messages["aiHub.reasoning"]);
 });
 
 it("edits declared capabilities with revision and dimensions, never writing a verification result", async () => {
@@ -285,6 +380,7 @@ it.each(["gemini", "anthropic"])(
         model,
       }),
     );
+    expect(controls().textContent).not.toContain(messages["aiHub.reasoning"]);
     expect(choice(messages["aiHub.slot.embedding"]).disabled).toBe(true);
     expect(choice(messages["aiHub.slot.rerank"]).disabled).toBe(true);
     expect(choice(messages["aiHub.slot.vision"]).disabled).toBe(false);

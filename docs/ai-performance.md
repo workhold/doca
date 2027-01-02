@@ -4,6 +4,8 @@
 
 ## 当前定向运行请求
 
+AI Hub 的兼容对话模型可由管理员逐个开启「支持思考/推理档位」。开启前请确认上游接受 `reasoning_effort` 的 `low`、`medium` 和 `high` 三档。启用后，「自动」由上游决定强度，显式选档按用户选择发送。以下豆包和 Kimi 的定向默认值仅在未开启此选项时生效。只支持部分档位的模型请保持关闭。
+
 当前宿主对显式 `provider=doubao` 的以下已确认型号默认发送 `reasoning_effort: low`：
 
 - `doubao-seed-2-1-pro-260628`

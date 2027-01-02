@@ -379,7 +379,7 @@ type Options = {
     protocol?: string;
     apiMode?: string | null;
     reasoning?: {
-      kind: "openai" | "anthropic" | "google";
+      kind: "openai" | "anthropic" | "google" | "compatible";
       levels: (string | number)[];
     } | null;
   }[];

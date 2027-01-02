@@ -12,6 +12,7 @@ import { pluginServices } from "@core/shared/plugin-services.js";
 import { createApp } from "@server/app/create-app.js";
 import type { DB } from "@db/index.js";
 import { openTestDatabase } from "./database.js";
+import { mockAI } from "./ai-mock.js";
 
 const origin = "http://localhost:39158";
 const upstream = "http://127.0.0.1:39159";
@@ -22,6 +23,7 @@ let db: DB,
   member: string,
   userId: string,
   connection: string;
+let calls: Record<string, unknown>[];
 
 async function login(login: string, password: string) {
   const r = await app.inject({
@@ -131,9 +133,13 @@ beforeEach(async () => {
       { actor: { ...owner, admin: 1 } },
     )
   ).id;
+  calls = [];
   app = await createApp(db, {
     origin,
-    ai: { memory: { driver: "sqlite", url: ":memory:" } },
+    ai: {
+      memory: { driver: "sqlite", url: ":memory:" },
+      fetch: mockAI({ record: (body) => calls.push(body) }),
+    },
   });
   admin = await login("owner", password);
   member = await login("member", password);
@@ -155,6 +161,119 @@ afterEach(async () => {
   await db?.destroy();
   vi.unstubAllEnvs();
 });
+
+it("only advertises explicitly enabled compatible effort and rejects a disabled selection before queueing", async () => {
+  const id = await add("primary");
+  await bind("chat", id);
+  const options = async () =>
+    (await request(member, "ai/options")).json().models;
+  const [initial] = await options();
+  expect(initial.reasoning).toBeNull();
+  const settings = { revision: 1, reasoning: true };
+  const path = "models/" + id;
+  const denied = await request(
+    member,
+    "admin/ai/hub/unified/" + path,
+    "PATCH",
+    settings,
+  );
+  expect(denied.statusCode).toBe(403);
+  const session = (
+    await request(member, "ai/sessions", "POST", { modelId: initial.id })
+  ).json().id;
+  const submit = (level: string, kind = "compatible") =>
+    request(member, "ai/sessions/" + session + "/messages", "POST", {
+      id: randomUUID(),
+      text: "fixture",
+      scope: "all",
+      modelId: initial.id,
+      reasoning: { kind, level },
+    });
+  expect((await submit("low")).statusCode).toBe(400);
+  const enabled = await write(path, settings, "PATCH");
+  expect(enabled).toMatchObject({
+    reasoning: true,
+    revision: 2,
+    verifiedCapabilities: ["chat"],
+  });
+  expect(
+    (await write(path, { revision: 2, alias: "edited" }, "PATCH")).reasoning,
+  ).toBe(true);
+  expect(
+    (await request(admin, "admin/ai/hub/unified/" + path, "PATCH", settings))
+      .statusCode,
+  ).toBe(409);
+  const profile = { kind: "compatible", levels: ["low", "medium", "high"] };
+  expect((await options())[0].reasoning).toEqual(profile);
+  for (const level of ["xhigh", "off", "auto"])
+    expect((await submit(level)).statusCode).toBe(400);
+  expect((await submit("high", "openai")).statusCode).toBe(400);
+  const alternative = await add("alternative");
+  await write("models/" + alternative, settings, "PATCH");
+  await policy(true);
+  expect((await options()).map((m: any) => m.reasoning)).toEqual([
+    profile,
+    profile,
+  ]);
+  await write(path, { revision: 3, reasoning: false }, "PATCH");
+  expect((await options())[0].reasoning).toBeNull();
+  const stale = await submit("medium");
+  expect(stale.statusCode).toBe(400);
+  expect(stale.json().message).toBe("unsupported_reasoning_level");
+  expect(calls).toHaveLength(0);
+  expect(await db.selectFrom("ai_jobs").select("id").execute()).toEqual([]);
+});
+
+it("sends only explicit compatible efforts from a Hub session to the Chat endpoint", async () => {
+  const id = await add("effort");
+  await write(
+    "models/" + id,
+    { revision: 1, reasoning: true, contextLimit: 131072 },
+    "PATCH",
+  );
+  await bind("chat", id);
+  const modelId = (await request(member, "ai/options")).json().models[0].id;
+  for (const level of [undefined, "low", "medium", "high"]) {
+    const session = (
+      await request(member, "ai/sessions", "POST", { modelId })
+    ).json().id;
+    const jobId = randomUUID();
+    const start = calls.length;
+    const reasoning = level ? { kind: "compatible", level } : undefined;
+    const response = await request(
+      member,
+      "ai/sessions/" + session + "/messages",
+      "POST",
+      {
+        id: jobId,
+        modelId,
+        text: "Hello",
+        scope: "all",
+        ...(reasoning && { reasoning }),
+      },
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    const job = await vi.waitFor(
+      async () => {
+        const row = await db
+          .selectFrom("ai_jobs")
+          .select(["input", "status", "error"])
+          .where("id", "=", jobId)
+          .executeTakeFirstOrThrow();
+        expect(row.status, row.error).toBe("completed");
+        return row;
+      },
+      { timeout: 6000 },
+    );
+    expect(JSON.parse(job.input).reasoning).toEqual(reasoning);
+    const sent = calls.slice(start);
+    expect(sent.length).toBeGreaterThan(0);
+    for (const payload of sent) {
+      if (level) expect(payload.reasoning_effort).toBe(level);
+      else expect(payload).not.toHaveProperty("reasoning_effort");
+    }
+  }
+}, 30000);
 
 it("offers active chat grants once and resolves a selected member model through preferences, sessions and metering", async () => {
   const main = await add("main");

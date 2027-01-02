@@ -20,3 +20,5 @@
 - [x] T016 [AC-012] Reproduce overlapping reference searches, isolate the active trigger and verify one panel and one insertion per selection.
 - [x] T017 [AC-013] Reproduce clipped execution details and the detached copy action. Test wheel, touch, answer reachability and clipboard contents.
 - [x] T018 [AC-014] Isolate expired approvals from retry prompts and verify that only live tool requests can restore a waiting state.
+- [x] T019 [AC-015] Connect administrator controls, validated model options and effort transmission. Check eight locales and the open menu in Chromium.
+- [x] T020 [AC-016] Verify the opt-in column, preservation, restart and rollback boundaries on SQLite and PostgreSQL 17/18.

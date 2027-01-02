@@ -3,6 +3,17 @@
 **Spec**: [spec.md](spec.md)
 **Result**: passed
 
+## Compatible Chat effort (AC-015, AC-016)
+
+- On Node 24.22.3, 468 focused tests in 37 files passed, including the eight localized disabled-effort messages. The full Vitest run passed 4,514 tests with 20 skipped. TypeScript, production build, SDD and documentation checks, documentation build and diff checks passed. The SDD and documentation script suites passed 13 and 6 tests respectively.
+- `node --import tsx scripts/qa-ai-assistant-v2-regression.mts` passed all 34 browser scenarios (35 tests including the parent). Reviewed `browser/compatible-setting.png`, `browser/compatible-reasoning.png` and `browser/compatible-disabled-draft.png` from the final bundle.
+- The administrator form and API reject unsupported opt-ins. Tests cover creation, bulk input, edit conflicts, changing capabilities, archive and re-add, legacy import and restoration. The member and primary Chat routes return only the permitted effort profile. A stale effort fails with HTTP 400 before a queue entry or provider call.
+- Four isolated Chat turns exercised Automatic, Low, Medium and High through the Hub HTTP routes and Mastra. The stored job input and SDK payload matched the selection. The compatible, OpenAI Chat and Azure Chat transports omitted automatic effort and sent each explicit `reasoning_effort` on the wire. The opted-in health probe also omitted the legacy `reasoning: false` field. Native Responses, Anthropic and Google kept their profiles. Unchanged Doubao and Kimi presets retained their prior defaults.
+- On SQLite 3.53.4 and isolated PostgreSQL 17.12 and 18.7, the pre-column fixture retained model rows, capability arrays and bindings. Concurrent and repeated startup kept the installed footprint stable, including a later explicit opt-in. An unrelated unknown table blocked the upgrade without partial writes. A missing previously installed column stopped startup.
+- Each PostgreSQL run passed 50 tests across `ai-hub-unification-schema`, `schema-reconciliation-ai-hub`, `ai-hub-unified`, `ai-hub-member-selection` and `ai-hub-probe`. One existing SQLite-only check was skipped per run. The Hub and job tables ran on PostgreSQL. The test Mastra memory store used isolated SQLite.
+- The built Web app in Chrome 159 exercised the administrator checkbox, verification, binding, the single-surface picker and the four-item flyout. Switching back to Automatic omitted the optional message field. Disabling the setting with a composer open produced a single rejected POST, retained the draft and made no provider request. The existing 4xx scenario also checked reload and multi-tab handling.
+- Screenshots, request samples and logs are local under `artifacts/verification/ai-assistant-v2/compatible-reasoning/`. SDK requests used isolated synthetic transports. No live vendor, deployed site, release upgrade or downgrade was exercised.
+
 ## Explicit retry after rejection or cancellation (AC-014)
 
 - Reproduced a false completion on the original code. A rejected or stopped job passed its pending tool result to the next model invocation. The model reported a wait without a new card. The Web timeline also showed a waiting prompt beside an already rejected decision.

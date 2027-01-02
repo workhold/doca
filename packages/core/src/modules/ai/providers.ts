@@ -107,6 +107,18 @@ export type AIProviderId = (typeof aiProviders)[number]["id"];
 export const providerPreset = (id?: string) =>
   aiProviders.find((p) => p.id === (id ?? "compatible"))!;
 
+/** Gate the Hub flag on the adapter actually used for Chat Completions. */
+export function supportsHubChatEffort(
+  source: "direct" | "gateway",
+  providerFamily: string,
+  protocol: string,
+) {
+  if (protocol !== "openai_compatible") return false;
+  if (source === "gateway") return true;
+  const adapter = providerPreset(providerFamily)?.protocol;
+  return adapter === "compatible" || adapter === "openai" || adapter === "azure";
+}
+
 export function embeddingSource(provider?: string) {
   const protocol = providerPreset(provider)?.protocol;
   return protocol === "openai"

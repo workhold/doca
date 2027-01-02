@@ -11,13 +11,14 @@ import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
 import { aiDefaults, saveAIConfig } from "../packages/core/src/modules/ai/config.js";
-import { responsesResponse } from "../tests/ai-mock.js";
+import { completionResponse, responsesResponse } from "../tests/ai-mock.js";
 
 const output = resolve(
   process.env.DOCA_QA_OUTPUT ?? "artifacts/verification/ai-assistant-v2/retest-automatic",
 );
 assert(output.startsWith(resolve("artifacts") + sep));
 const protocols = ["openai", "google", "anthropic"] as const;
+const compatibleOrigin = "https://127.0.0.1:39136";
 const answer = "本地模拟模型已收到消息。";
 const retryTitle = "AssistantRetryApprovalFixture";
 const messages = /\/api\/v1\/ai\/sessions\/[^/]+\/messages$/;
@@ -25,16 +26,39 @@ const providerCalls: { protocol: string; effort?: string; thinking?: string; bud
 
 // Stub the provider transport after the real runner and SDK serialize their options.
 const modelFetch: typeof fetch = async (url, init) => {
-  const host = new URL(String(url)).hostname;
-  const protocol = protocols.find((name) => host === name + ".invalid");
+  const endpoint = new URL(String(url));
+  const protocol = endpoint.origin === compatibleOrigin
+    ? "compatible"
+    : protocols.find((name) => endpoint.hostname === name + ".invalid");
   assert(protocol, "Unexpected provider endpoint");
   const body = JSON.parse(String(init?.body));
   providerCalls.push({
     protocol,
-    effort: body.reasoning?.effort ?? body.generationConfig?.thinkingConfig?.thinkingLevel,
+    effort: protocol === "compatible"
+      ? body.reasoning_effort
+      : body.reasoning?.effort ?? body.generationConfig?.thinkingConfig?.thinkingLevel,
     thinking: body.thinking?.type,
     budget: body.thinking?.budget_tokens,
   });
+  if (protocol === "compatible") {
+    assert.equal(endpoint.pathname, "/v1/chat/completions");
+    assert.equal(body.model, "compatible-chat");
+    assert(!Object.hasOwn(body, "reasoning"));
+    const probe = body.tools?.some((tool: { function: { name: string } }) => tool.function.name === "doca_health");
+    const message = probe ? {
+      role: "assistant",
+      content: null,
+      tool_calls: [{ id: "qa-probe", type: "function", function: { name: "doca_health", arguments: "{}" } }],
+    } : { role: "assistant", content: answer };
+    return completionResponse({
+      id: "chatcmpl-qa",
+      object: "chat.completion",
+      created: 1,
+      model: body.model,
+      choices: [{ index: 0, finish_reason: probe ? "tool_calls" : "stop", message }],
+      usage: { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 },
+    }, body.stream);
+  }
   if (protocol === "openai" && Array.isArray(body.input) && JSON.stringify(body.input).includes(retryTitle)) {
     // Reproduce an upstream mistaking a previous tool receipt for a live approval.
     const waiting = body.input.some(
@@ -115,6 +139,39 @@ async function send(page: Page, text = "请只回复收到。") {
   return response;
 }
 
+async function captureCompatiblePicker(page: Page) {
+  const picker = page.locator(".ai-model-pop");
+  const choices = picker.getByRole("menuitemradio");
+  await picker.getByRole("menuitemradio", { checked: true }).click({ trial: true });
+  assert.deepEqual(await choices.allInnerTexts(), ["自动", "低", "中", "高"]);
+  const geometry = await picker.evaluate((card) => {
+    const surface = getComputedStyle(card.closest(".ant-popover-container")!);
+    const bounds = card.getBoundingClientRect();
+    const flyout = card.querySelector('[role="menu"]')!.getBoundingClientRect();
+    return {
+      padding: surface.padding,
+      shadow: surface.boxShadow,
+      background: surface.backgroundColor,
+      filter: getComputedStyle(card.closest(".ant-popover")!).filter,
+      cardShadow: getComputedStyle(card).boxShadow,
+      leftFlyout: flyout.right <= bounds.left && flyout.left >= 0 && bounds.right <= innerWidth,
+      visible: [bounds, flyout].every(({ top, bottom }) => top >= 0 && bottom <= innerHeight),
+      obscured: Array.from(card.querySelectorAll("button")).filter((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return !el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      }).map((el) => el.innerText),
+    };
+  });
+  await page.screenshot({ path: join(output, "compatible-reasoning.png"), animations: "disabled" });
+  assert.equal(geometry.padding, "0px");
+  assert.equal(geometry.shadow, "none");
+  assert.equal(geometry.filter, "none");
+  assert.equal(geometry.background, "rgba(0, 0, 0, 0)");
+  assert.notEqual(geometry.cardShadow, "none");
+  assert(geometry.leftFlyout && geometry.visible, JSON.stringify(geometry));
+  assert.deepEqual(geometry.obscured, []);
+}
+
 await test("AI assistant V2 in the built Web shell", async (t) => {
   const staticDirectory = resolve("apps/web/dist");
   const entry = join(staticDirectory, "index.html");
@@ -123,6 +180,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
   await mkdir(output, { recursive: true });
   const runtime = await mkdtemp(join(output, "runtime-"));
   process.env.DOCA_CREDENTIAL_MASTER_KEY = randomBytes(32).toString("hex");
+  process.env.DOCA_AI_HUB_ALLOWED_ORIGINS = compatibleOrigin;
   process.env.DOCA_FILE_STORE_ID = "local";
   process.env.DOCA_FILE_STORES_JSON = JSON.stringify({
     version: 1,
@@ -294,6 +352,10 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       assert.equal(await db.selectFrom("resources").select("id")
         .where("title", "=", retryTitle).executeTakeFirst(), undefined);
     });
+    await checkReasoning(protocol, protocol);
+  }
+
+  async function checkReasoning(protocol: typeof protocols[number] | "compatible", modelId: string) {
     for (const mode of ["initial", "medium", "back-to-auto"]) {
       const name = protocol + "-" + mode;
       await run(name, async (page) => {
@@ -312,6 +374,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
           }
         }
         const selected = await checked.innerText();
+        if (protocol === "compatible" && mode === "medium") await captureCompatiblePicker(page);
         await button(page, "选择 AI 模型").click();
         const start = providerCalls.length;
         const response = await send(page);
@@ -328,10 +391,11 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
           calls,
         };
         await writeFile(join(output, name + ".json"), JSON.stringify(evidence, null, 2));
-        assert.equal(body.modelId, protocol);
+        assert.equal(body.modelId, modelId);
         assert.equal(response.status(), 200, JSON.stringify(evidence));
         assert.equal(calls[0]?.protocol, protocol);
         if (mode === "medium") {
+          assert.equal(selected, "中");
           assert.deepEqual(body.reasoning, { kind: protocol, level: "medium" });
           if (protocol === "anthropic") assert.equal(calls[0].budget, 4096);
           else assert.equal(calls[0].effort, "medium");
@@ -683,5 +747,95 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       },
       width,
     );
+  }
+
+  // Bind last so the other scenarios still exercise the original unbound model.
+  // Only the upstream response is simulated; the admin endpoints and probe are real.
+  const admin = await browser.newContext({
+    storageState,
+    viewport: { width: 1280, height: 1000 },
+    locale: "zh-CN",
+    serviceWorkers: "block",
+  });
+  try {
+    const hub = async (path: string, data: object, method = "POST") => {
+      const response = await admin.request.fetch(origin + "/api/v1/admin/ai/hub/unified" + path, {
+        method, headers: { origin }, data,
+      });
+      const result = await response.json();
+      assert.equal(response.status(), 200, path + " " + result.message);
+      return result;
+    };
+    const connection = await hub("/connections", {
+      source: "direct",
+      providerFamily: "compatible",
+      protocol: "openai_compatible",
+      origin: compatibleOrigin,
+      basePath: "/v1",
+      name: "Offline compatible",
+      credential: randomBytes(16).toString("hex"),
+    });
+    const model = await hub("/connections/" + connection.id + "/models", {
+      upstreamModel: "compatible-chat",
+      alias: "兼容推理模型",
+      capabilities: ["chat"],
+      contextLimit: 256000,
+      maxOutput: 20000,
+    });
+    assert.equal(model.reasoning, false);
+    const edit = await admin.newPage();
+    edit.setDefaultTimeout(8000);
+    await edit.route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    await edit.goto(origin + "/#/admin?tab=ai");
+    await button(edit, "编辑模型").click();
+    const optIn = edit.getByRole("checkbox", { name: "支持思考/推理档位" });
+    assert.equal(await optIn.isChecked(), false);
+    await optIn.check();
+    await edit.screenshot({ path: join(output, "compatible-setting.png"), animations: "disabled" });
+    const [saved] = await Promise.all([
+      edit.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith("/models/" + model.id)),
+      edit.locator(".ai-hub-model-dialog button[type=submit]").click(),
+    ]);
+    assert.equal(saved.status(), 200);
+    const updated = await saved.json();
+    assert.equal(updated.reasoning, true);
+    await edit.close();
+    const verified = await hub("/models/" + model.id + "/probe", { slot: "chat", revision: updated.revision });
+    await hub("/slots/chat", { modelId: model.id, revision: 0, confirmExternal: true }, "PUT");
+    const options = await admin.request.get(origin + "/api/v1/ai/options");
+    assert.equal(options.status(), 200);
+    const { defaultModel, models } = await options.json();
+    assert.equal(defaultModel, "hub:" + model.id + ":c:1");
+    assert.deepEqual(models.find((m: { id: string }) => m.id === defaultModel)?.reasoning, {
+      kind: "compatible", levels: ["low", "medium", "high"],
+    });
+    await checkReasoning("compatible", defaultModel);
+    await run("compatible-disabled-draft", async (page) => {
+      const sent: unknown[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "POST" && messages.test(request.url())) sent.push(request.postDataJSON());
+      });
+      await button(page, "选择 AI 模型").click();
+      await page.getByText("推理强度", { exact: true }).click();
+      await page.getByRole("menuitemradio", { name: "低", exact: true }).click();
+      await button(page, "选择 AI 模型").click();
+      const before = providerCalls.length;
+      await hub("/models/" + model.id, { revision: verified.revision, reasoning: false }, "PATCH");
+      const text = "模型配置变更后请保留此草稿";
+      const rejected = await send(page, text);
+      assert.equal(rejected.status(), 400);
+      assert.equal((await rejected.json()).message, "unsupported_reasoning_level");
+      await page.getByText(text, { exact: true }).waitFor();
+      await page.getByText("发送失败", { exact: true }).waitFor();
+      await page.getByText("当前模型不支持所选推理强度", { exact: false }).first().waitFor();
+      assert.equal(await page.getByText("unsupported_reasoning_level").count(), 0);
+      await page.waitForTimeout(2500);
+      assert.equal(sent.length, 1);
+      assert.equal(providerCalls.length, before);
+    });
+  } finally {
+    await admin.close();
   }
 });

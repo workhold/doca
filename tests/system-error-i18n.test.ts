@@ -4,13 +4,20 @@ import { AppError, fail, systemErrorReason, systemErrorText } from "@core/shared
 import { decodeSystemError, encodeSystemError } from "@doca/i18n";
 import { errorDetails } from "../packages/ai-host/src/errors.js";
 import { api } from "../apps/web/src/shared/api.js";
-import { setAPIErrorLocale, systemErrorMessage } from "../apps/web/src/shared/system-errors.js";
+import { apiErrorMessage, setAPIErrorLocale, systemErrorMessage } from "../apps/web/src/shared/system-errors.js";
 import { modelConnectionError, modelConnectionReason, transientModelFailure } from "../apps/server/src/services/ai/providers.js";
 import { applyProgressPatch, progressPatch, type AIProgress } from "@core/modules/ai/progress.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   setAPIErrorLocale("zh");
+});
+
+it.each(locales)("explains a disabled Chat effort in %s without exposing the API code", (locale) => {
+  setAPIErrorLocale(locale);
+  const message = apiErrorMessage("unsupported_reasoning_level");
+  expect(message).not.toContain("unsupported_reasoning_level");
+  expect(message).toBe(createTranslator(locale)("aiHub.reasoningUnavailable"));
 });
 
 it("explains unavailable plugin policy checks in both languages", () => {

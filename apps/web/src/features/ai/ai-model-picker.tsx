@@ -1,7 +1,7 @@
 import { Check, ChevronRight, BrainCircuit } from "lucide-react";
 import { useState } from "react";
 export type AssistantReasoningProtocol =
-  "openai" | "anthropic" | "google" | "other";
+  "openai" | "anthropic" | "google" | "compatible" | "other";
 export type AssistantReasoningLevel = "auto" | "low" | "medium" | "high";
 export type AssistantReasoningOption = {
   value: AssistantReasoningLevel;
@@ -24,6 +24,7 @@ export function reasoningOptionsForProtocol(
 }
 
 export function reasoningProtocolField(protocol: AssistantReasoningProtocol) {
+  if (protocol === "compatible") return "reasoning_effort";
   if (protocol === "openai") return "reasoning.effort";
   if (protocol === "anthropic") return "thinking.budget_tokens";
   if (protocol === "google") return "thinkingLevel";

@@ -2767,6 +2767,20 @@ body.ai-panel-resizing {
   background: light-dark(#f2ecfb, #342a42);
   transform: translateY(-1px);
 }
+/* The picker owns its surface. AntD 6 adds a shadow to the root and a
+   separate padded background to the container. Keep its positioning only. */
+.ant-popover:has(.ai-model-pop) {
+  filter: none;
+}
+.ant-popover:has(.ai-model-pop) .ant-popover-arrow {
+  display: none;
+}
+.ant-popover-container:has(.ai-model-pop) {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
 .ai-model-pop {
   width: 248px;
   max-width: calc(100vw - 24px);

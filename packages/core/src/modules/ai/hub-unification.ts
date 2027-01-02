@@ -23,7 +23,7 @@ import {
 import { defaultImageProfile } from "./image-model-catalog.js";
 import { transact } from "../../../../db/src/transactions.js";
 import { type AIModel, aiConfigSchema, hubPolicyContext, vendorSchema } from "./config.js";
-import { aiProviders, webServiceProviders } from "./providers.js";
+import { aiProviders, supportsHubChatEffort, webServiceProviders } from "./providers.js";
 
 export const unifiedProtocols = [
   "openai_compatible",
@@ -92,6 +92,7 @@ export const modelInput = z
     outputRate: rate.default(1),
     imageRate: rate.default(1),
     pdfEnabled: z.boolean().default(false),
+    reasoning: z.boolean().optional(),
     memberSelectable: z.boolean().default(false),
   })
   .strict();
@@ -109,6 +110,7 @@ export const modelPatch = z
     outputRate: rate.optional(),
     imageRate: rate.optional(),
     pdfEnabled: z.boolean().optional(),
+    reasoning: modelInput.shape.reasoning,
     memberSelectable: z.boolean().optional(),
   })
   .strict()
@@ -301,10 +303,18 @@ function capabilityAllowed(
   return true;
 }
 function validateCapabilities(
-  protocol: z.infer<typeof unifiedProtocol>,
+  connection: {
+    protocol: z.infer<typeof unifiedProtocol>;
+    source: "direct" | "gateway";
+    provider_family: string;
+  },
   capabilities: readonly UnifiedSlot[],
+  reasoning = false,
 ) {
+  const { protocol, source, provider_family } = connection;
   if (
+    (reasoning && (!capabilities.includes("chat") ||
+      !supportsHubChatEffort(source, provider_family, protocol))) ||
     new Set(capabilities).size !== capabilities.length ||
     capabilities.some((c) => !capabilityAllowed(protocol, c))
   )
@@ -344,6 +354,7 @@ function redactModel(row: ModelRow) {
     outputRate: row.output_rate,
     imageRate: row.image_rate,
     pdfEnabled: !!row.pdf_enabled,
+    reasoning: capabilities.includes("chat") && row.reasoning_enabled === 1,
     memberSelectable: !!row.member_selectable,
     enabled: !!row.enabled,
     revision: row.revision,
@@ -462,7 +473,7 @@ export async function prepareUnifiedProbe(
     request.slot ?? (declared.length === 1 ? declared[0] : undefined);
   if (!slot || !declared.includes(slot))
     fail(400, "ai_hub_capability_not_allowed");
-  validateCapabilities(connection.protocol, [slot]);
+  validateCapabilities(connection, [slot]);
   return {
     model: await projectRuntimeModel(db, row, connection, [slot], false),
     slot,
@@ -548,6 +559,10 @@ async function projectRuntimeModel(
     embeddingApi: connection.source === "gateway" ? "openai" : undefined,
     enabled: true,
     tools: capabilities.includes("chat"),
+    reasoning:
+      row.reasoning_enabled === 1 &&
+      supportsHubChatEffort(connection.source, connection.provider_family, connection.protocol) &&
+      capabilities.includes("chat"),
     vision: capabilities.includes("vision"),
     embedding: capabilities.includes("embedding"),
     rerank: capabilities.includes("rerank"),
@@ -957,7 +972,7 @@ export async function addUnifiedModel(
     const connection = await readConnection(tx, input.connectionId);
     if (!connection.enabled || connection.archived_at)
       fail(409, "ai_hub_connection_unavailable");
-    validateCapabilities(connection.protocol, input.capabilities);
+    validateCapabilities(connection, input.capabilities, input.reasoning);
     const existing = await tx
       .selectFrom("ai_hub_models")
       .selectAll()
@@ -980,6 +995,7 @@ export async function addUnifiedModel(
       output_rate: input.outputRate,
       image_rate: input.imageRate,
       pdf_enabled: input.pdfEnabled ? 1 : 0,
+      reasoning_enabled: input.reasoning ? 1 : 0,
       member_selectable: input.memberSelectable ? 1 : 0,
       enabled: 0,
       archived_at: null,
@@ -1070,14 +1086,15 @@ async function capabilityChanges(
   row: ModelRow,
   input: z.infer<typeof modelPatch>,
 ) {
-  if (input.capabilities === undefined && input.dimensions === undefined)
-    return {};
+  const changingGrants = input.capabilities !== undefined || input.dimensions !== undefined;
+  if (!changingGrants && !input.reasoning) return {};
   const previous = capabilitiesFrom(row.capabilities_json);
   const next = input.capabilities ?? previous;
   const parent = await readConnection(tx, row.connection_id);
   if (!parent.enabled || parent.archived_at)
     fail(409, "ai_hub_connection_unavailable");
-  validateCapabilities(parent.protocol, next);
+  validateCapabilities(parent, next, input.reasoning);
+  if (!changingGrants) return {};
   const embedding = next.includes("embedding");
   const dimensions =
     input.dimensions === undefined
@@ -1142,6 +1159,9 @@ export async function updateUnifiedModel(
         ...(input.pdfEnabled === undefined
           ? {}
           : { pdf_enabled: input.pdfEnabled ? 1 : 0 }),
+        ...(input.reasoning === undefined
+          ? {}
+          : { reasoning_enabled: input.reasoning ? 1 : 0 }),
         ...(input.memberSelectable === undefined
           ? {}
           : { member_selectable: input.memberSelectable ? 1 : 0 }),
@@ -1958,6 +1978,7 @@ export async function importLegacyHub(
             archived_at: null,
             enabled: 0,
             verified_capabilities_json: "[]",
+            reasoning_enabled: 0,
             revision: model.revision + 1,
             updated_at: now,
           })
@@ -2071,6 +2092,7 @@ export async function importLegacyHub(
         output_rate: model.outputRate ?? 1,
         image_rate: model.imageRate ?? 1,
         pdf_enabled: model.pdf ? 1 : 0,
+        reasoning_enabled: 0,
         member_selectable: model.memberSelectable ? 1 : 0,
         // Legacy import preserves the source JSON but does not silently
         // activate an unprobed candidate. Each model must pass its capability
