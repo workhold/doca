@@ -22,3 +22,4 @@
 - [x] T018 [AC-014] Isolate expired approvals from retry prompts and verify that only live tool requests can restore a waiting state.
 - [x] T019 [AC-015] Connect administrator controls, validated model options and effort transmission. Check eight locales and the open menu in Chromium.
 - [x] T020 [AC-016] Verify the opt-in column, preservation, restart and rollback boundaries on SQLite and PostgreSQL 17/18.
+- [x] T021 [AC-012, AC-017, AC-018] Consolidate uploads and references under Add, and search and skill selection under More. Verify keyboard dismissal, shared selection, requests, limits and responsive layout in Chromium.

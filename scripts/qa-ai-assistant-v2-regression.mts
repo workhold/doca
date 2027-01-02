@@ -270,6 +270,8 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       {
         ...aiDefaults,
         memoryEnabled: false,
+        // One synthetic upstream has search configured. webFetch remains offline in all cases.
+        webSearch: protocol === "google" ? { provider: "tavily", apiKey: randomBytes(16).toString("hex") } : undefined,
         defaultModel: protocol,
         vendors: [
           {
@@ -353,6 +355,28 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         .where("title", "=", retryTitle).executeTakeFirst(), undefined);
     });
     await checkReasoning(protocol, protocol);
+    if (protocol === "google") {
+      await run("tools-more-1280", async (page) => {
+        await checkToolsMenu(page, "1280", true);
+        const first = await send(page);
+        assert.equal(first.status(), 200);
+        const body = first.request().postDataJSON();
+        assert.equal(body.webSearch, false);
+        assert.deepEqual(body.skillIds, ["spreadsheet"]);
+        await page.getByText(answer, { exact: true }).first().waitFor();
+        await page.locator(".ai-v2-skill-tag").waitFor({ state: "hidden" });
+        await button(page, "更多工具").click();
+        const search = page.getByRole("switch", { name: "联网搜索", exact: true });
+        assert.equal(await search.isChecked(), false);
+        await search.click();
+        assert(await search.isChecked());
+        await page.keyboard.press("Escape");
+        const second = await send(page, "请再次回复收到。");
+        assert.equal(second.status(), 200);
+        assert.equal(second.request().postDataJSON().webSearch, true);
+        await page.getByText(answer, { exact: true }).nth(1).waitFor();
+      });
+    }
   }
 
   async function checkReasoning(protocol: typeof protocols[number] | "compatible", modelId: string) {
@@ -619,16 +643,126 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     }, width, input === "touch");
   }
 
-  for (const entry of ["plus", "inline", "overflow"]) {
+  async function checkToolsMenu(page: Page, name: string, searchAvailable: boolean) {
+    const more = button(page, "更多工具");
+    const plus = button(page, "上传文件或图片");
+    const tools = page.locator(".ai-v2-tools-menu:visible");
+    const reference = page.getByRole("menuitem", { name: "引用知识库或文档", exact: true });
+    const tags = page.locator(".ai-v2-skill-tag");
+    if (name !== "sidebar") {
+      const pills = page.locator(".ai-v2-skill-pills button");
+      await pills.nth(3).waitFor();
+      assert.equal(await pills.count(), 4);
+    }
+    await more.click();
+    const search = tools.getByRole("switch", { name: "联网搜索", exact: true });
+    await search.waitFor();
+    assert.equal(await search.isEnabled(), searchAvailable);
+    assert.equal(await search.isChecked(), searchAvailable);
+    if (!searchAvailable) assert(await tools.getByText("管理员尚未配置联网搜索").isVisible());
+    if (searchAvailable) {
+      await search.click();
+      assert.equal(await search.isChecked(), false);
+    }
+    const writing = tools.getByRole("checkbox", { name: "文档创作", exact: true });
+    const spreadsheet = tools.getByRole("checkbox", { name: "表格与公式", exact: true });
+    await writing.check();
+    await spreadsheet.check();
+    await tags.nth(1).waitFor();
+    assert.equal(await tags.count(), 2);
+    assert(await tags.getByText("文档创作", { exact: true }).isVisible());
+    assert(await tags.getByText("表格与公式", { exact: true }).isVisible());
+    assert.equal(await tools.getByText(/^(插件|知识库|上传文件或图片|引用知识库或文档)$/).count(), 0);
+    const box = await tools.boundingBox();
+    const viewport = page.viewportSize()!;
+    assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
+      JSON.stringify({ box, viewport }));
+    const toggle = await search.boundingBox();
+    assert(toggle && toggle.y >= box.y && toggle.y + toggle.height <= box.y + box.height);
+    await page.screenshot({ path: join(output, "tools-menu-" + name + ".png"), animations: "disabled" });
+    await writing.uncheck();
+    assert(await spreadsheet.isChecked());
+    await tags.getByText("文档创作", { exact: true }).waitFor({ state: "hidden" });
+    assert.equal(await tags.count(), 1);
+    assert(await tags.getByText("表格与公式", { exact: true }).isVisible());
+    await page.keyboard.press("Escape");
+    await tools.waitFor({ state: "hidden" });
+    await more.and(page.locator(":focus")).waitFor();
+    // Switching directly between the two triggers must leave one usable surface.
+    await plus.click();
+    await reference.waitFor();
+    await more.click();
+    await reference.waitFor({ state: "hidden" });
+    assert(await spreadsheet.isChecked());
+    assert.equal(await search.isChecked(), false);
+    await plus.click();
+    await tools.waitFor({ state: "hidden" });
+    await reference.waitFor();
+    await page.keyboard.press("Escape");
+    await reference.waitFor({ state: "hidden" });
+    await plus.and(page.locator(":focus")).waitFor();
+  }
+
+  await run("tools-more-390", async (page) => {
+    await checkToolsMenu(page, "390", false);
+    // A skill-only draft must be actionable without inserting placeholder text.
+    const [result] = await Promise.all([
+      page.waitForResponse((r) => messages.test(r.url()) && r.request().method() === "POST"),
+      composer(page).press("Enter"),
+    ]);
+    assert.equal(result.status(), 200);
+    assert.equal(result.request().postDataJSON().webSearch, false);
+    assert.equal(result.request().postDataJSON().text, "请按已选技能处理当前请求。");
+    assert.deepEqual(result.request().postDataJSON().skillIds, ["spreadsheet"]);
+    await page.getByText(answer, { exact: true }).first().waitFor();
+  }, 390);
+
+  await run("tools-shortcuts-and-upload", async (page) => {
+    const pills = page.locator(".ai-v2-skill-pills");
+    const writing = pills.getByRole("button", { name: "文档创作", exact: true });
+    const tags = page.locator(".ai-v2-skill-tag");
+    await writing.click();
+    await tags.waitFor();
+    await button(page, "更多工具").click();
+    const choice = page.getByRole("checkbox", { name: "文档创作", exact: true });
+    await choice.waitFor();
+    assert(await choice.isChecked());
+    await page.keyboard.press("Escape");
+    await tags.getByRole("button").click();
+    await tags.waitFor({ state: "hidden" });
+    await writing.click();
+    await tags.waitFor();
+    await composer(page).press("Backspace");
+    await tags.waitFor({ state: "hidden" });
+    await button(page, "上传文件或图片").click();
+    await page.getByRole("menuitem", { name: "上传文件或图片" }).click();
+    await page.locator(".file-source-dialog").waitFor();
+    await page.locator(".ai-v2-tool-menu").waitFor({ state: "hidden" });
+  });
+
+  await run("tools-more-sidebar", async (page) => {
+    await page.goto(origin + "/#/r/" + doc.id);
+    await page.reload();
+    await page.locator(".ai-document-trigger").click();
+    const panel = page.locator(".ai-document-open .ai-document-panel");
+    const resizer = panel.locator(".ai-panel-resizer");
+    for (let i = 0; i < 3; i++) await resizer.press("Shift+ArrowRight");
+    await panel.locator(".ai-v2-composer-left").hover({ trial: true });
+    assert.equal((await panel.boundingBox())?.width, 360);
+    assert.equal(await panel.locator(".ai-v2-composer-left button").count(), 2);
+    assert.equal(await panel.locator(".ai-v2-skill-pills").count(), 0);
+    await checkToolsMenu(page, "sidebar", false);
+  });
+
+  for (const width of [1280, 390]) {
     await run(
-      "reference-" + entry,
+      "reference-plus-" + width,
       async (page) => {
         const item = page.getByRole("menuitem", {
-          name: entry === "plus" ? "引用知识库或文档" : "知识库",
+          name: "引用知识库或文档",
           exact: true,
         });
-        const trigger =
-          entry === "inline" ? item : button(page, entry === "plus" ? "上传文件或图片" : "更多工具");
+        const trigger = button(page, "上传文件或图片");
         const viewport = page.viewportSize();
         assert(viewport);
         const panels = page.locator(".search-panel-compact");
@@ -636,7 +770,10 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         const menu = page.locator(".ai-v2-tool-menu:visible").first();
         const refs = page.locator(".ai-inline-reference-document");
         const open = async () => {
-          if (entry !== "inline") await trigger.click();
+          await trigger.click();
+          // Wait for the Ant Design entrance motion before sampling the menu.
+          await item.hover({ trial: true });
+          assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), ["上传文件或图片", "引用知识库或文档"]);
           await item.click();
           // Reopening during the previous exit animation can briefly mount the
           // new content under a hidden portal. Check counts once it can be used.
@@ -657,7 +794,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
                 box.y >= 0 &&
                 box.x + box.width <= viewport.width &&
                 box.y + box.height <= viewport.height,
-              JSON.stringify({ entry, box, viewport }),
+              JSON.stringify({ width, box, viewport }),
             );
           }
         };
@@ -675,7 +812,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         await input.fill(title);
         const hit = panels.locator(".search-result", { hasText: title });
         await hit.waitFor();
-        await page.screenshot({ path: join(output, "reference-" + entry + "-search.png") });
+        await page.screenshot({ path: join(output, "reference-plus-" + width + "-search.png") });
         await hit.click();
         await panels.first().waitFor({ state: "detached" });
         await menu.waitFor({ state: "hidden" });
@@ -683,7 +820,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         assert.equal(await refs.count(), 1);
         assert((await refs.innerText()).includes(title));
       },
-      entry === "overflow" ? 390 : 1280,
+      width,
     );
   }
 
@@ -695,21 +832,19 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         const size = await chat.boundingBox();
         assert(size);
         if (width < 500) assert.equal(size.width, width, "Check the actual chat container breakpoint");
-        const narrow = size.width < 455;
-        const inline = [
-          chat.getByRole("menuitem", { name: "知识库" }),
-          button(page, "技能"),
-          button(page, "插件"),
-        ];
-        for (const control of inline) assert.equal(await control.isVisible(), !narrow);
+        const left = chat.locator(".ai-v2-composer-left");
+        const plus = button(page, "上传文件或图片");
         const more = button(page, "更多工具");
-        assert.equal(await more.isVisible(), narrow);
+        assert.equal(await left.locator("button").count(), 2);
+        assert(await plus.isVisible() && await more.isVisible());
+        assert.equal(await left.getByRole("menuitem").count(), 0);
         const chevron = button(page, "选择 AI 模型").locator("svg");
         assert((await chevron.evaluate((node) => node.getBoundingClientRect().width)) >= 14);
         // isVisible() alone accepts clipped buttons and overlapping hit targets.
         await composer(page).fill("布局检查");
         const controls = [
-          ...(narrow ? [more] : inline),
+          plus,
+          more,
           button(page, "当前会话写入审批"),
           button(page, "选择 AI 模型"),
           button(page, "发送"),
@@ -729,20 +864,6 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         for (const [index, box] of bounds.entries()) {
           assert(box.clickable, box.name + " clipped or obscured");
           if (index) assert(bounds[index - 1]!.right <= box.left, box.name + " overlaps adjacent button");
-        }
-        if (!narrow) {
-          for (const control of inline) {
-            const clipped = await control.evaluate((el) =>
-              Array.from(el.children).some(
-                (child) => child.textContent?.trim() && child.scrollWidth > child.clientWidth + 1,
-              ),
-            );
-            assert(!clipped, (await control.innerText()) + " label is clipped");
-          }
-        } else {
-          await more.click();
-          for (const name of ["知识库", "技能", "插件"])
-            await page.getByRole("menuitem", { name, exact: true }).waitFor();
         }
       },
       width,
@@ -838,4 +959,41 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
   } finally {
     await admin.close();
   }
+
+  // Isolate the long-list fixture from the preceding default-skill scenarios.
+  await db.insertInto("user_preferences").values({
+    user_id: owner.id, avatar: "A", theme: "dark", density: "comfortable",
+    default_sort: "updated_at", sort_order: "desc", version: 1,
+  }).onConflict((oc) => oc.column("user_id").doUpdateSet({ theme: "dark" })).execute();
+  const longName = "QA".repeat(39);
+  await db.insertInto("ai_skills").values(Array.from({ length: 24 }, (_, index) => ({
+    id: "composer-qa-" + index, user_id: owner.id, enabled: index === 0 ? 0 : 1,
+    name: index === 1 ? longName : "QA " + index, description: "QA", content: "QA",
+    formats: "[]", revision: 1, updated_at: new Date().toISOString(),
+  }))).execute();
+  await run("tools-many-dark", async (page) => {
+    await button(page, "更多工具").click();
+    const menu = page.locator(".ai-v2-tools-menu");
+    const list = menu.locator(".ai-v2-tool-options");
+    const long = list.getByRole("checkbox", { name: longName, exact: true });
+    await long.waitFor();
+    assert.equal(await list.getByRole("checkbox", { name: "QA 0", exact: true }).count(), 0);
+    assert(await list.evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth));
+    await long.check();
+    for (let i = 1; i < 20; i++) await list.locator("input:not(:checked):enabled").first().check();
+    assert.equal(await list.locator("input:checked").count(), 20);
+    assert.equal(await list.locator("input:not(:checked):enabled").count(), 0);
+    assert(await list.evaluate((el) => el.scrollTop > 0));
+    assert(await menu.getByRole("switch").evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }));
+    await page.screenshot({ path: join(output, "tools-menu-many-dark.png"), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    const tags = page.locator(".ai-v2-skill-tags");
+    assert(await tags.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight));
+    await tags.getByRole("listitem").filter({ hasText: longName }).getByRole("button").click();
+    assert.equal(await tags.getByRole("listitem").count(), 19);
+  }, 390);
 });

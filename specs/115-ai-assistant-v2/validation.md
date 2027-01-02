@@ -3,6 +3,14 @@
 **Spec**: [spec.md](spec.md)
 **Result**: passed
 
+## Composer tools, option B (AC-012, AC-017, AC-018)
+
+- The prior bundle mounted five left-side buttons in the DOM and hid different sets by width. The workspace now renders two. This supersedes the inline Knowledge and width-dependent overflow behavior recorded below for AC-011 and AC-012.
+- The production Web build uses the same Add and More controls from 320 to 1280 CSS pixels. Add opens the file source dialog or a single reference picker. Escape returns focus, outside dismissal closes the picker, and selecting one document inserts one tag. The four full-page shortcuts share selection with More. The 360px document panel omits those shortcuts.
+- The local HTTP test checked the outgoing message body with web search turned off and on, a skill-only Enter submission, and a disabled search switch without a configured service. A 390px dark fixture used long names and 24 personal skill rows, including one disabled row. The list and tags scrolled independently and selecting 20 skills disabled only further additions.
+- Chrome 159 passed all 38 scenarios in `node --import tsx scripts/qa-ai-assistant-v2-regression.mts` (39 tests including the parent). Reviewed the desktop, 390px, 360px sidebar and dark long-list screenshots. Type checking, the production build, SDD and documentation checks, documentation build and diff checks passed.
+- Node 24.22.3 and pnpm 11.25.0 passed 188 focused tests in 20 files. The browser harness uses an isolated SQLite site, synthetic upstream responses and blocked external web requests. Evidence stays under `artifacts/verification/ai-assistant-v2/composer-tools-b/`. No live vendor, physical device or deployment was used.
+
 ## Compatible Chat effort (AC-015, AC-016)
 
 - On Node 24.22.3, 468 focused tests in 37 files passed, including the eight localized disabled-effort messages. The full Vitest run passed 4,514 tests with 20 skipped. TypeScript, production build, SDD and documentation checks, documentation build and diff checks passed. The SDD and documentation script suites passed 13 and 6 tests respectively.
