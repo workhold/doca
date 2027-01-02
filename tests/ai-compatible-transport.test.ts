@@ -97,6 +97,21 @@ it.each(["compatible", "openai", "azure"] as const)(
   },
 );
 
+it("sends DeepSeek Chat effort verbatim and leaves its automatic default untouched", async () => {
+  const direct = { model: "deepseek-flash", provider: "deepseek" as const };
+  for (const level of [undefined, "low", "high", "max"]) {
+    const body = await capture(
+      direct,
+      level ? { doca: { reasoningEffort: level } } : {},
+      true,
+    );
+    if (level) expect(body.reasoning_effort).toBe(level);
+    else expect(body).not.toHaveProperty("reasoning_effort");
+    expect(body).not.toHaveProperty("reasoning");
+    expect(body).not.toHaveProperty("thinking");
+  }
+});
+
 it.each(["doubao-seed-2-1-pro-260915", "kimi-k3"])(
   "leaves automatic effort to the upstream for opted-in %s",
   async (model) => {

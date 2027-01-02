@@ -1,12 +1,11 @@
 import { Button, Popover, Switch } from "antd";
 import { BookOpen, Globe, MoreHorizontal, Plus, Sparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import type { Resource } from "@web/shared/api.js";
 import { useI18n } from "@web/shared/i18n.js";
 import { useAIChatRuntime } from "./ai-runtime.js";
 import { composerSkillLimit } from "./ai-session-scope.js";
 
-type Popup = "attach" | "reference" | "more";
+type Popup = "attach" | "more";
 
 export function AIComposerTools({
   busy,
@@ -21,7 +20,7 @@ export function AIComposerTools({
 }: {
   busy: boolean;
   onUpload: () => void;
-  onReference: (resource: Resource) => void;
+  onReference: (trigger: HTMLButtonElement) => void;
   webSearchAvailable: boolean;
   webSearch: boolean;
   onWebSearchChange: (value: boolean) => void;
@@ -31,12 +30,11 @@ export function AIComposerTools({
 }) {
   const { t } = useI18n();
   const { workspaceActions, workspace } = useAIChatRuntime();
-  const SearchPanel = workspace?.SearchPanel;
   const [popup, setPopup] = useState<Popup | null>(null);
   const add = useRef<HTMLButtonElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const searchId = useId();
-  const adding = popup === "attach" || popup === "reference";
+  const adding = popup === "attach";
 
   useEffect(() => {
     if (!popup) return;
@@ -63,50 +61,37 @@ export function AIComposerTools({
               open ? "attach" : current === "more" ? current : null,
             )
           }
-          placement={popup === "reference" ? "top" : "topLeft"}
-          {...(popup === "reference" && {
-            arrow: false,
-            align: { offset: [0, 0] as [number, number] },
-            styles: { root: { padding: 8 } },
-            classNames: { root: "ai-v2-reference-picker" },
-          })}
+          placement="topLeft"
           content={
-            popup === "reference" && SearchPanel ? (
-              <SearchPanel
-                compact
-                select={(resource) => {
+            <div className="ai-v2-tool-menu" role="menu">
+              <Button
+                type="text"
+                role="menuitem"
+                className="ai-v2-tool-menu-item"
+                disabled={busy}
+                onClick={() => {
                   setPopup(null);
-                  onReference(resource);
+                  onUpload();
                 }}
-              />
-            ) : (
-              <div className="ai-v2-tool-menu" role="menu">
+              >
+                <Plus size={16} />
+                {t("chat.upload")}
+              </Button>
+              {workspace && (
                 <Button
                   type="text"
                   role="menuitem"
                   className="ai-v2-tool-menu-item"
-                  disabled={busy}
                   onClick={() => {
                     setPopup(null);
-                    onUpload();
+                    if (add.current) onReference(add.current);
                   }}
                 >
-                  <Plus size={16} />
-                  {t("chat.upload")}
+                  <BookOpen size={16} />
+                  {t("chat.reference")}
                 </Button>
-                {SearchPanel && (
-                  <Button
-                    type="text"
-                    role="menuitem"
-                    className="ai-v2-tool-menu-item"
-                    onClick={() => setPopup("reference")}
-                  >
-                    <BookOpen size={16} />
-                    {t("chat.reference")}
-                  </Button>
-                )}
-              </div>
-            )
+              )}
+            </div>
           }
         >
           <Button
@@ -114,7 +99,7 @@ export function AIComposerTools({
             type="text"
             className="ai-v2-tool-menu-trigger"
             title={
-              SearchPanel
+              workspace
                 ? `${t("chat.upload")} · ${t("chat.reference")}`
                 : t("chat.upload")
             }

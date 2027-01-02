@@ -1,3 +1,4 @@
+import { isComposerEffort } from "./ai-reasoning.js";
 import type { PendingSendItem } from "./ai-session-ux.js";
 
 export type PendingQueueScope = {
@@ -279,7 +280,7 @@ function validItem(
         object(input) &&
         keys(input, ["kind", "level"], ["kind", "level"]) &&
         (input.kind === "compatible"
-          ? typeof input.level === "string" && ["low", "medium", "high"].includes(input.level)
+          ? isComposerEffort(input.kind, input.level)
           : ["openai", "anthropic", "google"].includes(input.kind as string) &&
             ((typeof input.level === "string" && input.level.length <= 16) ||
               (typeof input.level === "number" && Number.isInteger(input.level)))),

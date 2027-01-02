@@ -33,8 +33,9 @@ import { recoveredDocumentArtifacts } from "./checkpoint.js";
 export function reasoningOptionsForRequest(
   model: ReasoningModel,
   requested: { kind: string; level: string | number } | undefined,
+  source: "request" | "queued" = "request",
 ) {
-  if (!requested || !supportsReasoningRequest(model, requested)) return undefined;
+  if (!requested || !supportsReasoningRequest(model, requested, source)) return undefined;
   const level = String(requested.level);
   if (requested.kind === "compatible")
     return { doca: { reasoningEffort: level } };
@@ -5951,7 +5952,7 @@ export function createAIRunner(
     const canvasReasoning = !model.reasoning && neededFormats.has("canvas") &&
       model.provider === "compatible" && model.model === "doubao-seed-2.1-lite"
       ? { doca: { thinking: { type: "disabled" } } } : undefined;
-    const selectedReasoning = reasoningOptionsForRequest(model, input.reasoning);
+    const selectedReasoning = reasoningOptionsForRequest(model, input.reasoning, "queued");
     const providerReasoning = canvasReasoning ?? selectedReasoning;
     const skills = stablePromptCatalog([
       ...(config.officialSkills ?? defaultOfficialSkills).filter(

@@ -3,6 +3,31 @@
 **Spec**: [spec.md](spec.md)
 **Result**: passed
 
+## Option B follow-up (T022–T025, AC-019–AC-023)
+
+The local run used Node 24.22.3, pnpm 11.25.0, Chrome 159.0.8154.113,
+in-memory SQLite, synthetic documents and mock model transports. It did
+not use vendor credentials or change any deployed site. The final Web
+entry was `index-sn6Uk6c8.js`. Playwright passed 49 scenarios with no
+skips (50 tests including the parent). Reproduce after `pnpm build` with
+`DOCA_QA_OUTPUT=artifacts/verification/ai-assistant-v2/composer-tools-b/round2/browser node --import tsx scripts/qa-ai-assistant-v2-regression.mts`.
+Screenshots and geometry reports stay in that ignored output directory.
+
+| Acceptance | Observed result | Local evidence |
+| --- | --- | --- |
+| AC-019 | The old history shell added 16 px in each dimension. New outer and inner bounds match at 280 × 480 px full screen and 280 × 160.05 px in the sidebar. The outer surface is transparent with zero padding, border, shadow and arrows. | `history-full.png`, `history-sidebar-360.png` and matching JSON |
+| AC-019 | With the spreadsheet find bar open after workspace search, its right edge moved from x=1256 to 908. The AI pane begins at 920. Clicking the history trigger at x=929 opens the menu. Welcome gaps measure 10/6/24/12 px. Title and sender centers differ by 0.008 px at 1280 × 800. | `find-360.json`, `history-sidebar-360.png`, `empty-center-1280.json` |
+| AC-020 | Search can be disabled directly from the chip. Its state matches More. The skill button has a dedicated removal label. Catalog checks cover all eight locales. | `online-chip.png`, `tools-many-dark.png` |
+| AC-021 | The 335 px picker stays within the 360 px sidebar at x=933–1268. Only document keyword reads were made. Separate searches retained both checked entries. Click or Enter inserted the document and sheet without changing the URL. Escape returned focus to Add. | `reference-plus-360-search.png`, `reference-plus-360.png`, `reference-plus-390.json` |
+| AC-022 | Full and sidebar tests covered composition, email and URL suppression, Escape, arrow navigation, toggling a skill, and replacing a document token in the middle of a sentence without sending. | `shortcut-skill.png`, `shortcut-document-360.png` |
+| AC-023 | Five DeepSeek mock turns returned HTTP 200. Initial and restored Automatic omitted effort at both boundaries. The other turns passed low, high and max. The ordinary compatible profile retained medium. Native OpenAI, Google and Anthropic checks passed. | `deepseek-reasoning.png`, `deepseek-*.json`, `compatible-reasoning.png` |
+
+The focused Vitest run passed 372 tests in 34 files. It includes the
+document-only filter, model admission, queued DeepSeek medium handling and
+the 400 pause for stale drafts. Type checking and the browser extension,
+canvas renderer and Web production builds passed. Vite reported large
+chunks. This follow-up changes no database structure or editor SDK.
+
 ## Composer tools, option B (AC-012, AC-017, AC-018)
 
 - The prior bundle mounted five left-side buttons in the DOM and hid different sets by width. The workspace now renders two. This supersedes the inline Knowledge and width-dependent overflow behavior recorded below for AC-011 and AC-012.

@@ -11,7 +11,11 @@ import {
 it.each(["openai", "google", "anthropic", "compatible"] as const)(
   "%s keeps automatic out of the message body and forwards only explicit effort",
   async (kind) => {
-    const levels = reasoningOptionsForProtocol(kind).map(({ value }) => value);
+    const levels = reasoningOptionsForProtocol(kind, [
+      "low",
+      "medium",
+      "high",
+    ]).map(({ value }) => value);
     expect(levels).toEqual(["auto", "low", "medium", "high"]);
     const requests: Record<string, unknown>[] = [];
     for (const level of [...levels, "off"]) {
@@ -43,8 +47,38 @@ it.each(["openai", "google", "anthropic", "compatible"] as const)(
   },
 );
 
+it("follows the advertised compatible levels and sends max without translating it", async () => {
+  const levels = reasoningOptionsForProtocol("compatible", [
+    "low",
+    "high",
+    "max",
+  ]).map(({ value }) => value);
+  expect(levels).toEqual(["auto", "low", "high", "max"]);
+  for (const level of levels) {
+    const reasoning = { kind: "compatible" as const, level };
+    await sendPendingItem(
+      "session",
+      {
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+        text: "Test effort",
+        references: [],
+        attachments: [],
+        modelId: "model",
+        scope: "all",
+        reasoning,
+      },
+      async <T>(_path: string, _method?: string, body?: unknown) => {
+        if (level === "auto") expect(body).not.toHaveProperty("reasoning");
+        else expect(body).toHaveProperty("reasoning", reasoning);
+        return {} as T;
+      },
+    );
+  }
+});
+
 it("offers no levels for models without a supported reasoning protocol", () => {
-  expect(reasoningOptionsForProtocol("other")).toEqual([]);
+  expect(reasoningOptionsForProtocol("other", [])).toEqual([]);
 });
 
 it("maps pointer positions to the nearest slider stop and clamps the range", () => {

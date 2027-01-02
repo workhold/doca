@@ -34,7 +34,7 @@ it("accepts only explicit compatible effort in persisted pending messages", () =
       { ...item(), reasoning: { kind: "compatible", level } },
       true,
     );
-  for (const level of ["low", "medium", "high"])
+  for (const level of ["low", "medium", "high", "max"])
     expect(valid(level)).toBe(true);
   for (const level of ["auto", "off", "xhigh", 1, null])
     expect(valid(level)).toBe(false);

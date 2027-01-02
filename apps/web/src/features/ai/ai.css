@@ -13,6 +13,15 @@
   min-width: 0;
   min-height: 0;
 }
+/* Anchor the host search panel to the reading pane, below the AI overlay
+   on compact screens. The pane resizes continuously during a split drag. */
+.ai-document-main > .document-find-panel {
+  position: absolute;
+  top: 22px;
+  right: 12px;
+  z-index: 29;
+  width: min(410px, calc(100% - 24px));
+}
 .ai-document-main > .main-scroll {
   flex: 1;
   min-height: 0;
@@ -2385,15 +2394,20 @@ body.ai-panel-resizing {
   border-radius: 12px;
   box-shadow: 0 14px 36px #201b3026;
 }
-.ant-popover .ai-v2-history-popover {
-  margin: -4px;
+.ant-popover.ai-v2-history-overlay {
+  filter: none;
 }
-.ant-popover .ai-v2-history-popover .ai-v2-history-search {
-  box-shadow: none;
+.ai-v2-history-overlay .ant-popover-arrow {
+  display: none;
 }
-.ant-popover:has(.ai-v2-history-popover) .ant-popover-inner {
+.ant-popover.ai-v2-history-overlay :is(.ant-popover-container, .ant-popover-inner) {
   padding: 0;
   background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ai-v2-history-overlay .ai-v2-history-search {
   box-shadow: none;
 }
 .ai-v2-popover-head,
@@ -2480,9 +2494,6 @@ body.ai-panel-resizing {
   border-radius: 18px;
   background: light-dark(#fff, var(--doca-dark-surface, #1b1d20));
   box-shadow: 0 14px 36px #201b3026;
-}
-.ant-popover .ai-v2-nav-card {
-  margin: -4px;
 }
 .ai-v2-nav-card-head {
   padding: 2px 6px 10px;
@@ -2754,7 +2765,7 @@ body.ai-panel-resizing {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin: 14px auto 0;
+  margin: 12px auto 0;
   max-width: 760px;
 }
 .ai-v2-skill-pill {
@@ -3177,6 +3188,16 @@ body.ai-panel-resizing {
 .ai-v2-surface-full.ai-empty-state .assistant-welcome {
   width: 100%;
   max-width: none;
+  padding: 10px 0 0;
+}
+.ai-v2-surface-full.ai-empty-state .ant-welcome {
+  gap: 10px;
+}
+.ai-v2-surface-full.ai-empty-state .ant-welcome-icon {
+  height: auto;
+}
+.ai-v2-surface-full.ai-empty-state .ant-welcome-content-wrapper {
+  gap: 6px;
 }
 .ai-v2-surface-full.ai-empty-state .ai-composer {
   width: min(760px, calc(100% - 48px));
@@ -3237,18 +3258,6 @@ body.ai-panel-resizing {
 }
 .ai-v2-surface-full .ai-composer-tools > .ai-legacy-toolbar-control {
   display: none;
-}
-/* Keep the source button in reach even when the composer is vertically centered. */
-.ai-v2-reference-picker .search-panel-compact {
-  max-height: 55dvh;
-}
-.ai-v2-reference-picker .search-input input {
-  font-size: 14px;
-}
-.ai-v2-reference-picker .search-results > .empty {
-  min-height: 100%;
-  margin: 0;
-  padding: 12px;
 }
 .ai-v2-tool-menu {
   display: flex;

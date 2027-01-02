@@ -171,23 +171,37 @@ verified Chat access. It grants no abilities and never skips a probe.
 The flag is off by default on new, restored and imported rows. Only
 `reasoning_enabled = 1` enables it. Old catalog entries stay read-only.
 
-For eligible, verified models, `GET /api/v1/ai/options` advertises
-`{"kind":"compatible","levels":["low","medium","high"]}` in `reasoning`.
-This covers compatible providers and the OpenAI and Azure Chat adapters.
-Native Responses, Google and Anthropic keep their own profiles. A disabled
-Chat model offers no effort selector. Choose this setting only for an
-upstream that accepts all three levels. The normal tool probe checks Chat,
-not individual effort levels.
+For verified, opted-in Chat models, `GET /api/v1/ai/options` advertises
+`reasoning.kind = "compatible"`. The host determines `reasoning.levels`.
+The client renders Automatic and the supported choices without inspecting
+model names. A disabled model offers no effort selector. The normal tool
+probe checks Chat. Administrators should confirm the upstream accepts the
+advertised levels before enabling the option.
 
-Automatic omits `reasoning` in the user message and leaves `reasoning_effort`
-out of the opted-in Chat request. An explicit selection, for example
-`{"kind":"compatible","level":"medium"}`, is validated against the selected
-model before enqueueing and maps to the top-level `reasoning_effort` field.
-An incompatible choice returns HTTP 400. A paused pending message stays
-available for manual action. The outbox and job input extend the existing
-optional enum without rewriting older rows. Resolve pending messages before
-upgrading or downgrading Web and server together. Older clients may not
-recognize the new enum.
+| Chat model | Explicit levels |
+| --- | --- |
+| DeepSeek provider or a recognized DeepSeek upstream ID on a compatible connection | `low`, `high`, `max` |
+| Other compatible providers and OpenAI or Azure in Chat mode | `low`, `medium`, `high` |
+
+The compatible gateway check uses the exact upstream ID, ignoring case and
+an optional `deepseek/` or `deepseek-ai/` namespace. It recognizes
+`deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and
+`deepseek-v4-pro`. Display aliases have no effect. Native Responses, Google
+and Anthropic keep their own profiles.
+
+Automatic omits `reasoning` from the message and leaves `reasoning_effort`
+out of the opted-in Chat request. [DeepSeek thinking mode](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)
+defaults to high. The host validates explicit choices such as
+`{"kind":"compatible","level":"max"}` before enqueueing and forwards
+the level as the top-level `reasoning_effort` field.
+
+The outbox and `ai_jobs.input` extend the optional enum in place. Accepted
+DeepSeek jobs retain the earlier `medium` alias for high. Unsent DeepSeek
+drafts using `medium` and other incompatible choices receive HTTP 400
+`unsupported_reasoning_level`. The outbox keeps the draft and pauses
+automatic retries. Resolve pending messages before changing versions and
+upgrade or roll back Web and server together. Old clients may reject `max`.
+The change leaves existing records and the database schema untouched.
 
 #### Doca Skill
 

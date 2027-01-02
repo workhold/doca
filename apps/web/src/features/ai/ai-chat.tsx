@@ -185,6 +185,12 @@ import {
   type AssistantReasoningLevel,
   type AIModelPickerModel,
 } from "@web/features/ai/ai-model-picker.js";
+import {
+  ComposerPicker,
+  lookupAtCaret,
+  type ComposerLookup,
+} from "./ai-composer-picker.js";
+import type { ComposerSkill } from "./ai-composer-lookup.js";
 import { AIComposerTools } from "./ai-composer-tools.js";
 import { AIMessageSelection } from "@web/features/ai/ai-message-selection.js";
 import {
@@ -590,7 +596,6 @@ function SessionSourceBadge({ session }: { session: Session }) {
     </span>
   ) : null;
 }
-type ComposerSkill = { id: string; name: string; description?: string };
 
 export function AIChat({
   full = false,
@@ -692,6 +697,13 @@ export function AIChat({
   const composerRef = useRef<HTMLDivElement>(null);
   const attachmentRef = useRef<AttachmentsRef>(null);
   const senderRef = useRef<SenderRef>(null);
+  const [lookup, setLookup] = useState<ComposerLookup | null>(null);
+  const composing = useRef(false);
+  const canLookup = !!(runtime.workspaceActions && runtime.workspace);
+  const refreshLookup = (ime: boolean) => {
+    if (canLookup)
+      setLookup(lookupAtCaret(senderRef.current?.inputElement, ime));
+  };
   const initialSlots = useRef<SlotConfigType[]>([]);
   const composerReady = useRef(false);
   const composerSelection = useRef<Range | null>(null);
@@ -716,16 +728,16 @@ export function AIChat({
     (senderRef.current?.getValue().slotConfig ?? []).filter(
       (slot) => slot.type === "tag",
     ).length;
-  const insertReference = (r: AIReference) => {
-    if (tagCount() >= 20) {
+  const insertReferences = (items: AIReference[]) => {
+    if (tagCount() + items.length > 20) {
       ai.setError(t("chat.referenceLimit"));
       return;
     }
-    const key = `ref-${crypto.randomUUID()}`;
-    const label = referenceLabel(r);
-    referenceSlots.current.set(key, r);
-    senderRef.current?.insert(
-      [
+    const slots = items.flatMap((r): SlotConfigType[] => {
+      const key = `ref-${crypto.randomUUID()}`;
+      const label = referenceLabel(r);
+      referenceSlots.current.set(key, r);
+      return [
         {
           type: "tag",
           key,
@@ -741,12 +753,13 @@ export function AIChat({
           formatResult: () => `@【${label}】`,
         },
         { type: "text", value: " " },
-      ],
-      "cursor",
-    );
+      ];
+    });
+    senderRef.current?.insert(slots, "cursor");
   };
   const skipReferenceInsert = useRef(false);
   const clearComposer = () => {
+    setLookup(null);
     composerSelection.current = null;
     referenceSlots.current.clear();
     senderRef.current?.clear();
@@ -1531,19 +1544,38 @@ export function AIChat({
         api(`/ai/sessions/${ai.sessionId}`, "PATCH", { modelId: value }),
       );
   };
-  const selectReference = (resource: Resource) => {
-    const range = composerSelection.current;
-    senderRef.current?.focus();
-    if (range && composerRef.current?.contains(range.startContainer)) {
+  const prepareLookupInsertion = () => {
+    if (!lookup) return false;
+    setLookup(null);
+    const sender = senderRef.current;
+    const input = sender?.inputElement;
+    if (!sender || !input) return false;
+    const range =
+      lookup.trigger === "add" ? composerSelection.current : lookup.range;
+    if (
+      lookup.trigger !== "add" &&
+      (!range ||
+        !input.contains(range.commonAncestorContainer) ||
+        range.toString() !== lookup.trigger + lookup.query)
+    )
+      return false;
+    if (lookup.trigger === "add") sender.focus({ preventScroll: true });
+    if (range && input.contains(range.commonAncestorContainer)) {
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
     }
-    insertReference({
-      resourceId: resource.id,
-      label: resource.title,
-      format: resource.format,
-    });
+    return true;
+  };
+  const selectReferences = (resources: Resource[]) => {
+    if (!prepareLookupInsertion()) return;
+    insertReferences(
+      resources.map((resource) => ({
+        resourceId: resource.id,
+        label: resource.title,
+        format: resource.format,
+      })),
+    );
   };
   const selectSkill = (id: string, checked: boolean) => {
     setSkillIds((current) => updateSelectedSkills(current, id, checked));
@@ -1585,6 +1617,7 @@ export function AIChat({
     sessionScopeRef.current = nextScope;
     setSkipApprovals({ ...emptySkipApprovals });
     approvalActionRef.current.clear();
+    setLookup(null);
     setApprovalActions(new Set());
     const nextResourceScope = `${ai.userId ?? "anonymous"}:${ai.resource?.id ?? ai.fileContext?.id ?? "global"}`;
     const resourceChanged = resourceScopeRef.current !== nextResourceScope;
@@ -1651,7 +1684,7 @@ export function AIChat({
     );
     for (const r of ai.references)
       if (!present.has(referenceIdentity(r))) {
-        insertReference(r);
+        insertReferences([r]);
         present.add(referenceIdentity(r));
       }
   }, [ai.references]);
@@ -1709,7 +1742,7 @@ export function AIChat({
     for (const ref of ai.pendingReferences) {
       const identity = referenceIdentity(ref);
       if (present.has(identity)) continue;
-      insertReference(ref);
+      insertReferences([ref]);
       present.add(identity);
     }
     ai.consumePendingReferences(ai.pendingReferences);
@@ -4347,6 +4380,8 @@ export function AIChat({
               <Popover
                 trigger="click"
                 placement="bottomLeft"
+                arrow={false}
+                classNames={{ root: "ai-v2-history-overlay" }}
                 open={historyOpen}
                 onOpenChange={setHistoryOpen}
                 content={historyContent}
@@ -4402,6 +4437,8 @@ export function AIChat({
                   <Popover
                     trigger="click"
                     placement="bottomLeft"
+                    arrow={false}
+                    classNames={{ root: "ai-v2-history-overlay" }}
                     open={historyOpen}
                     onOpenChange={setHistoryOpen}
                     content={historyContent}
@@ -4546,6 +4583,8 @@ export function AIChat({
                 <Popover
                   trigger="click"
                   placement="bottomLeft"
+                  arrow={false}
+                  classNames={{ root: "ai-v2-history-overlay" }}
                   open={historyOpen}
                   onOpenChange={setHistoryOpen}
                   content={historyContent}
@@ -4886,6 +4925,23 @@ export function AIChat({
               <div
                 className="ai-composer"
                 ref={composerRef}
+                onCompositionStartCapture={(event) => {
+                  if (!isComposerEditable(event.target)) return;
+                  composing.current = true;
+                  setLookup(null);
+                }}
+                onCompositionEndCapture={(event) => {
+                  if (!isComposerEditable(event.target)) return;
+                  composing.current = false;
+                  refreshLookup(false);
+                }}
+                onInputCapture={(event) => {
+                  if (isComposerEditable(event.target))
+                    refreshLookup(
+                      composing.current ||
+                        (event.nativeEvent as InputEvent).isComposing,
+                    );
+                }}
                 onPasteCapture={(event) => {
                   const text = event.clipboardData?.getData("text/plain") ?? "";
                   if (!text || !isComposerEditable(event.target)) return;
@@ -5117,6 +5173,24 @@ export function AIChat({
                   <div className="ai-file-drop-hint">{t("chat.dropHelp")}</div>
                 )}
                 {runtime.composerContext}
+                {lookup && (
+                  <ComposerPicker
+                    lookup={lookup}
+                    skills={availableSkills}
+                    skillIds={skillIds}
+                    remaining={Math.max(0, 20 - tagCount())}
+                    onDismiss={() => setLookup(null)}
+                    onDocuments={selectReferences}
+                    onSkill={(id) => {
+                      if (!prepareLookupInsertion()) return;
+                      senderRef.current?.insert(
+                        [{ type: "text", value: "" }],
+                        "cursor",
+                      );
+                      selectSkill(id, !skillIds.includes(id));
+                    }}
+                  />
+                )}
                 <Sender
                   ref={senderRef}
                   slotConfig={initialSlots.current}
@@ -5185,8 +5259,28 @@ export function AIChat({
                           </button>
                         </div>
                       )}
-                      {!!skillIds.length && (
+                      {(!!skillIds.length ||
+                        (options?.webSearchAvailable && webSearch)) && (
                         <AssistantSkillTags
+                          leading={
+                            options?.webSearchAvailable &&
+                            webSearch && (
+                              <span
+                                className="ai-v2-skill-tag ai-v2-web-chip"
+                                role="listitem"
+                              >
+                                <Globe size={13} aria-hidden="true" />
+                                {t("chat.web")}
+                                <button
+                                  type="button"
+                                  aria-label={t("chat.turnOffWebSearch")}
+                                  onClick={() => setWebSearch(false)}
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            )
+                          }
                           skills={skillIds.flatMap((id) => {
                             const skill = availableSkills.find(
                               (item) => item.id === id,
@@ -5196,7 +5290,7 @@ export function AIChat({
                           onRemove={(id) => selectSkill(id, false)}
                           labels={{
                             current: t("chat.skills"),
-                            remove: (name) => `${t("chat.delete")}: ${name}`,
+                            remove: (name) => t("chat.removeSkill", { name }),
                           }}
                         />
                       )}
@@ -5230,7 +5324,9 @@ export function AIChat({
                       <AIComposerTools
                         busy={busy}
                         onUpload={() => setFileSourceOpen(true)}
-                        onReference={selectReference}
+                        onReference={(returnTo) =>
+                          setLookup({ trigger: "add", returnTo })
+                        }
                         webSearchAvailable={!!options?.webSearchAvailable}
                         webSearch={webSearch}
                         onWebSearchChange={setWebSearch}
@@ -5306,6 +5402,7 @@ export function AIChat({
                                 low: t("chat.reasoningLow"),
                                 medium: t("chat.reasoningMedium"),
                                 high: t("chat.reasoningHigh"),
+                                max: t("chat.reasoningMax"),
                                 selected: t("chat.selectModel"),
                                 supported: t("chat.reasoningSupported"),
                                 unsupported: t("chat.noModel"),
@@ -5365,7 +5462,11 @@ export function AIChat({
                   autoSize={{ minRows: 2, maxRows: 6 }}
                   disabled={ai.restoring || ai.contextLoading}
                   placeholder={
-                    full ? t("chat.placeholder") : t("chat.documentPlaceholder")
+                    canLookup
+                      ? t("chat.composerHint")
+                      : full
+                        ? t("chat.placeholder")
+                        : t("chat.documentPlaceholder")
                   }
                 />
                 {full && showEmptyStage && (

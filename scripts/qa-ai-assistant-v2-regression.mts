@@ -42,7 +42,7 @@ const modelFetch: typeof fetch = async (url, init) => {
   });
   if (protocol === "compatible") {
     assert.equal(endpoint.pathname, "/v1/chat/completions");
-    assert.equal(body.model, "compatible-chat");
+    assert(["compatible-chat", "deepseek-flash"].includes(body.model));
     assert(!Object.hasOwn(body, "reasoning"));
     const probe = body.tools?.some((tool: { function: { name: string } }) => tool.function.name === "doca_health");
     const message = probe ? {
@@ -139,11 +139,11 @@ async function send(page: Page, text = "请只回复收到。") {
   return response;
 }
 
-async function captureCompatiblePicker(page: Page) {
+async function captureCompatiblePicker(page: Page, deepseek: boolean) {
   const picker = page.locator(".ai-model-pop");
   const choices = picker.getByRole("menuitemradio");
   await picker.getByRole("menuitemradio", { checked: true }).click({ trial: true });
-  assert.deepEqual(await choices.allInnerTexts(), ["自动", "低", "中", "高"]);
+  assert.deepEqual(await choices.allInnerTexts(), deepseek ? ["自动", "低", "高", "最高"] : ["自动", "低", "中", "高"]);
   const geometry = await picker.evaluate((card) => {
     const surface = getComputedStyle(card.closest(".ant-popover-container")!);
     const bounds = card.getBoundingClientRect();
@@ -162,7 +162,7 @@ async function captureCompatiblePicker(page: Page) {
       }).map((el) => el.innerText),
     };
   });
-  await page.screenshot({ path: join(output, "compatible-reasoning.png"), animations: "disabled" });
+  await page.screenshot({ path: join(output, deepseek ? "deepseek-reasoning.png" : "compatible-reasoning.png"), animations: "disabled" });
   assert.equal(geometry.padding, "0px");
   assert.equal(geometry.shadow, "none");
   assert.equal(geometry.filter, "none");
@@ -170,6 +170,36 @@ async function captureCompatiblePicker(page: Page) {
   assert.notEqual(geometry.cardShadow, "none");
   assert(geometry.leftFlyout && geometry.visible, JSON.stringify(geometry));
   assert.deepEqual(geometry.obscured, []);
+}
+
+async function checkHistorySurface(page: Page, name: string) {
+  const card = page.locator(".ai-v2-history-popover.ai-v2-nav-card");
+  await card.getByRole("button", { name: "新建会话" }).hover({ trial: true });
+  const metrics = await card.evaluate((element) => {
+    const container = element.closest(".ant-popover-container")!;
+    const overlay = element.closest(".ant-popover")!;
+    const style = getComputedStyle(container);
+    return {
+      outer: container.getBoundingClientRect().toJSON(),
+      inner: element.getBoundingClientRect().toJSON(),
+      padding: style.padding,
+      border: style.borderWidth,
+      background: style.backgroundColor,
+      shadow: style.boxShadow,
+      filter: getComputedStyle(overlay).filter,
+      arrows: Array.from(overlay.querySelectorAll(".ant-popover-arrow"))
+        .filter((node) => node.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length,
+    };
+  });
+  await writeFile(join(output, name + ".json"), JSON.stringify(metrics, null, 2));
+  await page.screenshot({ path: join(output, name + ".png"), animations: "disabled" });
+  assert.deepEqual(metrics.outer, metrics.inner);
+  assert.equal(metrics.padding, "0px");
+  assert.equal(metrics.border, "0px");
+  assert.equal(metrics.background, "rgba(0, 0, 0, 0)");
+  assert.equal(metrics.shadow, "none");
+  assert.equal(metrics.filter, "none");
+  assert.equal(metrics.arrows, 0);
 }
 
 await test("AI assistant V2 in the built Web shell", async (t) => {
@@ -356,6 +386,26 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     });
     await checkReasoning(protocol, protocol);
     if (protocol === "google") {
+      await run("tools-online-chip", async (page) => {
+        const close = button(page, "关闭联网搜索");
+        await page.locator(".ai-v2-skill-pills").getByRole("button", { name: "文档创作" }).click();
+        await close.waitFor();
+        const remove = button(page, "移除技能：文档创作");
+        await remove.waitFor();
+        await page.screenshot({ path: join(output, "online-chip.png"), animations: "disabled" });
+        await close.click();
+        await close.waitFor({ state: "hidden" });
+        assert(await remove.isVisible());
+        await button(page, "更多工具").click();
+        const search = page.getByRole("switch", { name: "联网搜索" });
+        assert.equal(await search.isChecked(), false);
+        await search.click();
+        await page.keyboard.press("Escape");
+        await close.waitFor();
+        await remove.click();
+        await remove.waitFor({ state: "hidden" });
+        assert(await close.isVisible());
+      });
       await run("tools-more-1280", async (page) => {
         await checkToolsMenu(page, "1280", true);
         const first = await send(page);
@@ -379,9 +429,11 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     }
   }
 
-  async function checkReasoning(protocol: typeof protocols[number] | "compatible", modelId: string) {
-    for (const mode of ["initial", "medium", "back-to-auto"]) {
-      const name = protocol + "-" + mode;
+  async function checkReasoning(protocol: typeof protocols[number] | "compatible", modelId: string, deepseek = false) {
+    const explicit = deepseek ? ["low", "high", "max"] : ["medium"];
+    for (const mode of ["initial", ...explicit, "back-to-auto"]) {
+      const name = (deepseek ? "deepseek" : protocol) + "-" + mode;
+      const label = mode === "low" ? "低" : mode === "max" ? "最高" : deepseek ? "高" : "中";
       await run(name, async (page) => {
         await button(page, "选择 AI 模型").click();
         const effort = page.getByText("推理强度", { exact: true });
@@ -389,16 +441,16 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         await effort.click();
         const initial = await checked.innerText();
         if (mode !== "initial") {
-          await page.getByRole("menuitemradio", { name: "中", exact: true }).click();
+          await page.getByRole("menuitemradio", { name: label, exact: true }).click();
           await effort.click();
-          assert.equal(await checked.innerText(), "中");
+          assert.equal(await checked.innerText(), label);
           if (mode === "back-to-auto") {
             await page.getByRole("menuitemradio", { name: "自动", exact: true }).click();
             await effort.click();
           }
         }
         const selected = await checked.innerText();
-        if (protocol === "compatible" && mode === "medium") await captureCompatiblePicker(page);
+        if (protocol === "compatible" && mode === (deepseek ? "max" : "medium")) await captureCompatiblePicker(page, deepseek);
         await button(page, "选择 AI 模型").click();
         const start = providerCalls.length;
         const response = await send(page);
@@ -418,11 +470,11 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
         assert.equal(body.modelId, modelId);
         assert.equal(response.status(), 200, JSON.stringify(evidence));
         assert.equal(calls[0]?.protocol, protocol);
-        if (mode === "medium") {
-          assert.equal(selected, "中");
-          assert.deepEqual(body.reasoning, { kind: protocol, level: "medium" });
+        if (explicit.includes(mode)) {
+          assert.equal(selected, label);
+          assert.deepEqual(body.reasoning, { kind: protocol, level: mode });
           if (protocol === "anthropic") assert.equal(calls[0].budget, 4096);
-          else assert.equal(calls[0].effort, "medium");
+          else assert.equal(calls[0].effort, mode);
         } else {
           assert.equal(selected, "自动", JSON.stringify(evidence));
           assert(!Object.hasOwn(body, "reasoning"), JSON.stringify(evidence));
@@ -512,6 +564,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     const dialog = page.getByRole("dialog", { name: "最近对话", exact: true });
     await trigger.click();
     await dialog.waitFor();
+    await checkHistorySurface(page, "history-full");
     assert.equal(await trigger.getAttribute("aria-expanded"), "true");
     const inside = dialog.getByRole("button", { name: "新建会话", exact: true });
     await inside.focus();
@@ -559,7 +612,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     assert.equal(await copy.innerText(), "复制");
   });
 
-  const title = "AssistantReferenceFixture";
+  const title = "AssistantReference 提案";
   const doc = await createContent(db).create(
     { ...owner, admin: 1 },
     {
@@ -728,7 +781,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     await choice.waitFor();
     assert(await choice.isChecked());
     await page.keyboard.press("Escape");
-    await tags.getByRole("button").click();
+    await tags.getByRole("button", { name: "移除技能：文档创作", exact: true }).click();
     await tags.waitFor({ state: "hidden" });
     await writing.click();
     await tags.waitFor();
@@ -740,9 +793,23 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     await page.locator(".ai-v2-tool-menu").waitFor({ state: "hidden" });
   });
 
-  await run("tools-more-sidebar", async (page) => {
-    await page.goto(origin + "/#/r/" + doc.id);
-    await page.reload();
+  const sheetTitle = "AssistantReference 表格";
+  const sheet = await createContent(db).create(
+    { ...owner, admin: 1 }, { kind: "document", format: "spreadsheet", title: sheetTitle },
+  );
+  async function openSidebar(page: Page, fromSearch: boolean) {
+    if (fromSearch) {
+      await page.locator(".sidebar-search").click();
+      const query = page.locator(".search-dialog .search-input input");
+      await query.fill(sheetTitle);
+      await query.press("Enter");
+      await page.locator(".search-result", { hasText: sheetTitle }).click();
+      await page.locator(".document-find-panel").waitFor();
+      assert(page.url().includes("#/r/" + sheet.id + "?find="));
+    } else {
+      await page.goto(origin + "/#/r/" + doc.id);
+      await page.reload();
+    }
     await page.locator(".ai-document-trigger").click();
     const panel = page.locator(".ai-document-open .ai-document-panel");
     const resizer = panel.locator(".ai-panel-resizer");
@@ -751,78 +818,201 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     assert.equal((await panel.boundingBox())?.width, 360);
     assert.equal(await panel.locator(".ai-v2-composer-left button").count(), 2);
     assert.equal(await panel.locator(".ai-v2-skill-pills").count(), 0);
+    return panel;
+  }
+
+  await run("history-sidebar-find-360", async (page) => {
+    const panel = await openSidebar(page, true);
+    const find = page.locator(".document-find-panel");
+    const history = panel.getByRole("button", { name: "最近对话", exact: true });
+    const bar = await find.boundingBox();
+    const sidebar = await panel.boundingBox();
+    const trigger = await history.boundingBox();
+    await writeFile(join(output, "find-360.json"), JSON.stringify({ bar, sidebar, trigger }, null, 2));
+    assert(bar && sidebar && trigger && bar.x + bar.width <= sidebar.x, JSON.stringify({ bar, sidebar, trigger }));
+    await history.click();
+    await checkHistorySurface(page, "history-sidebar-360");
+    assert(await find.isVisible());
+  });
+
+  await run("tools-more-sidebar", async (page) => {
+    await openSidebar(page, false);
     await checkToolsMenu(page, "sidebar", false);
   });
 
-  for (const width of [1280, 390]) {
+  for (const width of [1280, 390, 360]) {
     await run(
       "reference-plus-" + width,
       async (page) => {
-        const item = page.getByRole("menuitem", {
-          name: "引用知识库或文档",
-          exact: true,
+        const sidebar = width === 360 ? await openSidebar(page, false) : null;
+        const url = page.url();
+        const searches: URL[] = [];
+        page.on("request", (request) => {
+          const endpoint = new URL(request.url());
+          if (endpoint.pathname.endsWith("/search/documents") || endpoint.pathname.endsWith("/files/search"))
+            searches.push(endpoint);
         });
+        const item = page.getByRole("menuitem", { name: "引用知识库或文档", exact: true });
         const trigger = button(page, "上传文件或图片");
-        const viewport = page.viewportSize();
-        assert(viewport);
-        const panels = page.locator(".search-panel-compact");
-        const visible = page.locator(".search-panel-compact:visible");
+        const viewport = page.viewportSize()!;
+        const panels = page.locator(".ai-v2-reference-picker");
         const menu = page.locator(".ai-v2-tool-menu:visible").first();
-        const refs = page.locator(".ai-inline-reference-document");
+        const refs = page.locator(".ai-composer .ai-inline-reference-document");
+        const input = panels.getByRole("textbox", { name: "搜索文档" });
         const open = async () => {
           await trigger.click();
-          // Wait for the Ant Design entrance motion before sampling the menu.
           await item.hover({ trial: true });
           assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), ["上传文件或图片", "引用知识库或文档"]);
           await item.click();
-          // Reopening during the previous exit animation can briefly mount the
-          // new content under a hidden portal. Check counts once it can be used.
-          await panels.first().hover({ trial: true });
-          assert.deepEqual(
-            { mounted: await panels.count(), visible: await visible.count() },
-            { mounted: 1, visible: 1 },
-          );
+          await input.hover({ trial: true });
+          assert.equal(await panels.count(), 1);
+          assert.equal(await page.locator(".search-panel-compact").count(), 0);
           await menu.waitFor({ state: "hidden" });
-          // Include the popover padding, which can be clipped even when the search field fits.
-          const card = page.getByRole("tooltip").filter({ has: panels });
           await trigger.click({ trial: true, timeout: 2000 });
-          for (const surface of [panels, card]) {
-            const box = await surface.boundingBox();
-            assert(box);
-            assert(
-              box.x >= 0 &&
-                box.y >= 0 &&
-                box.x + box.width <= viewport.width &&
-                box.y + box.height <= viewport.height,
-              JSON.stringify({ width, box, viewport }),
-            );
-          }
         };
         await open();
-        const input = panels.locator(".search-input input");
         await input.focus();
         await page.keyboard.press("Escape");
-        await panels.first().waitFor({ state: "detached" });
+        await panels.waitFor({ state: "detached" });
         await trigger.and(page.locator(":focus")).waitFor();
         await open();
         await page.mouse.click(viewport.width - 6, viewport.height - 8);
-        await panels.first().waitFor({ state: "detached" });
+        await panels.waitFor({ state: "detached" });
         assert.equal(await refs.count(), 0);
         await open();
+        const options = panels.getByRole("checkbox");
+        // Keep the first selection even when the next search removes it from view.
+        const first = panels.getByRole("checkbox", { name: /提案/ });
+        const second = panels.getByRole("checkbox", { name: /表格/ });
         await input.fill(title);
-        const hit = panels.locator(".search-result", { hasText: title });
-        await hit.waitFor();
-        await page.screenshot({ path: join(output, "reference-plus-" + width + "-search.png") });
-        await hit.click();
-        await panels.first().waitFor({ state: "detached" });
-        await menu.waitFor({ state: "hidden" });
-        await refs.first().waitFor();
-        assert.equal(await refs.count(), 1);
-        assert((await refs.innerText()).includes(title));
+        await first.check();
+        await input.fill(sheetTitle);
+        await second.check();
+        assert.equal(await first.count(), 0);
+        await input.fill("AssistantReference");
+        await options.nth(1).waitFor();
+        assert.equal(await options.count(), 2);
+        assert(await first.isChecked() && await second.isChecked());
+        const confirm = panels.getByRole("button", { name: /确认引用\s*[（(]2[)）]/ });
+        await confirm.hover({ trial: true });
+        const bounds = await panels.evaluate((panel) =>
+          (panel.closest(".ant-popover") ?? panel).getBoundingClientRect().toJSON());
+        const area = await sidebar?.boundingBox();
+        await writeFile(join(output, "reference-plus-" + width + ".json"), JSON.stringify({ bounds, area }, null, 2));
+        await page.screenshot({ path: join(output, "reference-plus-" + width + "-search.png"), animations: "disabled" });
+        assert(bounds.x >= 0 && bounds.y >= 0 && bounds.right <= viewport.width && bounds.bottom <= viewport.height,
+          JSON.stringify({ width, bounds, viewport }));
+        if (sidebar) assert(area && bounds.width <= 336 && bounds.x >= area.x && bounds.right <= area.x + area.width,
+          JSON.stringify({ bounds, area }));
+        assert.equal(await refs.count(), 0);
+        if (width === 390) await input.press("Enter");
+        else await confirm.click();
+        await panels.waitFor({ state: "detached" });
+        await refs.nth(1).waitFor();
+        assert.equal(await refs.count(), 2);
+        for (const name of [title, sheetTitle]) assert.equal(await refs.filter({ hasText: name }).count(), 1);
+        assert.equal(page.url(), url);
+        assert(searches.some(({ searchParams }) => searchParams.get("scope") === "recent" && !searchParams.get("q")));
+        assert(searches.some(({ searchParams }) => searchParams.get("q") === "AssistantReference"));
+        assert(searches.every(({ pathname, searchParams }) =>
+          pathname.endsWith("/search/documents") && searchParams.get("mode") === "keyword"));
       },
-      width,
+      width === 360 ? 1280 : width,
     );
   }
+
+  await run("empty-center-1280", async (page) => {
+    const title = page.locator(".assistant-welcome").getByText("今天有什么想法？", { exact: true });
+    const pills = page.locator(".ai-v2-skill-pills button");
+    await pills.nth(3).waitFor();
+    assert.equal(await pills.count(), 4);
+    const heading = await title.boundingBox();
+    const field = await page.locator(".ai-composer .ant-sender").boundingBox();
+    const icon = await page.locator(".assistant-welcome svg").boundingBox();
+    const subtitle = await page.locator(".assistant-welcome .ant-welcome-description").boundingBox();
+    const firstPill = await pills.first().boundingBox();
+    assert(heading && field && icon && subtitle && firstPill);
+    const gaps = [
+      heading.y - (icon.y + icon.height),
+      subtitle.y - (heading.y + heading.height),
+      field.y - (subtitle.y + subtitle.height),
+      firstPill.y - (field.y + field.height),
+    ];
+    assert(gaps.every((gap) => gap >= 0 && gap <= 28), JSON.stringify(gaps));
+    const delta = Math.abs(heading.x + heading.width / 2 - field.x - field.width / 2);
+    await writeFile(join(output, "empty-center-1280.json"), JSON.stringify({ delta, heading, field, gaps }, null, 2));
+    assert(delta <= 2, String(delta));
+  });
+
+  async function checkShortcuts(page: Page, sidebar: boolean) {
+    if (sidebar) await openSidebar(page, false);
+    const suffix = sidebar ? "-360" : "";
+    const field = page.locator('.ai-composer [contenteditable="true"]:visible, .ai-composer textarea:visible').first();
+    const list = page.locator(".ai-v2-shortcuts");
+    const options = list.getByRole("option");
+    const posted: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && messages.test(request.url())) posted.push(request.url());
+    });
+    await field.click();
+    for (const input of ["a@", "b.com https:/", "/a.com/", "b"]) {
+      await page.keyboard.type(input);
+      assert.equal(await list.count(), 0);
+    }
+    await field.fill("");
+    const ime = await page.context().newCDPSession(page);
+    await ime.send("Input.imeSetComposition", { text: "/文", selectionStart: 2, selectionEnd: 2 });
+    await page.waitForTimeout(150);
+    assert.equal(await list.count(), 0);
+    await ime.send("Input.imeSetComposition", { text: "", selectionStart: 0, selectionEnd: 0 });
+    await ime.detach();
+    await field.fill("");
+    await page.keyboard.type("/");
+    await options.nth(1).waitFor();
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await options.nth(1).getAttribute("data-active"), "true");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await options.first().getAttribute("data-active"), "true");
+    await page.keyboard.insertText("文档创作");
+    await options.filter({ hasText: "文档创作" }).waitFor();
+    assert.equal(await options.count(), 1);
+    await page.screenshot({ path: join(output, "shortcut-skill" + suffix + ".png"), animations: "disabled" });
+    await page.keyboard.press("Enter");
+    const remove = button(page, "移除技能：文档创作");
+    await remove.waitFor();
+    await list.waitFor({ state: "hidden" });
+    await page.keyboard.insertText("/文档创作");
+    await options.filter({ hasText: "文档创作" }).waitFor();
+    await page.keyboard.press("Enter");
+    await remove.waitFor({ state: "hidden" });
+    await page.keyboard.type("/");
+    await list.waitFor();
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "hidden" });
+    await field.fill("");
+    await page.keyboard.type("@");
+    await list.waitFor();
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "hidden" });
+    await field.fill("");
+    await page.keyboard.insertText("请参考 进行比对");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
+    await page.keyboard.insertText("@AssistantReference");
+    await options.nth(1).waitFor();
+    assert.equal(await options.count(), 2);
+    const expected = (await options.nth(1).innerText()).includes(sheetTitle) ? sheetTitle : title;
+    await page.keyboard.press("ArrowDown");
+    await page.screenshot({ path: join(output, "shortcut-document" + suffix + ".png"), animations: "disabled" });
+    await page.keyboard.press("Enter");
+    await page.locator(".ai-composer .ai-inline-reference-document").filter({ hasText: expected }).waitFor();
+    await list.waitFor({ state: "hidden" });
+    const text = await field.innerText();
+    assert(text.includes("请参考") && !text.includes("@AssistantReference"), text);
+    assert(text.indexOf(expected) > text.indexOf("请参考") && text.indexOf("进行比对") > text.indexOf(expected), text);
+    assert.deepEqual(posted, []);
+  }
+  await run("composer-shortcuts", (page) => checkShortcuts(page, false));
+  await run("composer-shortcuts-360", (page) => checkShortcuts(page, true));
 
   for (const width of [1280, 768, 720, 640, 540, 480, 455, 454, 420, 375, 320]) {
     await run(
@@ -956,6 +1146,24 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       assert.equal(sent.length, 1);
       assert.equal(providerCalls.length, before);
     });
+    const deepseek = await hub("/connections/" + connection.id + "/models", {
+      upstreamModel: "deepseek-flash",
+      alias: "DeepSeek 测试模型",
+      capabilities: ["chat"],
+      contextLimit: 256000,
+      maxOutput: 20000,
+    });
+    const enabled = await hub("/models/" + deepseek.id, { revision: deepseek.revision, reasoning: true }, "PATCH");
+    await hub("/models/" + deepseek.id + "/probe", { slot: "chat", revision: enabled.revision });
+    await hub("/slots/chat", { modelId: deepseek.id, revision: 1, confirmExternal: true }, "PUT");
+    const deepseekOptions = await admin.request.get(origin + "/api/v1/ai/options");
+    assert.equal(deepseekOptions.status(), 200);
+    const current = await deepseekOptions.json();
+    assert.equal(current.defaultModel, "hub:" + deepseek.id + ":c:2");
+    assert.deepEqual(current.models.find((m: { id: string }) => m.id === current.defaultModel)?.reasoning, {
+      kind: "compatible", levels: ["low", "high", "max"],
+    });
+    await checkReasoning("compatible", current.defaultModel, true);
   } finally {
     await admin.close();
   }

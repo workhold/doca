@@ -95,6 +95,28 @@ it("does not replay a foreground HTTP 400 on release, sync or heartbeat, but acc
   expect(test.posted).toEqual([test.first.id, test.first.id]);
 });
 
+it("preserves an unsent compatible medium draft on HTTP 400 without a second delivery", async () => {
+  const test = await mount(400, true);
+  const draft = enqueue();
+  draft.reasoning = { kind: "compatible", level: "medium" };
+  const bodies: unknown[] = [];
+  const request: AIChatRuntime["request"] = async <T>(_url: string, method = "GET", body?: unknown) => {
+    if (method === "GET") return { jobs: [], messages: [] } as T;
+    bodies.push(body);
+    throw Object.assign(new Error("unsupported_reasoning_level"), { status: 400 });
+  };
+  const submit = () => sendOrReconcilePendingItem("session", draft, request, undefined, undefined, scope);
+  await expect(submit()).rejects.toMatchObject({ status: 400 });
+  expect(pendingDeliveryPaused(scope, draft.id)).toBe(true);
+  notifyPendingQueue();
+  await vi.advanceTimersByTimeAsync(20_000);
+  await expect(submit()).rejects.toMatchObject({ code: "pending_message_conflict" });
+  expect(bodies).toEqual([expect.objectContaining({ reasoning: draft.reasoning })]);
+  expect(test.posted).not.toContain(draft.id);
+  expect(queue.get(draft.id)?.item.reasoning).toEqual({ kind: "compatible", level: "medium" });
+  await withdrawOutgoingPending(scope, draft);
+});
+
 it("does not replay another tab's 4xx while waiting for the sender lock", async () => {
   const test = await mount(400, true);
   const release = holdPendingDelivery(scope, test.first.id);

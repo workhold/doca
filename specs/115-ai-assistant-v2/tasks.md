@@ -23,3 +23,7 @@
 - [x] T019 [AC-015] Connect administrator controls, validated model options and effort transmission. Check eight locales and the open menu in Chromium.
 - [x] T020 [AC-016] Verify the opt-in column, preservation, restart and rollback boundaries on SQLite and PostgreSQL 17/18.
 - [x] T021 [AC-012, AC-017, AC-018] Consolidate uploads and references under Add, and search and skill selection under More. Verify keyboard dismissal, shared selection, requests, limits and responsive layout in Chromium.
+- [x] T022 [AC-019, AC-020] Bound the find panel, simplify history chrome and welcome spacing, and expose removable, translated search and skill state.
+- [x] T023 [AC-021, AC-022] Share a document-only picker, support multi-reference confirmation and add IME-safe keyboard shortcuts.
+- [x] T024 [AC-023] Declare effort options per model on the host and check automatic and explicit requests.
+- [x] T025 [AC-019, AC-020, AC-021, AC-022, AC-023] Exercise the isolated browser matrix and record checks and evidence.

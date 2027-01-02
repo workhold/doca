@@ -88,7 +88,7 @@ const reasoningRequestSchema = z
   .object({
     kind: z.enum(["openai", "anthropic", "google", "compatible"]),
     level: z.union([
-      z.enum(["off", "low", "medium", "high", "xhigh"]),
+      z.enum(["off", "low", "medium", "high", "xhigh", "max"]),
       z.number().int().min(0).max(100000),
     ]),
   })

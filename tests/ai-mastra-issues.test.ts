@@ -4,6 +4,10 @@ import {
   reconcileApprovalActionLocks,
 } from "@web/features/ai/ai-progress-label.js";
 import { discoverAIModels } from "../apps/server/src/services/ai/providers.js";
+import {
+  reasoningProfile,
+  supportsReasoningRequest,
+} from "../apps/server/src/services/ai/reasoning.js";
 import { reasoningOptionsForRequest } from "../apps/server/src/services/ai/runner.js";
 
 it("keeps approval actions enabled while an approval job is waiting", () => {
@@ -88,7 +92,7 @@ it("leaves input limits unset for legacy model listings without a context field"
   ]);
 });
 
-it.each(["compatible", "deepseek", "openai", "azure"])(
+it.each(["compatible", "openai", "azure"])(
   "%s Chat requires an explicit opt-in before forwarding compatible effort",
   (provider) => {
     const model = { provider, apiMode: "chat", reasoning: true };
@@ -111,6 +115,59 @@ it.each(["compatible", "deepseek", "openai", "azure"])(
       ).toBeUndefined();
   },
 );
+
+it.each([
+  { provider: "deepseek", model: "vendor-version" },
+  { provider: "compatible", model: "deepseek-flash" },
+  { provider: "compatible", model: "deepseek-v4-pro" },
+  { provider: "compatible", model: "deepseek/deepseek-v4-flash" },
+])(
+  "admits only opted-in DeepSeek Chat levels for $provider/$model",
+  (identity) => {
+    const model = { ...identity, apiMode: "chat", reasoning: true };
+    expect(reasoningProfile(model)).toEqual({
+      kind: "compatible",
+      levels: ["low", "high", "max"],
+    });
+    expect(reasoningProfile({ ...model, reasoning: false })).toBeNull();
+    expect(reasoningProfile({ ...model, apiMode: "responses" })).toBeNull();
+    expect(reasoningOptionsForRequest(model, undefined)).toBeUndefined();
+    for (const level of ["low", "high", "max"]) {
+      const request = { kind: "compatible", level };
+      expect(supportsReasoningRequest(model, request)).toBe(true);
+      expect(reasoningOptionsForRequest(model, request)).toEqual({
+        doca: { reasoningEffort: level },
+      });
+    }
+    const old = { kind: "compatible", level: "medium" };
+    expect(supportsReasoningRequest(model, old)).toBe(false);
+    expect(reasoningOptionsForRequest(model, old, "queued")).toEqual({
+      doca: { reasoningEffort: "medium" },
+    });
+    expect(
+      reasoningOptionsForRequest({ ...model, reasoning: false }, old, "queued"),
+    ).toBeUndefined();
+  },
+);
+
+it("does not infer DeepSeek support from an alias, arbitrary substring or native Chat", () => {
+  for (const identity of [
+    {
+      provider: "compatible",
+      model: "custom-deepseek-flash",
+      alias: "deepseek-flash",
+    },
+    { provider: "compatible", model: "deepseek-v4-proxy" },
+    { provider: "openai", model: "deepseek-flash" },
+    { provider: "azure", model: "deepseek-flash" },
+  ]) {
+    const model = { ...identity, apiMode: "chat", reasoning: true };
+    expect(reasoningProfile(model)?.levels).toEqual(["low", "medium", "high"]);
+    expect(
+      supportsReasoningRequest(model, { kind: "compatible", level: "max" }),
+    ).toBe(false);
+  }
+});
 
 it("maps only protocol-supported reasoning levels to provider options", () => {
   expect(

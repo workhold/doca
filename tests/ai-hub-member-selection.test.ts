@@ -205,7 +205,7 @@ it("only advertises explicitly enabled compatible effort and rejects a disabled 
   ).toBe(409);
   const profile = { kind: "compatible", levels: ["low", "medium", "high"] };
   expect((await options())[0].reasoning).toEqual(profile);
-  for (const level of ["xhigh", "off", "auto"])
+  for (const level of ["xhigh", "off", "auto", "max"])
     expect((await submit(level)).statusCode).toBe(400);
   expect((await submit("high", "openai")).statusCode).toBe(400);
   const alternative = await add("alternative");
@@ -224,16 +224,32 @@ it("only advertises explicitly enabled compatible effort and rejects a disabled 
   expect(await db.selectFrom("ai_jobs").select("id").execute()).toEqual([]);
 });
 
-it("sends only explicit compatible efforts from a Hub session to the Chat endpoint", async () => {
-  const id = await add("effort");
+it.each([
+  { upstreamModel: "effort", levels: ["low", "medium", "high"], invalid: "max" },
+  { upstreamModel: "deepseek-flash", levels: ["low", "high", "max"], invalid: "medium" },
+])("advertises and sends only the explicit Chat efforts of $upstreamModel", async ({ upstreamModel, levels, invalid }) => {
+  const id = await add(upstreamModel);
   await write(
     "models/" + id,
     { revision: 1, reasoning: true, contextLimit: 131072 },
     "PATCH",
   );
   await bind("chat", id);
-  const modelId = (await request(member, "ai/options")).json().models[0].id;
-  for (const level of [undefined, "low", "medium", "high"]) {
+  const model = (await request(member, "ai/options")).json().models[0];
+  const modelId = model.id;
+  expect(model.reasoning).toEqual({ kind: "compatible", levels });
+  const sessionId = (
+    await request(member, "ai/sessions", "POST", { modelId })
+  ).json().id;
+  const rejected = await request(member, "ai/sessions/" + sessionId + "/messages", "POST", {
+    id: randomUUID(), text: "Hello", scope: "all", modelId,
+    reasoning: { kind: "compatible", level: invalid },
+  });
+  expect(rejected.statusCode).toBe(400);
+  expect(rejected.json().message).toBe("unsupported_reasoning_level");
+  expect(await db.selectFrom("ai_jobs").select("id").execute()).toEqual([]);
+  expect(calls).toEqual([]);
+  for (const level of [undefined, ...levels]) {
     const session = (
       await request(member, "ai/sessions", "POST", { modelId })
     ).json().id;
