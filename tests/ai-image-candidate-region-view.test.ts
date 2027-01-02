@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import type { ToolContext } from "@core/workflows/ai-documents.js";
 import { openTestDatabase } from "./database.js";
@@ -49,7 +50,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -104,7 +105,7 @@ beforeEach(async () => {
       id: sessionId,
       user_id: owner.id,
       title: "Candidate",
-      model_id: "chat",
+      model_id: grant("chat"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -173,7 +174,7 @@ async function newJob(session: string) {
       id,
       session_id: session,
       user_id: owner.id,
-      model_id: "chat",
+      model_id: grant("chat"),
       status: "running",
       input: "{}",
       digest: id,
@@ -461,7 +462,7 @@ it("reauthorizes source/raw and rejects changed facts, revoked ACL, wrong sessio
       id: otherSession,
       user_id: owner.id,
       title: "Other isolated session",
-      model_id: "chat",
+      model_id: grant("chat"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -797,7 +798,7 @@ it.each([false, true])(
       headers,
       payload: {
         id: jobId,
-        modelId: "chat",
+        modelId: grant("chat"),
         scope: "all",
         text: "只读诊断候选坐标和像素，暂不交付。",
       },

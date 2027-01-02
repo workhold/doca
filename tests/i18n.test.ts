@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import {
   catalogs,
+  createTranslator,
+  encodeSystemError,
   en,
   htmlLang,
   interpolate,
@@ -8,6 +10,7 @@ import {
   lookupTemplate,
   matchLocale,
   navigationTitle,
+  systemErrorMessage,
   translate,
   type MessageKey,
 } from "@doca/i18n";
@@ -23,6 +26,13 @@ it.each(locales)("keeps the %s catalog aligned with the English keys and placeho
     expect(catalog[key].trim(), key).not.toBe("");
     expect(tokens(catalog[key]), key).toEqual(tokens(en[key]));
   }
+});
+
+it.each(locales)("directs missing image models to the AI Hub slot in %s", (locale) => {
+  const t = createTranslator(locale);
+  const message = systemErrorMessage(encodeSystemError({ code: "image_model_missing" }), t);
+  expect(message).toContain(t("aiHub.title"));
+  expect(message).toContain(t("aiHub.slot.image_generation"));
 });
 
 it("translates with English keys, placeholders, and an English fallback", () => {

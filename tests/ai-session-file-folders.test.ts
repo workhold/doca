@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { openTestDatabase } from "./database.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { createContent } from "@core/workflows/resources.js";
 import { readAIDocument } from "@core/workflows/ai-documents.js";
 import { createApp } from "../apps/server/src/app/create-app.js";
@@ -42,7 +43,7 @@ beforeEach(async () => {
     { login: "other", displayName: "Other", password },
     { actor: owner },
   );
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -201,7 +202,7 @@ async function upload(name: string) {
 }
 async function session(title = "会话文件夹") {
   const response = await request("POST", "/ai/sessions", {
-    modelId: "test",
+    modelId: grant("test"),
     resourceIds: [],
   });
   expect(response.statusCode, response.body).toBe(200);
@@ -217,7 +218,7 @@ async function send(
   const response = await request("POST", `/ai/sessions/${sessionId}/messages`, {
     id: randomUUID(),
     text: "查看文件夹资料",
-    modelId: "test",
+    modelId: grant("test"),
     scope: "all",
     attachments,
     ...extra,
@@ -284,7 +285,7 @@ it.each([1, 3])("replays approved Word creation %i times with one saved file and
     : [{ name: "file_create", args, copies }];
   const sessionId = await session();
   const sent = await request("POST", `/ai/sessions/${sessionId}/messages`, {
-    id: randomUUID(), text: "帮我写一份 Word 调研报告", modelId: "test", scope: "all",
+    id: randomUUID(), text: "帮我写一份 Word 调研报告", modelId: grant("test"), scope: "all",
   });
   expect(sent.statusCode, sent.body).toBe(200);
   const jobId = sent.json().id;
@@ -547,7 +548,7 @@ it("places newly generated images in their job's session and blocks deletion unt
       id: jobId,
       session_id: sessionId,
       user_id: owner.id,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: "{}",
       digest: jobId,

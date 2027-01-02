@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { openTestDatabase } from "./database.js";
@@ -9,7 +10,6 @@ import type { DB } from "@db/index.js";
 import { createContent } from "@core/workflows/resources.js";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "@core/modules/ai/config.js";
 import { createApp } from "../apps/server/src/app/create-app.js";
 import { completionResponse } from "./ai-mock.js";
@@ -29,7 +29,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -176,7 +176,7 @@ async function runJob(
     });
   const sid = (
     await request("POST", "/ai/sessions", {
-      modelId: "test",
+      modelId: grant("test"),
       resourceIds: docId ? [docId] : [],
     })
   ).json().id;
@@ -184,7 +184,7 @@ async function runJob(
   await request("POST", `/ai/sessions/${sid}/messages`, {
     id: jobId,
     text,
-    modelId: "test",
+    modelId: grant("test"),
     scope: docId ? "document" : "all",
     currentResourceId: docId ?? undefined,
     references: docId ? [{ resourceId: docId }] : [],

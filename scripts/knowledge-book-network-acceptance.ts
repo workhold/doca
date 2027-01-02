@@ -4,7 +4,7 @@ import { chmod, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { openDatabase } from "@db/index.js";
 import { createUser } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { localBookChat, seedLocalBookChat } from "./knowledge-book-local-hub.js";
 import { createContent } from "@core/workflows/resources.js";
 import { defaultBookConfiguration } from "@core/modules/knowledge-books/protocol.js";
 import { executeBookCommand } from "@core/modules/knowledge-books/commands.js";
@@ -20,56 +20,12 @@ process.env.DOCA_FILE_STORES_JSON ||= JSON.stringify({
   version: 1,
   stores: { local: { provider: "local", root: resolve(root, "storage") } },
 });
-const credential = JSON.parse(
-  await readFile(
-    resolve(
-      process.env.DOCA_BOOK_MODEL_CONFIG ||
-        "/tmp/doca-knowledge-books/omlx-test-private.json",
-    ),
-    "utf8",
-  ),
-);
-if (credential.baseUrl !== "http://127.0.0.1:8000/v1")
-  throw new Error("Use the authorized local oMLX service for this acceptance");
-const model = {
-  id: "omlx_qwen36_4bit",
-  vendorId: "omlx_local",
-  model: "Qwen3.6-35B-A3B-4bit",
-  alias: "Local Qwen3.6",
-  apiMode: "chat" as const,
-  baseUrl: credential.baseUrl,
-  apiKey: credential.apiKey,
-  enabled: true,
-  tools: true,
-  maxInput: 65000,
-  maxOutput: 16000,
-  inputRate: 0,
-  outputRate: 0,
-};
-const saved = {
-  ...aiDefaults,
-  vendors: [
-    {
-      id: "omlx_local",
-      name: "Local oMLX",
-      provider: "compatible" as const,
-      baseUrl: credential.baseUrl,
-      apiKey: credential.apiKey,
-      enabled: true,
-    },
-  ],
-  models: [model],
-  webSearch: {
-    provider: "searxng" as const,
-    baseUrl: "http://127.0.0.1:8080",
-    apiKey: null,
-  },
-};
 const db = await openDatabase({
   driver: "sqlite",
   path: resolve(root, "demo.db"),
 });
 await chmod(resolve(root, "demo.db"), 0o600);
+await seedLocalBookChat(db, "Local Qwen3.6", 60);
 const password = randomUUID();
 const actor = {
   ...(await createUser(
@@ -79,21 +35,7 @@ const actor = {
   )),
   admin: 1,
 };
-await saveAIConfig(
-  db,
-  {
-    ...aiDefaults,
-    ...saved,
-    officialSkills: aiDefaults.officialSkills,
-    defaultModel: model.id,
-    models: saved.models.filter((m: any) => !m.imageGeneration),
-    imageModel: "",
-    imageToolModels: {},
-    maxSteps: 60,
-    memoryEnabled: false,
-  },
-  0,
-);
+const modelId = await localBookChat(db, actor.id);
 const origin = "http://127.0.0.1:39281";
 const app = await createApp(db, {
   origin,
@@ -110,7 +52,11 @@ const login = await app.inject({
 });
 const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
 await writeFile(resolve(root, "browser-cookie.txt"), cookie, { mode: 0o600 });
-const request = async (method: any, path: string, payload?: unknown) => {
+const request = async (
+  method: "GET" | "POST",
+  path: string,
+  payload?: Record<string, unknown>,
+) => {
   const response = await app.inject({
     method,
     url: "/api/v1" + path,
@@ -122,13 +68,13 @@ const request = async (method: any, path: string, payload?: unknown) => {
   return response.json();
 };
 const sid = (
-  await request("POST", "/ai/sessions", { modelId: model.id, resourceIds: [] })
+  await request("POST", "/ai/sessions", { modelId, resourceIds: [] })
 ).id;
 async function assistant(text: string) {
   const sent = await request("POST", `/ai/sessions/${sid}/messages`, {
     id: randomUUID(),
     text,
-    modelId: model.id,
+    modelId,
     scope: "all",
     references: [],
     skillIds: ["knowledge"],
@@ -204,7 +150,7 @@ console.log(
 const config = defaultBookConfiguration();
 config.goal =
   "中文网络协议完整教程，面向工程师，从原理到排障。第一层必须按知识类型：基础概念、协议机制、工程实践、排障与验证；后续层级自行决定。每个领域均保留主要知识点、字段含义、交互过程、适用条件、易错点、可执行示例和检查方法。结合已有文档与权威 RFC。人工反馈是候选输入，按证据决定采用或拒绝，说明依据。";
-config.modelId = model.id;
+config.modelId = modelId;
 config.maxDocumentDepth = 4;
 config.autoPublish = false;
 config.criteria = [
@@ -315,7 +261,7 @@ await writeFile(
       sid,
       origin,
       sourceCopies: Object.keys(sourceIds),
-      modelId: model.id,
+      modelId,
     },
     null,
     2,

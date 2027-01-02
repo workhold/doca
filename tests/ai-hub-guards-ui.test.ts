@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { catalogs } from "@doca/i18n";
 import { LocaleProvider } from "@web/shared/i18n.js";
+import { FileRecognitionSettings } from "@web/features/admin/file-recognition-settings.js";
 import { AIHubUnified } from "@web/features/ai/ai-hub-unified.js";
 
 const { api } = vi.hoisted(() => ({ api: vi.fn() }));
@@ -58,8 +59,8 @@ const policyContext = {
     max_steps: 31,
     memory_enabled: true,
   },
-  webSearch: { fallback: "brave", unavailable: false },
-  webFetch: { fallback: "firecrawl", unavailable: false },
+  webSearch: { fallback: null, unavailable: false },
+  webFetch: { fallback: "builtin", unavailable: false },
 };
 async function decideFirstPolicy(allow: boolean) {
   expect(
@@ -93,8 +94,6 @@ async function render({
     if (path.endsWith("/connections") && !method)
       return { connections, models, policy, services, policyContext };
     if (path.endsWith("/slots")) return { slots: [] };
-    if (path.endsWith("/legacy/preview"))
-      return { available: false, warnings: [] };
     if (path.endsWith("/embedding-rebuilds")) return { items };
     if (path.endsWith("/policy") && method === "PUT") return { revision: 1 };
     if (path.endsWith("/retained") && method === "DELETE") return {};
@@ -416,14 +415,18 @@ it("cancels first policy activation without a write and preserves unrelated live
     }),
   );
 });
-it("shows inherited providers and asks for member choice before a first service assignment", async () => {
+it("shows only Hub defaults and asks for member choice before a first service assignment", async () => {
   await render({
     services: [
       { id: "search", kind: "web_search", provider: "tavily", enabled: true },
     ],
   });
-  expect(label("aiHub.webSearch").textContent).toContain("brave");
-  expect(label("aiHub.webFetch").textContent).toContain("firecrawl");
+  expect(label("aiHub.webSearch").textContent).toContain(
+    messages["aiHub.notConfigured"],
+  );
+  expect(label("aiHub.webFetch").textContent).toContain(
+    messages["aiHub.builtinFetch"],
+  );
   await select("aiHub.webSearch", "tavily");
   await decideFirstPolicy(false);
   expect(api).toHaveBeenCalledWith(
@@ -453,7 +456,9 @@ it("describes clearing a saved service and preserves the saved policy and choice
       { id: "new", kind: "web_search", provider: "searxng", enabled: true },
     ],
   });
-  expect(label("aiHub.webSearch").textContent).toContain("brave");
+  expect(label("aiHub.webSearch").textContent).toContain(
+    messages["aiHub.notConfigured"],
+  );
   expect(field("aiHub.historyRounds").value).toBe("8");
   await select("aiHub.webSearch", "searxng");
   expect(api).toHaveBeenCalledWith(
@@ -470,7 +475,7 @@ it("describes clearing a saved service and preserves the saved policy and choice
   expect(document.querySelector(".hub-first-policy")).toBeNull();
 });
 
-it("restores the inherited service on cancel so the same provider can be selected again", async () => {
+it("restores the unassigned search slot on cancel so the same provider can be selected again", async () => {
   await render({
     services: [
       { id: "search", kind: "web_search", provider: "tavily", enabled: true },
@@ -478,7 +483,9 @@ it("restores the inherited service on cancel so the same provider can be selecte
   });
   await select("aiHub.webSearch", "tavily");
   await click(button("common.cancel", dialog()));
-  expect(label("aiHub.webSearch").textContent).toContain("brave");
+  expect(label("aiHub.webSearch").textContent).toContain(
+    messages["aiHub.notConfigured"],
+  );
   await select("aiHub.webSearch", "tavily");
   await decideFirstPolicy(false);
   expect(api).toHaveBeenCalledWith(
@@ -487,3 +494,49 @@ it("restores the inherited service on cancel so the same provider can be selecte
     expect.objectContaining({ webSearchServiceId: "search" }),
   );
 });
+
+it.each([false, true])(
+  "mirrors only the Hub vision slot for recognition (bound %s)",
+  async (bound) => {
+    const path = "/admin/files/recognition";
+    const config = {
+      enabled: false,
+      modelId: bound ? "hub:vision:v:1" : null,
+      ocrEnabled: false,
+      recognitionGroups: [],
+      recognitionSources: [],
+      searchGroups: [],
+    };
+    api.mockResolvedValue({
+      revision: 4,
+      config,
+      models: bound
+        ? [{ id: config.modelId, name: "Hub Vision", vision: true, pdf: false }]
+        : [],
+    });
+    await act(async () =>
+      root.render(
+        createElement(LocaleProvider, {
+          initialLocale: "en",
+          children: createElement(FileRecognitionSettings),
+        }),
+      ),
+    );
+    const field = document.querySelector(".file-recognition-field")!;
+    expect(field.textContent).toContain(
+      bound ? "Hub Vision" : messages["recognition.noModels"],
+    );
+    expect(field.querySelector("select,.select-trigger")).toBeNull();
+    const enable =
+      document.querySelector<HTMLButtonElement>("button.service-row")!;
+    expect(enable.disabled).toBe(!bound);
+    if (bound) {
+      await click(enable);
+      await click(button("services.saveSettings"));
+      expect(api).toHaveBeenCalledWith(path, "PUT", {
+        revision: 4,
+        config: { ...config, enabled: true },
+      });
+    }
+  },
+);

@@ -1,3 +1,4 @@
+import { seedHubRuntime, hubFixture, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { deflateSync } from "node:zlib";
@@ -9,7 +10,7 @@ import sharp from "sharp";
 import { zipSync, strToU8 } from "fflate";
 import { openTestDatabase } from "./database.js";
 import { createUser } from "@core/modules/identity/passwords.js";
-import { aiDefaults, aiConfig, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { createApp } from "../apps/server/src/app/create-app.js";
 import { storageRuntime } from "../apps/server/src/adapters/storage.js";
 import { mockAI, completionResponse } from "./ai-mock.js";
@@ -89,7 +90,7 @@ beforeEach(async () => {
     { login: "other", displayName: "Other", password },
     { actor: owner },
   );
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -165,7 +166,7 @@ async function session(headers = a) {
       method: "POST",
       url: "/api/v1/ai/sessions",
       headers,
-      payload: { modelId: "test", resourceIds: [] },
+      payload: { modelId: grant("test"), resourceIds: [] },
     })
   ).json().id;
 }
@@ -177,7 +178,7 @@ async function send(sid: string, ids: string[], headers = a) {
     payload: {
       id: randomUUID(),
       text: "请分析附件",
-      modelId: "test",
+      modelId: grant("test"),
       scope: "all",
       attachments: ids,
     },
@@ -247,10 +248,10 @@ it("preserves original downloads, sends normalized images to vision models and r
   await send(sid, [id]);
   expect((await wait(sid)).jobs[0].status).toBe("completed");
   expect(JSON.stringify(requests).includes("data:image/jpeg;base64,")).toBe(true);
-  const { revision, ...next } = await aiConfig(db);
+  const { revision, ...next } = await hubFixture(db);
   next.models = next.models.map((model) => ({ ...model, vision: false }));
-  // Seed the legacy fallback directly. Its former HTTP setter now returns 410.
-  expect((await saveAIConfig(db, next, revision)).revision).toBe(revision + 1);
+  // Remove verified vision in the isolated Hub before submitting another image.
+  expect((await seedHubRuntime(db, next, revision)).revision).toBe(revision + 1);
   const denied = await send(sid, [id]);
   expect(denied.statusCode, denied.body).toBe(400);
   expect(denied.body).toContain("图片理解");
@@ -341,7 +342,7 @@ it("uses a configured media model to caption images for text-only chat models", 
     .png()
     .toBuffer();
   const id = (await upload("diagram.png", png)).json().id;
-  const { revision, ...next } = await aiConfig(db);
+  const { revision, ...next } = await hubFixture(db);
   next.models = next.models.map((model) => ({ ...model, vision: false }));
   const media = {
     id: "media",
@@ -354,7 +355,7 @@ it("uses a configured media model to caption images for text-only chat models", 
     vision: true,
     tools: true,
   };
-  const stored = await saveAIConfig(db, {
+  const stored = await seedHubRuntime(db, {
     ...next, models: [...next.models, media], mediaModel: media.id,
   }, revision);
   expect(stored.revision).toBe(revision + 1);
@@ -949,8 +950,8 @@ it("executes successive document image batches with durable receipts and a fresh
   const taskJobId = randomUUID(), originalRequest = "Complete every page; preserve all background pixels. Export only original pages without target people.";
   const sid = await session();
   await app.close();
-  const {revision, ...config} = await aiConfig(db);
-  await saveAIConfig(db, {...config, imageModel:"image", models:[...config.models, {id:"image", vendorId:"test-vendor", model:"mock-image", alias:"Image", enabled:true, tools:false, imageGeneration:true,imageProfile:"gpt-image-2", maxInput:32000, maxOutput:1000}]}, revision);
+  const {revision, ...config} = await hubFixture(db);
+  await seedHubRuntime(db, {...config, imageModel:"image", models:[...config.models, {id:"image", vendorId:"test-vendor", model:"mock-image", alias:"Image", enabled:true, tools:false, imageGeneration:true,imageProfile:"gpt-image-2", maxInput:32000, maxOutput:1000}]}, revision);
   let n=0, reviews=0, scenes=0, firstBookAssetId="", firstBookSourceId="";
   const fetcher = (async (_url:any, init:any)=> {
     const body=JSON.parse(init.body);
@@ -1009,7 +1010,7 @@ it("executes successive document image batches with durable receipts and a fresh
     return completionResponse({id:"batch",object:"chat.completion",created:1,model:body.model,choices:[{index:0,message,finish_reason:name?"tool_calls":"stop"}],usage:{prompt_tokens:100,completion_tokens:50,total_tokens:150}},!!body.stream);
   }) as typeof fetch;
   app=await createApp(db,{origin,storage:{...storageRuntime(),root},ai:{memory:{driver:"sqlite",url:":memory:"},fetch:fetcher,imageFetch:async()=>{throw Error("Exports must not call an image provider")}}});
-  await app.inject({method:"POST",url:`/api/v1/ai/sessions/${sid}/messages`,headers:a,payload:{id:taskJobId,text:originalRequest,modelId:"test",scope:"all",attachments:ids}});const result=await wait(sid);
+  await app.inject({method:"POST",url:`/api/v1/ai/sessions/${sid}/messages`,headers:a,payload:{id:taskJobId,text:originalRequest,modelId: grant("test"),scope:"all",attachments:ids}});const result=await wait(sid);
   expect(result.jobs[0].status,JSON.stringify(result.jobs[0])).toBe("completed");expect(n).toBe(10);expect(reviews).toBe(2);expect(scenes).toBe(2);
   const job=await db.selectFrom("ai_jobs").select("result").where("session_id","=",sid).executeTakeFirstOrThrow();
   const checkpoint=JSON.parse(job.result!).checkpoint;
@@ -1053,7 +1054,7 @@ it("captures host-owned Doca folder inputs once, preserves their snapshot on res
     return id;
   }
   const one = await addDocument("first.pdf"), two = await addDocument("second.pdf"), sid = await session(), id = randomUUID();
-  const body = { id, text: "Handle all the selected folder documents", modelId: "test", scope: "all", files: [{ kind: "folder", id: folder, name: "UNTRUSTED_CLIENT_LABEL" }] };
+  const body = { id, text: "Handle all the selected folder documents", modelId: grant("test"), scope: "all", files: [{ kind: "folder", id: folder, name: "UNTRUSTED_CLIENT_LABEL" }] };
   const post = (payload: any) => app.inject({ method: "POST", url: `/api/v1/ai/sessions/${sid}/messages`, headers: a, payload });
   expect((await post(body)).statusCode).toBe(200);
   await wait(sid);
@@ -1068,7 +1069,7 @@ it("captures host-owned Doca folder inputs once, preserves their snapshot on res
   expect((await db.selectFrom("ai_jobs").select("input").where("id", "=", id).executeTakeFirstOrThrow()).input).toBe(saved.input);
   await db.updateTable("ai_jobs").set({ status: "cancelled" }).where("id", "=", id).execute();
   const retry = randomUUID();
-  expect((await post({ id: retry, text: "Retry", modelId: "test", scope: "all", retryOf: id })).statusCode).toBe(200);
+  expect((await post({ id: retry, text: "Retry", modelId: grant("test"), scope: "all", retryOf: id })).statusCode).toBe(200);
   await wait(sid);
   const retried = JSON.parse((await db.selectFrom("ai_jobs").select("input").where("id", "=", retry).executeTakeFirstOrThrow()).input);
   expect(retried.fileInputSnapshot).toEqual(snapshot);
@@ -1082,7 +1083,7 @@ it("captures host-owned Doca folder inputs once, preserves their snapshot on res
 it("refuses client-forged snapshots, private folder inputs and old file inputs lacking a host snapshot", async () => {
   const owner = await db.selectFrom("users").selectAll().where("login", "=", "owner").executeTakeFirstOrThrow(), folder = randomUUID(), now = new Date().toISOString();
   await db.insertInto("file_folders").values({ id: folder, owner_id: owner.id, parent_id: null, name: "Private", version: 1, created_at: now, updated_at: now, deleted_at: null, delete_batch: null }).execute();
-  const sid = await session(), id = randomUUID(), body = { id, text: "Handle this folder", modelId: "test", scope: "all", files: [{ kind: "folder", id: folder }] };
+  const sid = await session(), id = randomUUID(), body = { id, text: "Handle this folder", modelId: grant("test"), scope: "all", files: [{ kind: "folder", id: folder }] };
   const forged = await app.inject({ method: "POST", url: `/api/v1/ai/sessions/${sid}/messages`, headers: a, payload: { ...body, fileInputSnapshot: { version: 1, references: [], folders: [], files: [] } } });
   expect(forged.statusCode).toBe(400);
   expect(await db.selectFrom("ai_jobs").select("id").where("id", "=", id).execute()).toEqual([]);

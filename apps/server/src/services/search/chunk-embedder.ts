@@ -79,18 +79,12 @@ export function createChunkEmbedder(db: DB, fetcher: typeof fetch = fetch) {
   ): Promise<Binding | undefined> {
     const settings = await db
       .selectFrom("search_settings")
-      .select([
-        "enabled",
-        "embedding_model_id",
-        "generation",
-        "chunk_index_version",
-      ])
+      .select(["enabled", "generation", "chunk_index_version"])
       .where("id", "=", "system")
       .executeTakeFirstOrThrow();
     if (!settings.enabled) return;
     const config = await routeModels(db, await aiConfig(db), ["embedding"]);
-    const modelId =
-      config.bindings.embedding?.modelId ?? settings.embedding_model_id;
+    const modelId = config.bindings.embedding?.modelId;
     if (!modelId) return;
     const model = config.models.find((m) => m.id === modelId);
     const dimensions = model && embeddingDimensions(model);

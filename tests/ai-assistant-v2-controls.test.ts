@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { sendPendingItem } from "../apps/web/src/features/ai/ai-pending-runner.js";
 import {
+  resolveChatModel,
   reasoningOptionsForProtocol,
   reasoningProtocolField,
   reasoningSliderIndexFromClientX,
@@ -110,4 +111,24 @@ it("keeps model switching data explicit and free of credential fields", () => {
     name: "Reasoning model",
     protocol: "openai",
   });
+});
+
+it("ignores stale model IDs without silently selecting a secondary grant", () => {
+  const options = {
+    models: [{ id: "member" }, { id: "chat" }],
+    preferences: { default_model: "obsolete" },
+    defaultModel: "chat",
+  };
+  expect(resolveChatModel(options, "retired")).toBe("chat");
+  expect(resolveChatModel(options, "member")).toBe("member");
+  expect(
+    resolveChatModel(
+      { ...options, preferences: { default_model: "member" } },
+      "",
+    ),
+  ).toBe("member");
+  expect(resolveChatModel({ ...options, defaultModel: "" }, "retired")).toBe(
+    "",
+  );
+  expect(resolveChatModel({ ...options, models: [] }, "chat")).toBe("");
 });

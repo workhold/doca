@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
-import { expect, it, onTestFinished } from "vitest";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { searchHubModel } from "./fixtures/search-hub.js";
 import { knowledgeGraph } from "@core/modules/knowledge/service.js";
 import { AppError } from "@core/shared/errors.js";
 import { createContent } from "@core/workflows/resources.js";
@@ -76,45 +76,33 @@ async function setup(
   const access = createContent(db);
   for (const id of [source, target])
     await access.member(owner, id, actor.id, { role: "reader", revision: 1 });
-  await saveAIConfig(
+  await db
+    .updateTable("users")
+    .set({ admin: 1 })
+    .where("id", "=", "u")
+    .execute();
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "http://127.0.0.1:11434");
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const model = await searchHubModel(
     db,
-    {
-      ...aiDefaults,
-      display: "real",
-      vendors: [
-        {
-          id: "local",
-          name: "Local",
-          provider: "ollama",
-          baseUrl: "http://localhost:11434/v1",
-          apiKey: "",
-          enabled: true,
-        },
-      ],
-      models: [
-        {
-          id: "test",
-          alias: "Test",
-          vendorId: "local",
-          model: "test-embedding",
-          enabled: true,
-          tools: false,
-          maxInput: 8000,
-          maxOutput: 32,
-          embedding: true,
-          embeddingDimensions: 3,
-        },
-      ],
-    },
-    0,
+    owner.id,
+    "embedding",
+    "test-embedding",
   );
+  await db
+    .updateTable("users")
+    .set({ admin: 0 })
+    .where("id", "=", "u")
+    .execute();
   await db
     .updateTable("search_settings")
     .set({
       enabled: 1,
       endpoint,
       index_name: index,
-      embedding_model_id: "test",
+      embedding_model_id: model.id,
     })
     .execute();
   const mock = createChunkMeili();
@@ -125,7 +113,7 @@ async function setup(
   const client: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     const body = init?.body ? JSON.parse(String(init.body)) : null;
-    if (url.origin === "http://localhost:11434")
+    if (url.origin === "http://127.0.0.1:11434")
       return Response.json({
         data: body.input.map((_: string, index: number) => ({
           index,
@@ -310,10 +298,8 @@ it("only computes lexical links on rebuild in installations without vector recom
   expect(await db.selectFrom("knowledge_links").selectAll().execute()).toEqual(
     [],
   );
-  await db
-    .updateTable("search_settings")
-    .set({ embedding_model_id: null })
-    .execute();
+  // Simulate a pre-Hub selection. A stale settings ID must not reactivate vectors.
+  await db.deleteFrom("ai_hub_slots").where("slot", "=", "embedding").execute();
   expect((await related()).json().links).toMatchObject([
     { to_id: target, reason: expect.stringContaining("共用") },
   ]);
@@ -478,10 +464,8 @@ it("keeps old scores out of graph links and topics after the ranking changes wit
       (topic: { sources: unknown[] }) => topic.sources.length === 1,
     ),
   ).toBe(true);
-  await db
-    .updateTable("search_settings")
-    .set({ embedding_model_id: null })
-    .execute();
+  // Simulate a pre-Hub selection. A stale settings ID must not reactivate vectors.
+  await db.deleteFrom("ai_hub_slots").where("slot", "=", "embedding").execute();
   expect((await graph()).links).toEqual([]);
   expect(
     (await post("rebuild", { kind: "document", id: source })).statusCode,
@@ -498,10 +482,8 @@ it("preserves per-reader hides when a semantic match becomes lexical, disappears
     link.from_id === source && link.to_id === target;
   const hidden = (await related()).json().links.find(pair);
   expect((await post("links/" + hidden.id + "/hide", {})).statusCode).toBe(200);
-  await db
-    .updateTable("search_settings")
-    .set({ embedding_model_id: null })
-    .execute();
+  // Simulate a pre-Hub selection. A stale settings ID must not reactivate vectors.
+  await db.deleteFrom("ai_hub_slots").where("slot", "=", "embedding").execute();
   const checkHidden = async () => {
     const response = await related();
     expect(response.statusCode, response.body).toBe(200);

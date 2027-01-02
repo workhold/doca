@@ -6,7 +6,6 @@ import { createApp } from "@server/app/create-app.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import {
   aiDefaults,
-  saveAIConfig,
   availableModels,
   requireInferenceModel,
 } from "@core/modules/ai/config.js";
@@ -177,9 +176,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
-    db,
-    {
+  await db.insertInto("account_settings").values({id: "ai", revision: 1, config: JSON.stringify({
       ...aiDefaults,
       defaultModel: "old",
       vendors: [
@@ -204,9 +201,7 @@ beforeEach(async () => {
           tools: true,
         },
       ],
-    },
-    0,
-  );
+    })}).execute();
   calls = [];
   unhealthy = false;
   app = await createApp(db, {
@@ -243,7 +238,7 @@ it("keeps credentials sealed, avoids legacy writes and applies probe + CAS on ea
   expect(legacyWrite.json()).toMatchObject({ message: "ai_hub_required" });
   const id = await add();
   expect(calls).toHaveLength(0);
-  expect((await availableModels(db, actor.id)).config.defaultModel).toBe("old");
+  expect((await availableModels(db, actor.id)).config.defaultModel).toBe("");
   const test = await unified(
     `/models/${id}/probe`,
     { slot: "chat", revision: 1 },
@@ -295,7 +290,7 @@ it("keeps credentials sealed, avoids legacy writes and applies probe + CAS on ea
     expect(JSON.stringify(data)).not.toContain(secret);
   expect(await legacy()).toEqual(old);
   expect((await bind("chat", null, 1)).statusCode).toBe(200);
-  expect((await availableModels(db, actor.id)).config.defaultModel).toBe("old");
+  expect((await availableModels(db, actor.id)).config.defaultModel).toBe("");
 });
 it("rejects invalid origin and traversal before any probe, uses canonical gateway path", async () => {
   for (const origin of [
@@ -561,7 +556,7 @@ it("diagnoses local credentials and inherited summary routing without probing or
   expect(first.json().slots).toMatchObject({
     chat: { source: "hub", status: "configured", revision: 1 },
     search_summary: { source: "chat", status: "configured", revision: 0 },
-    vision: { source: "legacy", status: "unbound", revision: 0 },
+    vision: { source: "none", status: "unbound", revision: 0 },
   });
   await db
     .updateTable("ai_hub_credentials")

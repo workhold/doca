@@ -1,3 +1,4 @@
+import { seedHubRuntime, hubFixture, grant } from "./fixtures/hub-runtime.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,7 +7,7 @@ import sharp from "sharp";
 import { Agent } from "@mastra/core/agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiConfig, aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { digest, type ToolContext } from "@core/workflows/ai-documents.js";
 import { openTestDatabase } from "./database.js";
 import { createAISessionEventStore } from "@db/index.js";
@@ -197,7 +198,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -253,7 +254,7 @@ beforeEach(async () => {
       id: sessionId,
       user_id: owner.id,
       title: "Isolated auto review",
-      model_id: "chat",
+      model_id: grant("chat"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -267,7 +268,7 @@ beforeEach(async () => {
       id: originalJobId,
       user_id: owner.id,
       session_id: sessionId,
-      model_id: "chat",
+      model_id: grant("chat"),
       status: "running",
       input: "{}",
       result: "{}",
@@ -937,7 +938,7 @@ async function run(
       headers,
       payload: {
         id,
-        modelId: "chat",
+        modelId: grant("chat"),
         scope: "all",
         text: "继续同一批次并核对最新候选，保留全部冻结标准",
       },
@@ -1480,7 +1481,7 @@ it("drops recovery media when a normal legal batch bind changes requirements bef
       id: clarificationId,
       user_id: owner.id,
       session_id: sessionId,
-      model_id: "chat",
+      model_id: grant("chat"),
       status: "completed",
       input: JSON.stringify({ text: clarificationText }),
       result: "{}",
@@ -2676,7 +2677,7 @@ it.each([false, true])(
       .selectFrom("ai_calls")
       .select(["state", "input_tokens", "output_tokens"])
       .where("job_id", "=", result.id)
-      .where("model_id", "=", "chat")
+      .where("model_id", "=", grant("chat"))
       .execute();
     expect(
       completedJudges.filter(
@@ -3989,9 +3990,9 @@ it("rejects a local paid edit when the selected image model changes after the re
       if (step === 4) return [localPreview()];
       if (step === 5) {
         localPreviewFacts(body);
-        const { revision, ...config } = await aiConfig(db),
+        const { revision, ...config } = await hubFixture(db),
           image = config.models.find((model) => model.id === "image")!;
-        await saveAIConfig(
+        await seedHubRuntime(
           db,
           {
             ...config,

@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -9,7 +10,6 @@ import { createContent } from "@core/workflows/resources.js";
 import { readAIDocument } from "@core/workflows/ai-documents.js";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "@core/modules/ai/config.js";
 import { createAIRunner } from "../apps/server/src/services/ai/runner.js";
 import { createAssistantRegistry } from "@server/services/ai/runtime/registry.js";
@@ -146,7 +146,7 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
       format: "markdown",
       markdown: "# 恢复测试",
     });
-    await saveAIConfig(
+    await seedHubRuntime(
       db,
       {
         ...aiDefaults,
@@ -184,7 +184,7 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
         id: sessionId,
         user_id: user.id,
         title: "恢复测试",
-        model_id: "mock",
+        model_id: grant("mock"),
         resource_ids: JSON.stringify([doc.id]),
         archived: 0,
         revision: 1,
@@ -198,7 +198,7 @@ it.each(["shutdown", "expired lease", "repeated shutdown"])(
         id,
         session_id: sessionId,
         user_id: user.id,
-        model_id: "mock",
+        model_id: grant("mock"),
         status: "queued",
         input: JSON.stringify({
           text: `添加测试内容 ${doc.id}`,

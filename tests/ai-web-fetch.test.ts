@@ -10,13 +10,6 @@ import {
   isRetryableWebFileFailure,
   type PageTransport,
 } from "../apps/server/src/services/ai/web-fetch.js";
-import {
-  aiConfig,
-  aiConfigSchema,
-  aiDefaults,
-  saveAIConfig,
-} from "@core/modules/ai/config.js";
-import { openTestDatabase } from "./database.js";
 const publicDns = async () => [{ address: "93.184.216.34", family: 4 }];
 
 it("validates public source addresses before delegating to an external reader", async () => {
@@ -478,77 +471,6 @@ it("reads the Tavily provider response", async () => {
     },
   );
   expect(result.text).toContain("正文");
-});
-
-it("saves Firecrawl HTTP even when an unused search URL is blank", async () => {
-  const parsed = aiConfigSchema.safeParse({
-    ...aiDefaults,
-    webSearch: { provider: "searxng", apiKey: "", baseUrl: "" },
-    webFetch: {
-      provider: "firecrawl",
-      baseUrl: "http://172.17.0.1:3002",
-      apiKey: "",
-    },
-  });
-  expect(parsed.success).toBe(true);
-  if (parsed.success) {
-    expect(parsed.data.webSearch?.baseUrl).toBeUndefined();
-    expect(parsed.data.webFetch?.baseUrl).toBe("http://172.17.0.1:3002");
-  }
-});
-
-it("saves a keyless Firecrawl service on private HTTP and docker hostnames", async () => {
-  const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
-  try {
-    await saveAIConfig(
-      db,
-      {
-        ...aiDefaults,
-        webFetch: {
-          provider: "firecrawl",
-          baseUrl: "http://172.17.0.1:3002",
-          apiKey: "",
-        },
-      },
-      0,
-    );
-    expect((await aiConfig(db)).webFetch).toMatchObject({
-      provider: "firecrawl",
-      baseUrl: "http://172.17.0.1:3002",
-      apiKey: "",
-    });
-    await saveAIConfig(
-      db,
-      {
-        ...aiDefaults,
-        webFetch: {
-          provider: "firecrawl",
-          baseUrl: "http://firecrawl:3002",
-          apiKey: "",
-        },
-      },
-      1,
-    );
-    expect((await aiConfig(db)).webFetch?.baseUrl).toBe(
-      "http://firecrawl:3002",
-    );
-    await expect(
-      saveAIConfig(
-        db,
-        {
-          ...aiDefaults,
-          webFetch: {
-            provider: "firecrawl",
-            baseUrl: "http://user:secret@8.8.8.8:3002",
-            apiKey: "",
-          },
-        },
-        2,
-      ),
-    ).rejects.toThrow("HTTP(S)");
-  } finally {
-    await db.destroy();
-  }
 });
 
 it.each([

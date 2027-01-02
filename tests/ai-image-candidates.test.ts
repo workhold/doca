@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiConfig, aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import { digest, type ToolContext } from "@core/workflows/ai-documents.js";
 import { openTestDatabase } from "./database.js";
@@ -62,7 +63,7 @@ beforeEach(async () => {
     )),
     admin: 0,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -102,7 +103,7 @@ beforeEach(async () => {
       id: session,
       user_id: owner.id,
       title: "Raw",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -128,7 +129,7 @@ async function job(sessionId: string) {
       id,
       session_id: sessionId,
       user_id: owner.id,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: "{}",
       digest: id,
@@ -1073,7 +1074,7 @@ it("rejects another owner/session, deleted sources and same-size source-byte rep
       id: otherSession,
       user_id: owner.id,
       title: "Other",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -1150,7 +1151,7 @@ it("does not convert old failed records or reset them across jobs into another p
       id,
       user_id: owner.id,
       job_id: ctx.jobId!,
-      digest: digest({ ...input, modelId: (await aiConfig(db)).imageModel }),
+      digest: digest({ ...input, modelId: grant("image", "i") }),
       result: JSON.stringify(old),
       created_at: new Date().toISOString(),
     })

@@ -15,45 +15,29 @@ import {
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { enabledOfficialSkills } from "../services/ai/skill-catalog.js";
+import { chatPreferences } from "../services/ai/chat-preferences.js";
 import {
-  testAIModel,
-  discoverAIModels,
-  modelConnectionError,
-  modelConnectionReason,
-  modelConnectionDetail,
-} from "../services/ai/providers.js";
-import {
-  aiProviders,
   providerPreset,
   webSearchConfigured,
 } from "@core/modules/ai/providers.js";
-import { usageOf } from "../services/ai/model.js";
 import { suggestDocumentText } from "../services/ai/document-suggestion.js";
-import { testAIEmbeddingModel } from "../services/ai/embeddings.js";
-import { testAIRerankModel } from "../services/ai/rerank.js";
-import { testAIImageModel } from "../services/ai/images.js";
 import { assertImageRetriesResolved, imageRetryChain } from "../services/ai/image-retry-guard.js";
-import { fetchWebPage } from "../services/ai/web-fetch.js";
 import { createAISessionEventStore, type DB } from "@db/index.js";
 import { transact } from "@db/transactions.js";
-import { AppError, fail } from "@core/shared/errors.js";
+import { fail } from "@core/shared/errors.js";
 import type { Actor } from "@core/modules/identity/passwords.js";
 import { authorize } from "@core/modules/access/queries.js";
 import { requireCapability } from "@core/modules/access/operation-policy.js";
 import {
   aiConfig,
-  aiConfigSchema,
-  readOfficialSkills,
-  storedAIConfig,
   aiUser,
   availableModels,
   displayModel,
   lockAIUser,
   requireModel,
-  saveAIConfig,
 } from "@core/modules/ai/config.js";
 import {
-  aiPeriods,
   parseModelSnapshot,
   publicModelSnapshot,
   usageSummary,
@@ -76,7 +60,6 @@ import {
 } from "../services/ai/secrets.js";
 import { registerAIMcp, type AIMcpOptions } from "./ai-mcp.js";
 import { registerBrowserAssistant } from "./browser-assistant.js";
-import { searchWeb } from "../services/ai/web-search.js";
 import {
   imageInsertSchema,
   insertGeneratedImage,
@@ -101,25 +84,6 @@ const reasoningRequestSchema = z
       });
     }
   });
-
-function stripMaskedAIConfig(value: any) {
-  const strip = (item: any) => {
-    if (!item || typeof item !== "object") return item;
-    const { hasKey: _hasKey, ...rest } = item;
-    return rest;
-  };
-  return {
-    ...value,
-    webSearch: strip(value.webSearch),
-    webFetch: strip(value.webFetch),
-    vendors: Array.isArray(value.vendors)
-      ? value.vendors.map(strip)
-      : value.vendors,
-    models: Array.isArray(value.models)
-      ? value.models.map(strip)
-      : value.models,
-  };
-}
 
 const parse = <T>(schema: z.ZodType<T>, input: unknown): T => {
   const r = schema.safeParse(input);
@@ -284,7 +248,7 @@ export async function registerAI(
   api.get("/api/v1/ai/options", async (req) => {
     const user = auth(req),
       { config, models } = await availableModels(db, user.id),
-      prefs = await aiUser(db, user.id);
+      prefs = await chatPreferences(db, user.id, models);
     return {
       enabled: true,
       memoryAvailable: config.memoryEnabled,
@@ -310,254 +274,14 @@ export async function registerAI(
       })),
     };
   });
-  api.get("/api/v1/admin/ai", async (req) => {
-    admin(req);
-    const config = await aiConfig(db);
-    return {
-      providers: aiProviders,
-      config: {
-        ...storedAIConfig(config),
-        webSearch: config.webSearch
-          ? {
-              ...config.webSearch,
-              apiKey: null,
-              hasKey: !!config.webSearch.apiKey,
-            }
-          : undefined,
-        webFetch: config.webFetch
-          ? {
-              ...config.webFetch,
-              apiKey: null,
-              hasKey: !!config.webFetch.apiKey,
-            }
-          : undefined,
-        vendors: config.vendors.map((v) => ({
-          ...v,
-          apiKey: null,
-          hasKey: !!v.apiKey,
-        })),
-      },
-    };
-  });
-  api.post("/api/v1/admin/ai/web-search/test", async (req) => {
-    admin(req);
-    const result = await searchWeb(
-      (await aiConfig(db)).webSearch,
-      "SearXNG documentation",
-      undefined,
-      options.webFetch,
-    );
-    return { count: result.sources.length, provider: result.provider };
-  });
-  api.post("/api/v1/admin/ai/web-fetch/test", async (req) => {
-    admin(req);
-    const config = await aiConfig(db);
-    const page = await fetchWebPage(
-      "https://example.com",
-      undefined,
-      { fetcher: options.webFetch },
-      config.webFetch,
-    );
-    return {
-      ok: true,
-      provider: config.webFetch?.provider ?? "builtin",
-      title: page.title,
-      length: page.text.length,
-    };
-  });
   api.put("/api/v1/admin/ai/management", async (req) => {
     admin(req);
     fail(410, "ai_hub_required");
-  });
-  api.get<{ Params: { id: string } }>(
-    "/api/v1/admin/ai/vendors/:id/catalog",
-    async (req) => {
-      admin(req);
-      const vendor = (await aiConfig(db)).vendors.find(
-        (v) => v.id === req.params.id,
-      );
-      if (!vendor || (!vendor.apiKey && vendor.provider !== "ollama"))
-        fail(400, "请先保存厂商地址与密钥");
-      return discoverAIModels(vendor, options.fetch);
-    },
-  );
-  api.post("/api/v1/admin/ai/embeddings/detect", async (req) => {
-    admin(req);
-    const body = parse(
-      z
-        .object({
-          vendorId: z.string().min(1).max(64),
-          model: z.string().trim().min(1).max(160),
-          embeddingApi: z.enum(["openai", "doubao-multimodal"]).optional(),
-        })
-        .strict(),
-      req.body,
-    );
-    const vendor = (await aiConfig(db)).vendors.find(
-      (v) => v.id === body.vendorId,
-    );
-    if (
-      !vendor ||
-      !vendor.enabled ||
-      (!vendor.apiKey && vendor.provider !== "ollama")
-    )
-      fail(400, "请先保存并启用厂商地址与密钥");
-    const result = await testAIEmbeddingModel(
-      {
-        ...vendor,
-        id: "embedding-probe",
-        vendorId: vendor.id,
-        model: body.model,
-        embeddingApi: body.embeddingApi,
-        alias: "向量检测",
-        embedding: true,
-        tools: false,
-        maxInput: 8000,
-        maxOutput: 32,
-      },
-      options.fetch,
-    );
-    return { dimensions: result.dimensions };
   });
   api.put("/api/v1/admin/ai", async (req) => {
     admin(req);
     fail(410, "ai_hub_required");
   });
-  api.get<{ Params: { id: string } }>(
-    "/api/v1/admin/ai/models/:id/catalog",
-    async (req) => {
-      admin(req);
-      const config = await aiConfig(db),
-        model = config.models.find((m) => m.id === req.params.id);
-      if (!model || (!model.apiKey && model.provider !== "ollama"))
-        fail(400, "请先保存供应商配置与凭据");
-      return discoverAIModels(model, options.fetch);
-    },
-  );
-  api.post<{ Params: { id: string } }>(
-    "/api/v1/admin/ai/models/:id/test",
-    async (req) => {
-      const actor = admin(req),
-        config = await aiConfig(db),
-        model = config.models.find((m) => m.id === req.params.id);
-      if (!model || (!model.apiKey && model.provider !== "ollama"))
-        fail(400, "请先保存模型凭据");
-      const stamp = new Date().toISOString(),
-        callId = randomUUID();
-      try {
-        let detectedApiMode: "chat" | "responses" | undefined;
-        let detectedRevision = config.revision;
-        let imageTest = false;
-        const result = model.rerank
-          ? await testAIRerankModel(model, options.fetch)
-          : model.embedding
-          ? await testAIEmbeddingModel(model, options.fetch)
-          : model.imageGeneration && !model.tools
-            ? ((imageTest = true), await testAIImageModel(model, options.fetch))
-            : await testAIModel(model, options.fetch, (mode) => {
-                detectedApiMode = mode;
-              });
-
-        // Model list metadata is optional. Some providers expose context and
-        // output limits there, while others only expose the inference API.
-        // A missing /models endpoint must not make a successful connection test fail.
-        let detectedLimits: { maxInput?: number; maxOutput?: number } = {};
-        if (!model.rerank && !model.embedding && !imageTest) {
-          try {
-            const catalog = await discoverAIModels(model, options.fetch);
-            detectedLimits =
-              catalog.models.find((item: any) => item.id === model.model) ?? {};
-          } catch {
-            // The connection test itself is authoritative; limits are best effort.
-          }
-        }
-        let testedModel = model;
-        const nextModel = {
-          ...model,
-          apiMode: model.apiMode ?? detectedApiMode,
-          maxInput: detectedLimits.maxInput ?? model.maxInput,
-          maxOutput: detectedLimits.maxOutput ?? model.maxOutput,
-        };
-        if (nextModel.apiMode !== model.apiMode || nextModel.maxInput !== model.maxInput || nextModel.maxOutput !== model.maxOutput) {
-          const { revision, ...settings } = config;
-          try {
-            const saved = await saveAIConfig(db, {
-              ...settings,
-              models: settings.models.map((item) => item.id === model.id ? nextModel : item),
-            }, revision);
-            detectedRevision = saved.revision;
-            testedModel = saved.models.find((item) => item.id === model.id) ?? model;
-          } catch (error) {
-            if (!(error instanceof AppError) || error.status !== 409) throw error;
-            // The probe used the original settings. Leave the newer edit in place.
-            detectedRevision = (await aiConfig(db)).revision;
-          }
-        }
-        const u = (result.usage ?? {}) as any;
-        const usage = usageOf(u);
-        const { apiKey: _secret, baseUrl: _url, ...safe } = testedModel;
-        await db
-          .insertInto("ai_calls")
-          .values({
-            id: callId,
-            user_id: actor.id,
-            job_id: null,
-            model_id: model.id,
-            model_snapshot: JSON.stringify(model.rerank ? { ...safe, callKind: "rerank" } : safe),
-            periods: JSON.stringify(aiPeriods("UTC")),
-            state: "site_test",
-            input_tokens: u.inputTokens?.total ?? 0,
-            output_tokens: u.outputTokens?.total ?? 0,
-            cached_tokens: usage?.cached ?? 0,
-            usage: JSON.stringify({ ...u, ...(imageTest && "nativeUsage" in result
-              ? { images: 1, nativeUsage: result.nativeUsage } : {}) }),
-            created_at: stamp,
-            updated_at: new Date().toISOString(),
-          })
-          .execute();
-        return {
-          ok: true,
-          revision: detectedRevision,
-          apiMode: detectedApiMode,
-          maxInput: detectedLimits.maxInput,
-          maxOutput: detectedLimits.maxOutput,
-          message: imageTest
-            ? "生图接口测试通过；已实际生成一张测试图片，测试用量已记录，不扣用户积分"
-            : model.rerank
-              ? "重排模型连接测试通过，测试用量已记录，不扣用户积分"
-            : model.embedding
-              ? "向量模型连接与维度校验通过；测试用量已记录，不扣用户积分"
-              : `模型连接测试通过；${
-                  [
-                    detectedApiMode
-                      ? `接口协议已识别为${detectedApiMode === "chat" ? " Chat Completions" : " Responses API"}`
-                      : "",
-                    detectedLimits.maxInput
-                      ? `输入上下文 ${detectedLimits.maxInput.toLocaleString()} Token`
-                      : "",
-                    detectedLimits.maxOutput
-                      ? `单次输出 ${detectedLimits.maxOutput.toLocaleString()} Token`
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join("，") || "连接参数有效"
-                }。测试用量已记录，不扣用户积分`,
-        };
-      } catch (error) {
-        if (error instanceof AppError) throw error;
-        const generic = modelConnectionError(error);
-        const detail = modelConnectionDetail(error, model);
-        const reason = modelConnectionReason(error);
-        fail(
-          502,
-          detail && !generic.includes(detail)
-            ? `${generic}：${detail}`
-            : generic,
-          { ...reason, data: { ...reason.data, ...(detail && !generic.includes(detail) ? { detail } : {}) } },
-        );
-      }
-    },
-  );
   api.get<{ Params: { id: string } }>(
     "/api/v1/ai/resources/:id/preview",
     async (req) => previewAIDocument(db, auth(req), req.params.id),
@@ -1536,7 +1260,7 @@ export async function registerAI(
   api.get("/api/v1/ai/skills", async (req) => {
     const actor = auth(req);
     return {
-      official: (await readOfficialSkills(db)).skills.filter((s) => s.enabled),
+      official: await enabledOfficialSkills(db),
       personal: await db
         .selectFrom("ai_skills")
         .selectAll()

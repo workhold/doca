@@ -1,8 +1,9 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { openTestDatabase } from "./database.js";
 import { createUser } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults, requireInferenceModel } from "@core/modules/ai/config.js";
 import { inspectVisualImages } from "@server/services/ai/visual-inspection.js";
 import { completionResponse } from "./ai-mock.js";
 
@@ -31,7 +32,7 @@ beforeEach(async () => {
       { bootstrap: true },
     )
   ).id;
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -107,11 +108,7 @@ it.each(["stop", "length", "empty", "revoked"])(
     const call = inspectVisualImages(db, {
       userId,
       jobId: null,
-      model: {
-        ...model,
-        baseUrl: "https://vision.invalid/v1",
-        apiKey: "isolated",
-      },
+      model: (await requireInferenceModel(db, userId, grant(model.id, "v"))).model,
       request: "检查矩形",
       facts: { snapshotHash: "isolated" },
       images: [

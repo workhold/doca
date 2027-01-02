@@ -359,29 +359,6 @@
   padding-top: 14px;
   border-top: 1px solid light-dark(var(--border, #e5e7eb), #393e49);
 }
-.ai-hub-legacy-preview {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-.ai-hub-legacy-preview > div {
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid light-dark(var(--border, #e5e7eb), #393e49);
-  border-radius: 10px;
-  background: light-dark(
-    var(--surface-alt, #fafafa),
-    var(--doca-dark-surface, #1b1d20)
-  );
-}
-.ai-hub-legacy-preview ul {
-  margin: 8px 0 0;
-  padding-left: 18px;
-}
-.ai-hub-legacy-preview li {
-  overflow-wrap: anywhere;
-  margin: 4px 0;
-}
 .ai-hub-notice {
   border-left: 3px solid light-dark(#c4b5fd, #7560b2);
   padding-left: 9px;
@@ -467,9 +444,6 @@
   .ai-hub-subgrid {
     grid-template-columns: 1fr;
   }
-  .ai-hub-legacy-preview {
-    grid-template-columns: 1fr;
-  }
   .ai-hub-connection {
     grid-template-columns: auto 1fr;
   }
@@ -521,42 +495,6 @@
   }
 }
 
-.ai-hub-migration-notice {
-  max-width: 100%;
-  margin-inline-start: auto;
-  box-sizing: border-box;
-  width: min(380px, calc(100vw - 32px));
-  padding: 16px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: start;
-  border-radius: 14px;
-  border: 1px solid light-dark(#ded5fc, #574979);
-  background: light-dark(#fff, #272333);
-  color: light-dark(#332c45, #f3efff);
-  box-shadow: 0 8px 32px light-dark(#301c6021, #0005);
-}
-.ai-hub-migration-notice > svg {
-  color: light-dark(#7051be, #c9b4ff);
-  margin-top: 2px;
-}
-.ai-hub-migration-notice p {
-  font-size: 13px;
-  line-height: 1.6;
-  margin: 5px 0;
-  color: light-dark(#525769, #c5c7d2);
-}
-.ai-hub-migration-notice div button {
-  background: transparent;
-  border: 0;
-  padding: 0 2px;
-  color: light-dark(#6546bb, #cebaff);
-  font-weight: 600;
-}
-.ai-hub-migration-notice > .icon {
-  margin: -6px -6px 0 0;
-}
 .ai-hub-connection,
 .ai-hub-model-list,
 .ai-hub-service-list,
@@ -711,23 +649,6 @@
   margin: 0;
 }
 
-.hub-notice-root:not(:empty) {
-  margin-block-end: 14px;
-}
-@media (min-width: 1040px) {
-  .hub-notice-root {
-    float: right;
-    position: relative;
-    z-index: 2;
-    margin-inline-start: 16px;
-  }
-  .ai-hub-unified:has(.ai-hub-migration-notice) .ai-hub-heading {
-    justify-content: flex-start;
-  }
-  .ai-hub-unified > .ai-hub-card {
-    clear: both;
-  }
-}
 .ai-hub-heading .ai-hub-refresh {
   flex-shrink: 0;
 }

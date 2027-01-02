@@ -99,10 +99,8 @@ import {
   insertGeneratedImage,
   showGeneratedImage,
 } from "./image-insert.js";
-import {
-  defaultOfficialSkills,
-  relevantSkillFormats,
-} from "@core/modules/ai/skills.js";
+import { relevantSkillFormats } from "@core/modules/ai/skills.js";
+import { webSearchConfigured } from "@core/modules/ai/providers.js";
 import { attachmentContent, attachmentInfo, checkAttachments } from "./attachments.js";
 import {
   aiFileFolderLocation,
@@ -739,15 +737,17 @@ export function createAIRunner(
     }
     // External clients execute the same tools and supply their own reasoning/vision.
     // Ordinary document/file tools do not require a configured Doca language model.
-    const externalConfig = external ? await routeModels(db, await aiConfig(db), ["vision"]) : undefined;
+    const externalConfig = external ? await routeModels(db, await aiConfig(db), ["vision", "image_generation"]) : undefined;
     const { config, model } = externalConfig ? {
       config: externalConfig,
-      model: { ...(externalConfig.models.find(item => item.id === externalConfig.defaultModel && item.enabled) ?? {
+      model: {
         id: "mcp-client", provider: "compatible" as const, model: "mcp-client", alias: "MCP client",
         baseUrl: "https://mcp-client.invalid", apiKey: null, enabled: true,
         maxInput: 1000000, maxOutput: 32000, tools: true,
-      }), vision: true },
+        vision: true,
+      },
     } : await requireModel(db, actor.id, job.model_id!);
+    const searchEnabled = input.webSearch && webSearchConfigured(config.webSearch);
     const mediaModel = config.mediaModel
       ? config.models.find((item) => item.id === config.mediaModel)
       : undefined;
@@ -4223,7 +4223,7 @@ export function createAIRunner(
               ...(reviewOutcome.actualPassed ? {} : { repair: await repairReviewFeedback(reviewOutcome.referenceImageId) }) } : {}) };
         },
       }),
-      ...(input.webSearch
+      ...(searchEnabled
         ? {
             web_search: createAssistantTool({
               id: "web_search",
@@ -5913,12 +5913,6 @@ export function createAIRunner(
       }
     }
     chat?.guardTools(tools);
-    const privateSkills = await db
-      .selectFrom("ai_skills")
-      .selectAll()
-      .where("user_id", "=", actor.id)
-      .where("enabled", "=", 1)
-      .execute();
     const formats = new Set<string>();
     const references: Array<{
       resourceId: AIReference["resourceId"];
@@ -5954,24 +5948,9 @@ export function createAIRunner(
       ? { doca: { thinking: { type: "disabled" } } } : undefined;
     const selectedReasoning = reasoningOptionsForRequest(model, input.reasoning, "queued");
     const providerReasoning = canvasReasoning ?? selectedReasoning;
-    const skills = stablePromptCatalog([
-      ...(config.officialSkills ?? defaultOfficialSkills).filter(
-        (s) => s.enabled,
-      ),
-      ...[...pluginServices(db).skills.values()].map((skill) => ({
-        ...skill,
-        formats: [...skill.formats],
-      })),
-      ...privateSkills
-        .filter((s) => external || input.skillIds.includes(s.id))
-        .map((s) => ({
-          id: s.id,
-          name: s.name,
-          description: s.description,
-          content: s.content,
-          formats: JSON.parse(s.formats),
-        })),
-    ]);
+    const skills = stablePromptCatalog(
+      await currentAssistantSkills(db, actor.id, external ? undefined : (input.skillIds ?? [])),
+    );
     skillLibrary = external ? skills.filter(skill => external.allowsSkill(skill.id)) : skills;
     documentSkillContext = createDocumentSkillContext(skillLibrary, neededFormats);
     if (external) {
@@ -6159,7 +6138,7 @@ export function createAIRunner(
               ]
             : []),
 
-          input.webSearch
+          searchEnabled
             ? "本轮已开启联网。只有需要新的公开资料时才调用 web_search；改格式、改样式或改已有正文不要搜索。"
             : "本轮未开启联网搜索。不要声称检索过互联网。",
           ...(goneIds.length
@@ -6829,7 +6808,7 @@ export function createAIRunner(
       tools: {
         web_fetch: tools.web_fetch,
         canvas_view: reviewCanvasView.tool,
-        ...(input.webSearch && tools.web_search
+        ...(tools.web_search
           ? { web_search: tools.web_search }
           : {}),
         document_read: createAssistantTool({

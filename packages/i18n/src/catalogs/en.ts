@@ -686,7 +686,7 @@ export const en = {
   "ai.error.image_size_conflict":
     "Choose either an aspect ratio or image dimensions.",
   "ai.error.image_model_missing":
-    "No image generation model is configured. Ask an administrator to select one in the AI model tool settings.",
+    "No image generation model is configured. Ask an administrator to assign a model to the “Image generation” slot in Doca AI Hub.",
   "ai.error.image_read_only": "This authorisation only permits reading.",
   "ai.error.image_references_invalid":
     "Invalid reference images. Select up to 8 images.",
@@ -2436,7 +2436,7 @@ export const en = {
   "chat.personalSkills": "Personal skills used for this turn",
   "chat.skillOnlyPrompt": "Start with the selected skill.",
   "chat.noModelHelp":
-    "No models available. An administrator needs to configure models, enable AI for your level, and set up credits.",
+    "No chat model is available. Ask an administrator to check the main chat slot in AI Hub and your AI access. After upgrading, set up the connection and assign the model again.",
   "chat.addFiles": "Add files or folders",
   "authAdmin.customOidc": "Custom SSO · OpenID Connect",
   "authAdmin.customOauth": "Custom OAuth 2.0",
@@ -2764,7 +2764,6 @@ export const en = {
   "recognition.autoHelp":
     "Images use a vision model. PDF, Office, and text files have their text extracted first, then a search description is generated.",
   "recognition.model": "Recognition model",
-  "recognition.noModel": "No model selected",
   "recognition.supportsImages": " · Supports images",
   "recognition.supportsPdf": " · Supports PDF",
   "recognition.ocr": "Enable OCR",
@@ -2779,8 +2778,7 @@ export const en = {
   "recognition.searchGroups": "File types to include in the search index",
   "recognition.searchGroupsHelp":
     "Unselected types will not appear in file search or AI file retrieval.",
-  "recognition.noModels":
-    "No non-embedding AI models are available. Configure and enable a model in AI capabilities first.",
+  "recognition.noModels": "Assign an image recognition model in Doca AI Hub.",
   "recognition.noTokens": "No AI tokens are used without a configuration.",
   "services.saving": "Saving…",
   "services.saveSettings": "Save settings",
@@ -2893,12 +2891,8 @@ export const en = {
   "searchAdmin.rerankTitle": "Passage reranking",
   "searchAdmin.rerankHelp":
     "The selected model sorts the retrieved passages by relevance. If it times out, Doca keeps the original order.",
-  "searchAdmin.rerankModel": "Rerank model",
   "searchAdmin.rerankEmpty":
-    "Enable a rerank model in AI model settings first.",
-  "searchAdmin.rerankConsent":
-    "I agree to send search queries and authorized passages to {model}. Charges may apply.",
-  "searchAdmin.rerankSave": "Save reranking",
+    "Assign a rerank model in Doca AI Hub to reorder retrieved passages.",
   "searchAdmin.queryTitle": "AI answers",
   "searchAdmin.queryHelp":
     "This setting is independent of passage retrieval and MCP tools.",
@@ -2976,9 +2970,7 @@ export const en = {
   "embeddings.deleteFailed": "Deletion failed",
   "embeddings.succeeded": "Configuration applied",
   "embeddings.intro":
-    "Doca generates vectors with the model you choose in AI model settings.",
-  "embeddings.reselect":
-    "Remote embedders are no longer used. Select an existing model again to enable semantic search.",
+    "Manage the embedding model for semantic search in Doca AI Hub.",
   "embeddings.costHelp":
     "With a model enabled, Doca sends document chunks and search queries to the selected service. Rebuilding the index may incur charges.",
   "embeddings.keywordOnly": "Keyword search only",
@@ -2992,14 +2984,9 @@ export const en = {
   "embeddings.engineVersion": "Meilisearch {version}",
   "embeddings.title": "Embedding index",
   "embeddings.loading": "Loading embedding configuration…",
-  "embeddings.enableFirst":
-    "Save and enable Meilisearch above before configuring an embedding model.",
-  "embeddings.model": "AI embedding model",
+  "embeddings.enableFirst": "Enable Meilisearch above to use semantic search.",
   "embeddings.missingModel":
     "The original model was removed or is no longer an embedding model",
-  "embeddings.noModels":
-    "No embedding models are available. Add a model in AI model management and set its purpose to Embedding model.",
-  "embeddings.save": "Save and apply embedding configuration",
   "embeddings.refresh": "Reload configuration and status",
   "embeddings.relevanceSaved":
     "Semantic search threshold saved. No need to regenerate embeddings.",

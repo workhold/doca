@@ -182,6 +182,7 @@ import {
 } from "@web/features/ai/ai-assistant-v2-controls.js";
 import {
   AIModelPicker,
+  resolveChatModel,
   type AssistantReasoningLevel,
   type AIModelPickerModel,
 } from "@web/features/ai/ai-model-picker.js";
@@ -1080,7 +1081,7 @@ export function AIChat({
     [sessions, setSessions] = useState<Session[]>([]),
     [conversation, setConversation] = useState<Conversation | null>(null),
     [hasDraft, setHasDraft] = useState(false),
-    [model, setModel] = useState(""),
+    [modelChoice, setModel] = useState(""),
     [reasoningLevel, setReasoningLevel] =
       useState<AssistantReasoningLevel>("auto"),
     [busy, setBusy] = useState(false),
@@ -1503,16 +1504,8 @@ export function AIChat({
     ];
     setAvailableSkills(enabledSkills);
     setSkillIds((current) => availableSkillIds(current, enabledSkills));
-    setModel(
-      (current) =>
-        [
-          current,
-          o.preferences.default_model,
-          o.defaultModel,
-          o.models[0]?.id,
-        ].find((id) => o.models.some((m) => m.id === id)) ?? "",
-    );
   };
+  const model = resolveChatModel(options, modelChoice);
   const selectedModel = options?.models.find((item) => item.id === model);
   const approvalBypassEnabled =
     skipApprovals.create && skipApprovals.delete && skipApprovals.modify;
@@ -5414,10 +5407,10 @@ export function AIChat({
                             type="text"
                             className="ai-v2-model-pill"
                             aria-label={t("chat.selectModel")}
-                            title={selectedModel?.name ?? t("chat.modelAuto")}
+                            title={selectedModel?.name ?? t("chat.selectModel")}
                           >
                             <span>
-                              {selectedModel?.name ?? t("chat.modelAuto")}
+                              {selectedModel?.name ?? t("chat.selectModel")}
                             </span>
                             <ChevronRight size={14} aria-hidden="true" />
                           </Button>

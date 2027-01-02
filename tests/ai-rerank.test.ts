@@ -3,51 +3,33 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import type { DB } from "@db/index.js";
 import {
   aiConfig,
-  aiDefaults,
   availableModels,
   rerankModel,
   requireImageModel,
   requireInferenceModel,
   requireModel,
-  saveAIConfig,
 } from "@core/modules/ai/config.js";
 import { createUser } from "@core/modules/identity/passwords.js";
-import { fail, systemErrorReason } from "@core/shared/errors.js";
+import { fail } from "@core/shared/errors.js";
 import { createApp } from "@server/app/create-app.js";
 import { createAIModel } from "@server/services/ai/providers.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import { pluginServices } from "@core/shared/plugin-services.js";
 import { rerankPassages } from "@server/services/ai/rerank.js";
 import { openTestDatabase } from "./database.js";
+import { searchHubModel } from "./fixtures/search-hub.js";
+import { routeModels, commitHubBinding } from "@core/modules/ai/hub.js";
+import {
+  archiveUnifiedModel,
+  archiveUnifiedConnection,
+  rotateUnifiedConnectionKey,
+  updateUnifiedModel,
+  prepareUnifiedProbe,
+} from "@core/modules/ai/hub-unification.js";
 
-const vendor = {
-  id: "custom",
-  name: "Fixture",
-  provider: "compatible",
-  enabled: true,
-  baseUrl: "https://rerank.invalid/v1/",
-  apiKey: randomUUID(),
-};
-const chat = {
-  id: "chat",
-  model: "chat-test",
-  alias: "Chat",
-  enabled: true,
-  vendorId: vendor.id,
-  tools: true,
-  maxInput: 32000,
-  maxOutput: 1024,
-};
-const ranker = {
-  ...chat,
-  id: "ranker",
-  alias: "Ranker",
-  model: "ranking-test",
-  tools: false,
-  rerank: true,
-  inputRate: 1.5,
-};
-const settings = { ...aiDefaults, vendors: [vendor], models: [chat, ranker] };
+const credential = randomUUID();
+let chat: Awaited<ReturnType<typeof searchHubModel>>;
+let ranker: Awaited<ReturnType<typeof searchHubModel>>;
 let db: DB, userId: string;
 const password = randomUUID();
 beforeEach(async () => {
@@ -63,38 +45,43 @@ beforeEach(async () => {
       { bootstrap: true },
     )
   ).id;
+  chat = await searchHubModel(db, userId, "chat", "chat-test", { credential });
+  ranker = await searchHubModel(db, userId, "rerank", "ranking-test", {
+    credential,
+    inputRate: 1.5,
+    bind: false,
+  });
 });
 afterEach(async () => db.destroy());
-const stored = () =>
-  db
-    .selectFrom("account_settings")
-    .selectAll()
-    .where("id", "=", "ai")
-    .executeTakeFirstOrThrow();
-const bind = () =>
-  db
+const bind = async () => {
+  await commitHubBinding(db, userId, "rerank", ranker.id, 0);
+  await db
     .updateTable("search_settings")
     .set({ enabled: 1, rag_enabled: 1, rerank_model_id: ranker.id })
-    .where("id", "=", "system")
     .execute();
+};
+const routed = async () => routeModels(db, await aiConfig(db), ["rerank"]);
 
-it("retains existing models without a marker and isolates the explicitly marked ranker", async () => {
-  await saveAIConfig(db, { ...settings, models: [chat] }, 0);
-  const original = await stored();
-  expect((await aiConfig(db)).models[0]).not.toHaveProperty("rerank");
-  expect(await stored()).toEqual(original);
-  await saveAIConfig(db, settings, 1);
-  const config = await aiConfig(db);
-  const model = config.models[1]!;
+it("isolates the explicitly verified ranker from chat, inference and image slots", async () => {
+  await bind();
+  const config = await routed();
+  const model = config.models[0]!;
   expect(rerankModel(config, null)).toBeNull();
-  expect(rerankModel(config, chat.id)).toBeNull();
+  expect(rerankModel(config, chat.runtimeId)).toBeNull();
   expect(rerankModel(config, ranker.id)).toEqual(model);
-  const models = JSON.parse((await stored()).config).models;
-  expect(models[0]).toEqual(JSON.parse(original.config).models[0]);
-  expect(models[1]).toMatchObject(ranker);
-  expect(models[1]).not.toHaveProperty("apiKey");
+  const stored = await db
+    .selectFrom("ai_hub_models")
+    .selectAll()
+    .where("id", "=", ranker.id)
+    .executeTakeFirstOrThrow();
+  expect(stored).toMatchObject({
+    upstream_model: "ranking-test",
+    enabled: 1,
+    input_rate: 1.5,
+  });
+  expect(JSON.stringify(stored)).not.toContain(credential);
   expect((await availableModels(db, userId)).models.map((m) => m.id)).toEqual([
-    "chat",
+    chat.runtimeId,
   ]);
   for (const require of [
     requireModel,
@@ -107,91 +94,106 @@ it("retains existing models without a marker and isolates the explicitly marked 
   expect(() => createAIModel(model)).toThrow();
 });
 
-it("rejects mixing rerank with another model role or unsupported endpoint", async () => {
-  await saveAIConfig(db, settings, 0);
-  const before = await stored();
-  for (const patch of [
-    { defaultModel: ranker.id },
-    { mediaModel: ranker.id },
-    { imageModel: ranker.id },
-    { vendors: [{ ...vendor, provider: "azure" }] },
-    ...["tools", "vision", "pdf", "imageGeneration", "embedding"].map(
-      (key) => ({
-        models: [{ ...ranker, [key]: true }],
-      }),
-    ),
-  ]) {
+it("rejects undeclared capabilities and cannot use a stale settings ID as a rerank grant", async () => {
+  for (const slot of [
+    "chat",
+    "embedding",
+    "vision",
+    "image_generation",
+  ] as const)
     await expect(
-      saveAIConfig(db, { ...settings, ...patch }, 1),
+      prepareUnifiedProbe(db, ranker.id, { slot }),
     ).rejects.toMatchObject({ status: 400 });
-  }
-  expect(await stored()).toEqual(before);
+  await db
+    .updateTable("search_settings")
+    .set({ enabled: 1, rag_enabled: 1, rerank_model_id: ranker.id })
+    .execute();
+  expect((await routed()).models).toEqual([]);
+  expect(
+    (await rerankPassages(db, input(), async () => Response.json(ranked)))
+      .status,
+  ).toBe("failed");
+  expect(await calls()).toEqual([]);
 });
 
-it("skips disabled models, inactive providers, and missing keys without creating a call", async () => {
-  await saveAIConfig(db, settings, 0);
+it("skips disabled models, inactive providers, and unreadable credentials without creating a call", async () => {
   await bind();
   let attempts = 0;
   const fetcher = async () => {
     attempts++;
     return Response.json(ranked);
   };
-  let revision = 1;
-  for (const patch of [
-    { models: [{ ...ranker, enabled: false }] },
-    { vendors: [{ ...vendor, enabled: false }] },
-    { vendors: [{ ...vendor, apiKey: "" }] },
-  ]) {
-    const config = await saveAIConfig(
-      db,
-      { ...settings, ...patch },
-      revision++,
-    );
-    expect(rerankModel(config, ranker.id)).toBeNull();
+  const skipped = async () => {
     expect((await rerankPassages(db, input(), fetcher)).order).toEqual([0, 1]);
-  }
+  };
+  const model = () =>
+    db.updateTable("ai_hub_models").where("id", "=", ranker.id);
+  const connection = () =>
+    db.updateTable("ai_hub_connections").where("id", "=", ranker.connectionId);
+  await model().set({ enabled: 0 }).execute();
+  await skipped();
+  await model().set({ enabled: 1 }).execute();
+  await connection().set({ enabled: 0 }).execute();
+  await skipped();
+  await connection().set({ enabled: 1 }).execute();
+  const { credential_ref } = await db
+    .selectFrom("ai_hub_connections")
+    .select("credential_ref")
+    .where("id", "=", ranker.connectionId)
+    .executeTakeFirstOrThrow();
+  const key = await db
+    .selectFrom("ai_hub_credentials")
+    .selectAll()
+    .where("id", "=", credential_ref!)
+    .executeTakeFirstOrThrow();
+  await db
+    .updateTable("ai_hub_credentials")
+    .set({ sealed: "{}" })
+    .where("id", "=", key.id)
+    .execute();
+  await skipped();
   expect(await calls()).toEqual([]);
   expect(attempts).toBe(0);
-  await saveAIConfig(db, settings, revision);
+  await db
+    .updateTable("ai_hub_credentials")
+    .set({ sealed: key.sealed })
+    .where("id", "=", key.id)
+    .execute();
   expect((await rerankPassages(db, input(), fetcher)).order).toEqual([1, 0]);
   expect(attempts).toBe(1);
 });
 
-it("requires deselection before redirecting the selected reranker and permits key rotation", async () => {
-  await saveAIConfig(db, settings, 0);
+it("requires deselection before archiving a bound reranker and permits verified key rotation", async () => {
   await bind();
-  const before = await stored();
-  const moved = {
-    ...settings,
-    vendors: [{ ...vendor, baseUrl: "https://moved.invalid" }],
-  };
-  for (const next of [
-    moved,
-    { ...settings, models: [chat] },
-    { ...settings, models: [{ ...ranker, model: "different" }] },
-    { ...settings, models: [{ ...ranker, rerank: undefined }] },
-  ]) {
-    const attempt = saveAIConfig(db, next, 1);
-    await expect(attempt).rejects.toMatchObject({ status: 409 });
-    expect(systemErrorReason(await attempt.catch((error) => error))?.code).toBe(
-      "model_rerank_in_use",
-    );
-  }
-  expect(await stored()).toEqual(before);
-  await saveAIConfig(
+  await expect(
+    archiveUnifiedModel(db, userId, ranker.id, 2),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    archiveUnifiedConnection(db, userId, ranker.connectionId, 1),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    updateUnifiedModel(db, userId, ranker.id, {
+      revision: 2,
+      capabilities: ["chat"],
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  await rotateUnifiedConnectionKey(
     db,
-    { ...settings, vendors: [{ ...vendor, apiKey: "rotated" }] },
+    userId,
+    ranker.connectionId,
+    "rotated",
     1,
+    async (model, slot) => slot === "rerank" && model.apiKey === "rotated",
   );
-  expect(rerankModel(await aiConfig(db), ranker.id)?.apiKey).toBe("rotated");
+  expect(rerankModel(await routed(), ranker.id)?.apiKey).toBe("rotated");
+  await commitHubBinding(db, userId, "rerank", null, 1);
   await db
     .updateTable("search_settings")
     .set({ rerank_model_id: null })
-    .where("id", "=", "system")
     .execute();
-  await expect(saveAIConfig(db, moved, 2)).resolves.toMatchObject({
-    revision: 3,
-  });
+  await expect(
+    archiveUnifiedModel(db, userId, ranker.id, 2),
+  ).resolves.toMatchObject({ revision: 3 });
 });
 
 const ranked = {
@@ -202,7 +204,6 @@ const ranked = {
   usage: { total_tokens: 8, echo: "sensitive-echo" },
 };
 it("uses only a synthetic rerank probe, excludes rankers from recognition and records a non-billable test", async () => {
-  await saveAIConfig(db, settings, 0);
   const headers = { host: "localhost:39591", origin: "http://localhost:39591" };
   const urls: string[] = [];
 
@@ -237,9 +238,7 @@ it("uses only a synthetic rerank probe, excludes rankers from recognition and re
       });
     const recognition = await admin("files/recognition");
     expect(recognition.statusCode, recognition.body).toBe(200);
-    expect(recognition.json().models.map((m: { id: string }) => m.id)).toEqual([
-      "chat",
-    ]);
+    expect(recognition.json().models).toEqual([]);
     const denied = await admin("files/recognition", "PUT", {
       revision: recognition.json().revision,
       config: {
@@ -249,15 +248,18 @@ it("uses only a synthetic rerank probe, excludes rankers from recognition and re
       },
     });
     expect(denied.statusCode, denied.body).toBe(400);
-    const response = await admin("ai/models/ranker/test", "POST");
+    const response = await admin(
+      "ai/hub/unified/models/" + ranker.id + "/probe",
+      "POST",
+    );
     expect(response.statusCode, response.body).toBe(200);
-    expect(urls).toEqual(["https://rerank.invalid/v1/rerank"]);
+    expect(urls).toEqual(["http://127.0.0.1:11434/v1/rerank"]);
     const ledger = await db.selectFrom("ai_calls").selectAll().execute();
     expect(ledger).toMatchObject([{ state: "site_test", input_tokens: 8 }]);
     expect(JSON.parse(ledger[0]!.model_snapshot).callKind).toBe("rerank");
     expect(JSON.stringify(ledger)).not.toContain("sensitive-echo");
     expect((await usageSummary(db, userId)).tokens.day?.total).toBe(0);
-    expect((await aiConfig(db)).revision).toBe(1);
+    expect(response.json()).toMatchObject({ ok: true, slot: "rerank" });
   } finally {
     await app.close();
   }
@@ -271,7 +273,6 @@ const input = () => ({
 });
 const calls = () => db.selectFrom("ai_calls").selectAll().execute();
 it("sends only query and authorized texts, meters the user and keeps provider text out of the ledger", async () => {
-  await saveAIConfig(db, settings, 0);
   await bind();
   const requests: { url: string; init?: RequestInit }[] = [];
   const result = await rerankPassages(db, input(), async (url, init) => {
@@ -287,11 +288,11 @@ it("sends only query and authorized texts, meters the user and keeps provider te
   expect(result).toEqual({ order: [1, 0], status: "ranked" });
   expect(requests).toMatchObject([
     {
-      url: "https://rerank.invalid/v1/rerank",
+      url: "http://127.0.0.1:11434/v1/rerank",
       init: {
         method: "POST",
         redirect: "error",
-        headers: { Authorization: "Bearer " + vendor.apiKey },
+        headers: { Authorization: "Bearer " + credential },
       },
     },
   ]);
@@ -313,7 +314,7 @@ it("sends only query and authorized texts, meters the user and keeps provider te
     },
   ]);
   expect(JSON.parse(rows[0]!.usage).raw).toEqual({ total_tokens: 8 });
-  expect(JSON.stringify(rows)).not.toContain(vendor.apiKey);
+  expect(JSON.stringify(rows)).not.toContain(credential);
   expect(JSON.stringify(rows)).not.toMatch(
     /sensitive-echo|query-secret|first-secret|second-secret/,
   );
@@ -325,7 +326,6 @@ it("sends only query and authorized texts, meters the user and keeps provider te
 it.each([false, true])(
   "attributes assistant reranking only to a running job (cancelled: %s)",
   async (cancelled) => {
-    await saveAIConfig(db, settings, 0);
     await bind();
     const jobId = randomUUID();
     const now = new Date().toISOString();
@@ -335,7 +335,7 @@ it.each([false, true])(
         id: jobId,
         session_id: null,
         user_id: userId,
-        model_id: chat.id,
+        model_id: chat.runtimeId,
         status: "running",
         input: "{}",
         digest: jobId,
@@ -382,7 +382,6 @@ it.each([false, true])(
   },
 );
 it("requires the active binding, route switch, bounded texts and policy admission before any request", async () => {
-  await saveAIConfig(db, settings, 0);
   let attempts = 0;
   const fetcher = async () => {
     attempts++;
@@ -393,7 +392,7 @@ it("requires the active binding, route switch, bounded texts and policy admissio
   ) => rerankPassages(db, { ...input(), ...overrides }, fetcher);
   await attempt();
   await bind();
-  await attempt({ modelId: chat.id });
+  await attempt({ modelId: chat.runtimeId });
   await attempt({ purpose: "query" });
   await attempt({ documents: ["only"] });
   await attempt({ documents: Array(31).fill("too many") });
@@ -427,7 +426,6 @@ it("requires the active binding, route switch, bounded texts and policy admissio
   expect(attempts).toBe(1);
 });
 it("retains input order on rejected, malformed and oversized responses without inventing token counts", async () => {
-  await saveAIConfig(db, settings, 0);
   await bind();
   for (const response of [
     new Response("sensitive-echo", { status: 500 }),
@@ -456,7 +454,6 @@ it("retains input order on rejected, malformed and oversized responses without i
   expect(JSON.stringify(rows)).not.toContain("sensitive-echo");
 });
 it("aborts a stalled provider and propagates caller cancellation without losing the attempt", async () => {
-  await saveAIConfig(db, settings, 0);
   await bind();
   const signals: AbortSignal[] = [];
   const controller = new AbortController();

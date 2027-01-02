@@ -67,7 +67,7 @@
 
 ## 검색
 
-사양 112의 2단계에서는 서버와 Web 클라이언트를 함께 업데이트해야 합니다. `GET /search/documents`와 `GET /files/search`는 결과별로 접근 권한을 다시 확인합니다. 일치하는 조각이 있는 항목에는 `matchedHeading`과 `matchedAnchor`가 포함될 수 있습니다. 하이브리드 검색은 문자열이 일치하지 않아도 동의어를 찾습니다. Meilisearch를 사용할 수 없거나 색인을 다시 만드는 동안에는 데이터베이스 전체 텍스트 검색으로 키워드를 찾습니다. 벡터를 사용할 수 없으면 파일 검색은 키워드 방식으로 전환하며, 문서 검색에서 `mode=ai`를 지정하면 HTTP 503을 반환합니다.
+사양 112의 2단계에서는 서버와 Web 클라이언트를 함께 업데이트해야 합니다. `GET /search/documents`와 `GET /files/search`는 결과별로 접근 권한을 다시 확인합니다. 일치하는 조각이 있는 항목에는 `matchedHeading`과 `matchedAnchor`가 포함될 수 있습니다. 하이브리드 검색은 문자열이 일치하지 않아도 동의어를 찾습니다. Meilisearch를 사용할 수 없거나 색인을 다시 만드는 동안에는 데이터베이스 전체 텍스트 검색으로 키워드를 찾습니다. 벡터를 사용할 수 없으면 파일은 키워드로 검색합니다. 업데이트 후 이전 벡터 색인이나 모델 선택이 남아 있고 Hub의 임베딩 슬롯에 모델이 연결되지 않았다면 색인을 유지하고 `mode=ai`에서도 데이터베이스 키워드로 문서를 검색합니다. 그 밖의 경우 명시적으로 요청한 의미 검색을 사용할 수 없으면 HTTP 503을 반환합니다.
 
 키워드 검색과 의미 검색은 `profile`, `Word`, `Excel` 등을 포함한 검색어를 그대로 사용합니다. 대상 탭과 `format`, `scope` 등의 필터로 범위를 좁힐 수 있습니다. AI 요약은 별도 기능입니다.
 
@@ -75,7 +75,7 @@
 
 `GET /admin/search`는 `capabilities`의 `ready`, `version` 또는 `error`와 함께 `indexing`, `lastError`, `embedding.status`를 반환합니다. Meilisearch는 기능 검사를 통과해야 합니다. `PUT /admin/search`로 설정을 저장하고, `POST /admin/search/reindex`로 색인을 다시 만들며, `POST /admin/search/reconcile`로 대조하고, `PUT /admin/search/relevance`로 관련성 기준을 조정합니다. 이미지 인식 설정은 OCR을 실행하지 않습니다.
 
-`GET /admin/search/embeddings`는 인증 정보를 제외한 모델 목록과 선택한 `modelId`, `generation`, `aiRevision`, `minScore`를 반환합니다. 업데이트한 후 기존 모델을 다시 선택하세요. `PUT /admin/search/embeddings`는 `{generation, aiRevision, modelId}`만 받습니다. `modelId`를 `null`로 설정하면 키워드 검색만 사용합니다. 저장하면 새 세대와 선택한 모델을 반환하고 색인 재구축을 요청합니다. 설정 버전이 오래되었거나 재구축 중인 경우 HTTP 409를 반환합니다. 기존 원격 임베딩 템플릿, 삭제 API와 작업 상태 폴링은 지원을 종료했습니다.
+`GET /admin/search/embeddings`는 Hub에 연결된 모델 또는 `modelId: null`과 함께 `generation`, `aiRevision`, `minScore`를 반환합니다. `PUT /admin/search/embeddings`는 `410 ai_hub_required`를 반환합니다. 검증된 모델을 연결하려면 `PUT /admin/ai/hub/unified/slots/embedding`에 `modelId`, 슬롯의 `revision`, `confirmExternal: true`를 보냅니다. `409 ai_hub_rebuild_required`가 반환되면 관리자가 재구축을 확인한 뒤 `confirmRebuild: true`를 추가합니다. HTTP 202는 재구축이 대기열에 들어갔다는 뜻입니다. 색인 전환을 검증한 후 새 연결을 적용합니다.
 
 Doca는 선택한 모델에 조각과 검색어를 보내고 `userProvided`로 Meilisearch에 벡터를 전달합니다. 각 호출에 `ai.call` 정책을 적용합니다. 색인 사용량은 `site:search-index`에, 검색 사용량은 요청자에게 기록합니다. 캐시가 적중하면 모델을 호출하지 않습니다.
 
@@ -85,7 +85,7 @@ Doca는 선택한 모델에 조각과 검색어를 보내고 `userProvided`로 M
 
 관리자는 `GET /admin/search/rag`와 `PUT /admin/search/rag`로 `{enabled: boolean}`을 조회하거나 설정합니다. 기본값은 꺼짐이며 변경 사항은 보안 감사 기록에 남습니다. 아래 두 POST 요청에는 Doca 세션과 `ai.rag`, `rag.retrieve` 권한이 필요합니다. MCP 토큰은 사용할 수 없습니다. 잘못된 필드는 400, 세션 누락은 401, 기능 꺼짐(`rag_disabled`) 또는 정책에 따른 거부는 403을 반환합니다.
 
-`POST /rag/retrieve`에는 `query`(앞뒤 공백 제거 후 1~500자)가 필요합니다. 선택 필드는 `sourceKind`(`document` 또는 `file`, 기본값은 둘 다), `mode`(기본값 `auto`, `keyword` 또는 `ai`), `limit`(1–20, 기본값 8), `maxChunksPerSource`(1–8, 기본값 3), `includeNeighbors`(기본값 `false`)입니다. Meilisearch 조각 색인을 사용할 수 없으면 503(`rag_unavailable`)을 반환합니다. 벡터를 사용할 수 없을 때는 `auto`만 하이브리드 검색에서 키워드 검색으로 전환합니다.
+`POST /rag/retrieve`에는 `query`(앞뒤 공백 제거 후 1~500자)가 필요합니다. 선택 필드는 `sourceKind`(`document` 또는 `file`, 기본값은 둘 다), `mode`(기본값 `auto`, `keyword` 또는 `ai`), `limit`(1–20, 기본값 8), `maxChunksPerSource`(1–8, 기본값 3), `includeNeighbors`(기본값 `false`)입니다. Meilisearch 조각 색인을 사용할 수 없으면 503(`rag_unavailable`)을 반환합니다. 보존한 색인을 읽을 수 있고 Hub 임베딩 슬롯이 비어 있으면 `ai`와 `auto` 모두 키워드를 사용합니다. 그 밖의 경우 벡터를 사용할 수 없으면 `auto`만 키워드 검색으로 전환합니다.
 
 응답 `{items}`의 각 항목에는 `sourceKind`, `sourceId`, `title`, `format`, `text`, `score`, `neighbor`, `anchor`가 포함됩니다. Doca는 조각마다 권한과 내용을 다시 확인합니다. 인접 조각(`score: null`)은 남은 자리를 채우며 전체 개수, 출처별 개수, 본문 합계 24,000 UTF-16 코드 단위 제한에 포함됩니다.
 
@@ -97,7 +97,7 @@ Doca는 선택한 모델에 조각과 검색어를 보내고 `userProvided`로 M
 
 `POST /rag/query`의 `query`와 선택 사항인 `mode`는 검색 API와 같습니다. 목록에 있는 결과만 요약하려면 `documentIds`와 `fileIds`를 함께 보내세요(각각 최대 100개). 빈 배열을 보내면 해당 유형을 제외합니다. 둘 다 생략하면 읽을 수 있는 모든 출처를 검색합니다.
 
-Doca는 사용자 기본 모델, 사이트 기본 모델, 나머지 추론 모델 순으로 사용 가능한 첫 모델을 선택합니다. 질문, 제목과 조각 최대 8개(출처별 최대 3개, 본문 합계 24,000 UTF-16 코드 단위 이내)를 보내기 전에 권한과 원문을 다시 확인합니다. 모델은 이를 신뢰할 수 없는 데이터로 처리하며 도구를 사용할 수 없습니다. 조각이 없으면 생성을 건너뜁니다. 서버 한 대에서 같은 사용자의 세 번째 동시 요청은 429를 반환합니다. 연결을 끊으면 취소되며 제한 시간은 60초입니다.
+Doca는 Hub의 `search_summary`를 사용하며 연결된 모델이 없으면 `chat`을 사용합니다. 두 슬롯이 모두 비어 있으면 요약할 수 없습니다. 질문, 제목과 조각 최대 8개(출처별 최대 3개, 본문 합계 24,000 UTF-16 코드 단위 이내)를 보내기 전에 권한과 원문을 다시 확인합니다. 모델은 이를 신뢰할 수 없는 데이터로 처리하며 도구를 사용할 수 없습니다. 조각이 없으면 생성을 건너뜁니다. 서버 한 대에서 같은 사용자의 세 번째 동시 요청은 429를 반환합니다. 연결을 끊으면 취소되며 제한 시간은 60초입니다.
 
 `application/x-ndjson`을 한 줄씩 읽고 `type`에 따라 처리하세요.
 
@@ -106,7 +106,7 @@ Doca는 사용자 기본 모델, 사이트 기본 모델, 나머지 추론 모�
 - `done`의 `citations`에는 `{index, sourceKind, sourceId, title, anchor}`가 들어 있습니다. 근거가 없으면 목록이 비어 있고 본문도 없습니다. 인용을 확인하려면 `POST /rag/query/resolve`에 `{sourceKind, sourceId, anchor}`만 보내세요. 404와 409의 의미는 검색 API와 같습니다.
 - `code`가 포함된 `error`를 받거나 `done` 전에 연결이 끊기면 미완성 본문을 버리세요.
 
-`GET /admin/search/rag/rerank`는 `{models, modelId, revision}`을 반환합니다. `POST /rerank`를 지원하는 전용 `rerank` 모델(`compatible`, `siliconflow` 또는 `ollama`)을 선택하세요. `PUT /admin/search/rag/rerank`에 `{modelId, revision, confirmExternal}`을 보내세요. 모델을 지정하려면 `confirmExternal=true`로 외부 전송에 동의해야 합니다. 공급자, 주소 또는 모델을 변경하기 전에 `modelId`를 기본값인 `null`로 설정해 재정렬을 끄세요. 설정 버전이 오래되면 409를 반환합니다.
+`GET /admin/search/rag/rerank`는 현재 Hub 선택 항목을 `{models, modelId, revision}`으로 반환합니다. `PUT /admin/search/rag/rerank`는 `410 ai_hub_required`를 반환합니다. `PUT /admin/ai/hub/unified/slots/rerank`에 `modelId`, 슬롯의 `revision`, `confirmExternal: true`를 보냅니다. 연결된 모델이 없으면 재정렬을 건너뜁니다.
 
 재정렬을 켜면 `keyword` 모드에서도 검색과 요약 과정에서 검색어와 읽기 권한이 있는 조각 최대 20개를 선택한 모델에 보낼 수 있습니다. Doca는 재정렬과 답변 생성에 `ai.call` 정책을 적용하고 사용량을 기록합니다. 실패하거나 2초가 지나면 원래 순서를 유지합니다.
 
@@ -123,6 +123,8 @@ Doca는 사용자 기본 모델, 사이트 기본 모델, 나머지 추론 모�
 <a id="ai-knowledge-and-plugins"></a>
 
 ## AI, 지식, 그리고 플러그인
+
+Hub 통합으로 `GET /admin/ai`와 이전 설정 미리 보기, 가져오기, 롤백 API가 제거되었습니다. Doca AI Hub에서 연결과 슬롯을 설정하세요. Doca Skill은 계속 `/admin/ai/hub/unified/official-skills`의 `GET`과 `PUT`을 사용합니다.
 
 AI 세션과 작업은 사용됩니다 `/ai`도구는 세션 범위, 실제 리소스 권한, 그리고 승인을 고려합니다. `POST /ai/jobs/:id/approval` 가지다 `{approvalId,approved}` 작업 소유자로부터; 승인은 리소스 ACL을 변경하지 않습니다.
 

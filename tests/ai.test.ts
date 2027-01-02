@@ -1,3 +1,4 @@
+import { seedHubRuntime, hubFixture, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { openTestDatabase } from "./database.js";
@@ -6,7 +7,6 @@ import { createAISessionEventStore, type DB } from "@db/index.js";
 import { createContent } from "@core/workflows/resources.js";
 import {
   aiDefaults,
-  saveAIConfig,
   aiConfig,
   aiUser,
   availableModels,
@@ -78,8 +78,8 @@ it("completes chat with a namespaced plugin skill and preserves its public looku
   const request = (method: any, path: string, cookie: string, payload?: any) => app.inject({ method, url: "/api/v1" + path, headers: { host: "localhost:39133", origin, cookie }, payload });
   try {
     const cookie = String((await request("POST", "/auth/login", "", { login: "owner", password })).headers["set-cookie"]).split(";")[0]!;
-    const sid = (await request("POST", "/ai/sessions", cookie, { modelId: "test", resourceIds: [] })).json().id;
-    const sent = await request("POST", `/ai/sessions/${sid}/messages`, cookie, { id: randomUUID(), text: "你好", modelId: "test", scope: "all", references: [], skillIds: [] });
+    const sid = (await request("POST", "/ai/sessions", cookie, { modelId: grant("test"), resourceIds: [] })).json().id;
+    const sent = await request("POST", `/ai/sessions/${sid}/messages`, cookie, { id: randomUUID(), text: "你好", modelId: grant("test"), scope: "all", references: [], skillIds: [] });
     expect(sent.statusCode, sent.body).toBe(200);
     let job: any;
     for (let i = 0; i < 100; i++) {
@@ -104,12 +104,6 @@ it("enables personal memory by default while preserving user opt-out", async () 
     .execute();
   expect((await aiUser(db, owner.id)).memory_enabled).toBe(0);
 
-  const saved = await saveAIConfig(
-    db,
-    { ...aiDefaults, memoryEnabled: false },
-    0,
-  );
-  expect(saved.memoryEnabled).toBe(true);
   expect((await aiConfig(db)).memoryEnabled).toBe(true);
 });
 async function configured() {
@@ -142,7 +136,7 @@ async function configured() {
       },
     ],
   };
-  await saveAIConfig(db, c, 0);
+  await seedHubRuntime(db, c, 0);
   return c;
 }
 it("uses natural calendar weeks across months and years", () => {
@@ -154,14 +148,14 @@ it("uses natural calendar weeks across months and years", () => {
 });
 it("rates input and output separately, snapshots rates, and emits rated token usage", async () => {
   await configured();
-  const configuredAI = await aiConfig(db);
-  expect(configuredAI.models[0]).toMatchObject({
+  const configuredAI = await hubFixture(db);
+  expect((await availableModels(db, owner.id)).models[0]).toMatchObject({
     inputRate: 1,
     outputRate: 1,
     imageRate: 1,
   });
   const { revision: configuredRevision, ...configuredValue } = configuredAI;
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...configuredValue,
@@ -173,10 +167,10 @@ it("rates input and output separately, snapshots rates, and emits rated token us
     },
     configuredRevision,
   );
-  const call = await beginCall(db, owner.id, "test", null, 1000, 100);
-  const latest = await aiConfig(db);
+  const call = await beginCall(db, owner.id, grant("test"), null, 1000, 100);
+  const latest = await hubFixture(db);
   const { revision: latestRevision, ...latestValue } = latest;
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...latestValue,
@@ -232,7 +226,7 @@ it("rates input and output separately, snapshots rates, and emits rated token us
 });
 it("retries failed tasks with original inputs, rejects foreign retries, and exposes associated documents", async () => {
   const c = await configured();
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...c,
@@ -279,12 +273,14 @@ it("retries failed tasks with original inputs, rejects foreign retries, and expo
       ).split(";")[0]!;
     const a = await login("owner"),
       b = await login("other");
-    const adminBody = (await request("GET", "/admin/ai", a)).json();
+    const adminBody = (await request("GET", "/admin/ai/hub/unified/connections", a)).json();
     expect(JSON.stringify(adminBody)).not.toContain("private-search-key");
-    expect(adminBody.config.webSearch.hasKey).toBe(true);
+    expect(adminBody.services).toContainEqual(
+      expect.objectContaining({ kind: "web_search", hasCredential: true }),
+    );
     const sid = (
       await request("POST", "/ai/sessions", a, {
-        modelId: "test",
+        modelId: grant("test"),
         resourceIds: [doc.id],
       })
     ).json().id;
@@ -292,7 +288,7 @@ it("retries failed tasks with original inputs, rejects foreign retries, and expo
     await request("POST", `/ai/sessions/${sid}/messages`, a, {
       id: first,
       text: "总结这份文档",
-      modelId: "test",
+      modelId: grant("test"),
       scope: "document",
       references: [{ resourceId: doc.id }],
     });
@@ -310,7 +306,7 @@ it("retries failed tasks with original inputs, rejects foreign retries, and expo
     const retryPayload = {
       id: randomUUID(),
       retryOf: first,
-      modelId: "test",
+      modelId: grant("test"),
       text: "不能覆盖原要求",
       scope: "all",
     };
@@ -577,7 +573,7 @@ it("stores Mastra threads and per-user working memory without cross-user reads",
 it("protects admin settings, hides real models and keys, and runs a detached Mastra task", async () => {
   const config = await configured();
   config.models[0]!.maxOutput = 1_000_000;
-  await saveAIConfig(db, config, 1);
+  await seedHubRuntime(db, config, 1);
   const mocked = vi.fn(async (_url: unknown, init?: RequestInit) =>
     completionResponse(
       {
@@ -629,16 +625,16 @@ it("protects admin settings, hides real models and keys, and runs a detached Mas
       ).split(";")[0]!;
     const a = await login("owner"),
       b = await login("other");
-    expect((await request("GET", "/admin/ai", b)).statusCode).toBe(403);
+    expect((await request("GET", "/admin/ai/hub/unified/connections", b)).statusCode).toBe(403);
     const options = await request("GET", "/ai/options", a);
     expect(options.statusCode, options.body).toBe(200);
     expect(options.body).not.toContain("private-real");
     expect(options.body).not.toContain("private-key");
-    expect((await request("GET", "/admin/ai", a)).body).not.toContain(
+    expect((await request("GET", "/admin/ai/hub/unified/connections", a)).body).not.toContain(
       "private-key",
     );
     const s = await request("POST", "/ai/sessions", a, {
-      modelId: "test",
+      modelId: grant("test"),
       resourceIds: [],
     });
     expect(s.statusCode, s.body).toBe(200);
@@ -652,7 +648,7 @@ it("protects admin settings, hides real models and keys, and runs a detached Mas
     const payload = {
       id: randomUUID(),
       text: "你好",
-      modelId: "test",
+      modelId: grant("test"),
       scope: "all",
       references: [],
       skillIds: [],
@@ -714,7 +710,7 @@ it("protects admin settings, hides real models and keys, and runs a detached Mas
     await app.close();
   }
 }, 30000);
-it("displays reasoning from the OpenAI Responses API without any interface setting", async () => {
+it("displays OpenAI Responses reasoning while leaving Hub Automatic unset", async () => {
   const config = await configured();
   config.vendors[0]!.provider = "openai";
   config.models[0] = {
@@ -722,7 +718,7 @@ it("displays reasoning from the OpenAI Responses API without any interface setti
     model: "gpt-5-mini-reasoning-e2e",
     maxInput: 128000,
   } as (typeof config.models)[number];
-  await saveAIConfig(db, config, 1);
+  await seedHubRuntime(db, config, 1);
   const requests: any[] = [];
   const origin = "http://localhost:39133",
     app = await createApp(db, {
@@ -749,7 +745,7 @@ it("displays reasoning from the OpenAI Responses API without any interface setti
         .headers["set-cookie"],
     ).split(";")[0]!;
     const s = await request("POST", "/ai/sessions", login, {
-      modelId: "test",
+      modelId: grant("test"),
       resourceIds: [],
     });
     expect(s.statusCode, s.body).toBe(200);
@@ -757,7 +753,7 @@ it("displays reasoning from the OpenAI Responses API without any interface setti
     const sent = await request("POST", `/ai/sessions/${sid}/messages`, login, {
       id: randomUUID(),
       text: "你好",
-      modelId: "test",
+      modelId: grant("test"),
       scope: "all",
       references: [],
       skillIds: [],
@@ -780,9 +776,9 @@ it("displays reasoning from the OpenAI Responses API without any interface setti
       await new Promise((r) => setTimeout(r, 50));
     }
     expect(result.jobs[0].status, JSON.stringify(result)).toBe("completed");
-    // Auto adaptation: Responses API is used and the request opts into reasoning.
     expect(requests.length).toBeGreaterThan(0);
-    expect(requests[0].reasoning).toEqual({ summary: "auto" });
+    expect(requests[0]).toHaveProperty("input");
+    expect(requests[0]).not.toHaveProperty("reasoning");
     expect(observedThinking).toBe(true);
     const answer = result.messages.find((m: any) => m.role === "assistant");
     expect(answer.reasoning).toBe("先理解问题，再给出回答。");
@@ -795,7 +791,7 @@ it("runs model tool loops for all five native formats and blocks revoked convers
   await (await import("./canvas-render-build.js")).ensureCanvasRendererBuilt();
   const c = await configured();
   c.models[0]!.maxOutput = 100_000;
-  await saveAIConfig(db, {
+  await seedHubRuntime(db, {
     ...c,
     models: c.models.map(model => ({ ...model, vision: true })),
   }, 1);
@@ -874,7 +870,7 @@ it("runs model tool loops for all five native formats and blocks revoked convers
           method: "POST",
           url: "/api/v1/ai/sessions",
           headers,
-          payload: { modelId: "test", resourceIds: [r.id] },
+          payload: { modelId: grant("test"), resourceIds: [r.id] },
         })
       ).json();
       const sent = await app.inject({
@@ -884,7 +880,7 @@ it("runs model tool loops for all five native formats and blocks revoked convers
         payload: {
           id: randomUUID(),
           text: `添加测试内容 ${r.id}`,
-          modelId: "test",
+          modelId: grant("test"),
           scope: "document",
           references: [{ resourceId: r.id }],
           skillIds: [],
@@ -1004,7 +1000,7 @@ it("formats rich text and edits native table structure while retaining block ide
     (final.value as any[]).find((n) => n.id === table.id).children.length,
   ).toBe(3);
 });
-it("isolates personal skills and memory, validates model tools, and reconciles credit exactly once", async () => {
+it("isolates personal skills and memory, and reconciles credit exactly once", async () => {
   await configured();
   const origin = "http://localhost:39134";
   const app = await createApp(db, {
@@ -1026,9 +1022,6 @@ it("isolates personal skills and memory, validates model tools, and reconciles c
       ).split(";")[0]!;
     const a = await login("owner"),
       b = await login("other");
-    const test = await request("POST", "/admin/ai/models/test/test", a);
-    expect(test.statusCode, test.body).toBe(200);
-    expect((await usageSummary(db, owner.id)).tokens.day?.input).toBe(0);
     expect(
       (
         await request("PUT", "/ai/memory", a, {
@@ -1079,7 +1072,7 @@ it("isolates personal skills and memory, validates model tools, and reconciles c
     const call = await beginCall(
       db,
       owner.id,
-      "test",
+      grant("test"),
       null,
       800_000_000,
       50_000_000,
@@ -1109,7 +1102,7 @@ it("isolates personal skills and memory, validates model tools, and reconciles c
     );
     const conversation = (
       await request("POST", "/ai/sessions", a, {
-        modelId: "test",
+        modelId: grant("test"),
         resourceIds: [],
       })
     ).json();
@@ -1131,7 +1124,7 @@ it("isolates personal skills and memory, validates model tools, and reconciles c
         await request("POST", `/ai/sessions/${conversation.id}/messages`, a, {
           id: randomUUID(),
           text: "不应执行",
-          modelId: "test",
+          modelId: grant("test"),
           scope: "all",
           references: [],
           skillIds: [],
@@ -1156,94 +1149,55 @@ it("isolates personal skills and memory, validates model tools, and reconciles c
     await app.close();
   }
 }, 30000);
-it.each([false, true])("keeps revision outside DeepSeek settings after a successful probe (concurrent edit: %s)", async (concurrentEdit) => {
-  const fixture = await configured();
-  const model = { ...fixture.models[0]!, model: "deepseek-flash" };
-  const settings = {
-    ...fixture,
-    vendors: [{ ...fixture.vendors[0]!, provider: "deepseek", baseUrl: "https://api.deepseek.com" }],
-    models: [model],
-  };
-  await saveAIConfig(db, settings, 1);
-  const origin = "http://localhost:39137";
-  const complete = mockAI();
-  const calls: string[] = [];
+it("retires old administrator model reads, detection and probes without network access or configuration writes", async () => {
+  const config = JSON.stringify({
+    vendors: [{ id: "vendor", apiKey: "retired-secret" }],
+    models: [{ id: "retired" }],
+    webSearch: { provider: "brave", apiKey: "retired-web-secret" },
+  });
+  await db.insertInto("account_settings").values({ id: "ai", revision: 9, config }).execute();
+  const fetcher = vi.fn(async () => Response.json({}));
+  const headers = { host: "localhost:39137", origin: "http://localhost:39137" };
   const app = await createApp(db, {
-    origin,
+    origin: headers.origin,
     ai: {
       memory: { driver: "sqlite", url: ":memory:" },
-      fetch: async (input, init) => {
-        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        calls.push(url);
-        if (url.endsWith("/models")) {
-          if (concurrentEdit) {
-            await saveAIConfig(db, { ...settings, models: [{ ...model, maxInput: 200000 }] }, 2);
-          }
-          return Response.json({ data: [{ id: model.model, context_length: 512000, max_output_tokens: 8000 }] });
-        }
-        return complete(input, init);
-      },
+      fetch: fetcher,
+      webFetch: fetcher,
     },
   });
-  const headers = { host: "localhost:39137", origin };
   try {
-    const login = await app.inject({ method: "POST", url: "/api/v1/auth/login", headers, payload: { login: "owner", password } });
-    const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
-    const response = await app.inject({ method: "POST", url: "/api/v1/admin/ai/models/test/test", headers: { ...headers, cookie } });
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.json()).toMatchObject({ ok: true, revision: 3, maxInput: 512000, maxOutput: 8000 });
-    expect(calls).toEqual(["https://api.deepseek.com/chat/completions", "https://api.deepseek.com/models"]);
-    const saved = await db.selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirstOrThrow();
-    expect(JSON.parse(saved.config)).not.toHaveProperty("revision");
-    expect((await aiConfig(db)).models[0]).toMatchObject({
-      maxInput: concurrentEdit ? 200000 : 512000,
-      maxOutput: concurrentEdit ? 1000 : 8000,
+    const login = await app.inject({
+      method: "POST", url: "/api/v1/auth/login", headers,
+      payload: { login: "owner", password },
     });
-    expect(await db.selectFrom("ai_calls").select("state").execute()).toEqual([{ state: "site_test" }]);
+    expect(login.statusCode).toBe(200);
+    const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
+    for (const [method, suffix] of [
+      ["GET", ""],
+      ["GET", "/vendors/vendor/catalog"],
+      ["GET", "/models/retired/catalog"],
+      ["POST", "/models/retired/test"],
+      ["POST", "/embeddings/detect"],
+      ["POST", "/web-fetch/test"],
+      ["POST", "/web-search/test"],
+    ] as const) {
+      const response = await app.inject({
+        method,
+        url: "/api/v1/admin/ai" + suffix,
+        headers: { ...headers, cookie },
+      });
+      expect(response.statusCode, suffix).toBe(404);
+      expect(response.body).not.toContain("retired-secret");
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await db.selectFrom("ai_calls").select("id").execute()).toEqual([]);
+    expect(await db.selectFrom("account_settings").selectAll().where("id", "=", "ai").executeTakeFirstOrThrow())
+      .toEqual({ id: "ai", revision: 9, config });
   } finally {
     await app.close();
   }
 });
-it("surfaces the real vendor error in the admin connection test without leaking keys", async () => {
-  await configured();
-  const origin = "http://localhost:39137";
-  const app = await createApp(db, {
-    origin,
-    ai: {
-      memory: { driver: "sqlite", url: ":memory:" },
-      fetch: (async () =>
-        Response.json(
-          {
-            error: {
-              message:
-                "The parameter `tool_choice` is invalid for kimi-k3. Authorization: Bearer private-key-test",
-            },
-          },
-          { status: 400 },
-        )) as typeof fetch,
-    },
-  });
-  const request = (method: any, path: string, cookie: string, payload?: any) =>
-    app.inject({
-      method,
-      url: "/api/v1" + path,
-      headers: { host: "localhost:39137", origin, cookie },
-      payload,
-    });
-  try {
-    const a = String(
-      (await request("POST", "/auth/login", "", { login: "owner", password }))
-        .headers["set-cookie"],
-    ).split(";")[0]!;
-    const test = await request("POST", "/admin/ai/models/test/test", a);
-    expect(test.statusCode).toBe(502);
-    expect(test.body).toContain("tool_choice");
-    expect(test.body).toContain("kimi-k3");
-    expect(test.body).not.toContain("private-key-test");
-  } finally {
-    await app.close();
-  }
-}, 30000);
 it("batch archives and restores only the current user's sessions", async () => {
   const origin = "http://localhost:39139";
   const app = await createApp(db, {
@@ -1336,7 +1290,7 @@ it("batch archives and restores only the current user's sessions", async () => {
 }, 30000);
 it("stops a queued or running job and prevents model follow-ups after source revocation", async () => {
   const c = await configured();
-  await saveAIConfig(db, c, 1);
+  await seedHubRuntime(db, c, 1);
   const origin = "http://localhost:39135";
   let revoke: string | undefined;
   const recorded: any[] = [];
@@ -1377,7 +1331,7 @@ it("stops a queued or running job and prevents model follow-ups after source rev
           method: "POST",
           url: "/api/v1/ai/sessions",
           headers,
-          payload: { modelId: "test", resourceIds },
+          payload: { modelId: grant("test"), resourceIds },
         })
       ).json();
     const s = await make([]),
@@ -1389,7 +1343,7 @@ it("stops a queued or running job and prevents model follow-ups after source rev
       payload: {
         id: jobId,
         text: "你好",
-        modelId: "test",
+        modelId: grant("test"),
         scope: "all",
         references: [],
         skillIds: [],
@@ -1438,7 +1392,7 @@ it("stops a queued or running job and prevents model follow-ups after source rev
       payload: {
         id: jid,
         text: "总结文档",
-        modelId: "test",
+        modelId: grant("test"),
         scope: "document",
         references: [{ resourceId: doc.id }],
         skillIds: [],
@@ -1524,7 +1478,7 @@ it.each([
 
 it("preserves the system and previous user prefix across turns with changed references", async () => {
   const config = await configured();
-  await saveAIConfig(db, { ...config }, 1);
+  await seedHubRuntime(db, { ...config }, 1);
   const requests: any[] = [];
   const origin = "http://localhost:39135";
   const app = await createApp(db, {
@@ -1548,7 +1502,7 @@ it("preserves the system and previous user prefix across turns with changed refe
         .headers["set-cookie"],
     ).split(";")[0]!;
     const sid = (
-      await request("POST", "/ai/sessions", { modelId: "test" })
+      await request("POST", "/ai/sessions", { modelId: grant("test") })
     ).json().id;
     const doc = await createContent(db).create(owner, {
       title: "缓存上下文样本",
@@ -1566,7 +1520,7 @@ it("preserves the system and previous user prefix across turns with changed refe
           await request("POST", `/ai/sessions/${sid}/messages`, {
             id,
             text: "你好",
-            modelId: "test",
+            modelId: grant("test"),
             scope: "all",
             references,
           })
@@ -1645,9 +1599,9 @@ it.each(["reject", "stop", "claim"] as const)(
         return res;
       };
       headers.cookie = String((await post("/auth/login", { login: "owner", password })).headers["set-cookie"]).split(";")[0]!;
-      const sid = (await post("/ai/sessions", { modelId: "test" })).json().id;
+      const sid = (await post("/ai/sessions", { modelId: grant("test") })).json().id;
       const send = async (retryOf?: string) => (await post(`/ai/sessions/${sid}/messages`, {
-        id: randomUUID(), modelId: "test", scope: "all", text: retryOf ? "重试原任务" : originalText, retryOf,
+        id: randomUUID(), modelId: grant("test"), scope: "all", text: retryOf ? "重试原任务" : originalText, retryOf,
       })).json().id as string;
       const read = async () => (await app.inject({
         method: "GET", url: `/api/v1/ai/sessions/${sid}`, headers,
@@ -1709,7 +1663,7 @@ it.each(["reject", "stop", "claim"] as const)(
 
 it("requires exact creation approval, rejects other users, and resumes without creating twice", async () => {
   const c = await configured();
-  await saveAIConfig(db, { ...c }, 1);
+  await seedHubRuntime(db, { ...c }, 1);
   const origin = "http://localhost:39135";
   const app = await createApp(db, {
     origin,
@@ -1734,12 +1688,12 @@ it("requires exact creation approval, rejects other users, and resumes without c
         "set-cookie"
       ],
     ).split(";")[0]!;
-    const sid = (await req("POST", "/ai/sessions", { modelId: "test" })).json()
+    const sid = (await req("POST", "/ai/sessions", { modelId: grant("test") })).json()
       .id;
     const jid = randomUUID();
     await req("POST", `/ai/sessions/${sid}/messages`, {
       id: jid,
-      modelId: "test",
+      modelId: grant("test"),
       scope: "document",
       text: "创建项目计划",
     });
@@ -1805,7 +1759,7 @@ it("requires exact creation approval, rejects other users, and resumes without c
 
 it("limits document-scope edits to the current document and historical user mentions", async () => {
   const c = await configured();
-  await saveAIConfig(db, { ...c }, 1);
+  await seedHubRuntime(db, { ...c }, 1);
   const docs = await Promise.all(
     ["当前文档", "引用文档", "仅被检索过"].map((title) =>
       createContent(db).create(owner, {
@@ -1837,7 +1791,7 @@ it("limits document-scope edits to the current document and historical user ment
     ).split(";")[0]!;
     const sid = (
       await req("POST", "/ai/sessions", {
-        modelId: "test",
+        modelId: grant("test"),
         resourceIds: [current!.id, discovered!.id],
       })
     ).json().id;
@@ -1852,7 +1806,7 @@ it("limits document-scope edits to the current document and historical user ment
         (
           await req("POST", `/ai/sessions/${sid}/messages`, {
             id: jid,
-            modelId: "test",
+            modelId: grant("test"),
             scope: "document",
             currentResourceId: current!.id,
             references: index === 0 ? [{ resourceId: mentioned!.id }] : [],
@@ -2070,7 +2024,7 @@ it("styles native diagrams with free endpoints and invalidates derived previews 
 
 it("requests session document scope, waits for approval, and preserves the grant across turns", async () => {
   const c = await configured();
-  await saveAIConfig(db, { ...c }, 1);
+  await seedHubRuntime(db, { ...c }, 1);
   const doc = await createContent(db).create(owner, {
     title: "需要会话授权",
     kind: "document",
@@ -2146,12 +2100,12 @@ it("requests session document scope, waits for approval, and preserves the grant
         "set-cookie"
       ],
     ).split(";")[0]!;
-    const sid = (await req("POST", "/ai/sessions", { modelId: "test" })).json()
+    const sid = (await req("POST", "/ai/sessions", { modelId: grant("test") })).json()
       .id;
     let jobId = randomUUID();
     await req("POST", `/ai/sessions/${sid}/messages`, {
       id: jobId,
-      modelId: "test",
+      modelId: grant("test"),
       scope: "document",
       text: `请读取 ${doc.id}`,
     });
@@ -2173,7 +2127,7 @@ it("requests session document scope, waits for approval, and preserves the grant
     // A separate turn can legitimately grant access to the original target.
     jobId = randomUUID();
     await req("POST", `/ai/sessions/${sid}/messages`, {
-      id: jobId, modelId: "test", scope: "document", text: `请重新读取 ${doc.id}`,
+      id: jobId, modelId: grant("test"), scope: "document", text: `请重新读取 ${doc.id}`,
     });
     await vi.waitFor(async () => {
       const result = (await req("GET", `/ai/sessions/${sid}`)).json();
@@ -2209,7 +2163,7 @@ it("requests session document scope, waits for approval, and preserves the grant
     jobId = randomUUID();
     await req("POST", `/ai/sessions/${sid}/messages`, {
       id: jobId,
-      modelId: "test",
+      modelId: grant("test"),
       scope: "document",
       text: "再读取一次",
     });
@@ -2225,7 +2179,7 @@ it("requests session document scope, waits for approval, and preserves the grant
     expect(readCount).toBe(2);
     const retriedId = randomUUID();
     const retry = await req("POST", `/ai/sessions/${sid}/messages`, {
-      id: retriedId, modelId: "test", retryOf: rejected, scope: "document", text: "重试原任务",
+      id: retriedId, modelId: grant("test"), retryOf: rejected, scope: "document", text: "重试原任务",
     });
     expect(retry.statusCode, retry.body).toBe(200);
     const retried = await vi.waitFor(async () => {
@@ -2244,7 +2198,7 @@ it("requests session document scope, waits for approval, and preserves the grant
 
 it("submits platform permission requests only after confirmation and never self-grants document access", async () => {
   const c = await configured();
-  await saveAIConfig(db, { ...c }, 1);
+  await seedHubRuntime(db, { ...c }, 1);
   const content = createContent(db);
   const doc = await content.create(owner, {
     title: "管理员审批文档",
@@ -2325,12 +2279,12 @@ it("submits platform permission requests only after confirmation and never self-
         "set-cookie"
       ],
     ).split(";")[0]!;
-    const sid = (await req("POST", "/ai/sessions", { modelId: "test" })).json()
+    const sid = (await req("POST", "/ai/sessions", { modelId: grant("test") })).json()
       .id;
     const jobId = randomUUID();
     await req("POST", `/ai/sessions/${sid}/messages`, {
       id: jobId,
-      modelId: "test",
+      modelId: grant("test"),
       scope: "document",
       text: `申请编辑文档 ${doc.id}`,
     });
@@ -2390,7 +2344,7 @@ it("submits platform permission requests only after confirmation and never self-
 
 it("keeps review pages on one snapshot while collaborators keep editing", async () => {
   const c = await configured();
-  await saveAIConfig(db, { ...c }, 1);
+  await seedHubRuntime(db, { ...c }, 1);
   const doc = await createContent(db).create(owner, {
     kind: "document",
     format: "markdown",
@@ -2449,11 +2403,11 @@ it("keeps review pages on one snapshot while collaborators keep editing", async 
         "set-cookie"
       ],
     ).split(";")[0];
-    const sid = (await req("POST", "/ai/sessions", { modelId: "test" })).json()
+    const sid = (await req("POST", "/ai/sessions", { modelId: grant("test") })).json()
       .id;
     const sent = await req("POST", `/ai/sessions/${sid}/messages`, {
       id: randomUUID(),
-      modelId: "test",
+      modelId: grant("test"),
       scope: "document",
       references: [{ resourceId: doc.id }],
       text: `添加测试内容 ${doc.id}`,
@@ -2481,7 +2435,7 @@ it("keeps review pages on one snapshot while collaborators keep editing", async 
 
 it("persists structured choices, stops after asking and accepts the next free-text turn", async () => {
   const c = await configured();
-  await saveAIConfig(db, { ...c }, 1);
+  await seedHubRuntime(db, { ...c }, 1);
   let calls = 0;
   const app = await createApp(db, {
     origin: "http://localhost:39135",
@@ -2545,11 +2499,11 @@ it("persists structured choices, stops after asking and accepts the next free-te
         "set-cookie"
       ],
     ).split(";")[0];
-    const sid = (await req("POST", "/ai/sessions", { modelId: "test" })).json()
+    const sid = (await req("POST", "/ai/sessions", { modelId: grant("test") })).json()
       .id;
     await req("POST", `/ai/sessions/${sid}/messages`, {
       id: randomUUID(),
-      modelId: "test",
+      modelId: grant("test"),
       scope: "all",
       text: "帮我确定报告受众",
     });
@@ -2568,7 +2522,7 @@ it("persists structured choices, stops after asking and accepts the next free-te
     expect(calls).toBe(1);
     await req("POST", `/ai/sessions/${sid}/messages`, {
       id: randomUUID(),
-      modelId: "test",
+      modelId: grant("test"),
       scope: "all",
       text: "报告面向谁？\n我的选择：合作伙伴",
     });
@@ -2591,7 +2545,7 @@ it("persists structured choices, stops after asking and accepts the next free-te
 
 it("starts three different sessions concurrently instead of a global two-task queue", async () => {
   const c = await configured();
-  await saveAIConfig(db, { ...c }, 1);
+  await seedHubRuntime(db, { ...c }, 1);
   let inFlight = 0,
     peak = 0;
   let release!: () => void;
@@ -2629,11 +2583,11 @@ it("starts three different sessions concurrently instead of a global two-task qu
     ).split(";")[0];
     for (let i = 0; i < 3; i++) {
       const sid = (
-        await req("POST", "/ai/sessions", { modelId: "test" })
+        await req("POST", "/ai/sessions", { modelId: grant("test") })
       ).json().id;
       const sent = await req("POST", `/ai/sessions/${sid}/messages`, {
         id: randomUUID(),
-        modelId: "test",
+        modelId: grant("test"),
         scope: "all",
         text: "你好",
       });
@@ -2648,7 +2602,7 @@ it("starts three different sessions concurrently instead of a global two-task qu
 
 it("never completes a fabricated image delivery even when the model skips all tools and planning", async () => {
   const c = await configured();
-  await saveAIConfig(db, { ...c }, 1);
+  await seedHubRuntime(db, { ...c }, 1);
   let calls = 0;
   const app = await createApp(db, {
     origin: "http://localhost:39135",
@@ -2696,11 +2650,11 @@ it("never completes a fabricated image delivery even when the model skips all to
         "set-cookie"
       ],
     ).split(";")[0];
-    const sid = (await req("POST", "/ai/sessions", { modelId: "test" })).json()
+    const sid = (await req("POST", "/ai/sessions", { modelId: grant("test") })).json()
       .id;
     const sent = await req("POST", `/ai/sessions/${sid}/messages`, {
       id: randomUUID(),
-      modelId: "test",
+      modelId: grant("test"),
       scope: "all",
       text: "生成一张小猫的照片",
     });
@@ -2853,73 +2807,12 @@ it.each(["canvas", "presentation", "spreadsheet", "markdown"] as const)(
   },
 );
 
-it("detects embedding dimensions from a saved vendor before model creation, without accepting credentials or changing settings", async () => {
-  await configured();
-  const config = await aiConfig(db);
-  const vendor = config.vendors[0]!;
-  let calls = 0;
-  const origin = "http://localhost:39135";
-  const app = await createApp(db, {
-    origin,
-    ai: {
-      memory: { driver: "sqlite", url: ":memory:" },
-      fetch: async (url, init) => {
-        calls++;
-        expect(String(url)).toBe(vendor.baseUrl + "/embeddings");
-        expect(JSON.parse(String(init?.body))).toMatchObject({
-          model: "new-embedding",
-          input: ["Doca 向量连接测试"],
-        });
-        return Response.json({ data: [{ embedding: [0.1, 0.2, 0.3, 0.4] }] });
-      },
-    },
-  });
-  const headers: any = { host: "localhost:39135", origin };
-  const request = (method: any, path: string, payload?: any) =>
-    app.inject({ method, url: "/api/v1" + path, headers, payload });
-  try {
-    const payload = { vendorId: vendor.id, model: "new-embedding" };
-    expect(
-      (await request("POST", "/admin/ai/embeddings/detect", payload))
-        .statusCode,
-    ).toBe(401);
-    headers.cookie = String(
-      (await request("POST", "/auth/login", { login: "other", password }))
-        .headers["set-cookie"],
-    ).split(";")[0];
-    expect(
-      (await request("POST", "/admin/ai/embeddings/detect", payload))
-        .statusCode,
-    ).toBe(403);
-    headers.cookie = String(
-      (await request("POST", "/auth/login", { login: "owner", password }))
-        .headers["set-cookie"],
-    ).split(";")[0];
-    const res = await request("POST", "/admin/ai/embeddings/detect", payload);
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ dimensions: 4 });
-    expect(
-      (
-        await request("POST", "/admin/ai/embeddings/detect", {
-          ...payload,
-          apiKey: "foreign",
-          baseUrl: "http://internal",
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(calls).toBe(1);
-    expect(await aiConfig(db)).toEqual(config);
-  } finally {
-    await app.close();
-  }
-});
-
 it.each(["no-tool", "read-only", "truncated"])(
   "rejects fabricated repairs and preserves actual tool history during revision (read first: %s)",
   async (mode) => {
     const readFirst = mode === "read-only";
     const c = await configured();
-    await saveAIConfig(db, { ...c }, 1);
+    await seedHubRuntime(db, { ...c }, 1);
     const doc = await createContent(db).create(owner, {
       kind: "document",
       format: "markdown",
@@ -3000,11 +2893,11 @@ it.each(["no-tool", "read-only", "truncated"])(
           .headers["set-cookie"],
       ).split(";")[0];
       const sid = (
-        await req("POST", "/ai/sessions", { modelId: "test" })
+        await req("POST", "/ai/sessions", { modelId: grant("test") })
       ).json().id;
       const sent = await req("POST", `/ai/sessions/${sid}/messages`, {
         id: randomUUID(),
-        modelId: "test",
+        modelId: grant("test"),
         scope: "all",
         text: "请修复文档里的代码块",
       });
@@ -3051,7 +2944,7 @@ it.each([false, true])(
   "passes web search results and upstream failures through the model tool loop (failure=%s)",
   async (failure) => {
     const config = await configured();
-    await saveAIConfig(
+    await seedHubRuntime(
       db,
       {
         ...config,
@@ -3105,7 +2998,7 @@ it.each([false, true])(
           method: "POST",
           url: "/api/v1/ai/sessions",
           headers,
-          payload: { modelId: "test", resourceIds: [] },
+          payload: { modelId: grant("test"), resourceIds: [] },
         })
       ).json();
       const sent = await app.inject({
@@ -3115,7 +3008,7 @@ it.each([false, true])(
         payload: {
           id: randomUUID(),
           text: "联网查询阿凡达电影",
-          modelId: "test",
+          modelId: grant("test"),
           scope: "all",
           webSearch: true,
         },

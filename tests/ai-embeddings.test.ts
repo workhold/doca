@@ -2,19 +2,22 @@ import { expect, it } from "vitest";
 import { openTestDatabase } from "./database.js";
 import {
   aiConfig,
-  aiDefaults,
   availableModels,
   requireModel,
   requireInferenceModel,
   requireImageModel,
-  saveAIConfig,
   type AIModel,
 } from "@core/modules/ai/config.js";
 import { createUser } from "@core/modules/identity/passwords.js";
 import { testAIEmbeddingModel } from "../apps/server/src/services/ai/embeddings.js";
 import { createAIModel } from "../apps/server/src/services/ai/providers.js";
 import { embeddingApi } from "@core/modules/ai/providers.js";
-import { systemErrorReason } from "@core/shared/errors.js";
+import { searchHubModel } from "./fixtures/search-hub.js";
+import { routeModels } from "@core/modules/ai/hub.js";
+import {
+  modelInput,
+  updateUnifiedModel,
+} from "@core/modules/ai/hub-unification.js";
 
 const model: AIModel = {
   id: "embedding",
@@ -36,18 +39,21 @@ it("uses Doubao multimodal requests even when the vendor protocol is OpenAI", as
   expect(
     embeddingApi({ provider: "openai", model: "doubao-embedding-vision" }),
   ).toBe("doubao-multimodal");
-  const result = await testAIEmbeddingModel({
-    ...model,
-    provider: "openai",
-    model: "doubao-embedding-vision",
-  }, async (url, init) => {
-    expect(url).toBe("https://model.test/v1/embeddings/multimodal");
-    expect(JSON.parse(String(init?.body))).toEqual({
+  const result = await testAIEmbeddingModel(
+    {
+      ...model,
+      provider: "openai",
       model: "doubao-embedding-vision",
-      input: [{ type: "text", text: "Doca 向量连接测试" }],
-    });
-    return Response.json({data:{embedding:[3,2,1]}});
-  });
+    },
+    async (url, init) => {
+      expect(url).toBe("https://model.test/v1/embeddings/multimodal");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        model: "doubao-embedding-vision",
+        input: [{ type: "text", text: "Doca 向量连接测试" }],
+      });
+      return Response.json({ data: { embedding: [3, 2, 1] } });
+    },
+  );
   expect(result.dimensions).toBe(3);
 });
 
@@ -63,88 +69,59 @@ it("persists vector capability and dimensions but never exposes vector models as
       },
       { bootstrap: true },
     );
-    const chat = {
-      ...model,
-      id: "chat",
-      alias: "聊天模型",
-      embedding: false,
-      tools: true,
-    };
-    await saveAIConfig(
-      db,
-      {
-        ...aiDefaults,
-        vendors: [
-          {
-            id: "compatible-vendor",
-            name: "兼容厂商",
-            provider: "compatible",
-            baseUrl: "https://model.test/v1/",
-            apiKey: "secret-key",
-            enabled: true,
-          },
-        ],
-        models: [model, chat],
-      },
-      0,
-    );
-    const { revision, ...current } = await aiConfig(db);
-    const saved = await db.selectFrom("account_settings").selectAll()
-      .where("id", "=", "ai").executeTakeFirstOrThrow();
-    const unchanged = async () => expect(await db.selectFrom("account_settings").selectAll()
-      .where("id", "=", "ai").executeTakeFirstOrThrow()).toEqual(saved);
-    expect(current.models[0]).toMatchObject({
-      embedding: true,
-      embeddingDimensions: 3,
-      apiKey: "secret-key",
+    const chat = await searchHubModel(db, user.id, "chat", "chat-model", {
+      credential: "secret-key",
     });
+    const vector = await searchHubModel(db, user.id, "embedding", model.model, {
+      credential: "secret-key",
+    });
+    const current = await routeModels(db, await aiConfig(db), ["embedding"]);
+    expect(current.models).toMatchObject([
+      {
+        id: vector.id,
+        embedding: true,
+        embeddingDimensions: 3,
+        apiKey: "secret-key",
+      },
+    ]);
     expect(
       (await availableModels(db, user.id)).models.map((m) => m.id),
-    ).not.toContain("embedding");
-    expect(
-      (await availableModels(db, user.id)).models.map((m) => m.id),
-    ).toContain("chat");
-    await expect(requireModel(db, user.id, "embedding")).rejects.toMatchObject({ status: 403 });
-    await expect(requireInferenceModel(db, user.id, "embedding")).rejects.toMatchObject({ status: 403 });
-    await expect(requireImageModel(db, user.id, "embedding")).rejects.toMatchObject({ status: 403 });
-    await unchanged();
-    await expect(
-      saveAIConfig(db, { ...current, defaultModel: "embedding" }, revision),
-    ).rejects.toThrow("非向量模型");
-    await unchanged();
-    const imageSave = saveAIConfig(db, { ...current, imageModel: "embedding" }, revision);
-    await expect(imageSave).rejects.toMatchObject({ status: 400 });
-    expect(systemErrorReason(await imageSave.catch(error => error))).toMatchObject({ code: "image_model_not_enabled" });
-    await unchanged();
-    for (const patch of [
-      { embeddingDimensions: undefined },
-      { embeddingDimensions: 0 },
-      { embeddingDimensions: 1.5 },
-      { tools: true },
-      { imageGeneration: true },
-    ]) {
+    ).toEqual([chat.runtimeId]);
+    for (const require of [
+      requireModel,
+      requireInferenceModel,
+      requireImageModel,
+    ])
+      await expect(require(db, user.id, vector.id)).rejects.toMatchObject({
+        status: 403,
+      });
+    const stored = () =>
+      db
+        .selectFrom("ai_hub_models")
+        .selectAll()
+        .where("id", "=", vector.id)
+        .executeTakeFirstOrThrow();
+    const original = await stored();
+    expect(original.dimensions).toBe(3);
+    expect(JSON.stringify(original)).not.toContain("secret-key");
+    for (const dimensions of [0, 1.5])
+      expect(
+        modelInput.safeParse({
+          connectionId: vector.connectionId,
+          upstreamModel: "new",
+          alias: "new",
+          capabilities: ["embedding"],
+          dimensions,
+        }).success,
+      ).toBe(false);
+    for (const dimensions of [null, 2])
       await expect(
-        saveAIConfig(
-          db,
-          {
-            ...aiDefaults,
-            vendors: [
-              {
-                id: "compatible-vendor",
-                name: "兼容厂商",
-                provider: "compatible",
-                baseUrl: "https://model.test/v1/",
-                apiKey: "secret-key",
-                enabled: true,
-              },
-            ],
-            models: [{ ...model, ...patch }],
-          },
-          revision,
-        ),
+        updateUnifiedModel(db, user.id, vector.id, {
+          revision: original.revision,
+          dimensions,
+        }),
       ).rejects.toThrow();
-      await unchanged();
-    }
+    expect(await stored()).toEqual(original);
     expect(() => createAIModel(model)).toThrow("不能用于聊天");
   } finally {
     await db.destroy();

@@ -79,3 +79,9 @@ The unified backend (#337), two-tab UI (#339) and HTTP cutover (#342) shipped to
 - [x] T039 Exercise and align saved local edit preparation and validation with ordinary image routing. AC-029.
 - [x] T040 Isolate rebuild history loading, retry and recovery. AC-030.
 - [x] T041 Run isolated matrices, browser and local checks, reconcile earlier evidence and update current contracts. AC-027–030.
+
+## Hub-only release
+
+- [x] T042 Retire the JSON configuration reader, implicit runtime callers and old admin surface. AC-031, AC-032.
+- [x] T043 Preserve skill revisions and data, test Hub-only routing and unbound retrieval. AC-032, AC-033.
+- [x] T044 Update localized setup guidance, contracts and release notes. Record validation. AC-034.

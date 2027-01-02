@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -7,7 +8,7 @@ import sharp from "sharp";
 import { openTestDatabase } from "./database.js";
 import { completionResponse } from "./ai-mock.js";
 import { createUser } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import { createApp } from "../apps/server/src/app/create-app.js";
 import {
@@ -127,7 +128,7 @@ async function inputFixture() {
     method: "POST",
     url: "/api/v1/ai/sessions",
     headers,
-    payload: { modelId: "chat", resourceIds: [] },
+    payload: { modelId: grant("chat"), resourceIds: [] },
   });
   expect(session.statusCode, session.body).toBe(200);
   const source = await sharp({
@@ -162,7 +163,7 @@ async function executeFixture(
     headers: fixture.headers,
     payload: {
       id,
-      modelId: "chat",
+      modelId: grant("chat"),
       scope: "all",
       text: "检查完整局部覆盖预览，随后只修改已核对轮廓并保留背景。",
       attachments: [fixture.referenceImageId],
@@ -305,7 +306,7 @@ async function seedRawCandidate(
       id: seedId,
       session_id: fixture.sessionId,
       user_id: userId,
-      model_id: "chat",
+      model_id: grant("chat"),
       status: "running",
       input: JSON.stringify({ attachments: [fixture.referenceImageId] }),
       digest: seedId,
@@ -486,7 +487,7 @@ beforeEach(async () => {
       { bootstrap: true },
     )
   ).id;
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -889,7 +890,7 @@ it.each(["preview-first", "edit-first"])(
       method: "POST",
       url: "/api/v1/ai/sessions",
       headers,
-      payload: { modelId: "chat", resourceIds: [] },
+      payload: { modelId: grant("chat"), resourceIds: [] },
     });
     expect(sessionResponse.statusCode, sessionResponse.body).toBe(200);
     const sessionId = sessionResponse.json().id;
@@ -913,7 +914,7 @@ it.each(["preview-first", "edit-first"])(
       headers,
       payload: {
         id: jobId,
-        modelId: "chat",
+        modelId: grant("chat"),
         scope: "all",
         text: "使用覆盖预览核对色块轮廓，再只修改这个色块，保留背景。",
         attachments: [referenceImageId],
@@ -1264,7 +1265,7 @@ it("rejects renamed eight-point recompose parameters and a same-request retry, t
       id: seedId,
       session_id: fixture.sessionId,
       user_id: userId,
-      model_id: "chat",
+      model_id: grant("chat"),
       status: "running",
       input: JSON.stringify({ attachments: [referenceImageId] }),
       digest: seedId,

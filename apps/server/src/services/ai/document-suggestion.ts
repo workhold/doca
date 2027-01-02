@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { locales } from "@doca/i18n";
 import type { RichNode } from "@smartdoca/slate/headless";
-import { aiUser, availableModels } from "@core/modules/ai/config.js";
+import { chatPreferences } from "./chat-preferences.js";
+import { availableModels } from "@core/modules/ai/config.js";
 import {
   DOCUMENT_CODECS,
   documentAccess,
@@ -211,10 +212,8 @@ export async function suggestDocumentText(
     fail(413, "document_suggestion_too_large", { code: "model_context_large" });
 
   const { models, config } = await availableModels(db, actor.id);
-  const preferred = (await aiUser(db, actor.id)).default_model;
-  const modelId = [preferred, config.defaultModel, models[0]?.id].find((id) =>
-    models.some((model) => model.id === id),
-  );
+  const preferred = (await chatPreferences(db, actor.id, models)).default_model;
+  const modelId = preferred ?? config.defaultModel;
   if (!modelId) fail(403, "model_not_enabled", { code: "model_not_enabled" });
   // No agent, tools, session history, memory or job. Use the host's normal
   // admission checks, provider configuration, token limits and usage ledger.

@@ -69,7 +69,7 @@
 
 ## 搜尋
 
-規格 112 第二階段要求伺服器與 Web 同步升級。`GET /search/documents` 和 `GET /files/search` 逐項複核存取權限。命中區塊時，結果項目可包含 `matchedHeading` 和 `matchedAnchor`。混合檢索支援同義表達，無須字面相符。Meilisearch 無法使用或正在重建時，關鍵字搜尋會使用資料庫全文檢索。向量無法使用時，檔案搜尋會改用關鍵字，明確指定 `mode=ai` 的文件搜尋則回傳 HTTP 503。
+規格 112 第二階段要求伺服器與 Web 同步升級。`GET /search/documents` 和 `GET /files/search` 逐項複核存取權限。命中區塊時，結果項目可包含 `matchedHeading` 和 `matchedAnchor`。混合檢索支援同義表達，無須字面相符。Meilisearch 無法使用或正在重建時，關鍵字搜尋會使用資料庫全文檢索。向量無法使用時，檔案搜尋會改用關鍵字。升級後若保留舊向量索引或模型選擇，但未綁定 Hub 向量化槽位，Doca 會保留索引，文件搜尋改用資料庫關鍵字檢索，即使指定 `mode=ai` 也一樣。其他情況下，若明確要求語意搜尋但服務無法使用，則回傳 HTTP 503。
 
 「關鍵詞」和「語意」都保留完整搜尋詞，包括 `profile`、`Word` 和 `Excel`。請透過來源標籤及 `format`、`scope` 等明確條件縮小範圍。AI 摘要是獨立操作。
 
@@ -77,7 +77,7 @@
 
 `GET /admin/search` 回傳 `capabilities` 下的 `ready`、`version` 或 `error`，以及 `indexing`、`lastError` 和 `embedding.status`。Meilisearch 須通過功能檢查。`PUT /admin/search` 儲存設定，`POST /admin/search/reindex` 重建索引，`POST /admin/search/reconcile` 核對索引，`PUT /admin/search/relevance` 調整相關性門檻。圖片辨識偏好不會啟動 OCR。
 
-`GET /admin/search/embeddings` 回傳不含金鑰的模型選項、目前的 `modelId`、`generation`、`aiRevision` 和 `minScore`。升級後須重新選擇現有模型。`PUT /admin/search/embeddings` 僅接受 `{generation, aiRevision, modelId}`，將 `modelId` 設為 `null` 可切換到純關鍵字搜尋。儲存成功後回傳新代次和所選模型，並要求重建。設定版本過期或正在重建時會回傳 HTTP 409。舊版遠端向量範本、刪除介面和工作輪詢均已停用。
+`GET /admin/search/embeddings` 回傳 Hub 已綁定的模型或 `modelId: null`，以及 `generation`、`aiRevision` 和 `minScore`。`PUT /admin/search/embeddings` 回傳 `410 ai_hub_required`。請透過 `PUT /admin/ai/hub/unified/slots/embedding` 綁定已驗證的模型，提交 `modelId`、該槽位的 `revision` 和 `confirmExternal: true`。收到 `409 ai_hub_rebuild_required` 後，須經管理員確認才能加入 `confirmRebuild: true`。HTTP 202 僅表示重建已排入佇列，新綁定會在索引切換驗證通過後生效。
 
 Doca 將區塊和查詢詞傳送至所選模型，透過 `userProvided` 向 Meilisearch 提供向量。每次要求均受 `ai.call` 原則控管。背景建立索引的用量歸屬 `site:search-index`，查詢用量歸屬請求者。命中快取時不會呼叫模型。
 
@@ -87,7 +87,7 @@ Doca 將區塊和查詢詞傳送至所選模型，透過 `userProvided` 向 Meil
 
 管理員透過 `GET /admin/search/rag` 和 `PUT /admin/search/rag` 讀取或設定 `{enabled: boolean}`。預設關閉，變更記入安全稽核。以下兩個 POST 端點都需要 Doca 工作階段以及 `ai.rag` 和 `rag.retrieve` 權限，無法使用 MCP 權杖存取。參數錯誤回傳 400，缺少工作階段回傳 401，開關關閉（`rag_disabled`）或政策拒絕回傳 403。
 
-`POST /rag/retrieve` 需傳入 `query`（去除前後空白後 1–500 個字元）。選填欄位包括 `sourceKind`（`document` 或 `file`，預設兩者皆搜尋）、`mode`（預設 `auto`，可選 `keyword` 或 `ai`）、`limit`（1–20，預設 8）、`maxChunksPerSource`（1–8，預設 3）與 `includeNeighbors`（預設 `false`）。Meilisearch 區塊索引無法使用時回傳 503（`rag_unavailable`）。向量無法使用時，僅 `auto` 會從混合檢索改用關鍵字檢索。
+`POST /rag/retrieve` 需傳入 `query`（去除前後空白後 1–500 個字元）。選填欄位包括 `sourceKind`（`document` 或 `file`，預設兩者皆搜尋）、`mode`（預設 `auto`，可選 `keyword` 或 `ai`）、`limit`（1–20，預設 8）、`maxChunksPerSource`（1–8，預設 3）與 `includeNeighbors`（預設 `false`）。Meilisearch 區塊索引無法使用時回傳 503（`rag_unavailable`）。若保留的舊索引可讀且 Hub 向量化槽位未綁定，`ai` 和 `auto` 都使用關鍵字檢索。其他情況下，向量無法使用時只有 `auto` 會改用關鍵字檢索。
 
 例如，送出 `{"query":"發行說明","sourceKind":"document","includeNeighbors":true}` 會回傳 `{items}`。每項包含 `sourceKind`、`sourceId`、`title`、`format`、`text`、`score`、`neighbor` 和 `anchor`。Doca 逐項複核權限與內容。相鄰片段僅填補剩餘名額，`score` 為 `null`，同樣受總數、單一來源數量及內文合計 24,000 個 UTF-16 碼元的限制。
 
@@ -99,7 +99,7 @@ Doca 將區塊和查詢詞傳送至所選模型，透過 `userProvided` 向 Meil
 
 `POST /rag/query` 的 `query` 和選用的 `mode` 與檢索端點相同。若只要摘要清單內的結果，請一併傳入 `documentIds` 和 `fileIds`，每類最多 100 筆。空陣列會排除該類來源，兩者皆省略則搜尋所有可讀來源。
 
-Doca 依序從使用者預設、網站預設和其餘推論模型中選取第一個可用模型。傳送問題、標題和最多 8 個片段（每個來源最多 3 個，內文合計最多 24,000 個 UTF-16 碼元）前會重新確認權限和原文。模型將這些內容當作不可信資料處理，無法使用工具。沒有片段時略過生成。單一伺服器上同一使用者的第 3 個並行請求會收到 429。中斷連線可取消請求，逾時為 60 秒。
+Doca 使用 Hub 的 `search_summary` 槽位，未綁定時沿用 `chat`。兩者都未綁定時無法產生摘要。傳送問題、標題和最多 8 個片段（每個來源最多 3 個，內文合計最多 24,000 個 UTF-16 碼元）前會重新確認權限和原文。模型將這些內容當作不可信資料處理，無法使用工具。沒有片段時略過生成。單一伺服器上同一使用者的第 3 個並行請求會收到 429。中斷連線可取消請求，逾時為 60 秒。
 
 逐行解析 `application/x-ndjson`，依 `type` 處理事件。
 
@@ -108,7 +108,7 @@ Doca 依序從使用者預設、網站預設和其餘推論模型中選取第一
 - `done` 的 `citations` 每筆包含 `{index, sourceKind, sourceId, title, anchor}`。沒有證據時引用為空陣列，無內文。驗證時僅將 `{sourceKind, sourceId, anchor}` 傳給 `POST /rag/query/resolve`，404 和 409 的意義與檢索引用相同。
 - 收到帶 `code` 的 `error` 或串流在 `done` 前中斷時，請捨棄未完成的內文。
 
-`GET /admin/search/rag/rerank` 回傳 `{models, modelId, revision}`。請選擇支援 `POST /rerank` 的獨立 `rerank` 模型（`compatible`、`siliconflow` 或 `ollama`）。向 `PUT /admin/search/rag/rerank` 提交 `{modelId, revision, confirmExternal}`。選用模型須以 `confirmExternal=true` 確認向外傳送資料。更換廠商、位址或模型前，先將 `modelId` 設為 `null` 關閉重新排序（預設值）。版本過期時回傳 409。
+`GET /admin/search/rag/rerank` 回傳目前 Hub 選擇的 `{models, modelId, revision}`。`PUT /admin/search/rag/rerank` 回傳 `410 ai_hub_required`。請改用 `PUT /admin/ai/hub/unified/slots/rerank`，提交 `modelId`、該槽位的 `revision` 和 `confirmExternal: true`。未綁定時略過重新排序。
 
 啟用重新排序後，即使用 `keyword` 模式，檢索和摘要也可能將查詢詞及最多 20 個已授權片段傳給排序模型。重新排序和生成回答皆受 `ai.call` 政策控管並記錄用量。失敗或逾時（2 秒）時保留原排序。
 
@@ -126,6 +126,8 @@ Doca 依序從使用者預設、網站預設和其餘推論模型中選取第一
 <a id="ai知识与插件"></a>
 
 ## AI、知識與外掛
+
+統一使用 Hub 後，`GET /admin/ai` 和舊設定預覽、匯入與復原介面已移除。請在 Doca AI Hub 設定連線並綁定模型。Doca Skill 仍透過 `GET` 和 `PUT` 存取 `/admin/ai/hub/unified/official-skills`。
 
 AI 會話和任務位於 `/ai`，模型工具受會話範圍、真實資源許可權和審批約束。`POST /ai/jobs/:id/approval` 接受 `{approvalId,approved}`，僅任務所屬使用者可決定；審批不改變使用者原有資源許可權。
 

@@ -5,7 +5,7 @@ import { openTestDatabase } from "./database.js";
 import type { DB } from "@db/index.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { createKnowledgeBook } from "@core/modules/knowledge-books/management.js";
-import { aiDefaults } from "@core/modules/ai/config.js";
+import { seedHubRuntime } from "./fixtures/hub-runtime.js";
 import { fail, AppError } from "@core/shared/errors.js";
 import { registerKnowledgeBooks } from "../apps/server/src/routes/knowledge-books.js";
 import { knowledgeBookRuntime } from "../apps/server/src/services/ai/knowledge-book-runtime.js";
@@ -53,21 +53,13 @@ beforeEach(async () => {
     admin: 0,
   };
   bookId = (await createKnowledgeBook(db, owner, "Web sources")).id;
-  await db
-    .insertInto("account_settings")
-    .values({
-      id: "ai",
-      revision: 1,
-      config: JSON.stringify({
-        ...aiDefaults,
-        webSearch: {
-          provider: "searxng",
-          baseUrl: "http://127.0.0.1:8080",
-          apiKey: null,
-        },
-      }),
-    })
-    .execute();
+  await seedHubRuntime(db, {
+    webSearch: {
+      provider: "searxng",
+      baseUrl: "http://127.0.0.1:8080",
+      apiKey: null,
+    },
+  });
 });
 afterEach(async () => {
   await db.destroy();
@@ -112,19 +104,28 @@ it("passes omitted current-protocol filters through to search", async () => {
   });
 });
 
+it("stops using unbound search services and uses the built-in reader", async () => {
+  await seedHubRuntime(db, {}, 1);
+  search.mockResolvedValue({ sources: [], query: "TCP" });
+  await searchBookWebSources(db, owner, bookId, { query: "TCP" });
+  expect(search.mock.calls[0]![0]).toBeUndefined();
+
+  const runtime = knowledgeBookRuntime(db, owner.id, "source-validation", "");
+  reader.page.mockResolvedValue({ title: "TCP", text: "TCP is a byte stream." });
+  await runtime.readWeb("https://example.com/tcp");
+  expect(reader.page.mock.calls[0]![3]).toEqual({
+    provider: "builtin",
+    apiKey: null,
+  });
+});
+
 it("uses the AI-configured reader for HTTP validation, saving and source ingestion", async () => {
   const webFetch = {
     provider: "firecrawl",
     baseUrl: "http://firecrawl:3002",
     apiKey: "reader-secret",
   };
-  await db
-    .updateTable("account_settings")
-    .set({
-      config: JSON.stringify({ ...aiDefaults, webFetch }),
-    })
-    .where("id", "=", "ai")
-    .execute();
+  await seedHubRuntime(db, { webFetch }, 1);
   reader.page.mockResolvedValue({
     title: "TCP",
     text: "TCP is a byte stream.",

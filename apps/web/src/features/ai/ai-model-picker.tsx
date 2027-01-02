@@ -67,6 +67,24 @@ export type AIModelPickerModel = {
   } | null;
 };
 
+// Session and page state can outlive a grant. Never pick an unrelated
+// member-selectable model just because the server listed it first.
+export function resolveChatModel(
+  options: {
+    models: readonly { id: string }[];
+    preferences: { default_model: string | null };
+    defaultModel: string;
+  } | null,
+  selected: string,
+) {
+  if (!options) return "";
+  return (
+    [selected, options.preferences.default_model, options.defaultModel].find(
+      (id) => id && options.models.some((m) => m.id === id),
+    ) ?? ""
+  );
+}
+
 export function AIModelPicker({
   models,
   selectedId,

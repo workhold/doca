@@ -477,12 +477,7 @@ export function SearchSettings() {
       </section>
       <SearchEmbeddingSettings
         key={saved.generation}
-        disabled={busy || data.indexing || !data.capabilities.ready}
         status={data.embedding.status}
-        onSaved={async () => {
-          await refreshProgress();
-          setMessage(t("searchAdmin.reindexQueued"));
-        }}
       />
       <SearchRerankSettings />
       <SearchRagSettings kind="rag" />

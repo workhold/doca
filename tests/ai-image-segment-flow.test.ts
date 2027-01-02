@@ -1,3 +1,4 @@
+import { seedHubRuntime, hubFixture, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -7,7 +8,7 @@ import sharp from "sharp";
 import { openTestDatabase } from "./database.js";
 import { completionResponse } from "./ai-mock.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiConfig, aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import { digest, type ToolContext } from "@core/workflows/ai-documents.js";
 import { createApp } from "../apps/server/src/app/create-app.js";
@@ -187,7 +188,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -245,7 +246,7 @@ beforeEach(async () => {
       id: sessionId,
       user_id: owner.id,
       title: "Segment flow",
-      model_id: "chat",
+      model_id: grant("chat"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -259,7 +260,7 @@ beforeEach(async () => {
       id: jobId,
       session_id: sessionId,
       user_id: owner.id,
-      model_id: "chat",
+      model_id: grant("chat"),
       status: "running",
       input: JSON.stringify({ attachments: [sourceId] }),
       digest: jobId,
@@ -373,8 +374,8 @@ async function run(
     callbackErrors: unknown[] = [];
   let imageCalls = 0;
   if (options.vision === false) {
-    const { revision, ...config } = await aiConfig(db);
-    await saveAIConfig(
+    const { revision, ...config } = await hubFixture(db);
+    await seedHubRuntime(
       db,
       {
         ...config,
@@ -481,7 +482,7 @@ async function run(
     headers,
     payload: {
       id: jobId,
-      modelId: "chat",
+      modelId: grant("chat"),
       scope: "all",
       text: "先实际看候选，再用精确蒙版保留背景及孔洞，免费合成。",
     },

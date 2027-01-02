@@ -1,6 +1,7 @@
 // After pnpm build, run pnpm exec tsx scripts/qa-phone-documents.mts.
 // For mobile WebKit, install the matching Playwright engine and set DOCA_PHONE_BROWSER=webkit.
 // This test owns the server, credentials, memory database and fake model.
+import { seedHubRuntime } from "../tests/fixtures/hub-runtime.js";
 import assert from "node:assert/strict";
 import {
   mobileEditorScript,
@@ -15,7 +16,6 @@ import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
 import {
-  saveAIConfig,
   aiDefaults,
 } from "../packages/core/src/modules/ai/config.js";
 import { completionResponse } from "../tests/ai-mock.js";
@@ -46,7 +46,7 @@ const owner = {
 };
 const paragraph = (id: string, text: string) => ({
   id,
-  type: "paragraph",
+  type: "paragraph" as const,
   children: [{ text }],
 });
 const table = createTableBlock(2, 4);
@@ -71,7 +71,7 @@ const item = await createContent(db).create(owner, {
   initialContent: { schemaVersion: 2, children },
 });
 
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,

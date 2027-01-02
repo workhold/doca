@@ -314,7 +314,7 @@ async function requireRerankModel(
   const model = rerankModel(config, id);
   if (
     !selected ||
-    (config.bindings.rerank?.modelId ?? selected.rerank_model_id) !== id ||
+    config.bindings.rerank?.modelId !== id ||
     !model
   )
     fail(409, "重排模型配置已变化", { code: "model_config_changed" });
@@ -359,8 +359,7 @@ async function requireEmbeddingModel(
     !model ||
     config.revision !== revision ||
     !selected ||
-    (config.bindings.embedding?.modelId ?? selected.embedding_model_id) !==
-      id ||
+    config.bindings.embedding?.modelId !== id ||
     runtimeEmbeddingFingerprint(model, selected.chunk_index_version) !==
       fingerprint ||
     (selected.chunk_index_version !== null &&

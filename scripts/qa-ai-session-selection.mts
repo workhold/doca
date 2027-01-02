@@ -1,4 +1,5 @@
 // Real host UI and history APIs, using only an isolated account, database and model.
+import { seedHubRuntime, grant } from "../tests/fixtures/hub-runtime.js";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -10,7 +11,6 @@ import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "../packages/core/src/modules/ai/config.js";
 import { mockAI } from "../tests/ai-mock.js";
 
@@ -41,7 +41,7 @@ await createUser(
   },
   { bootstrap: true },
 );
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,
@@ -145,7 +145,7 @@ try {
   for (const name of ["A", "B"]) {
     const session = await request(
       "/ai/sessions",
-      { modelId: "test", resourceIds: [] },
+      { modelId: grant("test"), resourceIds: [] },
       "POST",
     );
     const marker = `HISTORY_${name}_QUESTION`;
@@ -154,7 +154,7 @@ try {
       {
         id: randomUUID(),
         text: marker,
-        modelId: "test",
+        modelId: grant("test"),
         scope: "all",
         references: [],
       },
@@ -179,7 +179,7 @@ try {
   // Its accepted input is still retained in the current ai_jobs record.
   const failed = await request(
     "/ai/sessions",
-    { modelId: "test", resourceIds: [] },
+    { modelId: grant("test"), resourceIds: [] },
     "POST",
   );
   const now = new Date().toISOString(),
@@ -192,7 +192,7 @@ try {
       id: failedId,
       session_id: failed.id,
       user_id: failed.user_id,
-      model_id: "test",
+      model_id: grant("test"),
       status: "failed",
       input: JSON.stringify({
         text: failedMarker,
@@ -235,7 +235,7 @@ try {
   await rm(objectPath);
   const current = await request(
     "/ai/sessions",
-    { modelId: "test", resourceIds: [] },
+    { modelId: grant("test"), resourceIds: [] },
     "POST",
   );
   const currentTitle = "新任务初始化失败",
@@ -246,7 +246,7 @@ try {
     {
       id: currentId,
       text: currentMarker,
-      modelId: "test",
+      modelId: grant("test"),
       scope: "all",
       references: [],
       attachments: [asset.id],

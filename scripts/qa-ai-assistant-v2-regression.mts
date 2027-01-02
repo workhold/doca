@@ -1,4 +1,5 @@
 // Run after pnpm build: node --import tsx scripts/qa-ai-assistant-v2-regression.mts
+import { seedHubRuntime, grant } from "../tests/fixtures/hub-runtime.js";
 // Set DOCA_QA_BROWSER for a non-default Chrome/Chromium executable.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -10,7 +11,7 @@ import { chromium, type Page } from "playwright-core";
 import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
-import { aiDefaults, saveAIConfig } from "../packages/core/src/modules/ai/config.js";
+import { aiDefaults } from "../packages/core/src/modules/ai/config.js";
 import { completionResponse, responsesResponse } from "../tests/ai-mock.js";
 
 const output = resolve(
@@ -210,7 +211,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
   await mkdir(output, { recursive: true });
   const runtime = await mkdtemp(join(output, "runtime-"));
   process.env.DOCA_CREDENTIAL_MASTER_KEY = randomBytes(32).toString("hex");
-  process.env.DOCA_AI_HUB_ALLOWED_ORIGINS = compatibleOrigin;
+  process.env.DOCA_AI_HUB_ALLOWED_ORIGINS = [compatibleOrigin, ...protocols.map(p => "https://" + p + ".invalid")].join(",");
   process.env.DOCA_FILE_STORE_ID = "local";
   process.env.DOCA_FILE_STORES_JSON = JSON.stringify({
     version: 1,
@@ -295,7 +296,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
 
   let revision = 0;
   for (const protocol of protocols) {
-    const config = await saveAIConfig(
+    const config = await seedHubRuntime(
       db,
       {
         ...aiDefaults,
@@ -384,7 +385,7 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       assert.equal(await db.selectFrom("resources").select("id")
         .where("title", "=", retryTitle).executeTakeFirst(), undefined);
     });
-    await checkReasoning(protocol, protocol);
+    await checkReasoning(protocol, grant(protocol));
     if (protocol === "google") {
       await run("tools-online-chip", async (page) => {
         const close = button(page, "关闭联网搜索");
@@ -479,8 +480,10 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
           assert.equal(selected, "自动", JSON.stringify(evidence));
           assert(!Object.hasOwn(body, "reasoning"), JSON.stringify(evidence));
           if (protocol === "anthropic") {
-            assert.equal(calls[0].thinking, "enabled");
-            assert.equal(calls[0].budget, 1024);
+            // The single-attempt Hub path lets the provider decide. Neither
+            // disable thinking nor inject the retired adapter's 1,024-token hint.
+            assert.equal(calls[0].thinking, undefined);
+            assert.equal(calls[0].budget, undefined);
           } else {
             assert.equal(calls[0].effort, undefined);
           }
@@ -1100,7 +1103,8 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
     );
     await edit.goto(origin + "/#/admin?tab=ai");
-    await button(edit, "编辑模型").click();
+    await edit.getByRole("article").filter({ hasText: "Offline compatible" })
+      .getByRole("button", { name: "编辑模型", exact: true }).click();
     const optIn = edit.getByRole("checkbox", { name: "支持思考/推理档位" });
     assert.equal(await optIn.isChecked(), false);
     await optIn.check();
@@ -1114,11 +1118,11 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     assert.equal(updated.reasoning, true);
     await edit.close();
     const verified = await hub("/models/" + model.id + "/probe", { slot: "chat", revision: updated.revision });
-    await hub("/slots/chat", { modelId: model.id, revision: 0, confirmExternal: true }, "PUT");
+    await hub("/slots/chat", { modelId: model.id, revision: 1, confirmExternal: true }, "PUT");
     const options = await admin.request.get(origin + "/api/v1/ai/options");
     assert.equal(options.status(), 200);
     const { defaultModel, models } = await options.json();
-    assert.equal(defaultModel, "hub:" + model.id + ":c:1");
+    assert.equal(defaultModel, "hub:" + model.id + ":c:2");
     assert.deepEqual(models.find((m: { id: string }) => m.id === defaultModel)?.reasoning, {
       kind: "compatible", levels: ["low", "medium", "high"],
     });
@@ -1155,11 +1159,11 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     });
     const enabled = await hub("/models/" + deepseek.id, { revision: deepseek.revision, reasoning: true }, "PATCH");
     await hub("/models/" + deepseek.id + "/probe", { slot: "chat", revision: enabled.revision });
-    await hub("/slots/chat", { modelId: deepseek.id, revision: 1, confirmExternal: true }, "PUT");
+    await hub("/slots/chat", { modelId: deepseek.id, revision: 2, confirmExternal: true }, "PUT");
     const deepseekOptions = await admin.request.get(origin + "/api/v1/ai/options");
     assert.equal(deepseekOptions.status(), 200);
     const current = await deepseekOptions.json();
-    assert.equal(current.defaultModel, "hub:" + deepseek.id + ":c:2");
+    assert.equal(current.defaultModel, "hub:" + deepseek.id + ":c:3");
     assert.deepEqual(current.models.find((m: { id: string }) => m.id === current.defaultModel)?.reasoning, {
       kind: "compatible", levels: ["low", "high", "max"],
     });

@@ -1,3 +1,5 @@
+import { hasVectorHistory } from "./embedding-transition.js";
+import { hubBindings } from "@core/modules/ai/hub.js";
 import { embeddingIndexVersion } from "@core/modules/ai/embeddings.js";
 import {
   lockSearchSettings,
@@ -93,6 +95,24 @@ export function createChunkSync(
   });
   const version = async () =>
     embeddingIndexVersion(await embeddings.modelFingerprint());
+  // The legacy setting identifies an index to preserve, never a model to call.
+  // Retained aliases may still serve ACL-checked lexical reads. No sync, repair
+  // or ordinary rebuild may publish over them until the Hub swap is confirmed.
+  async function retained(c: SearchConfig) {
+    // A published keyword-only generation has no vector space. Avoid scanning
+    // all chunk receipts on each tick of an ordinary keyword-only site.
+    if (!c.embedding_model_id && c.chunk_index_version === "v2-keyword")
+      return false;
+    if ((await hubBindings(db, ["embedding"])).embedding?.modelId) return false;
+    return hasVectorHistory(db, c);
+  }
+  async function readable(c: SearchConfig) {
+    return !!(
+      c.enabled &&
+      c.chunk_index_version &&
+      ((await ready(c)) || ((await retained(c)) && !(await readsPaused(db))))
+    );
+  }
   async function ready(c: SearchConfig) {
     return !!(
       c.enabled &&
@@ -515,6 +535,8 @@ export function createChunkSync(
     rebuild: (c: SearchConfig, renew: () => Promise<void>) =>
       withLease(renew, () => rebuild(c, renew)),
     ready,
+    retained,
+    readable,
     replace,
   };
 }

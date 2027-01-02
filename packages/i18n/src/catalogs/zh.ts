@@ -633,7 +633,7 @@ export const zh = {
     "图片模型连接失败，请检查模型标识、接口和密钥",
   "ai.error.image_size_conflict": "图片长宽比和尺寸只能选择一个",
   "ai.error.image_model_missing":
-    "未配置图片生成模型，请管理员在 AI 模型管理的工具配置中选择",
+    "未配置图片生成模型，请联系管理员在 Doca AI Hub 的「图片生成」槽位绑定模型。",
   "ai.error.image_read_only": "本次授权仅允许读取",
   "ai.error.image_references_invalid": "参考图片参数无效，最多选择 8 张图片",
   "ai.error.image_export_invalid": "原图导出只接受一张参考图且不能编辑",
@@ -2250,7 +2250,7 @@ export const zh = {
   "chat.personalSkills": "本次使用的个人 Skill",
   "chat.skillOnlyPrompt": "请按已选技能处理当前请求。",
   "chat.noModelHelp":
-    "暂无可用模型。管理员需配置模型、开启对应等级的 AI 能力并设置积分。",
+    "暂无可用对话模型。请联系管理员检查 AI Hub 主对话槽位和 AI 权限。如从旧版本升级，请在 AI Hub 重新添加连接并绑定模型。",
   "chat.addFiles": "添加文件或文件夹",
   "authAdmin.customOidc": "自定义 SSO · OpenID Connect",
   "authAdmin.customOauth": "自定义 OAuth 2.0",
@@ -2547,7 +2547,6 @@ export const zh = {
   "recognition.autoHelp":
     "图片仍走视觉模型；PDF / Office / 文本先提取正文，再生成检索描述",
   "recognition.model": "识别模型",
-  "recognition.noModel": "不选择模型",
   "recognition.supportsImages": " · 支持图片",
   "recognition.supportsPdf": " · 支持 PDF",
   "recognition.ocr": "启用 OCR",
@@ -2559,8 +2558,7 @@ export const zh = {
   "recognition.searchGroups": "写入搜索索引的文件类型",
   "recognition.searchGroupsHelp":
     "未勾选的类型不会出现在平台文件搜索和 AI 文件检索中。",
-  "recognition.noModels":
-    "当前没有可用的非向量 AI 模型。请先在“AI 能力”中配置并启用模型。",
+  "recognition.noModels": "请在 Doca AI Hub 绑定图片识别模型。",
   "recognition.noTokens": "未配置时不会消耗 AI Token。",
   "services.saving": "保存中…",
   "services.saveSettings": "保存设置",
@@ -2663,11 +2661,7 @@ export const zh = {
   "searchAdmin.rerankTitle": "检索片段重排",
   "searchAdmin.rerankHelp":
     "所选模型按相关性重新排列检索片段。超时时，Doca 保留原有排序。",
-  "searchAdmin.rerankModel": "重排模型",
-  "searchAdmin.rerankEmpty": "请先在 AI 模型管理中启用重排模型。",
-  "searchAdmin.rerankConsent":
-    "我同意将搜索词和用户有权查看的片段发送给 {model}。调用可能产生费用。",
-  "searchAdmin.rerankSave": "保存重排设置",
+  "searchAdmin.rerankEmpty": "请在 Doca AI Hub 绑定检索重排模型以调整检索片段顺序。",
   "searchAdmin.queryTitle": "AI 问答",
   "searchAdmin.queryHelp": "此开关独立于片段检索和 MCP 工具。",
   "searchAdmin.queryEnable": "启用 AI 问答和搜索结果总结",
@@ -2731,9 +2725,7 @@ export const zh = {
   "searchAdmin.rebuild": "重建索引",
   "embeddings.deleteFailed": "删除失败",
   "embeddings.succeeded": "配置已生效",
-  "embeddings.intro": "Doca 使用你在「AI 模型管理」中配置的模型生成向量。",
-  "embeddings.reselect":
-    "旧版远端向量配置已停用。请重新选择已有模型以开启语义搜索。",
+  "embeddings.intro": "语义搜索使用的向量化模型由 Doca AI Hub 统一管理。",
   "embeddings.costHelp":
     "启用后，Doca 会将文档片段和搜索词发送给所选模型服务。重建索引可能产生费用。",
   "embeddings.keywordOnly": "仅关键词搜索",
@@ -2746,13 +2738,8 @@ export const zh = {
   "embeddings.engineVersion": "Meilisearch {version}",
   "embeddings.title": "向量索引",
   "embeddings.loading": "正在读取向量配置…",
-  "embeddings.enableFirst":
-    "请先在上方保存并启用 Meilisearch，再配置向量模型。",
-  "embeddings.model": "使用的 AI 向量模型",
+  "embeddings.enableFirst": "请先在上方启用 Meilisearch 以使用语义搜索。",
   "embeddings.missingModel": "原模型已移除或不再是向量模型",
-  "embeddings.noModels":
-    "暂无向量模型。请先到「AI 模型管理」添加模型，将模型用途设为「向量模型」。",
-  "embeddings.save": "保存并应用向量配置",
   "embeddings.refresh": "重新读取配置和状态",
   "embeddings.relevanceSaved": "语义搜索相关度门槛已保存，无需重新生成向量",
   "embeddings.minScore": "语义搜索最低相关度",

@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
@@ -14,7 +15,7 @@ import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import { AppError, systemErrorReason } from "@core/shared/errors.js";
 import type { ToolContext } from "@core/workflows/ai-documents.js";
@@ -146,7 +147,7 @@ async function createJob(sessionId: string, actor = owner) {
       id,
       user_id: actor.id,
       session_id: sessionId,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: JSON.stringify({ attachments: [sourceId] }),
       digest: id,
@@ -177,7 +178,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -218,7 +219,7 @@ beforeEach(async () => {
       id,
       user_id: owner.id,
       title: "Segmentation fixture",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -1047,7 +1048,7 @@ it("rejects foreign sessions, missing profile, readonly preparation and pre-canc
       id: session,
       user_id: owner.id,
       title: "different",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,

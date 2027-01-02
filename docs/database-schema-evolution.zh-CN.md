@@ -8,9 +8,9 @@
 
 `ai_hub_embedding_rebuilds` 记录租约、模型指纹、物理索引名、交换任务 ID 和校验结果。同时只有一项未决操作可占用 `active_key` 的唯一值 `system`，操作结束后将该列置为 NULL。结构升级不会触发重建或转换 v2 向量。交换结果不确定时保留两份索引，确认归属前用数据库关键词检索兜底，禁止盲目重复交换。结构更新失败时在同一事务中回滚。
 
-当前兼容代际的目标 DDL 与 `schemaEvolution.newColumns` 为 `ai_hub_models` 增加可空文本列 `verified_capabilities_json`，无默认值。启动时保留全部旧行和 `capabilities_json` 数组。仅当验证列为 `NULL` 且 `enabled = 1` 时，沿用该模型已声明的全部能力。新增能力需逐项测试。新建和重新导入的模型初始禁用，验证列表为 `[]`。在同一连接下重新添加已归档的同一上游模型时，复用原记录，更新元数据并递增版本号，重置为 `enabled = 0` 和 `[]`。`(connection_id, upstream_model)` 唯一索引保持不变。已安装的列丢失时停止启动，等待核查。Web 和所有宿主须同步更新，旧宿主无法执行按能力验证。
+当前兼容代际的目标 DDL 与 `schemaEvolution.newColumns` 为 `ai_hub_models` 增加可空文本列 `verified_capabilities_json`，无默认值。启动时保留全部旧行和 `capabilities_json` 数组。仅当验证列为 `NULL` 且 `enabled = 1` 时，沿用该模型已声明的全部能力。新增能力需逐项测试。新建的模型初始禁用，验证列表为 `[]`。在同一连接下重新添加已归档的同一上游模型时，复用原记录，更新元数据并递增版本号，重置为 `enabled = 0` 和 `[]`。`(connection_id, upstream_model)` 唯一索引保持不变。已安装的列丢失时停止启动，等待核查。Web 和所有宿主须同步更新，旧宿主无法执行按能力验证。
 
-**待发布。** 在当前兼容代际内，目标 DDL 和 `schemaEvolution.newColumns` 新增可空整数列 `ai_hub_models.reasoning_enabled`，无默认值。旧行的 `NULL` 和未提供 `reasoning` 的旧模型配置均按关闭处理，启动时不回填。新建、导入及重新添加的模型默认关闭。`PATCH` 省略 `reasoning` 时保留当前值。已安装的列丢失时停止启动，等待核查。
+**待发布。** 在当前兼容代际内，目标 DDL 和 `schemaEvolution.newColumns` 新增可空整数列 `ai_hub_models.reasoning_enabled`，无默认值。旧行的 `NULL` 和未提供 `reasoning` 的旧模型配置均按关闭处理，启动时不回填。新建及重新添加的模型默认关闭。`PATCH` 省略 `reasoning` 时保留当前值。已安装的列丢失时停止启动，等待核查。
 
 管理员确认上游支持后，可为使用 `openai_compatible` 协议的对话模型逐个开启推理强度选择。「自动」不指定强度，「低」「中」「高」分别请求对应档位。未开启的模型沿用原有厂商规则。该开关独立于六项能力探测，不改变凭据和授权。
 

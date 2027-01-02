@@ -6,8 +6,6 @@ import {
   type AIProgress,
 } from "@core/modules/ai/progress.js";
 import {
-  aiConfigSchema,
-  aiDefaults,
   modelSchema,
 } from "@core/modules/ai/config.js";
 
@@ -41,9 +39,6 @@ it("allows long-context and output budgets without a 250k/32k ceiling", () => {
   expect(
     fields.safeParse({ maxInput: 10000001, maxOutput: 128000 }).success,
   ).toBe(false);
-  expect(aiConfigSchema.parse({ ...aiDefaults, maxSteps: 100 }).maxSteps).toBe(
-    100,
-  );
 });
 it.each(["tavily", "brave", "searxng"] as const)(
   "normalizes %s sources and sends only a bounded public query",

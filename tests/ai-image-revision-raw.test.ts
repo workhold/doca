@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { beginCall, settleCall } from "@core/modules/ai/usage.js";
 import { digest, type ToolContext } from "@core/workflows/ai-documents.js";
 import { openTestDatabase } from "./database.js";
@@ -89,7 +90,7 @@ async function job(session = sessionId) {
       id,
       session_id: session,
       user_id: owner.id,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: "{}",
       digest: id,
@@ -213,7 +214,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -254,7 +255,7 @@ beforeEach(async () => {
       id: sessionId,
       user_id: owner.id,
       title: "Revision raw fixture",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -295,7 +296,7 @@ beforeEach(async () => {
   const call = await beginCall(
     db,
     owner.id,
-    "image",
+    grant("image", "i"),
     ctx.jobId!,
     10,
     10,
@@ -315,7 +316,7 @@ beforeEach(async () => {
     references,
     resourceId: null,
     request: {
-      modelId: "image",
+      modelId: grant("image", "i"),
       model: "gpt-image-test",
       protocol: "openai-edits",
       prompt: "Correct the saved full page",
@@ -594,7 +595,7 @@ it("rejects cross-session reading before authorizing any source bytes", async ()
       id: otherSession,
       user_id: owner.id,
       title: "Other",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -1040,7 +1041,7 @@ it("rejects a v2 cross-session read before reading full sources or reconstructin
       id: anotherSession,
       user_id: owner.id,
       title: "Other v2 session",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,

@@ -33,7 +33,13 @@ await request("/auth/login", {
   login: "aiqa",
   password: "isolated-ai-qa-2026",
 });
-const modelId = "real-qa";
+const { defaultModel: modelId, models } = await request("/ai/options");
+assert(
+  typeof modelId === "string" &&
+    modelId.startsWith("hub:") &&
+    models.some((model: { id: string }) => model.id === modelId),
+  "The isolated QA server must have an authorized primary Hub chat grant",
+);
 const code = 'package main\n\nfunc main() { println("交付验收") }';
 const cases = [
   {

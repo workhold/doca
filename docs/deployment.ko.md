@@ -116,7 +116,7 @@ DOCA_AI_HUB_GATEWAY_BASES=https://models.example.org/edge/v1
 ```
 
 1. **관리자 → AI → Doca AI Hub**에서 연결을 추가하고 protocol을 검사해 모델 ID를 가져옵니다. 각 능력을 테스트하고 전송 대상, 데이터와 비용을 확인한 후 할당하세요.
-2. 기존 `account_settings(ai)`는 읽기 전용 fallback입니다. 비식별 미리보기 후 명시적으로 가져오며 receipt별 rollback이 가능합니다. 사용량, 감사, 세션과 인덱스는 삭제하지 않습니다.
+2. **호환성이 변경됩니다.** 업그레이드 전에 API 키를 안전하게 백업하세요. 기존 AI Hub 할당은 유지됩니다. 이전 AI 설정을 사용했다면 AI Hub에서 연결을 다시 만들고 모델을 테스트한 뒤 슬롯에 할당하고 웹 서비스를 선택하세요. 이전 설정은 더 이상 가져오거나 사용하지 않습니다. 임베딩 모델을 할당할 때까지 키워드로만 검색합니다. 대화, 스킬, 사용량, 크레딧, 감사 기록, 벡터 인덱스는 보존됩니다.
 3. embedding fingerprint 변경은 staged rebuild 확인이 필요합니다. `ambiguous`이면 두 인덱스를 유지하고 키워드 검색과 원래 Meilisearch 작업 기록을 사용하세요.
 
 ## 서버 버전 확인

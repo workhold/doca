@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { openTestDatabase } from "./database.js";
 import { createUser } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { createApp } from "../apps/server/src/app/create-app.js";
 import { storageRuntime } from "../apps/server/src/adapters/storage.js";
 import {
@@ -24,7 +25,7 @@ it("retains one complete current user message before failed compaction so sessio
     { login: "history-flow", displayName: "History flow", password },
     { bootstrap: true },
   );
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -95,7 +96,7 @@ it("retains one complete current user message before failed compaction so sessio
       method: "POST",
       url: "/api/v1/ai/sessions",
       headers,
-      payload: { modelId: "chat" },
+      payload: { modelId: grant("chat") },
     });
     expect(created.statusCode, created.body).toBe(200);
     const sid = created.json().id;
@@ -138,7 +139,7 @@ it("retains one complete current user message before failed compaction so sessio
         headers,
         payload: {
           id,
-          modelId: "chat",
+          modelId: grant("chat"),
           scope: "all",
           text: currentText,
           webSearch: false,

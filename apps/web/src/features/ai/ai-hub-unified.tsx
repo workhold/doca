@@ -32,7 +32,6 @@ import "./ai-hub-unified.css";
 
 import { SectionHeading } from "./hub-heading.js";
 import { SlotDialog, testCapability } from "./hub-slot.js";
-import { HubMigration } from "./hub-migration.js";
 import { ConnectionDialog, ModelDialog } from "./hub-model-dialogs.js";
 import { HubSkills } from "./hub-skills.js";
 import {
@@ -108,11 +107,12 @@ function slotStatus(
   t: ReturnType<typeof useI18n>["t"],
 ) {
   if (binding.modelId) return t("aiHub.unavailable");
-  if (binding.legacyModelId) return t("aiHub.legacyFallback");
-  if (!binding.fallbackConfigured) return t("aiHub.notConfigured");
-  if (binding.slot === "search_summary")
-    return t(hasChatBinding ? "aiHub.usesChat" : "aiHub.legacyFallback");
-  return text(t, `aiHub.fallback.${binding.slot}`);
+  if (binding.legacyModelId) return t("aiHub.bound");
+  if (binding.slot === "search_summary" && hasChatBinding)
+    return t("aiHub.usesChat");
+  if (binding.slot === "image_generation" && binding.fallbackConfigured)
+    return t("aiHub.imageOverridesActive");
+  return t("aiHub.notConfigured");
 }
 
 function ServiceDialog({
@@ -454,13 +454,10 @@ function ActiveServices({
           kind === "web_search" ? "webSearchServiceId" : "webFetchServiceId";
         const { fallback, unavailable } =
           kind === "web_search" ? context.webSearch : context.webFetch;
-        const inherited = !fallback
-          ? t("aiHub.notConfigured")
-          : fallback === "builtin"
+        const inherited =
+          fallback === "builtin"
             ? t("aiHub.builtinFetch")
-            : fallback === "unavailable"
-              ? t("aiHub.unavailable")
-              : t("aiHub.legacyService", { provider: fallback });
+            : t("aiHub.notConfigured");
         return (
           <label key={field}>
             {kind === "web_search" ? t("aiHub.webSearch") : t("aiHub.webFetch")}
@@ -624,10 +621,8 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
   const { t } = useI18n();
   const [tab, setTab] = useState(onSkills ? "skills" : "hub");
   const [version, setVersion] = useState(0);
-  const [noticeRoot, setNoticeRoot] = useState<HTMLDivElement | null>(null);
   return (
     <section className="ai-hub-unified ai-management">
-      <div className="hub-notice-root" ref={setNoticeRoot} />
       <div className="ai-hub-heading">
         <div>
           <h2>{t("aiHub.pageTitle")}</h2>
@@ -653,7 +648,7 @@ export function AIHubUnified({ onSkills }: { onSkills?: boolean }) {
       {tab === "skills" ? (
         <HubSkills key={version} />
       ) : (
-        <HubPanel key={version} noticeRoot={noticeRoot} />
+        <HubPanel key={version} />
       )}
     </section>
   );
@@ -741,7 +736,7 @@ function ModelProbe({
     </>
   );
 }
-function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
+function HubPanel() {
   const { t } = useI18n();
   const [data, setData] = useState<HubData | null>(null),
     [bindings, setBindings] = useState<SlotBinding[]>([]),
@@ -764,7 +759,6 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
   const bindingSequence = useRef(0);
   const historyRequest = useRef<AbortController | null>(null);
   const awaitingCutover = useRef(false);
-  const connectionsCard = useRef<HTMLElement>(null);
   async function fetchHub() {
     if (!mounted.current) return;
     const sequence = ++loadSequence.current;
@@ -979,25 +973,12 @@ function HubPanel({ noticeRoot }: { noticeRoot: HTMLDivElement | null }) {
           <RebuildOperations items={operations} refresh={refreshOperations} />
         )}
       </section>
-      <section className="ai-hub-card" ref={connectionsCard} tabIndex={-1}>
+      <section className="ai-hub-card">
         <SectionHeading
           icon={Server}
           title={t("aiHub.connectionsTitle")}
           help={hasConnections ? t("aiHub.connectionsHelp") : undefined}
-          action={
-            <div className="ai-hub-inline-actions">
-              {hasConnections && addConnectionButton}
-              <HubMigration
-                noticeRoot={noticeRoot}
-                refresh={load}
-                notify={setNotice}
-                showConnections={() => {
-                  connectionsCard.current?.focus({ preventScroll: true });
-                  connectionsCard.current?.scrollIntoView?.({ block: "start" });
-                }}
-              />
-            </div>
-          }
+          action={hasConnections && addConnectionButton}
         />
         {!hasConnections ? (
           <div className="ai-hub-empty">

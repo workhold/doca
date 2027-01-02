@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { randomBytes, randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -23,7 +24,7 @@ import {
 } from "@server/services/ai/tool-media.js";
 import { modelPromptImages } from "@server/services/ai/model-image.js";
 import { checkpointMessages } from "@server/services/ai/checkpoint.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { createApp } from "@server/app/create-app.js";
 import { completionResponse } from "./ai-mock.js";
 import { canvasRoutingAudit } from "@server/services/ai/canvas-command-audit.js";
@@ -565,7 +566,7 @@ it("exports the current canvas to one authorized downloadable PNG without image 
 }, 30_000);
 
 it.each([true, false])("checks canvas pixels with direct vision=%s and refuses review until the fixed snapshot was seen", async (directVision) => {
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -776,7 +777,7 @@ it.each([true, false])("checks canvas pixels with direct vision=%s and refuses r
       });
     const sessionId = (
       await request("POST", "/ai/sessions", {
-        modelId: "visual-test",
+        modelId: grant("visual-test"),
         resourceIds: [resourceId],
       })
     ).json().id;
@@ -784,7 +785,7 @@ it.each([true, false])("checks canvas pixels with direct vision=%s and refuses r
     const sent = await request("POST", `/ai/sessions/${sessionId}/messages`, {
       id: jobId,
       text: "把红色方块改成绿色并检查整板画面",
-      modelId: "visual-test",
+      modelId: grant("visual-test"),
       scope: "document",
       currentResourceId: resourceId,
       references: [{ resourceId }],

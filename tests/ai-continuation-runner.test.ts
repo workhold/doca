@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -5,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openTestDatabase } from "./database.js";
 import { createUser } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import {
   createAIRunner,
   type AIContributionExecutionContext,
@@ -42,7 +43,7 @@ it.each(["running", "waiting_input"] as const)(
       )),
       admin: 1,
     };
-    await saveAIConfig(
+    await seedHubRuntime(
       db,
       {
         ...aiDefaults,
@@ -81,7 +82,7 @@ it.each(["running", "waiting_input"] as const)(
         id: sessionId,
         user_id: actor.id,
         title: "Background report",
-        model_id: "mock",
+        model_id: grant("mock"),
         resource_ids: "[]",
         archived: 0,
         revision: 1,
@@ -95,7 +96,7 @@ it.each(["running", "waiting_input"] as const)(
         id: jobId,
         session_id: sessionId,
         user_id: actor.id,
-        model_id: "mock",
+        model_id: grant("mock"),
         status: "queued",
         input: JSON.stringify({
           text: "Generate the report, wait for completion, and report its stable result.",

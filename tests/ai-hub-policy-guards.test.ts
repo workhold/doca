@@ -356,7 +356,7 @@ it("enforces revision zero on first policy write and a single winner per revisio
   }
 });
 
-it("projects validated first-write settings without creating policy or disclosing legacy secrets", async () => {
+it("uses product defaults for first-write settings without creating policy or disclosing legacy secrets", async () => {
   const config = JSON.stringify({
     display: "real",
     historyRounds: 17,
@@ -381,19 +381,19 @@ it("projects validated first-write settings without creating policy or disclosin
   expect(snapshot.json().policy).toBeNull();
   expect(snapshot.json().policyContext).toEqual({
     defaults: {
-      display_mode: "real",
-      history_rounds: 17,
-      max_steps: 31,
+      display_mode: "alias",
+      history_rounds: 6,
+      max_steps: 12,
       memory_enabled: true,
     },
-    webSearch: { fallback: "brave", unavailable: false },
-    webFetch: { fallback: "firecrawl", unavailable: false },
+    webSearch: { fallback: null, unavailable: false },
+    webFetch: { fallback: "builtin", unavailable: false },
   });
   expect(before).toMatchObject({
     memoryEnabled: true,
-    display: "real",
-    historyRounds: 17,
-    maxSteps: 31,
+    display: "alias",
+    historyRounds: 6,
+    maxSteps: 12,
   });
   expect(await db.selectFrom("ai_hub_policies").selectAll().execute()).toEqual(
     [],
@@ -413,7 +413,7 @@ it("projects validated first-write settings without creating policy or disclosin
   expect((await request("/policy", "PUT", value)).statusCode).toBe(200);
   expect(
     (await request("/connections")).json().policyContext.webSearch,
-  ).toEqual({ fallback: "brave", unavailable: true });
+  ).toEqual({ fallback: null, unavailable: true });
   expect((await aiConfig(db)).webSearch?.provider).toBe("searxng");
   expect(
     (
@@ -426,9 +426,9 @@ it("projects validated first-write settings without creating policy or disclosin
   ).toBe(200);
   expect(
     (await request("/connections")).json().policyContext.webSearch,
-  ).toEqual({ fallback: "brave", unavailable: false });
+  ).toEqual({ fallback: null, unavailable: false });
   expect(await aiConfig(db)).toMatchObject({
-    webSearch: before.webSearch,
+    webSearch: undefined,
     webFetch: before.webFetch,
     historyRounds: 17,
     maxSteps: 31,
@@ -469,7 +469,7 @@ it("separates built-in fetch, missing search and malformed legacy settings from 
   }
 });
 
-it("flags a broken Hub fetch binding separately from its legacy fallback", async () => {
+it("flags a broken Hub fetch binding without restoring the previous JSON service", async () => {
   const { aiConfig } = await import("@core/modules/ai/config.js");
   await db
     .insertInto("account_settings")
@@ -492,7 +492,7 @@ it("flags a broken Hub fetch binding separately from its legacy fallback", async
   ).toBe(200);
   const active = await request("/connections");
   expect(active.json().policyContext.webFetch).toEqual({
-    fallback: "jina",
+    fallback: "builtin",
     unavailable: false,
   });
   expect(active.body).not.toMatch(/encrypted-only|credential_ref|sealed/);
@@ -502,7 +502,7 @@ it("flags a broken Hub fetch binding separately from its legacy fallback", async
     .where("id", "=", id)
     .execute();
   expect((await request("/connections")).json().policyContext.webFetch).toEqual(
-    { fallback: "jina", unavailable: true },
+    { fallback: "builtin", unavailable: true },
   );
   expect((await aiConfig(db)).webFetch).toBeUndefined();
 });

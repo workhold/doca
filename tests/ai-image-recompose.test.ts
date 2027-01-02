@@ -1,3 +1,4 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import { systemErrorReason } from "@core/shared/errors.js";
 import type { ToolContext } from "@core/workflows/ai-documents.js";
@@ -76,7 +77,7 @@ beforeEach(async () => {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -119,7 +120,7 @@ beforeEach(async () => {
       id: session,
       user_id: owner.id,
       title: "Recompose",
-      model_id: "image",
+      model_id: grant("image", "i"),
       resource_ids: "[]",
       archived: 0,
       revision: 1,
@@ -135,7 +136,7 @@ beforeEach(async () => {
       id: job,
       session_id: session,
       user_id: owner.id,
-      model_id: "image",
+      model_id: grant("image", "i"),
       status: "running",
       input: JSON.stringify({ attachments: [sourceId] }),
       digest: job,

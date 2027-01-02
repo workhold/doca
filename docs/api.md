@@ -81,7 +81,7 @@ Notifications use `GET /notifications`, `POST /notifications/read`, and `POST /n
 
 ## Search
 
-Phase 2 of spec 112 applies to the updated server and Web client together. `GET /search/documents` and `GET /files/search` recheck access to every result. Chunk hits can add `matchedHeading` and `matchedAnchor` to a result item. Hybrid hits may match a synonym without the literal query. Keyword search uses database full-text search when Meilisearch is unavailable or rebuilding. If vectors are unavailable, file search falls back to keywords and an explicit document request with `mode=ai` returns HTTP 503.
+Phase 2 of spec 112 applies to the updated server and Web client together. `GET /search/documents` and `GET /files/search` recheck access to every result. Chunk hits can add `matchedHeading` and `matchedAnchor` to a result item. Hybrid hits may match a synonym without the literal query. Keyword search uses database full-text search when Meilisearch is unavailable or rebuilding. Without vectors, file search falls back to keywords. If an upgrade leaves a previous vector index or selection without a Hub embedding binding, Doca preserves the index and serves document searches from database keywords even with `mode=ai`. Other explicit semantic document requests return HTTP 503 when unavailable.
 
 Keyword and Semantic keep the full query, including words such as `profile`, `Word` and `Excel`. Narrow results with the source tabs and explicit filters such as `format` and `scope`. AI summaries are separate.
 
@@ -89,7 +89,7 @@ Signed-in clients can read `GET /search/status` to check local configuration and
 
 `GET /admin/search` reports `capabilities.ready`, `version` or `error` under `capabilities`, plus `indexing`, `lastError` and `embedding.status`. Meilisearch must pass a capability check. Use `PUT /admin/search` for settings, `POST /admin/search/reindex` to rebuild, `POST /admin/search/reconcile` to reconcile and `PUT /admin/search/relevance` for the score threshold. The image recognition preference does not run OCR.
 
-`GET /admin/search/embeddings` lists safe model choices, the selected `modelId`, `generation`, `aiRevision` and `minScore`. Reselect an existing model after upgrading. `PUT /admin/search/embeddings` accepts only `{generation, aiRevision, modelId}`. Set `modelId` to `null` for keywords only. A successful save returns the new generation and selection and requests a rebuild. Stale revisions or an active rebuild return HTTP 409. Remote embedder templates, deletion and task polling are retired.
+`GET /admin/search/embeddings` reports the bound Hub model or `modelId: null`, along with `generation`, `aiRevision` and `minScore`. `PUT /admin/search/embeddings` returns `410 ai_hub_required`. Bind a verified model via `PUT /admin/ai/hub/unified/slots/embedding` with `modelId`, the slot `revision` and `confirmExternal: true`. If Doca returns `409 ai_hub_rebuild_required`, confirm the rebuild with the administrator before adding `confirmRebuild: true`. HTTP 202 queues a rebuild. The new binding takes effect only after a verified index swap.
 
 Doca sends chunks and queries to the chosen model and supplies vectors to Meilisearch via `userProvided`. Each attempt follows `ai.call` policy. Indexing usage belongs to `site:search-index`, query usage to the requester. A cache hit makes no model call.
 
@@ -97,7 +97,7 @@ Doca sends chunks and queries to the chosen model and supplies vectors to Meilis
 
 Administrators read or set `{enabled: boolean}` with `GET /admin/search/rag` and `PUT /admin/search/rag`. The switch defaults to off. Changes enter the security audit. Both POST routes require a Doca session, `ai.rag` and `rag.retrieve`. An MCP token cannot authenticate these routes. Invalid fields return 400, a missing session 401 and a disabled switch (`rag_disabled`) or denied operation 403.
 
-`POST /rag/retrieve` accepts a trimmed `query` (1–500 characters). Optional fields are `sourceKind` (`document` or `file`, both by default), `mode` (`auto` by default, `keyword` or `ai`), `limit` (1–20, default 8), `maxChunksPerSource` (1–8, default 3) and `includeNeighbors` (default `false`). An unavailable Meilisearch chunk index returns 503 (`rag_unavailable`). If vectors are unavailable, only `auto` can fall back from hybrid to keyword retrieval.
+`POST /rag/retrieve` accepts a trimmed `query` (1–500 characters). Optional fields are `sourceKind` (`document` or `file`, both by default), `mode` (`auto` by default, `keyword` or `ai`), `limit` (1–20, default 8), `maxChunksPerSource` (1–8, default 3) and `includeNeighbors` (default `false`). An unavailable Meilisearch chunk index returns 503 (`rag_unavailable`). With a readable retained index and no Hub embedding binding, `ai` and `auto` both use keywords. Otherwise only `auto` can fall back to keywords when vectors are unavailable.
 
 `{"query":"release notes","sourceKind":"document","includeNeighbors":true}` returns `{items}`. Each item includes `sourceKind`, `sourceId`, `title`, `format`, `text`, `score`, `neighbor` and `anchor`. Doca rechecks access and content for each passage. Adjacent passages fill remaining slots with `score: null` and count toward both limits and the total of 24,000 UTF-16 code units of text.
 
@@ -109,7 +109,7 @@ In spec 112 Phase 4, administrators use `GET /admin/search/rag/query` and `PUT /
 
 `POST /rag/query` takes the same `query` and optional `mode` as retrieval. To limit the summary to listed results, pass both `documentIds` and `fileIds` (up to 100 each). An empty array excludes that type. If you omit both, Doca searches all readable sources.
 
-Doca picks the first available inference model from the user default, site default and remaining models. Before sending the question, titles and up to 8 passages (3 per source, 24,000 UTF-16 units total), it rechecks permissions and content. The model receives untrusted data and no tools. With no passages, Doca skips generation. A third concurrent request per user on one server returns 429. Disconnect to cancel. The timeout is 60 seconds.
+Doca uses the Hub `search_summary` binding or, if unbound, `chat`. Without either binding, summaries are unavailable. Before sending the question, titles and up to 8 passages (3 per source, 24,000 UTF-16 units total), it rechecks permissions and content. The model receives untrusted data and no tools. With no passages, Doca skips generation. A third concurrent request per user on one server returns 429. Disconnect to cancel. The timeout is 60 seconds.
 
 Read the `application/x-ndjson` stream one line at a time. Use `type` to identify each event.
 
@@ -118,7 +118,7 @@ Read the `application/x-ndjson` stream one line at a time. Use `type` to identif
 - `done` supplies `citations` with `{index, sourceKind, sourceId, title, anchor}`. Without evidence, expect an empty list and no text. Send only `{sourceKind, sourceId, anchor}` to `POST /rag/query/resolve` for the same 404 and 409 checks as retrieval.
 - On `error` with a `code` or a stream ending before `done`, discard partial text.
 
-`GET /admin/search/rag/rerank` returns `{models, modelId, revision}`. Use a dedicated `rerank` model with a working `POST /rerank` endpoint (`compatible`, `siliconflow` or `ollama`). Send `{modelId, revision, confirmExternal}` to `PUT /admin/search/rag/rerank`. Selection requires `confirmExternal=true`. Set `modelId` to `null` (default) to disable it before changing the provider, address or model. A stale revision returns 409.
+`GET /admin/search/rag/rerank` returns `{models, modelId, revision}` for the current Hub selection. `PUT /admin/search/rag/rerank` returns `410 ai_hub_required`. Use `PUT /admin/ai/hub/unified/slots/rerank` with `modelId`, the slot `revision` and `confirmExternal: true`. Without a binding Doca skips reranking.
 
 Even in `keyword` mode, retrieval and summaries can send the query and up to 20 authorized passages to this model. Doca checks `ai.call` and meters both reranking and generation. A failure or two-second timeout preserves the original order.
 
@@ -131,6 +131,8 @@ Asset upload uses `POST /assets?purpose=&filename=&resourceId=` with avatar/cove
 `GET /admin/storage` reports the deployment backend; `PUT /admin/storage` returns 405. Environment variables configure backends and credentials; see [file storage](storage.md).
 
 ## AI, knowledge, and plugins
+
+The Hub-only update removes `GET /admin/ai` and the legacy preview, import and rollback routes. Configure connections and slots in Doca AI Hub. Doca Skill still uses `GET` and `PUT` on `/admin/ai/hub/unified/official-skills`.
 
 AI sessions and jobs use `/ai`. Tools honor session scope, actual resource permissions, and approval. `POST /ai/jobs/:id/approval` takes `{approvalId,approved}` from the job's owner; approval does not change resource ACLs.
 

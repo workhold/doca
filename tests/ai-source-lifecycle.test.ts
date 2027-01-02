@@ -1,9 +1,10 @@
+import { seedHubRuntime, grant } from "./fixtures/hub-runtime.js";
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { openTestDatabase } from "./database.js";
 import { createUser } from "@core/modules/identity/passwords.js";
 import { createContent } from "@core/workflows/resources.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { createApp } from "@server/app/create-app.js";
 import { mockAI } from "./ai-mock.js";
 import { sessionSources, createAIRunner } from "@server/services/ai/runner.js";
@@ -18,7 +19,7 @@ it("detaches deleted document sources while preserving chat history and allowing
   const content = createContent(db);
   const deleted = await content.create(actor, { kind: "document", format: "canvas", title: "Deleted source" });
   const retained = await content.create(actor, { kind: "document", format: "rich_text", title: "Retained source" });
-  await saveAIConfig(db, {
+  await seedHubRuntime(db, {
     ...aiDefaults, defaultModel: "test", memoryEnabled: false,
     vendors: [{ id: "test-vendor", name: "Test", provider: "compatible", baseUrl: "https://mock.invalid/v1", apiKey: "not-real", enabled: true }],
     models: [{ id: "test", vendorId: "test-vendor", model: "mock", alias: "Mock", enabled: true, maxInput: 128000, maxOutput: 1000, vision: true, tools: true }],
@@ -28,10 +29,10 @@ it("detaches deleted document sources while preserving chat history and allowing
   const request = (method: any, path: string, cookie = "", payload?: any) => app.inject({ method, url: "/api/v1" + path, headers: { host: "localhost:39281", origin, cookie }, payload });
   try {
     const cookie = String((await request("POST", "/auth/login", "", { login: "chatlife", password })).headers["set-cookie"]).split(";")[0]!;
-    const created = await request("POST", "/ai/sessions", cookie, { modelId: "test", resourceIds: [deleted.id, retained.id] });
+    const created = await request("POST", "/ai/sessions", cookie, { modelId: grant("test"), resourceIds: [deleted.id, retained.id] });
     expect(created.statusCode, created.body).toBe(200);
     const sid = created.json().id;
-    const send = (text: string) => request("POST", `/ai/sessions/${sid}/messages`, cookie, { id: randomUUID(), text, modelId: "test", scope: "all", references: [], attachments: [], webSearch: false });
+    const send = (text: string) => request("POST", `/ai/sessions/${sid}/messages`, cookie, { id: randomUUID(), text, modelId: grant("test"), scope: "all", references: [], attachments: [], webSearch: false });
     expect((await send("before deletion")).statusCode).toBe(200);
     let before: any;
     for (let i = 0; i < 100; i++) {
@@ -53,7 +54,7 @@ it("detaches deleted document sources while preserving chat history and allowing
     expect(JSON.parse(restored.json().session.approved_resource_ids)).toEqual([retained.id]);
     const next = await send("after deletion");
     expect(next.statusCode, next.body).toBe(200);
-    const fresh = await request("POST", "/ai/sessions", cookie, { modelId: "test", resourceIds: [] });
+    const fresh = await request("POST", "/ai/sessions", cookie, { modelId: grant("test"), resourceIds: [] });
     expect(fresh.statusCode, fresh.body).toBe(200);
   } finally {
     await app.close();

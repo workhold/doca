@@ -199,13 +199,7 @@ export function createRagService(
         readSnapshot(db, (tx) => verifiedChunks(tx, actor, hits, scope));
       let verified = await verify();
       let ordered = hits;
-      const { rerank_model_id } = await db
-        .selectFrom("search_settings")
-        .select("rerank_model_id")
-        .where("id", "=", "system")
-        .executeTakeFirstOrThrow();
-      const modelId =
-        (await hubBindings(db, ["rerank"])).rerank?.modelId ?? rerank_model_id;
+      const modelId = (await hubBindings(db, ["rerank"])).rerank?.modelId;
       if (modelId && hits.length > 1) {
         // Exclude neighbors from ranking. Enforce the same host evidence budget
         // and file-copy policy before sharing anything with the selected model.

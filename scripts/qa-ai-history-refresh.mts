@@ -1,4 +1,5 @@
 // Isolated host/browser regression: real image attachments with delayed history responses.
+import { seedHubRuntime, grant } from "../tests/fixtures/hub-runtime.js";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
@@ -13,7 +14,6 @@ import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "../packages/core/src/modules/ai/config.js";
 import { mockAI } from "../tests/ai-mock.js";
 const root = await mkdtemp(join(tmpdir(), "doca-ai-image-message-"));
@@ -36,7 +36,7 @@ const owner = await createUser(
   },
   { bootstrap: true },
 );
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,
@@ -132,7 +132,7 @@ try {
   });
   const session = await request(
     "/ai/sessions",
-    { modelId: "test", resourceIds: [board.id] },
+    { modelId: grant("test"), resourceIds: [board.id] },
     "POST",
   );
   const marker = "图片消息刷新验收";
@@ -141,7 +141,7 @@ try {
     {
       id: randomUUID(),
       text: marker,
-      modelId: "test",
+      modelId: grant("test"),
       scope: "all",
       attachments: [asset.id],
     },

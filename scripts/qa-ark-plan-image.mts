@@ -1,5 +1,6 @@
 // One explicitly enabled Agent Plan image request through the real Doca tools.
 // Read the credential from stdin; persist only a synthetic transport placeholder.
+import { seedHubRuntime } from "../tests/fixtures/hub-runtime.js";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -58,7 +59,7 @@ process.env.DOCA_FILE_STORES_JSON = JSON.stringify({
 const { openDatabase } = await import("../packages/db/src/index.js");
 const { createUser } =
   await import("../packages/core/src/modules/identity/passwords.js");
-const { aiDefaults, saveAIConfig } =
+const { aiDefaults } =
   await import("../packages/core/src/modules/ai/config.js");
 const { createAIRunner } =
   await import("../apps/server/src/services/ai/runner.js");
@@ -139,7 +140,7 @@ try {
     )),
     admin: 1,
   };
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,
@@ -193,7 +194,7 @@ try {
     session_id: session.id,
     user_id: actor.id,
     model_id: "mcp-client",
-    status: "running",
+    status: "running" as const,
     input: JSON.stringify({
       text: prompt,
       scope: "all",
@@ -219,7 +220,6 @@ try {
   const toolsFor = async () =>
     runner!.externalTools(job, new AbortController().signal, {
       actor,
-      session,
       allowsTool: (id) => id === "image_generate",
       allowsSkill: () => false,
       authorize: async () => {},

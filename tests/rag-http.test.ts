@@ -11,7 +11,7 @@ import { storageRuntime } from "@server/adapters/storage.js";
 import { openTestDatabase } from "./database.js";
 import { createChunkMeili } from "./fixtures/chunk-meili.js";
 import { createContent } from "@core/workflows/resources.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { searchHubModel } from "./fixtures/search-hub.js";
 import { completionResponse } from "./ai-mock.js";
 
 const host = "localhost:39541";
@@ -276,7 +276,7 @@ it("keeps independent admin toggles, policy and reranker selection fail-closed",
         revision: 0,
       })
     ).statusCode,
-  ).toBe(400);
+  ).toBe(410);
   expect(
     (await send("POST", queryPath, { ...post, documentIds: [] })).statusCode,
   ).toBe(400);
@@ -300,62 +300,13 @@ async function seedQuery(includeAgent = false) {
     });
   const shown = await doc("Shown");
   await doc("Unselected");
-  await saveAIConfig(
-    db,
-    {
-      ...aiDefaults,
-      defaultModel: "test",
-      vendors: [
-        {
-          id: "v",
-          name: "Synthetic",
-          provider: "compatible",
-          baseUrl: "https://model.example.test/v1",
-          apiKey: "isolated-fake",
-          enabled: true,
-        },
-      ],
-      models: [
-        {
-          id: "test",
-          vendorId: "v",
-          model: "test",
-          alias: "Tester",
-          enabled: true,
-          maxInput: 128000,
-          maxOutput: 1000,
-          tools: false,
-        },
-        ...(includeAgent
-          ? [
-              {
-                id: "agent",
-                vendorId: "v",
-                model: "other-model",
-                alias: "Agent",
-                enabled: true,
-                maxInput: 128000,
-                maxOutput: 1000,
-                tools: true,
-              },
-            ]
-          : []),
-
-        {
-          id: "rank",
-          vendorId: "v",
-          model: "reranker",
-          alias: "Ranker",
-          enabled: true,
-          maxInput: 32000,
-          maxOutput: 1000,
-          tools: false,
-          rerank: true,
-        },
-      ],
-    },
-    0,
-  );
+  await searchHubModel(db, owner.id, "search_summary", "test", {
+    credential: "test-key",
+  });
+  if (includeAgent)
+    await searchHubModel(db, owner.id, "chat", "other-model", {
+      credential: "test-key",
+    });
   expect(
     (
       await send("PUT", "/admin/search", {
@@ -492,19 +443,21 @@ it("never publishes unchecked tokens, invalid references or stale model replies"
 it("requires external consent, limits reranker input, restores hybrid order on failure and never bypasses scopes", async () => {
   const query = await seedQuery();
   const config = await send("GET", rerankSettings);
-  expect(config.json()).toEqual({
-    revision: 1,
-    modelId: null,
-    models: [{ id: "rank", alias: "Ranker", vendor: "Synthetic" }],
+  expect(config.json()).toMatchObject({ modelId: null, models: [] });
+  const model = await searchHubModel(db, owner.id, "rerank", "reranker", {
+    credential: "test-key",
+    bind: false,
   });
-  expect(config.body).not.toContain("apiKey");
-  const choice = { modelId: "rank", confirmExternal: true, revision: 1 };
+  const slot = "/admin/ai/hub/unified/slots/rerank";
+  const choice = { modelId: model.id, confirmExternal: true, revision: 0 };
+  const retired = await send("PUT", rerankSettings, choice);
+  expect(retired.statusCode).toBe(410);
+  expect(retired.body).toContain("ai_hub_required");
+  expect((await send("PUT", slot, { ...choice, revision: 1 })).statusCode).toBe(
+    409,
+  );
   expect(
-    (await send("PUT", rerankSettings, { ...choice, revision: 0 })).statusCode,
-  ).toBe(409);
-  expect(
-    (await send("PUT", rerankSettings, { ...choice, confirmExternal: false }))
-      .statusCode,
+    (await send("PUT", slot, { ...choice, confirmExternal: false })).statusCode,
   ).toBe(400);
   await send("PUT", settings, { enabled: true });
   const base = async () =>
@@ -513,9 +466,13 @@ it("requires external consent, limits reranker input, restores hybrid order on f
       .items.map((i: any) => i.title);
   const before = await base();
   expect(before).toHaveLength(2);
-  expect((await send("PUT", rerankSettings, choice)).json().modelId).toBe(
-    "rank",
-  );
+  expect((await send("PUT", slot, choice)).json().modelId).toBe(model.id);
+  const bound = await send("GET", rerankSettings);
+  expect(bound.json()).toMatchObject({
+    modelId: model.id,
+    models: [{ id: model.id }],
+  });
+  expect(bound.body).not.toContain("apiKey");
   let sent: string[] = [];
   provider = async (url, init) => {
     expect(String(url)).toContain("/rerank");
@@ -542,10 +499,10 @@ it("requires external consent, limits reranker input, restores hybrid order on f
   expect(outbound).toBe(1);
   expect(
     (
-      await send("PUT", rerankSettings, {
+      await send("PUT", slot, {
         ...choice,
         modelId: null,
-        confirmExternal: false,
+        revision: 1,
       })
     ).json().modelId,
   ).toBeNull();

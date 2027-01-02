@@ -1,5 +1,6 @@
 // Actual model -> Doca tools -> durable native documents -> browser rendering.
 // Synthetic accounts, an in-memory SQLite database and temporary file storage only.
+import { seedHubRuntime, grant } from "../tests/fixtures/hub-runtime.js";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -12,10 +13,9 @@ import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import {
   aiDefaults,
-  saveAIConfig,
 } from "../packages/core/src/modules/ai/config.js";
 import { readAIDocument } from "../packages/core/src/workflows/ai-documents.js";
-import { canvasSceneNodes } from "../packages/core/src/modules/ai/canvas-workflows.js";
+import { canvasSceneNodes } from "@smartdoca/canvas/model";
 import { exportPptx, importPptx } from "@smartdoca/slides/pptx";
 
 assert.equal(process.env.DOCA_QA_ISOLATED, "1", "Set DOCA_QA_ISOLATED=1");
@@ -51,7 +51,7 @@ const owner = {
   )),
   admin: 1,
 };
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
     ...aiDefaults,
@@ -378,7 +378,7 @@ async function job(
   await request(`/ai/sessions/${sessionId}/messages`, {
     id,
     text: prompt,
-    modelId: "qa",
+    modelId: grant("qa"),
     scope: resourceId ? "document" : "all",
     ...(resourceId
       ? { currentResourceId: resourceId, references: [{ resourceId }] }
@@ -510,7 +510,7 @@ try {
             title: test.title,
           });
       const session = await request("/ai/sessions", {
-        modelId: "qa",
+        modelId: grant("qa"),
         resourceIds: resource ? [resource.id] : [],
       });
       await job(session.id, resource?.id, test.prompt, test.id + "-generate");

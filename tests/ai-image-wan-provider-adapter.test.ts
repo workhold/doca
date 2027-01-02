@@ -10,7 +10,6 @@ import {
   supportsImageOperation,
   validImageSize,
 } from "@core/modules/ai/image-model-catalog.js";
-import { aiConfig, aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
 import {
   imageProviderPixels,
   imageProviderRequest,
@@ -21,7 +20,6 @@ import {
   type ImageProviderInput,
 } from "../apps/server/src/services/ai/image-provider-adapters.js";
 import { rawImageCandidateSchema } from "../apps/server/src/services/ai/image-candidates.js";
-import { openTestDatabase } from "./database.js";
 
 const profileId = "wan2.7-image-pro";
 const protocol = "wan-native" as const;
@@ -175,99 +173,6 @@ it("selects Wan only through its explicit Qwen profile and exposes all three ima
   expect(supportsImageOperation(model, "generate")).toBe(true);
   expect(supportsImageOperation(model, "reference")).toBe(true);
   expect(supportsImageOperation(model, "edit")).toBe(true);
-});
-
-it("requires an explicit Wan config profile and preserves the stored configuration and revision on rejection", async () => {
-  const db = await openTestDatabase({ driver: "sqlite", path: ":memory:" });
-  const provider = vi
-    .spyOn(globalThis, "fetch")
-    .mockRejectedValue(
-      new Error("isolated config test forbids provider calls"),
-    );
-  try {
-    const original = {
-      ...aiDefaults,
-      imageModel: "isolated-image",
-      vendors: [
-        {
-          id: "isolated-vendor",
-          name: "Isolated",
-          provider: "qwen" as const,
-          baseUrl: origin + "/compatible-mode/v1",
-          apiKey: "isolated-config-only",
-          enabled: true,
-        },
-      ],
-      models: [
-        {
-          id: "isolated-image",
-          vendorId: "isolated-vendor",
-          model: "qwen-image-3.0-pro",
-          alias: "Isolated image",
-          enabled: true,
-          tools: false,
-          maxInput: 32000,
-          maxOutput: 1000,
-          imageGeneration: true,
-          imageProfile: "qwen-image-3.0-pro",
-          imageSize: "2048x2048",
-        },
-      ],
-    };
-    await saveAIConfig(db, original, 0);
-    const before = await aiConfig(db);
-    const storedBefore = await db
-      .selectFrom("account_settings")
-      .selectAll()
-      .where("id", "=", "ai")
-      .executeTakeFirstOrThrow();
-    const missing = {
-      ...original,
-      models: original.models.map((model) => ({
-        ...model,
-        model: profileId,
-        imageProfile: undefined,
-      })),
-    };
-    await expect(saveAIConfig(db, missing, before.revision)).rejects.toThrow(
-      "支持清单",
-    );
-    expect(await aiConfig(db)).toEqual(before);
-    expect(
-      await db
-        .selectFrom("account_settings")
-        .selectAll()
-        .where("id", "=", "ai")
-        .executeTakeFirstOrThrow(),
-    ).toEqual(storedBefore);
-    const explicit = {
-      ...original,
-      models: original.models.map((model) => ({
-        ...model,
-        model: profileId,
-        imageProfile: profileId,
-      })),
-    };
-    const saved = await saveAIConfig(db, explicit, before.revision);
-    expect(saved.revision).toBe(before.revision + 1);
-    expect(saved.models[0]).toMatchObject({
-      model: profileId,
-      imageProfile: profileId,
-      imageSize: "2048x2048",
-    });
-    expect((await aiConfig(db)).models[0]).toMatchObject({
-      model: profileId,
-      imageProfile: profileId,
-    });
-    expect(await db.selectFrom("ai_calls").select("id").execute()).toEqual([]);
-    expect(await db.selectFrom("ai_operations").select("id").execute()).toEqual(
-      [],
-    );
-    expect(provider.mock.calls.length).toBe(0);
-  } finally {
-    provider.mockRestore();
-    await db.destroy();
-  }
 });
 
 it("enforces the 2K area and ratio bounds without requiring a size step", () => {

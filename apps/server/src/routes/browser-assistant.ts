@@ -16,8 +16,8 @@ import {
   availableModels,
   requireModel,
   displayModel,
-  aiUser,
 } from "@core/modules/ai/config.js";
+import { chatPreferences } from "../services/ai/chat-preferences.js";
 import { requireCapability } from "@core/modules/access/operation-policy.js";
 import { AppError, fail } from "@core/shared/errors.js";
 import {
@@ -100,7 +100,7 @@ export function registerBrowserAssistant(
       // Browser jobs use the selected profile and explicit page material only.
       memoryAvailable: false,
       webSearchAvailable: false,
-      preferences: await aiUser(db, access.actor.id),
+      preferences: await chatPreferences(db, access.actor.id, models),
       uploadLimits: await userUploadLimits(db, access.actor.id),
       defaultModel: config.defaultModel,
       models: models.map((model) => ({

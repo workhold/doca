@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { currentAssistantSkills } from "@server/services/ai/skill-catalog.js";
 import { createApp } from "@server/app/create-app.js";
 import { createUser } from "@core/modules/identity/passwords.js";
@@ -403,11 +403,14 @@ it("reports configured slot fallbacks without a model connection or exposing cre
     rerank: false,
   };
   expect(await readFallbackHints()).toEqual(empty);
-  const preview = await request("/unified/legacy/preview");
-  expect(preview.json()).toMatchObject({
-    available: false,
-    activeImportId: null,
-  });
+  for (const [path, method] of [
+    ["/unified/legacy/preview", "GET"],
+    ["/unified/legacy/import", "POST"],
+    ["/unified/legacy/rollback", "POST"],
+  ] as const) {
+    const response = await request(path, method);
+    expect(response.statusCode).toBe(404);
+  }
   await db
     .updateTable("search_settings")
     .set({
@@ -447,70 +450,6 @@ it("reports configured slot fallbacks without a model connection or exposing cre
     ...empty,
     chat: true,
     search_summary: true,
-    embedding: true,
-    rerank: true,
-  });
-});
-
-it("distinguishes legacy media and image overrides from chat and ignores disabled vendors", async () => {
-  const model = {
-    vendorId: "legacy",
-    enabled: true,
-    tools: false,
-    maxInput: 8192,
-    maxOutput: 1024,
-  };
-  const config = {
-    vendors: [
-      {
-        id: "legacy",
-        name: "Legacy",
-        provider: "compatible",
-        baseUrl: upstream,
-        apiKey: secret,
-        enabled: true,
-      },
-    ],
-    models: [
-      {
-        ...model,
-        id: "vision",
-        alias: "Vision",
-        model: "vision",
-        vision: true,
-      },
-      {
-        ...model,
-        id: "image",
-        alias: "Image",
-        model: "image",
-        imageGeneration: true,
-      },
-    ],
-    mediaModel: "vision",
-    imageToolModels: { generate: "image" },
-  };
-  await db
-    .insertInto("account_settings")
-    .values({ id: "ai", revision: 1, config: JSON.stringify(config) })
-    .execute();
-  expect(await readFallbackHints()).toMatchObject({
-    chat: false,
-    vision: true,
-    image_generation: true,
-    search_summary: true,
-  });
-  config.vendors[0]!.enabled = false;
-  await db
-    .updateTable("account_settings")
-    .set({ config: JSON.stringify(config), revision: 2 })
-    .where("id", "=", "ai")
-    .execute();
-  expect(await readFallbackHints()).toMatchObject({
-    chat: false,
-    vision: false,
-    image_generation: false,
-    search_summary: false,
   });
 });
 
@@ -544,14 +483,6 @@ async function readOldSettings() {
     .where("id", "=", "ai")
     .executeTakeFirstOrThrow();
 }
-function confirmImport(preview: { digest: string; revision: number }) {
-  return request("/unified/legacy/import", "POST", {
-    sourceDigest: preview.digest,
-    sourceRevision: preview.revision,
-    confirm: true,
-  });
-}
-
 it("loads and edits skills independently of legacy models missing context limits", async () => {
   const legacy = { vendors: [oldVendor], models: [oldModel] };
   await oldSettings(JSON.stringify(legacy));
@@ -601,6 +532,47 @@ it("loads and edits skills independently of legacy models missing context limits
   expect(skills.some((s) => s.id === "writing")).toBe(false);
 });
 
+it("keeps historical receipts and unknown settings intact when competing skill saves race", async () => {
+  const actor = await db.selectFrom("users").select("id").executeTakeFirstOrThrow();
+  const receipt = {
+    id: randomUUID(),
+    actor_id: actor.id,
+    source_revision: 4,
+    source_digest: randomBytes(32).toString("hex"),
+    status: "rolled_back",
+    mapping_json: JSON.stringify({ models: [randomUUID()] }),
+    warnings_json: "[]",
+    created_at: new Date().toISOString(),
+    completed_at: null,
+  };
+  await db.insertInto("ai_hub_imports").values(receipt).execute();
+  const original = {
+    vendors: [oldVendor],
+    models: [oldModel],
+    unknownSetting: { preserved: true },
+  };
+  await oldSettings(JSON.stringify(original));
+  const path = "/unified/official-skills";
+  const { skills } = (await request(path)).json();
+  const writes = await Promise.all(
+    [true, false].map((enabled) =>
+      request(path, "PUT", {
+        revision: 4,
+        skills: [{ ...skills[0], enabled }],
+      }),
+    ),
+  );
+  expect(writes.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+  const stored = await readOldSettings();
+  expect(stored.revision).toBe(5);
+  expect(JSON.parse(stored.config)).toEqual({
+    ...original,
+    officialSkills: writes.find((r) => r.statusCode === 200)!.json().skills,
+  });
+  expect(await db.selectFrom("ai_hub_imports").selectAll().execute()).toEqual([receipt]);
+  expect(await db.selectFrom("ai_hub_connections").select("id").execute()).toEqual([]);
+});
+
 it("preserves an unreadable settings row and keeps the Hub setup path accessible", async () => {
   const original = '{"vendors":[';
   await oldSettings(original);
@@ -611,393 +583,7 @@ it("preserves an unreadable settings row and keeps the Hub setup path accessible
   expect(save.statusCode).toBe(503);
   expect(await readOldSettings()).toEqual({ revision: 4, config: original });
   expect((await request("/unified/official-skills")).statusCode).toBe(503);
-  const preview = await request("/unified/legacy/preview");
-  expect(preview.statusCode).toBe(200);
-  expect(preview.json()).toMatchObject({
-    available: false,
-    digest: null,
-    warnings: ["legacy_items_skipped"],
-  });
   expect((await request("/unified/slots")).json().slots).toHaveLength(6);
-});
-
-it("only imports usable entries from a mixed source and keeps partial receipts reversible", async () => {
-  const original = JSON.stringify({
-    vendors: [
-      null,
-      oldVendor,
-      {
-        ...oldVendor,
-        id: "bad",
-        baseUrl: "https://invalid.example/v1?key=" + secret,
-      },
-      { ...oldVendor, id: "blocked", baseUrl: "http://127.0.0.1:39149/v1" },
-    ],
-    models: [
-      null,
-      { ...oldModel, id: "incomplete", embedding: true },
-      oldModel,
-      { ...oldModel, id: "dup" },
-      { ...oldModel, id: "invalid", model: null },
-      { ...oldModel, id: "orphan", vendorId: "bad" },
-      { ...oldModel, id: "blocked", vendorId: "blocked" },
-      { ...oldModel, id: "vector", model: "vector", embedding: true },
-    ],
-  });
-  await oldSettings(original);
-  const preview = await request("/unified/legacy/preview");
-  expect(preview.statusCode).toBe(200);
-  expect(preview.body).not.toContain(secret);
-  expect(preview.json().warnings).toContain("legacy_items_skipped");
-  expect(preview.json().models).toMatchObject([{ id: "old" }]);
-  expect((await request("/unified/slots")).json().slots).toHaveLength(6);
-  expect(
-    (await confirmImport({ ...preview.json(), digest: "0".repeat(64) }))
-      .statusCode,
-  ).toBe(409);
-  const first = await confirmImport(preview.json());
-  expect(first.statusCode).toBe(200);
-  expect(first.json()).toMatchObject({
-    status: "completed_with_warnings",
-    idempotent: false,
-  });
-  expect(first.body).not.toContain(secret);
-  const id = first.json().id;
-  expect((await request("/unified/legacy/preview")).json()).toMatchObject({
-    activeImportId: id,
-    warnings: expect.arrayContaining(["legacy_items_skipped"]),
-  });
-  const list = (await request("/unified/connections")).json();
-  expect(list.connections).toHaveLength(1);
-  expect(list.models).toHaveLength(1);
-  expect(list.models[0]).toMatchObject({
-    upstreamModel: "chat-model",
-    enabled: false,
-  });
-  expect((await confirmImport(preview.json())).json()).toMatchObject({
-    id,
-    idempotent: true,
-  });
-  expect(
-    (
-      await request("/unified/legacy/rollback", "POST", {
-        importId: id,
-        confirm: true,
-      })
-    ).statusCode,
-  ).toBe(200);
-  expect((await confirmImport(preview.json())).json()).toMatchObject({
-    id,
-    status: "completed_with_warnings",
-    idempotent: false,
-  });
-  expect(
-    await db.selectFrom("ai_hub_credentials").select("id").execute(),
-  ).toHaveLength(1);
-  expect(await readOldSettings()).toEqual({ revision: 4, config: original });
-});
-
-it("does not activate a blocked model destination when restoring a partial batch", async () => {
-  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
-  await oldSettings(
-    JSON.stringify({
-      vendors: [
-        oldVendor,
-        { ...oldVendor, id: "metadata", baseUrl: "http://169.254.169.254/v1" },
-      ],
-      models: [oldModel, { ...oldModel, id: "unsafe", vendorId: "metadata" }],
-    }),
-  );
-  const preview = (await request("/unified/legacy/preview")).json();
-  const first = await confirmImport(preview);
-  expect(first.json()).toMatchObject({ status: "completed_with_warnings" });
-  expect((await request("/unified/legacy/preview")).json().warnings).toContain(
-    "legacy_items_skipped",
-  );
-  expect(
-    (await request("/unified/connections")).json().connections,
-  ).toHaveLength(1);
-  const importId = first.json().id;
-  expect(
-    (
-      await request("/unified/legacy/rollback", "POST", {
-        importId,
-        confirm: true,
-      })
-    ).statusCode,
-  ).toBe(200);
-  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "http://127.0.0.1:39149");
-  expect((await confirmImport(preview)).statusCode).toBe(422);
-  expect(
-    (await request("/unified/connections")).json().connections,
-  ).toHaveLength(0);
-  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", upstream);
-  expect((await confirmImport(preview)).json()).toMatchObject({
-    id: importId,
-    status: "completed_with_warnings",
-  });
-});
-
-it("never reports an empty import as a success when all destinations are blocked", async () => {
-  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "");
-  const original = JSON.stringify({
-    vendors: [{ ...oldVendor, baseUrl: "http://169.254.169.254/v1" }],
-    models: [oldModel],
-  });
-  await oldSettings(original);
-  const preview = (await request("/unified/legacy/preview")).json();
-  const result = await confirmImport(preview);
-  expect(result.statusCode).toBe(422);
-  expect(result.json().message).toBe("ai_hub_legacy_no_importable_items");
-  for (const table of [
-    "ai_hub_imports",
-    "ai_hub_credentials",
-    "ai_hub_connections",
-    "ai_hub_models",
-  ] as const)
-    expect(await db.selectFrom(table).select("id").execute()).toHaveLength(0);
-  expect(await readOldSettings()).toEqual({ revision: 4, config: original });
-});
-
-it("generates a redacted legacy preview and performs idempotent encrypted import", async () => {
-  await db
-    .insertInto("account_settings")
-    .values({
-      id: "ai",
-      revision: 4,
-      config: JSON.stringify({
-        display: "alias",
-        defaultModel: "legacy-model",
-        vendors: [
-          {
-            id: "legacy",
-            name: "Legacy",
-            provider: "compatible",
-            baseUrl: upstream + "/v1",
-            apiKey: secret,
-            enabled: true,
-          },
-        ],
-        models: [
-          {
-            id: "legacy-model",
-            vendorId: "legacy",
-            model: "chat-model",
-            alias: "Legacy Chat",
-            tools: true,
-            enabled: true,
-          },
-        ],
-      }),
-    })
-    .execute();
-  const preview = await request("/unified/legacy/preview");
-  expect(preview.statusCode).toBe(200);
-  expect(preview.body).not.toContain(secret);
-  expect(preview.json()).toMatchObject({
-    available: true,
-    activeImportId: null,
-    revision: 4,
-    vendors: [{ id: "legacy", hasKey: true }],
-  });
-  expect(await readFallbackHints()).toEqual({
-    chat: true,
-    vision: false,
-    search_summary: true,
-    image_generation: false,
-    embedding: false,
-    rerank: false,
-  });
-  const activeImportId = async () => {
-    const current = await request("/unified/legacy/preview");
-    expect(current.statusCode).toBe(200);
-    expect(current.body).not.toContain(secret);
-    expect(current.body).not.toMatch(
-      /mapping_json|warnings_json|credential_ref/,
-    );
-    return current.json().activeImportId;
-  };
-  const first = await request("/unified/legacy/import", "POST", {
-    sourceDigest: preview.json().digest,
-    sourceRevision: 4,
-    confirm: true,
-  });
-  expect(first.statusCode, first.body).toBe(200);
-  expect(first.body).not.toContain(secret);
-  expect(await activeImportId()).toBe(first.json().id);
-  const second = await request("/unified/legacy/import", "POST", {
-    sourceDigest: preview.json().digest,
-    sourceRevision: 4,
-    confirm: true,
-  });
-  expect(second.statusCode).toBe(200);
-  expect(second.json().idempotent).toBe(true);
-  expect(
-    await db.selectFrom("ai_hub_connections").selectAll().execute(),
-  ).toHaveLength(1);
-  expect(
-    await db.selectFrom("ai_hub_models").selectAll().execute(),
-  ).toHaveLength(1);
-  const credentials = await db
-    .selectFrom("ai_hub_credentials")
-    .selectAll()
-    .execute();
-  expect(credentials).toHaveLength(1);
-  expect(JSON.stringify(credentials)).not.toContain(secret);
-  expect(
-    (await db.selectFrom("ai_hub_models").select("enabled").executeTakeFirst())
-      ?.enabled,
-  ).toBe(0);
-  const imported = await db
-    .selectFrom("ai_hub_imports")
-    .selectAll()
-    .executeTakeFirstOrThrow();
-  const importedModel = await db
-    .selectFrom("ai_hub_models")
-    .selectAll()
-    .executeTakeFirstOrThrow();
-  expect(importedModel.verified_capabilities_json).toBe("[]");
-  expect(importedModel.reasoning_enabled).toBe(0);
-  await db
-    .updateTable("ai_hub_models")
-    .set((eb) => ({
-      enabled: 1,
-      reasoning_enabled: 1,
-      verified_capabilities_json: eb.ref("capabilities_json"),
-    }))
-    .where("id", "=", importedModel.id)
-    .execute();
-  await db
-    .insertInto("ai_hub_slots")
-    .values({
-      slot: "chat",
-      model_id: null,
-      hub_model_id: importedModel.id,
-      revision: 1,
-      updated_at: new Date().toISOString(),
-    })
-    .execute();
-  const beforeRollback = await db
-    .selectFrom("account_settings")
-    .selectAll()
-    .where("id", "=", "ai")
-    .executeTakeFirstOrThrow();
-  const rolledBack = await request("/unified/legacy/rollback", "POST", {
-    importId: imported.id,
-    confirm: true,
-  });
-  expect(rolledBack.statusCode, rolledBack.body).toBe(200);
-  expect(rolledBack.json()).toMatchObject({
-    id: imported.id,
-    status: "rolled_back",
-    restoredLegacyFallback: true,
-  });
-  const rolledSlot = await db
-    .selectFrom("ai_hub_slots")
-    .selectAll()
-    .where("slot", "=", "chat")
-    .executeTakeFirstOrThrow();
-  expect(rolledSlot.model_id).toBeNull();
-  expect(rolledSlot.hub_model_id).toBeNull();
-  expect(
-    (
-      await db
-        .selectFrom("ai_hub_models")
-        .select(["enabled", "archived_at"])
-        .where("id", "=", importedModel.id)
-        .executeTakeFirstOrThrow()
-    ).enabled,
-  ).toBe(0);
-  const afterRollback = await db
-    .selectFrom("account_settings")
-    .selectAll()
-    .where("id", "=", "ai")
-    .executeTakeFirstOrThrow();
-  expect(afterRollback).toEqual(beforeRollback);
-  expect(await activeImportId()).toBeNull();
-  const reimport = await request("/unified/legacy/import", "POST", {
-    sourceDigest: preview.json().digest,
-    sourceRevision: 4,
-    confirm: true,
-  });
-  expect(reimport.statusCode, reimport.body).toBe(200);
-  expect(reimport.json()).toMatchObject({
-    id: imported.id,
-    status: "completed",
-    idempotent: false,
-  });
-  expect(
-    await db
-      .selectFrom("ai_hub_connections")
-      .select(["enabled", "archived_at"])
-      .executeTakeFirstOrThrow(),
-  ).toMatchObject({ enabled: 1, archived_at: null });
-  expect(
-    await db
-      .selectFrom("ai_hub_models")
-      .select(["enabled", "archived_at", "verified_capabilities_json", "reasoning_enabled"])
-      .executeTakeFirstOrThrow(),
-  ).toMatchObject({
-    enabled: 0,
-    reasoning_enabled: 0,
-    archived_at: null,
-    verified_capabilities_json: "[]",
-  });
-  expect(
-    await db.selectFrom("ai_hub_credentials").selectAll().execute(),
-  ).toHaveLength(1);
-  const reboundSlot = await db
-    .selectFrom("ai_hub_slots")
-    .selectAll()
-    .where("slot", "=", "chat")
-    .executeTakeFirstOrThrow();
-  expect(reboundSlot.hub_model_id).toBeNull();
-  expect(await activeImportId()).toBe(imported.id);
-  const reimportIdempotent = await request("/unified/legacy/import", "POST", {
-    sourceDigest: preview.json().digest,
-    sourceRevision: 4,
-    confirm: true,
-  });
-  expect(reimportIdempotent.statusCode).toBe(200);
-  expect(reimportIdempotent.json()).toMatchObject({
-    id: imported.id,
-    status: "completed",
-    idempotent: true,
-  });
-  await db
-    .updateTable("ai_hub_imports")
-    .set({ status: "completed_with_warnings" })
-    .where("id", "=", imported.id)
-    .execute();
-  expect(await activeImportId()).toBe(imported.id);
-  await db
-    .updateTable("account_settings")
-    .set({ config: JSON.stringify({ display: "real" }) })
-    .where("id", "=", "ai")
-    .execute();
-  expect(await activeImportId()).toBeNull();
-  await db
-    .updateTable("account_settings")
-    .set({ config: afterRollback.config })
-    .where("id", "=", "ai")
-    .execute();
-  const rolledBackAgain = await request("/unified/legacy/rollback", "POST", {
-    importId: imported.id,
-    confirm: true,
-  });
-  expect(rolledBackAgain.statusCode).toBe(200);
-  expect(rolledBackAgain.json()).toMatchObject({
-    id: imported.id,
-    status: "rolled_back",
-    restoredLegacyFallback: true,
-  });
-  expect(await activeImportId()).toBeNull();
-  const repeated = await request("/unified/legacy/rollback", "POST", {
-    importId: imported.id,
-    confirm: true,
-  });
-  expect(repeated.statusCode).toBe(200);
-  expect(repeated.json().idempotent).toBe(true);
 });
 
 it("protects referenced connections from archive and permits archive after unbinding", async () => {
@@ -1394,52 +980,17 @@ it("cuts legacy AI writes over to the unified Hub and keeps official skills CAS-
     url: "/api/v1/admin/ai",
     headers: { host: "localhost:39146", origin, cookie },
   });
-  expect(readLegacy.statusCode).toBe(200);
+  expect(readLegacy.statusCode).toBe(404);
   expect(readLegacy.body).not.toContain(secret);
 });
 
-const previewBatch = async () =>
-  (await request("/unified/legacy/preview")).json();
 const hubSnapshot = async () => (await request("/unified/connections")).json();
-const rollbackBatch = (importId: string) =>
-  request("/unified/legacy/rollback", "POST", { importId, confirm: true });
 const chatOptions = () =>
   app.inject({
     method: "GET",
     url: "/api/v1/ai/options",
     headers: { host: "localhost:39146", origin, cookie },
   });
-const legacyFixture = () => ({
-  display: "real",
-  historyRounds: 11,
-  vendors: [oldVendor],
-  models: [{ ...oldModel, maxInput: 8192, maxOutput: 1024 }],
-  officialSkills: [
-    {
-      id: "original",
-      name: "Example",
-      description: "Before",
-      content: "Help",
-      formats: [],
-      enabled: true,
-    },
-  ],
-});
-async function seedImport() {
-  const source = legacyFixture();
-  await oldSettings(JSON.stringify(source));
-  const initial = await previewBatch();
-  const first = await confirmImport(initial);
-  expect(first.statusCode).toBe(200);
-  const { connections, models } = await hubSnapshot();
-  return {
-    source,
-    initial,
-    importId: first.json().id,
-    connectionId: connections[0].id,
-    modelId: models[0].id,
-  };
-}
 async function bindTestChat(id: string) {
   // Stand in for an already probed test model without an external inference.
   await db
@@ -1457,163 +1008,46 @@ async function bindTestChat(id: string) {
   });
   expect(response.statusCode).toBe(200);
 }
-it.each([false, true])(
-  "guard batch preserves import identity across skill saves (historical digest %s)",
-  async (historical) => {
-    const { source, initial, importId } = await seedImport();
-    const { officialSkills, ...rest } = source;
-    const hash = (object: unknown) =>
-      createHash("sha256").update(JSON.stringify(object)).digest("hex");
-    if (historical)
-      await db
-        .updateTable("ai_hub_imports")
-        .set({ source_digest: hash(source) })
-        .where("id", "=", importId)
-        .execute();
-    const before = await previewBatch();
-    expect(before.activeImportId).toBe(importId);
-    expect(before.digest).toBe(hash(rest));
-    const save = await request("/unified/official-skills", "PUT", {
-      revision: initial.revision,
-      skills: [{ ...officialSkills[0], description: "After" }],
-    });
-    expect(save.statusCode).toBe(200);
-    const current = await previewBatch();
-    expect(current).toMatchObject({
-      activeImportId: importId,
-      digest: before.digest,
-      revision: initial.revision + 1,
-    });
-    expect((await confirmImport(initial)).statusCode).toBe(409);
-    expect((await confirmImport(current)).json()).toMatchObject({
-      id: importId,
-      idempotent: true,
-    });
-    expect((await hubSnapshot()).connections).toHaveLength(1);
-    expect((await hubSnapshot()).models).toHaveLength(1);
-    expect((await rollbackBatch(importId)).statusCode).toBe(200);
-    expect((await confirmImport(current)).json()).toMatchObject({
-      id: importId,
-      idempotent: false,
-    });
-  },
-);
-it("guard batch refuses to guess the identity of a previously unmatched receipt", async () => {
-  const { source, importId } = await seedImport();
-  await db
-    .updateTable("ai_hub_imports")
-    .set({
-      source_digest: createHash("sha256")
-        .update(JSON.stringify(source))
-        .digest("hex"),
-    })
-    .where("id", "=", importId)
-    .execute();
-  await db
-    .updateTable("account_settings")
-    .set({
-      revision: 6,
-      config: JSON.stringify({ ...source, officialSkills: [] }),
-    })
-    .where("id", "=", "ai")
-    .execute();
-  const preview = await previewBatch();
-  expect(preview).toMatchObject({ available: false, activeImportId: null });
-  expect(preview.warnings).toContain("legacy_items_skipped");
-  expect((await confirmImport(preview)).statusCode).toBe(409);
-  expect((await hubSnapshot()).connections).toHaveLength(1);
+async function pendingChat() {
+  const connection = await request("/unified/connections", "POST", {
+    name: "Local", source: "direct", providerFamily: "compatible",
+    protocol: "openai_compatible", origin: upstream, basePath: "/v1", credential: secret,
+  });
+  const added = await request("/unified/connections/" + connection.json().id + "/models", "POST", {
+    upstreamModel: "chat-model", alias: "Legacy Chat", capabilities: ["chat"],
+  });
+  expect(added.statusCode).toBe(200);
+  return added.json().id;
+}
+
+it("never revives JSON models, media, services or preferences before or after binding the same upstream in Hub", async () => {
+  const source = JSON.stringify({
+    vendors: [oldVendor], display: "real", historyRounds: 11, memoryEnabled: false,
+    models: [{ ...oldModel, maxInput: 8192, maxOutput: 1024, vision: true }],
+    defaultModel: oldModel.id, mediaModel: oldModel.id, imageModel: oldModel.id,
+    imageToolModels: { edit: oldModel.id }, webSearch: { provider: "brave", apiKey: secret },
+  });
+  await oldSettings(source);
+  const { aiConfig, requireInferenceModel } = await import("@core/modules/ai/config.js");
+  const actor = await db.selectFrom("users").select("id").executeTakeFirstOrThrow();
+  expect(await aiConfig(db)).toMatchObject({
+    display: "alias", historyRounds: 6, memoryEnabled: true, defaultModel: "", models: [], vendors: [],
+  });
+  expect(Object.values(await readFallbackHints()).every(value => !value)).toBe(true);
+  expect((await chatOptions()).json().models).toEqual([]);
+  const id = await pendingChat();
+  await bindTestChat(id);
+  await expect(requireInferenceModel(db, actor.id, oldModel.id)).rejects.toMatchObject({ status: 403 });
+  const response = await chatOptions();
+  expect(response.statusCode).toBe(200);
+  expect(response.body).not.toContain(secret);
+  expect(response.json().models).toHaveLength(1);
+  expect(response.json().models[0].id).toBe("hub:" + id + ":c:1");
+  expect(await readOldSettings()).toEqual({ revision: 4, config: source });
 });
-it.each([true, false])(
-  "guard batch leaves manually added siblings usable through rollback and reimport (bound %s)",
-  async (bound) => {
-    const { connectionId, modelId, importId, initial } = await seedImport();
-    const manual = await request(
-      "/unified/connections/" + connectionId + "/models",
-      "POST",
-      { upstreamModel: "manual", alias: "Manual", capabilities: ["chat"] },
-    );
-    expect(manual.statusCode).toBe(200);
-    if (bound) await bindTestChat(manual.json().id);
-    const original = (await hubSnapshot()).connections[0];
-    const before = await readOldSettings();
-    expect((await rollbackBatch(importId)).statusCode).toBe(200);
-    expect((await chatOptions()).statusCode).toBe(200);
-    const left = await hubSnapshot();
-    expect(left.connections).toEqual([original]);
-    expect(left.models).toMatchObject([
-      { id: manual.json().id, enabled: bound },
-    ]);
-    expect((await confirmImport(initial)).json()).toMatchObject({
-      id: importId,
-      idempotent: false,
-    });
-    const restored = await hubSnapshot();
-    expect(restored.models).toHaveLength(2);
-    expect(restored.models).toContainEqual(
-      expect.objectContaining({ id: modelId, enabled: false }),
-    );
-    expect(restored.models).toContainEqual(
-      expect.objectContaining({ id: manual.json().id, enabled: bound }),
-    );
-    expect(
-      (
-        await db
-          .selectFrom("ai_hub_slots")
-          .selectAll()
-          .where("slot", "=", "chat")
-          .executeTakeFirst()
-      )?.hub_model_id,
-    ).toBe(bound ? manual.json().id : undefined);
-    expect(
-      await db.selectFrom("ai_hub_credentials").select("id").execute(),
-    ).toHaveLength(1);
-    expect((await confirmImport(initial)).json().idempotent).toBe(true);
-    expect((await rollbackBatch(importId)).statusCode).toBe(200);
-    expect(await readOldSettings()).toEqual(before);
-  },
-);
-it("guard batch reads validated fields around broken models without blocking a bound chat", async () => {
-  const { source, modelId } = await seedImport();
-  await bindTestChat(modelId);
-  const { aiConfig } = await import("@core/modules/ai/config.js");
-  for (const raw of [
-    JSON.stringify({
-      ...source,
-      models: [
-        ...source.models,
-        { ...oldModel, id: "incomplete" },
-        null,
-        { ...source.models[0], id: "orphan", vendorId: "absent" },
-      ],
-    }),
-    JSON.stringify({
-      ...source,
-      historyRounds: "broken",
-      vendors: [null, oldVendor],
-      display: "bad",
-    }),
-    '{"vendors":[',
-    "null",
-  ]) {
-    await db
-      .updateTable("account_settings")
-      .set({ config: raw })
-      .where("id", "=", "ai")
-      .execute();
-    const opts = await chatOptions();
-    expect(opts.statusCode).toBe(200);
-    expect(opts.json().defaultModel).toContain("hub:" + modelId);
-    expect(opts.body).not.toContain(secret);
-    const config = await aiConfig(db);
-    if (raw.includes("incomplete")) {
-      expect(config.models.map((m) => m.id)).toEqual(["old"]);
-      expect(config).toMatchObject({ historyRounds: 11, display: "real" });
-    }
-    expect((await readOldSettings()).config).toBe(raw);
-  }
-});
+
 it("guard batch skips invalid historical image overrides without rewriting policy", async () => {
-  const { modelId } = await seedImport();
+  const modelId = await pendingChat();
   await db
     .insertInto("ai_hub_policies")
     .values({
@@ -1643,152 +1077,6 @@ it("guard batch skips invalid historical image overrides without rewriting polic
     }),
   );
   expect((await hubSnapshot()).policy.image_generate_model_id).toBe(modelId);
-});
-
-it("guard batch retains a referenced connection and denies a stale probe after rollback", async () => {
-  const { modelId, connectionId, importId, initial } = await seedImport();
-  await bindTestChat(modelId);
-  const opts = await chatOptions();
-  const user = await db
-    .selectFrom("users")
-    .select("id")
-    .executeTakeFirstOrThrow();
-  await db
-    .updateTable("ai_users")
-    .set({ default_model: opts.json().defaultModel })
-    .where("user_id", "=", user.id)
-    .execute();
-  const ref = await db
-    .selectFrom("ai_users")
-    .select("default_model")
-    .where("user_id", "=", user.id)
-    .executeTakeFirstOrThrow();
-  expect(ref.default_model).toContain(modelId);
-  const before = (await hubSnapshot()).connections[0];
-  expect((await rollbackBatch(importId)).statusCode).toBe(200);
-  expect((await hubSnapshot()).connections).toEqual([before]);
-  expect((await hubSnapshot()).models).toHaveLength(0);
-  const { markUnifiedModelVerified } =
-    await import("@core/modules/ai/hub-unification.js");
-  await expect(
-    markUnifiedModelVerified(db, user.id, modelId, 1, "chat", 1),
-  ).rejects.toMatchObject({ status: 409 });
-  expect((await confirmImport(initial)).json().id).toBe(importId);
-  await expect(
-    markUnifiedModelVerified(db, user.id, modelId, 1, "chat", 1),
-  ).rejects.toMatchObject({ status: 409 });
-  expect((await hubSnapshot()).connections[0]).toMatchObject({
-    id: connectionId,
-  });
-  expect((await hubSnapshot()).models).toMatchObject([
-    { id: modelId, enabled: false },
-  ]);
-  expect(
-    (await db.selectFrom("ai_hub_slots").selectAll().executeTakeFirstOrThrow())
-      .hub_model_id,
-  ).toBeNull();
-});
-it("guard batch blocks active image policy rollback atomically and rejects attaching to a retired parent", async () => {
-  const { connectionId, modelId, importId } = await seedImport();
-  await db
-    .updateTable("ai_hub_models")
-    .set({
-      enabled: 1,
-      capabilities_json: JSON.stringify(["image_generation"]),
-      verified_capabilities_json: JSON.stringify(["image_generation"]),
-    })
-    .where("id", "=", modelId)
-    .execute();
-  await db
-    .insertInto("ai_hub_policies")
-    .values({
-      id: "system",
-      chat_member_switch_enabled: 0,
-      display_mode: "alias",
-      history_rounds: 7,
-      max_steps: 12,
-      memory_enabled: 1,
-      image_generate_model_id: null,
-      image_reference_model_id: null,
-      image_edit_model_id: modelId,
-      web_search_service_id: null,
-      web_fetch_service_id: null,
-      revision: 1,
-      updated_at: new Date().toISOString(),
-    })
-    .execute();
-  expect((await rollbackBatch(importId)).statusCode).toBe(409);
-  expect((await previewBatch()).activeImportId).toBe(importId);
-  expect((await hubSnapshot()).models).toMatchObject([
-    { id: modelId, enabled: true },
-  ]);
-  await db
-    .updateTable("ai_hub_policies")
-    .set({ image_edit_model_id: null })
-    .where("id", "=", "system")
-    .execute();
-  expect((await rollbackBatch(importId)).statusCode).toBe(200);
-  const r = await request(
-    "/unified/connections/" + connectionId + "/models",
-    "POST",
-    { upstreamModel: "late", alias: "Late", capabilities: ["chat"] },
-  );
-  expect(r.statusCode).toBe(409);
-});
-
-it("skips ambiguous vendor identifiers without discarding unrelated connections", async () => {
-  const source = legacyFixture();
-  source.vendors.push(
-    { ...oldVendor, baseUrl: upstream + "/api/v1" },
-    { ...oldVendor, id: "unique" },
-  );
-  source.models.push({ ...source.models[0]!, id: "safe", vendorId: "unique" });
-  await oldSettings(JSON.stringify(source));
-  const preview = await previewBatch();
-  expect(preview.warnings).toContain("legacy_items_skipped");
-  expect(preview.vendors.map((v: { id: string }) => v.id)).toEqual(["unique"]);
-  expect(preview.models.map((m: { id: string }) => m.id)).toEqual(["safe"]);
-  expect((await confirmImport(preview)).statusCode).toBe(200);
-  expect((await hubSnapshot()).connections).toHaveLength(1);
-});
-
-it("keys migration reminders to the authenticated login and ignores settings created for skills alone", async () => {
-  const first = await previewBatch();
-  expect(first.hasLegacy).toBe(false);
-  expect(first.noticeScope).toMatch(/^[a-f0-9]{64}$/);
-  expect(cookie).not.toContain(first.noticeScope);
-  const result = await request("/unified/official-skills", "PUT", {
-    revision: 0,
-    skills: [],
-  });
-  expect(result.statusCode).toBe(200);
-  expect(await previewBatch()).toMatchObject({
-    hasLegacy: false,
-    noticeScope: first.noticeScope,
-  });
-  await db
-    .updateTable("account_settings")
-    .set({ config: JSON.stringify(legacyFixture()) })
-    .where("id", "=", "ai")
-    .execute();
-  expect(await previewBatch()).toMatchObject({
-    hasLegacy: true,
-    noticeScope: first.noticeScope,
-  });
-  const account = adminLogin;
-  for (let n = 0; n < 2; n++) {
-    const previous = (await previewBatch()).noticeScope;
-    const login = await app.inject({
-      method: "POST",
-      url: "/api/v1/auth/login",
-      headers: { host: "localhost:39146", origin },
-      payload: account,
-    });
-    cookie = String(login.headers["set-cookie"]).split(";")[0]!;
-    const scope = (await previewBatch()).noticeScope;
-    expect(scope).toMatch(/^[a-f0-9]{64}$/);
-    expect(scope).not.toBe(previous);
-  }
 });
 
 it("retains only explicitly tuned manual fields and can reset them without reviving disabled skills", async () => {

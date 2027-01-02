@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
 import Fastify from "fastify";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi, onTestFinished } from "vitest";
 import { openTestDatabase } from "./database.js";
 import { createUser, type Actor } from "@core/modules/identity/passwords.js";
 import { AppError, fail } from "@core/shared/errors.js";
 import { pluginServices } from "@core/shared/plugin-services.js";
 import { registerSearchEmbeddings } from "../apps/server/src/routes/search-embeddings.js";
 import { embeddingBatchSize } from "@server/services/search/chunk-embedder.js";
-import { aiConfig, aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { searchHubModel } from "./fixtures/search-hub.js";
+import { registerUnifiedAIHub } from "@server/routes/ai-hub-unified.js";
+import { rotateUnifiedConnectionKey } from "@core/modules/ai/hub-unification.js";
 import { usageSummary } from "@core/modules/ai/usage.js";
 import type { DB } from "@db/index.js";
 
@@ -16,7 +18,8 @@ let service: Awaited<ReturnType<typeof registerSearchEmbeddings>>;
 let indexing: boolean;
 const root = "/api/v1/admin/search/embeddings";
 const headers = { "x-test-admin": "yes" };
-const rebuild = vi.fn(async () => {});
+let local: Awaited<ReturnType<typeof searchHubModel>>;
+let keyed: Awaited<ReturnType<typeof searchHubModel>>;
 const requests: Array<{ url: string; body: any; init?: RequestInit }> = [];
 let response: (body: any) => Response | Promise<Response>;
 const fetcher: typeof fetch = async (input, init) => {
@@ -45,8 +48,9 @@ async function setup() {
       if (req.headers["x-test-admin"] !== "yes") fail(403, "仅管理员可访问");
       return actor;
     },
-    { indexing: () => indexing, rebuild, fetch: fetcher },
+    { indexing: () => indexing, fetch: fetcher },
   );
+  registerUnifiedAIHub(server, db, () => actor, fetcher);
   return server;
 }
 beforeEach(async () => {
@@ -73,76 +77,28 @@ beforeEach(async () => {
     })
     .where("id", "=", "system")
     .execute();
-  const common = {
-    alias: "向量模型",
-    enabled: true,
-    embedding: true,
-    tools: false,
-    maxInput: 8000,
-    maxOutput: 32,
-  };
-  await saveAIConfig(
+  vi.stubEnv("DOCA_AI_HUB_ALLOWED_ORIGINS", "http://127.0.0.1:11434");
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  local = await searchHubModel(
     db,
-    {
-      ...aiDefaults,
-      display: "real",
-      vendors: [
-        {
-          id: "openai-vendor",
-          name: "OpenAI",
-          provider: "openai",
-          baseUrl: "https://api.openai.com/v1",
-          apiKey: "model-private-key",
-          enabled: true,
-        },
-        {
-          id: "ollama-vendor",
-          name: "Ollama",
-          provider: "ollama",
-          baseUrl: "http://localhost:11434/v1",
-          apiKey: "",
-          enabled: true,
-        },
-      ],
-      models: [
-        {
-          ...common,
-          id: "embedding-openai",
-          vendorId: "openai-vendor",
-          model: "text-embedding-3-small",
-        },
-        {
-          ...common,
-          id: "embedding-local",
-          vendorId: "ollama-vendor",
-          model: "local-embedding-model",
-          embeddingDimensions: 3,
-        },
-        {
-          ...common,
-          id: "chat",
-          vendorId: "openai-vendor",
-          model: "chat-model",
-          embedding: false,
-          tools: true,
-        },
-        {
-          ...common,
-          id: "disabled",
-          vendorId: "openai-vendor",
-          model: "disabled-model",
-          enabled: false,
-        },
-      ],
-    },
-    0,
+    actor.id,
+    "embedding",
+    "local-embedding-model",
+    { bind: false },
   );
-
+  keyed = await searchHubModel(
+    db,
+    actor.id,
+    "embedding",
+    "text-embedding-3-small",
+    { credential: "model-private-key", dimensions: 1536, bind: false },
+  );
   // The retired state machine must not even issue a SELECT against these tables.
   await db.schema.dropTable("search_embedding_task").execute();
   await db.schema.dropTable("search_embedding_models").execute();
   indexing = false;
-  rebuild.mockClear();
   requests.length = 0;
   response = (body) =>
     Response.json({
@@ -163,13 +119,13 @@ afterEach(async () => {
 });
 const save = (overrides = {}) =>
   app.inject({
-    url: root,
+    url: "/api/v1/admin/ai/hub/unified/slots/embedding",
     method: "PUT",
     headers,
     payload: {
-      generation: 1,
-      modelId: "embedding-local",
-      aiRevision: 1,
+      modelId: local.id,
+      revision: 0,
+      confirmExternal: true,
       ...overrides,
     },
   });
@@ -206,50 +162,42 @@ it("exposes only safe embedding choices and rejects obsolete remote settings", a
   expect(admin.body).not.toMatch(
     /model-private-key|11434|api\.openai|apiKey|documentTemplate|chat-model/i,
   );
-  expect(admin.json().models).toEqual([
-    expect.objectContaining({ id: "embedding-openai", dimensions: 1536 }),
-    expect.objectContaining({ id: "embedding-local", dimensions: 3 }),
-    expect.objectContaining({
-      id: "disabled",
-      issue: expect.stringMatching(/.+/),
-    }),
-  ]);
-  expect((await save({ documentTemplate: "{{doc.text}}" })).statusCode).toBe(
-    400,
-  );
-  expect((await save({ apiKey: "evil" })).statusCode).toBe(400);
-  for (const modelId of ["chat", "unknown", "disabled"]) {
-    expect((await save({ modelId })).statusCode).toBe(400);
+  expect(admin.json()).toMatchObject({ models: [], modelId: null });
+  for (const modelId of [local.id, "unknown", null]) {
+    const retired = await app.inject({
+      url: root,
+      method: "PUT",
+      headers,
+      payload: { generation: 1, modelId, aiRevision: 1 },
+    });
+    expect(retired.statusCode).toBe(410);
+    expect(retired.body).toContain("ai_hub_required");
   }
+  expect((await save({ confirmExternal: false })).statusCode).toBe(400);
+  expect((await save({ apiKey: "extra" })).statusCode).toBe(400);
   expect((await service.refreshStatus()).status).toBe("disabled");
   expect(await service.dimensions()).toBeUndefined();
   expect(await service.queryVector("q", actor)).toBeUndefined();
   expect(await service.embedChunks(chunks, true)).toEqual(new Map());
   expect(requests).toHaveLength(0);
-  expect(rebuild).not.toHaveBeenCalled();
 });
 
-it("checks revisions, excludes running rebuilds and resets only derived state before requesting a rebuild", async () => {
+it("checks Hub revisions and resets only derived state on first activation", async () => {
   await db
     .updateTable("search_settings")
     .set({ chunk_index_version: "v2-keyword" })
     .execute();
-  indexing = true;
-  expect((await save()).statusCode).toBe(409);
-  indexing = false;
-  expect((await save({ aiRevision: 0 })).statusCode).toBe(409);
-  expect((await save({ generation: 2 })).statusCode).toBe(409);
+  expect((await save({ revision: 1 })).statusCode).toBe(409);
   expect((await settings()).chunk_index_version).toBe("v2-keyword");
   expect((await save()).statusCode).toBe(200);
   expect(await settings()).toMatchObject({
     chunk_index_version: null,
     generation: 2,
-    embedding_model_id: "embedding-local",
+    embedding_model_id: local.id,
   });
   expect(
     await db.selectFrom("search_reconciliation").selectAll().executeTakeFirst(),
   ).toMatchObject({ generation: 2, phase: "idle" });
-  expect(rebuild).toHaveBeenCalledTimes(1);
   expect(await service.dimensions()).toBe(3);
   expect((await service.refreshStatus()).status).toBe("pending");
   const fp = await service.modelFingerprint();
@@ -262,14 +210,14 @@ it("checks revisions, excludes running rebuilds and resets only derived state be
   indexing = true;
   expect((await service.refreshStatus()).status).toBe("building");
   indexing = false;
-  expect((await save({ modelId: null, generation: 2 })).statusCode).toBe(200);
-  expect(await settings()).toMatchObject({
-    embedding_model_id: null,
-    generation: 3,
-    chunk_index_version: null,
+  const admin = await app.inject({ url: root, headers });
+  expect(admin.json()).toMatchObject({
+    modelId: local.id,
+    models: [{ id: local.id, dimensions: 3 }],
   });
-  expect(await service.modelFingerprint()).toBeUndefined();
-  expect(rebuild).toHaveBeenCalledTimes(2);
+  expect((await save({ modelId: null, revision: 1 })).statusCode).toBe(409);
+  expect((await settings()).embedding_model_id).toBe(local.id);
+  expect(await service.modelFingerprint()).toBe(fp);
   expect(requests).toHaveLength(0);
 });
 
@@ -278,7 +226,7 @@ it("batches changed chunks on the host, respects response indices and records on
   const vectors = await service.embedChunks(chunks, false);
   expect(requests).toHaveLength(1);
   expect(requests[0]).toMatchObject({
-    url: "http://localhost:11434/v1/embeddings",
+    url: "http://127.0.0.1:11434/v1/embeddings",
     init: { redirect: "error" },
     body: {
       model: "local-embedding-model",
@@ -320,7 +268,7 @@ it("batches changed chunks on the host, respects response indices and records on
   for (const call of calls) {
     expect(call).toMatchObject({
       state: "confirmed",
-      model_id: "embedding-local",
+      model_id: local.id,
       input_tokens: 7,
       output_tokens: 0,
     });
@@ -357,33 +305,29 @@ it("coalesces identical queries only within an actor, model and short TTL, with 
   expect(await q()).toEqual([1, 2, 3]);
   expect(requests).toHaveLength(3);
   expect((await usageSummary(db, actor.id)).tokens.day!.input).toBe(14);
-  const { revision, ...config } = await aiConfig(db);
   const fp = await service.modelFingerprint();
-  await saveAIConfig(
+  // Replace the binding in this fixture before any index has been published.
+  const replacement = await searchHubModel(
     db,
-    {
-      ...config,
-      models: config.models.map((m) =>
-        m.id === "embedding-local" ? { ...m, model: "new-model" } : m,
-      ),
-    },
-    revision,
+    actor.id,
+    "embedding",
+    "new-model",
+    { bind: false },
   );
+  await db
+    .updateTable("ai_hub_slots")
+    .set({ hub_model_id: replacement.id, revision: 2 })
+    .where("slot", "=", "embedding")
+    .execute();
   expect(await service.modelFingerprint()).not.toBe(fp);
   await q();
   expect(requests).toHaveLength(4);
   expect(requests[3]!.body.model).toBe("new-model");
-  await saveAIConfig(
-    db,
-    {
-      ...config,
-      models: config.models.map((m) =>
-        m.id === "embedding-local" ? { ...m, enabled: false } : m,
-      ),
-    },
-    revision + 1,
-  );
-  expect((await service.refreshStatus()).status).toBe("unavailable");
+  await db
+    .updateTable("ai_hub_models")
+    .set({ enabled: 0 })
+    .where("id", "=", replacement.id)
+    .execute();
   await expect(q()).rejects.toThrow();
   expect(requests).toHaveLength(4);
 });
@@ -443,7 +387,7 @@ it("applies site and user admission policies before contacting a vendor", async 
 });
 
 it("rotates an API key without invalidating vector space and only uses current credentials", async () => {
-  expect((await save({ modelId: "embedding-openai" })).statusCode).toBe(200);
+  expect((await save({ modelId: keyed.id })).statusCode).toBe(200);
   const fp = await service.modelFingerprint();
   response = () =>
     Response.json({
@@ -451,14 +395,15 @@ it("rotates an API key without invalidating vector space and only uses current c
       usage: { prompt_tokens: 4 },
     });
   await service.queryVector("first", actor);
-  const { revision, ...config } = await aiConfig(db);
-  const rotate = (apiKey: string, enabled = true) => ({
-    ...config,
-    vendors: config.vendors.map((v) =>
-      v.id === "openai-vendor" ? { ...v, apiKey, enabled } : v,
-    ),
-  });
-  await saveAIConfig(db, rotate("rotated-secret"), revision);
+  await rotateUnifiedConnectionKey(
+    db,
+    actor.id,
+    keyed.connectionId,
+    "rotated-secret",
+    1,
+    async (model, slot) =>
+      model.apiKey === "rotated-secret" && slot === "embedding",
+  );
   expect(await service.modelFingerprint()).toBe(fp);
   await service.queryVector("second", actor);
   expect(
@@ -467,25 +412,25 @@ it("rotates an API key without invalidating vector space and only uses current c
   expect((await app.inject({ url: root, headers })).body).not.toContain(
     "rotated-secret",
   );
-  await saveAIConfig(db, rotate("rotated-secret", false), revision + 1);
+  await db
+    .updateTable("ai_hub_connections")
+    .set({ enabled: 0 })
+    .where("id", "=", keyed.connectionId)
+    .execute();
   await expect(service.queryVector("second", actor)).rejects.toMatchObject({
-    status: 503,
+    status: 409,
   });
   expect(requests).toHaveLength(2);
 });
 
 it("allows just one committed rebuild when two admins submit the same generation", async () => {
-  const responses = await Promise.all([
-    save(),
-    save({ modelId: "embedding-openai" }),
-  ]);
+  const responses = await Promise.all([save(), save({ modelId: keyed.id })]);
   expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 409]);
-  expect(rebuild).toHaveBeenCalledTimes(1);
   expect((await settings()).generation).toBe(2);
   const audits = await db
-    .selectFrom("audit_events")
+    .selectFrom("security_audit")
     .select("actor_id")
-    .where("action", "=", "search.embedding_settings_updated")
+    .where("action", "=", "ai.hub_slot_updated")
     .execute();
   expect(audits).toEqual([{ actor_id: actor.id }]);
 });
@@ -514,9 +459,13 @@ it("never reuses a query vector from another binding generation", async () => {
   vector![0] = 99;
   expect(await q()).toEqual([1, 2, 3]);
   expect(requests).toHaveLength(1);
-  expect((await save({ generation: 2, modelId: null })).statusCode).toBe(200);
+  await db.deleteFrom("ai_hub_slots").where("slot", "=", "embedding").execute();
   expect(await q()).toBeUndefined();
-  expect((await save({ generation: 3 })).statusCode).toBe(200);
+  await db
+    .updateTable("search_settings")
+    .set({ embedding_model_id: null })
+    .execute();
+  expect((await save()).statusCode).toBe(200);
   expect(await q()).toEqual([1, 2, 3]);
   expect(requests).toHaveLength(2);
 });

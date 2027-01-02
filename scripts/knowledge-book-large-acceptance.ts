@@ -1,15 +1,18 @@
-/** Real-model acceptance against an isolated, retained database and object store. */
-import "dotenv/config";
+/**
+ * Prepare an isolated DOCA_LARGE_BOOK_DIR/qa.db with the large-book-qa admin,
+ * a verified AI Hub Chat binding and dedicated local storage in objects/.
+ * Run with that instance offline and its QA DOCA_CREDENTIAL_MASTER_KEY.
+ * DOCA_LARGE_BOOK_MODEL optionally pins the expected Hub grant ID. Resume
+ * requires the same grant. Never use a site database or copy site secrets.
+ */
 import { randomBytes } from "node:crypto";
-import { chmod, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import Database from "better-sqlite3";
-import { Pool } from "pg";
 import { createServer } from "vite";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 import { openDatabase } from "@db/index.js";
-import { createUser } from "@core/modules/identity/passwords.js";
+import { availableModels } from "@core/modules/ai/config.js";
 import {
   createKnowledgeBook,
   saveBookConfiguration,
@@ -49,115 +52,39 @@ const resumeState =
     ? JSON.parse(await readFile(resolve(output, "state.json"), "utf8"))
     : depthFixture;
 const creating = !resumeState || !!depthFixture;
-const root = resolve(
-  resumeState?.root ??
-    process.env.DOCA_LARGE_BOOK_DIR ??
-    `.cache/knowledge-book-large-${Date.now()}`,
-);
-await mkdir(root, { recursive: true, mode: 0o700 });
-await mkdir(output, { recursive: true });
-let config: any;
-if (resumeState) {
-  const source = new Database(resolve(root, "qa.db"), { readonly: true });
-  try {
-    config = JSON.parse(
-      (
-        source
-          .prepare("select config from account_settings where id='ai'")
-          .get() as any
-      ).config,
-    );
-  } finally {
-    source.close();
-  }
-} else if (process.env.DOCA_DATABASE === "postgres") {
-  const pool = new Pool({
-    connectionString: process.env.DOCA_DATABASE_URL,
-    max: 1,
-  });
-  try {
-    config = JSON.parse(
-      (await pool.query("select config from account_settings where id='ai'"))
-        .rows[0].config,
-    );
-  } finally {
-    await pool.end();
-  }
-} else {
-  const source = new Database(
-    process.env.DOCA_SQLITE_PATH ?? "./data/v1/doca.db",
-    { readonly: true },
-  );
-  try {
-    config = JSON.parse(
-      (
-        source
-          .prepare("select config from account_settings where id='ai'")
-          .get() as any
-      ).config,
-    );
-  } finally {
-    source.close();
-  }
-}
-const model =
-  config.models.find(
-    (item: any) => item.id === process.env.DOCA_LARGE_BOOK_MODEL,
-  ) ??
-  config.models.find(
-    (item: any) =>
-      item.enabled && item.tools && item.model === "doubao-seed-2.1-lite",
-  );
-if (!model?.enabled) throw new Error("An enabled authorized model is required");
-config.defaultModel = model.id;
-config.memoryEnabled = false;
+if (!process.env.DOCA_LARGE_BOOK_DIR || !process.env.DOCA_CREDENTIAL_MASTER_KEY)
+  throw new Error("Provide DOCA_LARGE_BOOK_DIR and the isolated QA credential master key");
+const root = resolve(process.env.DOCA_LARGE_BOOK_DIR);
+if (resumeState && root !== resumeState.root)
+  throw new Error("Resume requires the original isolated QA database");
+const database = resolve(root, "qa.db");
+await access(database);
 process.env.DOCA_FILE_STORE_ID = "large-book-qa";
-if (resumeState)
-  process.env.DOCA_CREDENTIAL_MASTER_KEY = (
-    await readFile(resolve(root, "master-key.txt"), "utf8")
-  ).trim();
-else {
-  process.env.DOCA_CREDENTIAL_MASTER_KEY ||= randomBytes(32).toString("hex");
-  await writeFile(
-    resolve(root, "master-key.txt"),
-    process.env.DOCA_CREDENTIAL_MASTER_KEY,
-    { mode: 0o600 },
-  );
-}
 process.env.DOCA_FILE_STORES_JSON = JSON.stringify({
   version: 1,
   stores: {
     "large-book-qa": { provider: "local", root: resolve(root, "objects") },
   },
 });
-const db = await openDatabase({
-  driver: "sqlite",
-  path: resolve(root, "qa.db"),
-});
-await chmod(resolve(root, "qa.db"), 0o600);
-const actor = resumeState
-  ? await db
-      .selectFrom("users")
-      .select(["id", "display_name", "admin"])
-      .where("id", "=", resumeState.userId)
-      .executeTakeFirstOrThrow()
-  : {
-      ...(await createUser(
-        db,
-        {
-          login: "large-book-qa",
-          displayName: "知识册长文验收",
-          password: "isolated-book-qa-2026",
-        },
-        { bootstrap: true },
-      )),
-      admin: 1,
-    };
-if (!resumeState)
-  await db
-    .insertInto("account_settings")
-    .values({ id: "ai", revision: 1, config: JSON.stringify(config) })
-    .execute();
+const db = await openDatabase({ driver: "sqlite", path: database });
+const actor = await db
+  .selectFrom("users")
+  .select(["id", "display_name", "admin"])
+  .where("login", "=", "large-book-qa")
+  .where("admin", "=", 1)
+  .executeTakeFirstOrThrow();
+if (resumeState && actor.id !== resumeState.userId)
+  throw new Error("Resume requires the original QA user");
+const { config: hub, models } = await availableModels(db, actor.id);
+const model = models.find((entry) => entry.id === hub.defaultModel);
+if (
+  !model ||
+  (process.env.DOCA_LARGE_BOOK_MODEL &&
+    model.id !== process.env.DOCA_LARGE_BOOK_MODEL) ||
+  (resumeState && model.id !== resumeState.modelId)
+)
+  throw new Error("Bind the expected verified AI Hub Chat model in the isolated QA database");
+await mkdir(output, { recursive: true });
 const origin = "http://127.0.0.1:39273";
 // Own the execution in this harness so the HTTP worker cannot race it and
 // discard the inspection observer or the in-memory repair diagnostics.

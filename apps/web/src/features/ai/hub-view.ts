@@ -92,29 +92,6 @@ export type RebuildOperation = {
   createdAt: string;
   updatedAt: string;
 };
-export type LegacyPreview = {
-  noticeScope: string;
-  hasLegacy: boolean;
-  activeImportId: string | null;
-  available: boolean;
-  digest: string | null;
-  revision: number;
-  vendors: {
-    id: string;
-    provider: string;
-    baseUrl?: string;
-    hasKey: boolean;
-  }[];
-  models: {
-    id: string;
-    vendorId: string;
-    model: string;
-    alias: string;
-    capabilities: Record<string, boolean>;
-  }[];
-  policy?: { display: string; historyRounds: number; maxSteps: number };
-  warnings: string[];
-};
 export type ConnectionDraft = {
   source: "direct" | "gateway";
   providerFamily: string;
@@ -178,8 +155,6 @@ export function safeError(
   const code = errorCode(error);
   const known: Record<string, string> = {
     ai_hub_revision_conflict: "aiHub.conflict",
-    ai_hub_legacy_revision_conflict: "aiHub.conflict",
-    ai_hub_legacy_digest_conflict: "aiHub.conflict",
     ai_hub_rebuild_required: "aiHub.rebuildRequired",
     ai_hub_probe_failed: "aiHub.probeFailed",
     ai_hub_origin_not_allowed: "aiHub.originPolicy",

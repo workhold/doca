@@ -1,3 +1,4 @@
+import { seedHubRuntime } from "./fixtures/hub-runtime.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import { openTestDatabase } from "./database.js";
 import { createUser } from "@core/modules/identity/passwords.js";
 import { createContent } from "@core/workflows/resources.js";
-import { aiDefaults, saveAIConfig } from "@core/modules/ai/config.js";
+import { aiDefaults } from "@core/modules/ai/config.js";
 import { createApp } from "@server/app/create-app.js";
 import { createPluginAssistantClient } from "@smartdoca/plugin-sdk/web";
 import { mockAI } from "./ai-mock.js";
@@ -42,7 +43,7 @@ beforeEach(async () => {
       format: "markdown",
     })
   ).id;
-  await saveAIConfig(
+  await seedHubRuntime(
     db,
     {
       ...aiDefaults,

@@ -1,29 +1,37 @@
 if (process.env.DOCA_QA_ISOLATED !== "1")
   throw Error("Isolated AI QA only: set DOCA_QA_ISOLATED=1");
+import { loadQAModel, qaHubModels } from "../tests/fixtures/qa-hub-models.js";
+import { seedHubRuntime } from "../tests/fixtures/hub-runtime.js";
 import { openDatabase } from "../packages/db/src/index.js";
 import { createUser } from "../packages/core/src/modules/identity/passwords.js";
 import { createContent } from "../packages/core/src/workflows/resources.js";
 import { readAIDocument } from "../packages/core/src/workflows/ai-documents.js";
-import {
-  aiDefaults,
-  saveAIConfig,
-} from "../packages/core/src/modules/ai/config.js";
-import { createApp } from "../apps/server/src/bootstrap/app.js";
+import { createApp } from "../apps/server/src/app/create-app.js";
 import sharp from "sharp";
 import { mockAI } from "../tests/ai-mock.js";
 import { resolve } from "node:path";
+import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, appendFile, cp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { storageRuntime } from "../apps/server/src/adapters/storage.js";
 // Optional real-model loader is local-only and must return credentials in memory.
 const realModel = process.env.DOCA_QA_MODEL_LOADER
-  ? await (await import(process.env.DOCA_QA_MODEL_LOADER)).configuredTestModel()
+  ? await loadQAModel(process.env.DOCA_QA_MODEL_LOADER, "configuredTestModel")
   : null;
 const realImageModel = process.env.DOCA_QA_IMAGE_LOADER
-  ? await (
-      await import(process.env.DOCA_QA_IMAGE_LOADER)
-    ).configuredTestImageModel()
+  ? await loadQAModel(
+      process.env.DOCA_QA_IMAGE_LOADER,
+      "configuredTestImageModel",
+    )
   : null;
+process.env.DOCA_CREDENTIAL_MASTER_KEY = randomBytes(32).toString("hex");
+const uploadRoot = await mkdtemp(resolve(tmpdir(), "doca-ai-qa-"));
+process.env.DOCA_FILE_STORE_ID = "local";
+process.env.DOCA_FILE_STORES_JSON = JSON.stringify({
+  version: 1,
+  stores: { local: { provider: "local", root: uploadRoot } },
+});
+const storage = storageRuntime();
 const db = await openDatabase({ driver: "sqlite", path: ":memory:" });
 const owner = {
   ...(await createUser(
@@ -64,11 +72,9 @@ await content.create(owner, {
   format: "rich_text",
   title: "团队知识库",
 });
-await saveAIConfig(
+await seedHubRuntime(
   db,
   {
-    ...aiDefaults,
-    enabled: true,
     memoryEnabled: true,
     defaultModel: realModel?.id ?? "mock",
     ...(process.env.DOCA_QA_WEB_SEARCH === "1"
@@ -79,27 +85,25 @@ await saveAIConfig(
           },
         }
       : {}),
-    limits: { standard: { day: 1000000, week: 5000000, month: 20000000 } },
     ...(realImageModel
       ? { imageModel: realImageModel.id }
       : process.env.DOCA_QA_IMAGE === "1"
         ? { imageModel: "image-qa" }
         : {}),
-    models: [
+    ...qaHubModels([
       ...(realModel
         ? [realModel]
         : [
             {
               id: "mock",
+              provider: "compatible" as const,
               model: "isolated-mock",
               alias: "创作助手（模拟）",
               baseUrl: "https://isolated.invalid/v1",
               apiKey: "not-a-real-key",
               enabled: true,
-              levels: [],
               inputRate: 1,
               outputRate: 2,
-              cacheRate: 0.5,
               maxInput: 64000,
               maxOutput: 2000,
               tools: true,
@@ -118,37 +122,31 @@ await saveAIConfig(
                 baseUrl: "https://isolated.invalid/v1",
                 apiKey: "fixture",
                 enabled: true,
-                levels: [],
                 tools: false,
                 imageGeneration: true,
                 imageRate: 1,
                 inputRate: 0,
                 outputRate: 0,
-                cacheRate: 0,
                 maxInput: 32000,
                 maxOutput: 1000,
               },
             ]
           : []),
-    ],
+    ]),
   },
   0,
 );
 const port = Number(process.env.DOCA_QA_PORT ?? 39241),
   origin = `http://${process.env.DOCA_QA_HOSTNAME ?? "127.0.0.1"}:${port}`;
-const uploadRoot = await mkdtemp(resolve(tmpdir(), "doca-ai-qa-"));
 const staticRoot = await mkdtemp(resolve(tmpdir(), "doca-ai-qa-web-"));
 await cp(resolve("apps/web/dist"), staticRoot, { recursive: true });
 if (process.env.DOCA_QA_NATIVE_ELEMENTS === "1") {
   const { seedNativeElements } =
     await import("./qa-native-elements-fixture.mjs");
-  await seedNativeElements(db, owner, docs, {
-    ...storageRuntime(),
-    root: uploadRoot,
-  });
+  await seedNativeElements(db, owner, docs, storage);
 }
 const app = await createApp(db, {
-  storage: { ...storageRuntime(), root: uploadRoot },
+  storage,
   origin,
   staticDirectory: staticRoot,
   ai: {
@@ -216,9 +214,8 @@ await app.listen({ host: "127.0.0.1", port });
 console.log(
   JSON.stringify({
     origin,
-    model: realModel?.model ?? "isolated-mock",
+    model: realModel ? "qa-chat" : "isolated-mock",
     login: "aiqa",
-    password: "isolated-ai-qa-2026",
     documents: docs,
   }),
 );
