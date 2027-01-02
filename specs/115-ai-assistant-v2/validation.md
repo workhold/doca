@@ -46,11 +46,17 @@
 - Reasoning tests cover OpenAI Responses, Anthropic and Google option translation, protocol mismatch, chat-mode rejection and unsupported levels.
 - Side-panel tests cover the 360px minimum and 640px maximum bounds.
 
-## Not run in this local pass
+## Preview and extended protocol checks at `09a09e27` (AC-001, AC-004, AC-005, AC-010)
+
+- The preview offered one direct DeepSeek model without adjustable effort. The picker hid the effort row. A separate local extension of the Chrome 159 and SQLite checks exercised Automatic, Low, Medium, High and a return to Automatic for each of OpenAI, Google and Anthropic. The provider transport was simulated after SDK serialization. All 28 scenarios passed, reported as 29 tests including the parent.
+- Three fresh conversations used synthetic data. The official writing skill reached the job as `writing`, and the manual load succeeded. One approved creation completed with one matching document. An independent rejection produced no operation or document. The results persisted across reloads, and the result card reopened the document with its conversation.
+- In the multi-step case the requested Markdown title differed from the first line. Editing that line after renaming prompted another rename request. Two approvals and a rejection were recorded independently, and rejection stopped the job. The chronological event log retains the original request alongside its decision. Both synthetic documents were moved to recoverable trash.
+
+## Scope of the earlier isolated runs
 
 - No real vendor request or model spend was performed. Provider option translation is tested with deterministic local unit tests.
-- Isolated Chrome browser regression was run against a freshly seeded SQLite service with a deterministic mock model. Screenshots are stored under [`artifacts/verification/ai-assistant-v2/screenshots/`](../../artifacts/verification/ai-assistant-v2/screenshots/) and were not submitted.
-- This side-panel pass used the same isolated service and stored screenshots under [`artifacts/verification/ai-assistant-v2/side-history/`](../../artifacts/verification/ai-assistant-v2/side-history/). The temporary server and Playwright scripts are not part of the change.
+- Isolated Chrome browser regression was run against a freshly seeded SQLite service with a deterministic mock model. Screenshots are stored locally under `artifacts/verification/ai-assistant-v2/screenshots/` and were not submitted.
+- This side-panel pass used the same isolated service and stored screenshots locally under `artifacts/verification/ai-assistant-v2/side-history/`. The temporary server and Playwright scripts are not part of the change.
 - The prototype under `artifacts/verification/ai-assistant-v2/prototype-v2.html` remains untracked and was not submitted. No real vendor request or model spend was performed. 引用角标到文档的跳转未在本轮执行，因为隔离模拟响应不会生成文档结果卡片。文档侧栏审批和消息划选流程已用模拟模型验证。
 - No PostgreSQL or deployment change is relevant because this batch adds no schema or deployment behavior.
 - Cursor insertion remains unavailable because the installed editor bridges expose selection/reveal but no public cursor insertion API.
