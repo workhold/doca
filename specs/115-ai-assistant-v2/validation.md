@@ -3,6 +3,13 @@
 **Spec**: [spec.md](spec.md)
 **Result**: passed
 
+## Expanded steps and per-answer copy (AC-013)
+
+- On the previous Web build, 36 expanded steps grew the list to 1310px inside a 574px viewport. Its scroll height and client height were identical. The host selection wrapper interrupted the flex layout, so the outer frame clipped content. Copy was positioned at the far right, and its tooltip remained visible after clicking and moving the pointer away.
+- The selection boundary now leaves layout to the existing message scroller. A copy button below each finished answer uses the shared clipboard helper and temporary inline feedback. This follow-up changes no editor, API or persistence behavior.
+- Chrome 159 against the local production build and isolated SQLite passed all 29 scenarios in `node --import tsx scripts/qa-ai-assistant-v2-regression.mts` (30 tests including the parent). With 24 recorded steps and nested thinking expanded, wheel input at 768px, Chromium touch swipes at 390px and wheel input in a document sidebar at 1280px reached the answer and returned to the heading without moving the composer. At 1280px, the clipboard contained only the answer. Success feedback cleared with focus retained and no lingering tooltip. Denying clipboard access produced the expected error on keyboard activation.
+- The 17-file focused Vitest run passed 192 tests. `pnpm typecheck` and `pnpm build` passed. Screenshots and logs are under `artifacts/verification/ai-assistant-v2/scroll-copy/`. The fixtures use a simulated provider. No physical phone or live preview was used for this follow-up.
+
 ## Reference picker follow-up (AC-012)
 
 - The previous Web build mounted two visible search panels from either the attachment menu or compact tools. Both requested discovery policy. Escape left the inline Knowledge picker open when its input had focus.

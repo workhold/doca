@@ -1410,6 +1410,11 @@ body.ai-panel-resizing {
   overflow: hidden;
   position: relative;
 }
+/* Keep the selection boundary in the DOM without breaking Bubble.List's
+   height constraint. The list owns scrolling, including expanded steps. */
+.ai-messages > .ai-message-selection {
+  display: contents;
+}
 .ai-chat-full .ai-conversation {
   position: relative;
 }
@@ -1797,11 +1802,8 @@ body.ai-panel-resizing {
   margin-bottom: 0;
 }
 .ai-bubble-list .ant-bubble.ai-response-bubble {
-  position: relative;
   padding-top: 10px;
-  /* Room for the copy control. It is taken out of flow, so this padding
-     keeps it inside the bubble instead of under the next message. */
-  padding-bottom: 36px;
+  padding-bottom: 10px;
 }
 .ai-bubble-list .ai-step-bubble .ant-thought-chain-node-header {
   flex-direction: row;
@@ -2070,40 +2072,18 @@ body.ai-panel-resizing {
   margin-bottom: 10px;
 }
 .ai-response-bubble .ant-bubble-body {
-  position: static;
   flex: 0 1 auto;
   width: fit-content;
   max-width: 100%;
 }
 .ai-bubble-list .ai-response-bubble .ant-bubble-footer {
-  position: absolute;
-  right: 0;
-  bottom: 6px;
-  top: auto;
-  margin: 0;
-  z-index: 1;
-  opacity: 0;
-  pointer-events: none;
-  background: var(--color-bg-container, #fff);
-  border-radius: 6px;
-  box-shadow: 0 2px 8px #00000012;
-  transition: opacity 0.15s;
+  align-self: flex-start;
+  margin-block-start: 4px;
 }
-.ai-response-bubble:hover .ant-bubble-footer,
-.ai-response-bubble:focus-within .ant-bubble-footer {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media (hover: none) {
-  .ai-bubble-list .ant-bubble.ai-response-bubble {
-    padding-bottom: 10px;
-  }
-  .ai-bubble-list .ai-response-bubble .ant-bubble-footer {
-    position: static;
-    opacity: 1;
-    pointer-events: auto;
-    margin-top: 4px;
-  }
+.ai-chat .ai-copy-answer.ant-btn {
+  color: light-dark(#686f7c, var(--doca-dark-muted, #a3aab7));
+  font-size: 12px;
+  padding-inline: 6px;
 }
 .ai-latest-button,
 .ai-older-button {

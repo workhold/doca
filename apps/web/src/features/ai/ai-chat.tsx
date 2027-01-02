@@ -118,12 +118,15 @@ import {
   ChevronDown,
   MoreHorizontal,
   Check,
+  Copy,
   BookOpen,
   Plug,
   Sparkles,
   ChevronRight,
 } from "lucide-react";
 import { assetUrl, type FileItem, type Resource } from "@web/shared/api.js";
+import { writeClipboardText } from "@web/shared/clipboard.js";
+import { notifyFeedback } from "@web/shared/components/feedback.js";
 import {
   captureExternalDrop,
   isExternalFileDrag,
@@ -134,7 +137,6 @@ import {
 } from "@web/features/files/file-interactions.js";
 import { uploadDroppedTree } from "@web/features/files/upload-tree.js";
 import {
-  Actions,
   Attachments,
   Bubble,
   Conversations,
@@ -250,6 +252,35 @@ function jobFileDeliveries(job: {
     if (event.file?.id) files.set(event.file.id, event.file);
   }
   return [...files.values()];
+}
+function CopyAnswer({ text }: { text: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <Button
+      type="text"
+      size="small"
+      className="ai-copy-answer"
+      aria-label={t("chat.copyAnswer")}
+      icon={copied ? <Check size={14} /> : <Copy size={14} />}
+      onClick={async () => {
+        try {
+          await writeClipboardText(text);
+          setCopied(true);
+        } catch {
+          setCopied(false);
+          notifyFeedback(t("fileManager.copyFailed"), "error");
+        }
+      }}
+    >
+      <span aria-live="polite">{t(copied ? "sharingUi.copied" : "common.copy")}</span>
+    </Button>
+  );
 }
 function WebSources({
   sources,
@@ -3424,15 +3455,7 @@ export function AIChat({
       ),
       footer:
         m.role === "assistant" && !!m.text && !m.streaming ? (
-          <Actions
-            items={[
-              {
-                key: "copy",
-                label: t("chat.copyAnswer"),
-                actionRender: <Actions.Copy text={m.text} />,
-              },
-            ]}
-          />
+          <CopyAnswer text={m.text} />
         ) : undefined,
     };
   };

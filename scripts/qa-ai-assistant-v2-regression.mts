@@ -152,11 +152,12 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
   assert.equal(auth.status(), 200);
   const storageState = await session.storageState();
   await session.close();
-  const run = (name: string, check: (page: Page) => Promise<void>, width = 1280) =>
+  const run = (name: string, check: (page: Page) => Promise<void>, width = 1280, hasTouch = false) =>
     t.test(name, async () => {
       const context = await browser.newContext({
         storageState,
         viewport: { width, height: 800 },
+        hasTouch,
         locale: "zh-CN",
         serviceWorkers: "block",
       });
@@ -355,8 +356,44 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
     assert(await trigger.evaluate((el) => el === document.activeElement));
   });
 
+  await run("read-copy", async (page) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+    assert.equal((await send(page, "这是提问，不应被复制。")).status(), 200);
+    const reply = page.locator(".ai-response-bubble").last();
+    const text = reply.getByText(answer, { exact: true });
+    const copy = reply.locator(".ant-bubble-footer button");
+    await text.waitFor();
+    await copy.waitFor();
+    const line = await text.boundingBox();
+    const control = await copy.boundingBox();
+    assert(line && control);
+    assert(
+      control.y >= line.y + line.height - 1 && Math.abs(control.x - line.x) < 12,
+      JSON.stringify({ line, control }),
+    );
+    await page.screenshot({ path: join(output, "copy-before-hover.png") });
+    await copy.hover();
+    await copy.click();
+    await copy.getByText("已复制", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), answer);
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: join(output, "copy-success.png") });
+    await copy.getByText("复制", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("tooltip").count(), 0);
+    assert(await copy.evaluate((el) => document.activeElement === el));
+    await page.context().clearPermissions();
+    await page.context().grantPermissions([], { origin });
+    assert.equal(
+      await page.evaluate(async () => (await navigator.permissions.query({ name: "clipboard-write" as PermissionName })).state),
+      "denied",
+    );
+    await copy.press("Enter");
+    await page.getByRole("alert").getByText("复制失败", { exact: true }).waitFor();
+    assert.equal(await copy.innerText(), "复制");
+  });
+
   const title = "AssistantReferenceFixture";
-  await createContent(db).create(
+  const doc = await createContent(db).create(
     { ...owner, admin: 1 },
     {
       title,
@@ -365,6 +402,80 @@ await test("AI assistant V2 in the built Web shell", async (t) => {
       markdown: "# " + title,
     },
   );
+  for (const [input, width] of [["wheel", 768], ["touch", 390], ["sidebar", 1280]] as const) {
+    await run("read-" + input, async (page) => {
+      const result = await send(page, "请展示完整的执行过程。");
+      assert.equal(result.status(), 200);
+      await page.getByText(answer, { exact: true }).first().waitFor();
+      const jobId = result.request().postDataJSON().id;
+      const job = await db.selectFrom("ai_jobs").selectAll()
+        .where("id", "=", jobId).executeTakeFirstOrThrow();
+      assert.equal(job.status, "completed");
+      // Only lengthen the fixture's recorded steps. Reopen it via the normal conversation API.
+      const saved = JSON.parse(job.result);
+      saved.progress.events = Array.from({ length: 24 }, (_, i) => ({
+        kind: "reasoning",
+        id: String(i),
+        status: "success",
+        at: job.created_at,
+        text: "测试步骤 " + (i + 1),
+      }));
+      await db.updateTable("ai_jobs").set({ result: JSON.stringify(saved) }).where("id", "=", jobId).execute();
+      const route = input === "sidebar" ? "/r/" + doc.id : "/ai";
+      await page.goto(origin + "/#" + route + "?session=" + job.session_id);
+      await page.reload();
+      if (input === "sidebar") await page.locator(".ai-document-open .ai-document-panel").waitFor();
+      const heading = page.locator(".ai-completed-process .ant-collapse-header");
+      await heading.click();
+      const steps = page.locator(".ai-process-events .ant-think-status-wrapper");
+      await steps.last().waitFor();
+      await steps.first().click();
+      await page.getByText("测试步骤 1", { exact: true }).waitFor();
+      await page.waitForTimeout(600); // Both the outer collapse and nested step animate their height.
+      const box = page.locator(".ai-bubble-scroll");
+      const height = await box.evaluate((el) => el.scrollHeight - el.clientHeight);
+      assert(height > 100, "Expanded steps must overflow the message scroller");
+      const bounds = await box.boundingBox();
+      const footer = await page.locator(".ai-composer").boundingBox();
+      assert(bounds && footer && bounds.y + bounds.height <= footer.y);
+      const x = bounds.x + bounds.width / 3;
+      const cdp = input === "touch" ? await page.context().newCDPSession(page) : null;
+      const scroll = async (direction: 1 | -1) => {
+        if (!cdp) {
+          await page.mouse.move(x, bounds.y + bounds.height / 2);
+          await page.mouse.wheel(0, height * direction);
+          return;
+        }
+        // Send a real vertical swipe to Chromium rather than assigning scrollTop.
+        for (let i = 0; i <= 10; i++) {
+          const y = bounds.y + bounds.height * (0.5 + direction * (0.35 - i * 0.07));
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: i ? "touchMove" : "touchStart",
+            touchPoints: [{ x, y }],
+          });
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await page.screenshot({ path: join(output, input + "-expanded.png") });
+      const scrollUntilVisible = async (direction: 1 | -1, target: typeof heading) => {
+        await scroll(direction);
+        if (cdp) await scroll(direction);
+        await page.waitForFunction((el) => {
+          const list = el!.closest(".ai-bubble-scroll")!.getBoundingClientRect();
+          const row = el!.getBoundingClientRect();
+          return row.bottom <= list.bottom + 1 && row.top >= list.top - 1;
+        }, await target.elementHandle());
+      };
+      await scrollUntilVisible(1, page.locator(".ai-response-bubble").last());
+      await page.screenshot({ path: join(output, input + "-answer.png") });
+      await scrollUntilVisible(-1, heading);
+      assert.deepEqual(await page.locator(".ai-composer").boundingBox(), footer);
+      await heading.click();
+      await steps.first().waitFor({ state: "hidden" });
+      await cdp?.detach();
+    }, width, input === "touch");
+  }
+
   for (const entry of ["plus", "inline", "overflow"]) {
     await run(
       "reference-" + entry,
